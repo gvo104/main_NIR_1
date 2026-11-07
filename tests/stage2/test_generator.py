@@ -1,0 +1,129 @@
+from __future__ import annotations
+
+from types import SimpleNamespace
+
+import httpx
+import openai
+import pytest
+
+from nir_stage0.config import LLMConfig
+from nir_stage0.llm_client import ReasoningBudgetExhaustedError
+from nir_stage2.generator import (
+    APIRequestError,
+    GenerationFormatError,
+    TransportExhaustedError,
+    generate_candidate,
+    parse_candidate_response,
+)
+
+
+def _config() -> LLMConfig:
+    return LLMConfig(
+        lite_llm_token="secret",
+        server_address="https://llm.example/v1",
+        llm_model="qwen3.8-27b",
+        max_tokens=4096,
+        aide_max_tokens=32768,
+        temperature=0.7,
+        reasoning_effort="low",
+        request_timeout=300,
+        executor_image="fixture",
+    )
+
+
+def _response(content, *, reasoning=None, finish="stop"):
+    message = SimpleNamespace(content=content, reasoning_content=reasoning)
+    return SimpleNamespace(
+        choices=[SimpleNamespace(message=message, finish_reason=finish)],
+        usage=SimpleNamespace(prompt_tokens=10, completion_tokens=20),
+        model="served-qwen",
+    )
+
+
+def test_sends_expected_openai_compatible_request_and_parses_code():
+    captured = {}
+
+    class Completions:
+        def create(self, **kwargs):
+            captured.update(kwargs)
+            return _response("Use persistence.\n```python\nprint('ok')\n```")
+
+    client = SimpleNamespace(chat=SimpleNamespace(completions=Completions()))
+    result = generate_candidate(client, _config(), "prompt", attempts=3)
+
+    assert captured["model"] == "qwen3.8-27b"
+    assert captured["messages"] == [{"role": "user", "content": "prompt"}]
+    assert captured["max_tokens"] == 32768
+    assert captured["temperature"] == 0.7
+    assert captured["reasoning_effort"] == "low"
+    assert result.input_tokens == 10 and result.output_tokens == 20
+    assert "print" in result.code
+
+
+def test_rejects_response_without_plan_and_code():
+    with pytest.raises(GenerationFormatError):
+        parse_candidate_response("plain explanation")
+
+
+@pytest.mark.parametrize(
+    "content",
+    [
+        "Plan.\n```python\nprint(1)\n```\n```python\nprint(2)\n```",
+        "Plan.\n```python\nprint(1)\n```\nextra text",
+    ],
+)
+def test_requires_exactly_one_final_code_block(content):
+    with pytest.raises(GenerationFormatError):
+        parse_candidate_response(content)
+
+
+def test_content_null_with_reasoning_is_budget_exhaustion():
+    class Completions:
+        def create(self, **kwargs):
+            return _response(None, reasoning="unfinished")
+
+    client = SimpleNamespace(chat=SimpleNamespace(completions=Completions()))
+    with pytest.raises(ReasoningBudgetExhaustedError):
+        generate_candidate(client, _config(), "prompt", attempts=1)
+
+
+def test_retries_only_transport_errors(monkeypatch):
+    import nir_stage2.generator as generator
+
+    class TemporaryTransportError(Exception):
+        pass
+
+    calls = 0
+
+    class Completions:
+        def create(self, **kwargs):
+            nonlocal calls
+            calls += 1
+            raise TemporaryTransportError()
+
+    monkeypatch.setattr(generator, "TRANSIENT_ERRORS", (TemporaryTransportError,))
+    client = SimpleNamespace(chat=SimpleNamespace(completions=Completions()))
+    delays = []
+    with pytest.raises(TransportExhaustedError, match="3 attempts"):
+        generate_candidate(client, _config(), "prompt", attempts=3, sleep=delays.append)
+    assert calls == 3
+    assert delays == [1.0, 5.0]
+
+
+def test_classifies_non_transient_api_error_without_exposing_message():
+    request = httpx.Request("POST", "https://private-server.example/v1")
+    response = httpx.Response(401, request=request)
+    error = openai.AuthenticationError(
+        "secret diagnostic", response=response, body=None
+    )
+
+    class Completions:
+        def create(self, **kwargs):
+            raise error
+
+    client = SimpleNamespace(chat=SimpleNamespace(completions=Completions()))
+    with pytest.raises(APIRequestError) as captured:
+        generate_candidate(client, _config(), "prompt", attempts=3)
+    assert "AuthenticationError" in str(captured.value)
+    assert "secret diagnostic" not in str(captured.value)
+    assert "private-server" not in str(captured.value)
