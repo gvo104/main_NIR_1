@@ -7,6 +7,8 @@ import pytest
 from nir_stage0.config import ConfigError
 from nir_stage2.config import load_stage2_config, load_tree_settings, validate_tree_id
 
+ROOT = Path(__file__).resolve().parents[2]
+
 
 def _settings(path: Path, *, branch_factor: int = 3, max_depth: int = 2) -> None:
     path.write_text(f"""[llm]
@@ -79,3 +81,54 @@ def test_rejects_unknown_prompt_profile(tmp_path):
             settings_file=settings,
             repo_root=tmp_path,
         )
+
+
+@pytest.mark.parametrize(
+    ("filename", "model", "reasoning_api", "reasoning_effort"),
+    [
+        (
+            "routerai-qwen3.6-35b-a3b.toml",
+            "qwen/qwen3.6-35b-a3b",
+            "object",
+            "low",
+        ),
+        (
+            "routerai-glm-4.7-flash.toml",
+            "z-ai/glm-4.7-flash",
+            "object",
+            "low",
+        ),
+        (
+            "routerai-qwen3-coder-30b-a3b-instruct.toml",
+            "qwen/qwen3-coder-30b-a3b-instruct",
+            "none",
+            "none",
+        ),
+        (
+            "routerai-qwen3.5-9b.toml",
+            "qwen/qwen3.5-9b",
+            "object",
+            "low",
+        ),
+    ],
+)
+def test_loads_routerai_profiles(
+    tmp_path, filename, model, reasoning_api, reasoning_effort
+):
+    env = tmp_path / ".env"
+    env.write_text(
+        "router_ai_token=fixture-token\n"
+        "router_ai_adress=https://routerai.ru/api/v1\n"
+    )
+
+    config = load_stage2_config(
+        env_file=env,
+        settings_file=ROOT / "config/stage2" / filename,
+        repo_root=ROOT,
+    )
+
+    assert config.llm.provider == "routerai"
+    assert config.llm.llm_model == model
+    assert config.llm.reasoning_api == reasoning_api
+    assert config.llm.reasoning_effort == reasoning_effort
+    assert config.tree.maximum_nodes == 13

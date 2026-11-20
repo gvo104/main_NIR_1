@@ -19,8 +19,8 @@ from nir_stage2.generator import (
 
 def _config() -> LLMConfig:
     return LLMConfig(
-        lite_llm_token="secret",
-        server_address="https://llm.example/v1",
+        api_token="secret",
+        base_url="https://llm.example/v1",
         llm_model="qwen3.8-27b",
         max_tokens=4096,
         aide_max_tokens=32768,
@@ -35,7 +35,11 @@ def _response(content, *, reasoning=None, finish="stop"):
     message = SimpleNamespace(content=content, reasoning_content=reasoning)
     return SimpleNamespace(
         choices=[SimpleNamespace(message=message, finish_reason=finish)],
-        usage=SimpleNamespace(prompt_tokens=10, completion_tokens=20),
+        usage=SimpleNamespace(
+            prompt_tokens=10,
+            completion_tokens=20,
+            completion_tokens_details=SimpleNamespace(reasoning_tokens=7),
+        ),
         model="served-qwen",
     )
 
@@ -57,6 +61,7 @@ def test_sends_expected_openai_compatible_request_and_parses_code():
     assert captured["temperature"] == 0.7
     assert captured["reasoning_effort"] == "low"
     assert result.input_tokens == 10 and result.output_tokens == 20
+    assert result.reasoning_tokens == 7
     assert result.plan == "Use persistence."
     assert "print" in result.code
 
@@ -81,10 +86,11 @@ def test_requires_exactly_one_final_code_block(content):
         parse_candidate_response(content)
 
 
-def test_content_null_with_reasoning_is_budget_exhaustion():
+@pytest.mark.parametrize("reasoning", [None, "unfinished"])
+def test_content_null_is_budget_exhaustion(reasoning):
     class Completions:
         def create(self, **kwargs):
-            return _response(None, reasoning="unfinished")
+            return _response(None, reasoning=reasoning)
 
     client = SimpleNamespace(chat=SimpleNamespace(completions=Completions()))
     with pytest.raises(ReasoningBudgetExhaustedError):

@@ -12,7 +12,12 @@ import openai
 from aide.utils.response import extract_code
 
 from nir_stage0.config import LLMConfig
-from nir_stage0.llm_client import ReasoningBudgetExhaustedError
+from nir_stage0.llm_client import (
+    ReasoningBudgetExhaustedError,
+    build_chat_completion_kwargs,
+    extract_reasoning_content,
+    extract_reasoning_tokens,
+)
 
 TRANSIENT_ERRORS = (
     openai.APIConnectionError,
@@ -43,6 +48,7 @@ class RawGeneration:
     response_model: str | None
     finish_reason: str | None
     reasoning_content: str | None
+    reasoning_tokens: int | None
 
 
 @dataclass(frozen=True)
@@ -55,14 +61,10 @@ def parse_candidate_response(
     content: str | None, response: Any | None = None
 ) -> tuple[str, str]:
     if content is None or not content.strip():
-        if response is not None:
-            choice = response.choices[0]
-            reasoning = getattr(choice.message, "reasoning_content", None)
-            if reasoning or choice.finish_reason == "length":
-                raise ReasoningBudgetExhaustedError(
-                    "LLM exhausted its reasoning budget without returning final content"
-                )
-        raise GenerationFormatError("LLM returned no final content")
+        del response
+        raise ReasoningBudgetExhaustedError(
+            "LLM exhausted its reasoning budget without returning final content"
+        )
     blocks = list(re.finditer(r"```(?:python)?\s*\n?.*?```", content, re.DOTALL))
     if len(blocks) != 1:
         raise GenerationFormatError(
@@ -104,11 +106,11 @@ def request_generation(
     for attempt in range(attempts):
         try:
             response = client.chat.completions.create(
-                model=config.llm_model,
-                messages=[{"role": "user", "content": prompt}],
-                max_tokens=config.aide_max_tokens,
-                temperature=config.temperature,
-                reasoning_effort=config.reasoning_effort,
+                **build_chat_completion_kwargs(
+                    config,
+                    messages=[{"role": "user", "content": prompt}],
+                    max_tokens=config.aide_max_tokens,
+                )
             )
             break
         except TRANSIENT_ERRORS as exc:
@@ -132,17 +134,16 @@ def request_generation(
         output_tokens=getattr(usage, "completion_tokens", None),
         response_model=getattr(response, "model", None),
         finish_reason=getattr(choice, "finish_reason", None),
-        reasoning_content=getattr(choice.message, "reasoning_content", None),
+        reasoning_content=extract_reasoning_content(choice.message),
+        reasoning_tokens=extract_reasoning_tokens(usage),
     )
 
 
 def parse_raw_generation(raw: RawGeneration) -> tuple[str, str]:
     if raw.response is None or not raw.response.strip():
-        if raw.reasoning_content or raw.finish_reason == "length":
-            raise ReasoningBudgetExhaustedError(
-                "LLM exhausted its reasoning budget without returning final content"
-            )
-        raise GenerationFormatError("LLM returned no final content")
+        raise ReasoningBudgetExhaustedError(
+            "LLM exhausted its reasoning budget without returning final content"
+        )
     return parse_candidate_response(raw.response)
 
 

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -20,8 +21,8 @@ from nir_stage2.tree import (
 def _config(tmp_path: Path) -> Stage2Config:
     return Stage2Config(
         llm=LLMConfig(
-            lite_llm_token="fixture-token",
-            server_address="https://fixture.invalid/v1",
+            api_token="fixture-token",
+            base_url="https://fixture.invalid/v1",
             llm_model="qwen3.8-27b",
             max_tokens=4096,
             aide_max_tokens=32768,
@@ -129,13 +130,20 @@ def test_builds_resumes_validates_and_freezes_pilot(tmp_path):
         json.loads((run_dir / "nodes/n002/validation.json").read_text())["score"]
         == -1002.0
     )
-    assert tree["schema_version"] == 2
+    assert tree["schema_version"] == 3
+    assert tree["generator"]["provider"] == "litellm"
+    assert tree["generator"]["reasoning_api"] == "flat"
+    assert "comparison" not in tree["generator"]
     assert tree["prompt"]["profile"] == "era-v2"
     assert tree["nodes"][1]["sample_id"] == "n001"
     assert (run_dir / "data_overview.json").is_file()
     assert tree["readiness"]["status"] == "READY"
     assert tree["readiness"]["unique_first_level_prediction_vectors"] == 3
     assert tree["readiness"]["unique_candidate_prediction_vectors"] == 12
+    generation = json.loads((run_dir / "nodes/n002/generation.json").read_text())
+    assert generation["provider"] == "litellm"
+    assert generation["reasoning_api"] == "flat"
+    assert generation["reasoning_tokens"] is None
     assert "987654" not in (run_dir / "nodes/n002/prompt.md").read_text()
     validate_tree(run_dir, repo_root=tmp_path)
 
@@ -188,6 +196,37 @@ def test_failed_parent_is_expanded_with_debug(tmp_path):
     validate_tree(run_dir, repo_root=tmp_path)
 
 
+def test_routerai_provenance_excludes_endpoint_and_token(tmp_path):
+    config = _config(tmp_path)
+    config = replace(
+        config,
+        llm=replace(
+            config.llm,
+            provider="routerai",
+            api_token="router-secret",
+            base_url="https://routerai.ru/api/v1",
+            reasoning_api="object",
+        ),
+    )
+    tree, run_dir = build_pilot(
+        config,
+        tree_id="router-provenance",
+        artifact_root=tmp_path / "artifacts",
+        client=FakeClient(),
+        evaluator=FakeEvaluator(),
+        progress=lambda message: None,
+    )
+
+    assert tree["generator"]["provider"] == "routerai"
+    assert tree["generator"]["reasoning_api"] == "object"
+    stored = b"\n".join(
+        path.read_bytes() for path in run_dir.rglob("*") if path.is_file()
+    )
+    assert b"router-secret" not in stored
+    assert b"https://routerai.ru/api/v1" not in stored
+    validate_tree(run_dir, repo_root=tmp_path)
+
+
 def test_validator_remains_compatible_with_schema_v1_tree(tmp_path):
     _, run_dir = build_pilot(
         _config(tmp_path),
@@ -207,6 +246,23 @@ def test_validator_remains_compatible_with_schema_v1_tree(tmp_path):
     tree_path.write_text(json.dumps(tree))
 
     assert validate_tree(run_dir, repo_root=tmp_path)["schema_version"] == 1
+
+
+def test_validator_remains_compatible_with_schema_v2_tree(tmp_path):
+    _, run_dir = build_pilot(
+        _config(tmp_path),
+        tree_id="qwen-schema-v2-fixture",
+        artifact_root=tmp_path / "artifacts",
+        client=FakeClient(),
+        evaluator=FakeEvaluator(),
+        progress=lambda message: None,
+    )
+    tree_path = run_dir / "tree.json"
+    tree = json.loads(tree_path.read_text())
+    tree["schema_version"] = 2
+    tree_path.write_text(json.dumps(tree))
+
+    assert validate_tree(run_dir, repo_root=tmp_path)["schema_version"] == 2
 
 
 def test_resume_refuses_to_overwrite_changed_prompt_template(tmp_path):
@@ -233,6 +289,37 @@ def test_resume_refuses_to_overwrite_changed_prompt_template(tmp_path):
     assert template_path.read_text() == "tampered\n"
 
 
+@pytest.mark.parametrize(
+    "llm_changes",
+    [
+        {"provider": "routerai", "reasoning_api": "object"},
+        {"llm_model": "another-model"},
+        {"reasoning_api": "none"},
+    ],
+)
+def test_resume_rejects_changed_generator_provenance(tmp_path, llm_changes):
+    config = _config(tmp_path)
+    build_pilot(
+        config,
+        tree_id="checkpoint-provenance",
+        artifact_root=tmp_path / "artifacts",
+        client=FakeClient(),
+        evaluator=FakeEvaluator(),
+        progress=lambda message: None,
+    )
+    changed = replace(config, llm=replace(config.llm, **llm_changes))
+
+    with pytest.raises(BuildInfrastructureError, match="generator"):
+        build_pilot(
+            changed,
+            tree_id="checkpoint-provenance",
+            artifact_root=tmp_path / "artifacts",
+            client=FakeClient(),
+            evaluator=FakeEvaluator(),
+            progress=lambda message: None,
+        )
+
+
 def test_validator_detects_tampering_and_secret_leak(tmp_path):
     client = FakeClient()
     evaluator = FakeEvaluator()
@@ -256,10 +343,11 @@ def test_validator_detects_tampering_and_secret_leak(tmp_path):
     generation["code_sha256"] = sha256_file(candidate)
     (run_dir / "nodes/n002/generation.json").write_text(json.dumps(generation))
     (tmp_path / ".env").write_text(
-        "lite_llm_token=fixture-token\nserver_address=https://fixture.invalid/v1\n"
+        "router_ai_token=router-secret\n"
+        "router_ai_adress=https://routerai.ru/api/v1\n"
     )
     response = run_dir / "nodes/n002/response.md"
-    response.write_text(response.read_text() + "\nfixture-token\n")
+    response.write_text(response.read_text() + "\nrouter-secret\n")
     generation["response_sha256"] = sha256_file(response)
     (run_dir / "nodes/n002/generation.json").write_text(json.dumps(generation))
     with pytest.raises(TreeValidationError, match="sensitive"):
@@ -280,4 +368,30 @@ def test_validator_rejects_test_metric(tmp_path):
     validation["test_mae"] = 0
     validation_path.write_text(json.dumps(validation))
     with pytest.raises(TreeValidationError, match="test metric"):
+        validate_tree(run_dir, repo_root=tmp_path)
+
+
+def test_validator_detects_routerai_endpoint_leak(tmp_path):
+    _, run_dir = build_pilot(
+        _config(tmp_path),
+        tree_id="router-endpoint-leak",
+        artifact_root=tmp_path / "artifacts",
+        client=FakeClient(),
+        evaluator=FakeEvaluator(),
+        progress=lambda message: None,
+    )
+    endpoint = "https://routerai.ru/api/v1"
+    (tmp_path / ".env").write_text(
+        f"router_ai_token=router-secret\nrouter_ai_address={endpoint}\n"
+    )
+    response = run_dir / "nodes/n002/response.md"
+    response.write_text(response.read_text() + f"\n{endpoint}\n")
+    generation_path = run_dir / "nodes/n002/generation.json"
+    generation = json.loads(generation_path.read_text())
+    from nir_stage2.tree import sha256_file
+
+    generation["response_sha256"] = sha256_file(response)
+    generation_path.write_text(json.dumps(generation))
+
+    with pytest.raises(TreeValidationError, match="sensitive"):
         validate_tree(run_dir, repo_root=tmp_path)

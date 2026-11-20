@@ -111,20 +111,16 @@ def _initial_tree(
             "baseline_sha256": sha256_file(BASELINE_PATH),
         },
         "generator": {
-            "provider": "openai-compatible",
+            "provider": config.llm.provider,
             "model": config.llm.llm_model,
             "max_tokens": config.llm.aide_max_tokens,
             "temperature": config.llm.temperature,
             "reasoning_effort": config.llm.reasoning_effort,
+            "reasoning_api": config.llm.reasoning_api,
             "request_timeout": config.llm.request_timeout,
             "transport_attempts": config.tree.transport_attempts,
             "prompt_profile": config.prompt.profile,
             "cost_usd": None,
-            "comparison": {
-                "selected": config.llm.llm_model,
-                "not_run": ["Gemini 2.5 Flash", "Gemini 3 Flash", "OpenRouter"],
-                "reason": "No access was available for the pilot.",
-            },
         },
         "limits": {
             "branch_factor": config.tree.branch_factor,
@@ -234,11 +230,14 @@ def _create_root(
         {
             "status": "PASS",
             "operator": "root",
+            "provider": config.llm.provider,
+            "reasoning_api": config.llm.reasoning_api,
             "model": None,
             "parameters": None,
             "request_seconds": 0.0,
             "input_tokens": 0,
             "output_tokens": 0,
+            "reasoning_tokens": 0,
             "cost_usd": None,
             "prompt_profile": config.prompt.profile,
             "sample_id": None,
@@ -279,6 +278,7 @@ def _create_root(
 
 def _raw_from_checkpoint(path: Path) -> RawGeneration:
     payload = read_json(path)
+    payload.setdefault("reasoning_tokens", None)
     return RawGeneration(**payload)
 
 
@@ -367,6 +367,8 @@ def _generate_node(
             generation = {
                 "status": "GENERATION_ERROR",
                 "operator": operator,
+                "provider": config.llm.provider,
+                "reasoning_api": config.llm.reasoning_api,
                 "model": config.llm.llm_model,
                 "response_model": raw.response_model,
                 "parameters": {
@@ -377,6 +379,7 @@ def _generate_node(
                 "request_seconds": raw.request_seconds,
                 "input_tokens": raw.input_tokens,
                 "output_tokens": raw.output_tokens,
+                "reasoning_tokens": raw.reasoning_tokens,
                 "finish_reason": raw.finish_reason,
                 "cost_usd": None,
                 "prompt_profile": config.prompt.profile,
@@ -394,6 +397,8 @@ def _generate_node(
             generation = {
                 "status": "PASS",
                 "operator": operator,
+                "provider": config.llm.provider,
+                "reasoning_api": config.llm.reasoning_api,
                 "model": config.llm.llm_model,
                 "response_model": raw.response_model,
                 "parameters": {
@@ -404,6 +409,7 @@ def _generate_node(
                 "request_seconds": raw.request_seconds,
                 "input_tokens": raw.input_tokens,
                 "output_tokens": raw.output_tokens,
+                "reasoning_tokens": raw.reasoning_tokens,
                 "finish_reason": raw.finish_reason,
                 "cost_usd": None,
                 "prompt_profile": config.prompt.profile,

@@ -13,8 +13,8 @@ from typing import Any
 
 from dotenv import dotenv_values
 
-SCHEMA_VERSION = 2
-SUPPORTED_SCHEMA_VERSIONS = {1, 2}
+SCHEMA_VERSION = 3
+SUPPORTED_SCHEMA_VERSIONS = {1, 2, 3}
 REQUIRED_NODE_FILES = (
     "prompt.md",
     "response.md",
@@ -152,7 +152,13 @@ def _sensitive_values(root: Path) -> list[str]:
         if not env_path.is_file():
             continue
         parsed = dotenv_values(env_path)
-        for key in ("lite_llm_token", "server_address"):
+        for key in (
+            "lite_llm_token",
+            "server_address",
+            "router_ai_token",
+            "router_ai_adress",
+            "router_ai_address",
+        ):
             value = parsed.get(key)
             if value and value not in values:
                 values.append(value)
@@ -186,10 +192,10 @@ def validate_tree(tree_dir: str | Path, *, repo_root: str | Path | None = None) 
     if tree.get("pilot_status") not in {"PASS", "BLOCKED"}:
         raise TreeValidationError("pilot is not complete")
     _reject_test_metrics(tree, tree_path)
-    if schema_version == 2:
+    if schema_version >= 2:
         prompt = tree.get("prompt", {})
         if prompt.get("profile") != "era-v2":
-            raise TreeValidationError("schema v2 requires era-v2 prompt profile")
+            raise TreeValidationError("schema v2+ requires era-v2 prompt profile")
         for relative_key, checksum_key in (
             ("template_path", "template_sha256"),
             ("data_overview_path", "data_overview_sha256"),
@@ -197,12 +203,20 @@ def validate_tree(tree_dir: str | Path, *, repo_root: str | Path | None = None) 
             relative = prompt.get(relative_key)
             checksum = prompt.get(checksum_key)
             if not isinstance(relative, str) or not isinstance(checksum, str):
-                raise TreeValidationError("schema v2 prompt metadata is incomplete")
+                raise TreeValidationError("schema v2+ prompt metadata is incomplete")
             path = directory / relative
             if not path.is_file() or sha256_file(path) != checksum:
                 raise TreeValidationError(
-                    f"schema v2 prompt checksum mismatch: {relative}"
+                    f"schema v2+ prompt checksum mismatch: {relative}"
                 )
+    generator = tree.get("generator", {})
+    if schema_version >= 3:
+        if generator.get("provider") not in {"litellm", "routerai"}:
+            raise TreeValidationError("schema v3 generator provider is invalid")
+        if generator.get("reasoning_api") not in {"flat", "object", "none"}:
+            raise TreeValidationError("schema v3 reasoning API is invalid")
+        if not isinstance(generator.get("reasoning_effort"), str):
+            raise TreeValidationError("schema v3 reasoning effort is missing")
     branch_factor = tree.get("limits", {}).get("branch_factor")
     max_depth = tree.get("limits", {}).get("max_depth")
     if not isinstance(branch_factor, int) or not isinstance(max_depth, int):
@@ -234,7 +248,7 @@ def validate_tree(tree_dir: str | Path, *, repo_root: str | Path | None = None) 
             raise TreeValidationError(f"invalid status for {node_id}")
         if validation.get("split") != "validation":
             raise TreeValidationError(f"non-validation result in {node_id}")
-        if schema_version == 2:
+        if schema_version >= 2:
             expected_sample = None if node_id == "n000" else node_id
             if node.get("sample_id") != expected_sample:
                 raise TreeValidationError(f"invalid sample_id for {node_id}")
@@ -248,16 +262,40 @@ def validate_tree(tree_dir: str | Path, *, repo_root: str | Path | None = None) 
                 "data_overview_sha256"
             ):
                 raise TreeValidationError(f"data overview mismatch for {node_id}")
+        if schema_version >= 3:
+            if generation.get("provider") != generator["provider"]:
+                raise TreeValidationError(f"provider mismatch for {node_id}")
+            if generation.get("reasoning_api") != generator["reasoning_api"]:
+                raise TreeValidationError(f"reasoning API mismatch for {node_id}")
+            reasoning_tokens = generation.get("reasoning_tokens")
+            if reasoning_tokens is not None and (
+                isinstance(reasoning_tokens, bool)
+                or not isinstance(reasoning_tokens, int)
+                or reasoning_tokens < 0
+            ):
+                raise TreeValidationError(
+                    f"invalid reasoning token count for {node_id}"
+                )
+            if node_id != tree.get("root_id"):
+                if generation.get("model") != generator.get("model"):
+                    raise TreeValidationError(f"model mismatch for {node_id}")
+                parameters = generation.get("parameters", {})
+                if parameters.get("reasoning_effort") != generator.get(
+                    "reasoning_effort"
+                ):
+                    raise TreeValidationError(
+                        f"reasoning effort mismatch for {node_id}"
+                    )
         if status == "PASS":
             mae = validation.get("mae")
             score = validation.get("score")
             if not isinstance(mae, (int, float)) or score != -float(mae):
                 raise TreeValidationError(f"invalid MAE/score for {node_id}")
-            if schema_version == 2 and not isinstance(
+            if schema_version >= 2 and not isinstance(
                 validation.get("prediction_vector_sha256"), str
             ):
                 raise TreeValidationError(
-                    f"successful schema v2 node has no prediction vector for {node_id}"
+                    f"successful schema v2+ node has no prediction vector for {node_id}"
                 )
             if node_id == "n000" and not math.isclose(
                 float(mae), 6332.714285714285, rel_tol=0, abs_tol=1e-12
@@ -295,7 +333,7 @@ def validate_tree(tree_dir: str | Path, *, repo_root: str | Path | None = None) 
     summary = tree.get("summary", {})
     if summary.get("nodes") != len(nodes):
         raise TreeValidationError("tree summary node count mismatch")
-    if schema_version == 2:
+    if schema_version >= 2:
         validation_by_id = {
             node["node_id"]: read_json(
                 directory / "nodes" / node["node_id"] / "validation.json"
