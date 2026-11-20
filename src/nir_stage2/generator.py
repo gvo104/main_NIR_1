@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
+import ast
 import re
 import time
 from dataclasses import dataclass
 from typing import Any, Callable
 
 import openai
-from aide.utils.response import extract_code, extract_text_up_to_code
+from aide.utils.response import extract_code
 
 from nir_stage0.config import LLMConfig
 from nir_stage0.llm_client import ReasoningBudgetExhaustedError
@@ -67,22 +68,24 @@ def parse_candidate_response(
         raise GenerationFormatError(
             "response must contain exactly one fenced code block"
         )
+    if content[: blocks[0].start()].strip():
+        raise GenerationFormatError(
+            "response must not contain text before the code block"
+        )
     if content[blocks[0].end() :].strip():
         raise GenerationFormatError(
             "response must not contain text after the code block"
         )
-    plan = extract_text_up_to_code(content)
     code = extract_code(content)
-    if not plan:
-        raise GenerationFormatError(
-            "response must contain a plan before the code block"
-        )
     if not code.strip():
         raise GenerationFormatError("response does not contain valid Python code")
     try:
-        compile(code, "<candidate>", "exec")
+        module = ast.parse(code, "<candidate>", "exec")
     except SyntaxError as exc:
         raise GenerationFormatError("candidate is not valid Python") from exc
+    plan = ast.get_docstring(module) or ""
+    if not plan.strip():
+        raise GenerationFormatError("candidate must begin with a module docstring")
     return plan, code
 
 

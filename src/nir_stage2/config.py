@@ -10,6 +10,7 @@ from pathlib import Path
 from nir_stage0.config import ConfigError, LLMConfig, load_llm_config
 
 TREE_ID_PATTERN = re.compile(r"^[a-z0-9][a-z0-9-]*$")
+PROMPT_PROFILES = {"era-v2"}
 
 
 @dataclass(frozen=True)
@@ -26,8 +27,14 @@ class TreeSettings:
 
 
 @dataclass(frozen=True)
+class PromptSettings:
+    profile: str
+
+
+@dataclass(frozen=True)
 class Stage2Config:
     llm: LLMConfig
+    prompt: PromptSettings
     tree: TreeSettings
     settings_path: Path
 
@@ -70,6 +77,25 @@ def load_tree_settings(path: str | Path) -> TreeSettings:
     return TreeSettings(branch_factor, max_depth, split, metric, attempts)
 
 
+def load_prompt_settings(path: str | Path) -> PromptSettings:
+    settings_path = Path(path).expanduser().resolve()
+    if not settings_path.is_file():
+        raise ConfigError(f"settings file does not exist: {settings_path}")
+    try:
+        with settings_path.open("rb") as file:
+            payload = tomllib.load(file)
+    except tomllib.TOMLDecodeError as exc:
+        raise ConfigError(f"invalid TOML settings file: {settings_path}") from exc
+    prompt = payload.get("prompt")
+    if not isinstance(prompt, dict):
+        raise ConfigError("missing [prompt] section in settings file")
+    profile = prompt.get("profile")
+    if profile not in PROMPT_PROFILES:
+        allowed = ", ".join(sorted(PROMPT_PROFILES))
+        raise ConfigError(f"prompt.profile must be one of: {allowed}")
+    return PromptSettings(profile=profile)
+
+
 def load_stage2_config(
     *,
     env_file: str | Path | None,
@@ -87,6 +113,7 @@ def load_stage2_config(
             settings_path,
             repo_root=root,
         ),
+        prompt=load_prompt_settings(settings_path),
         tree=load_tree_settings(settings_path),
         settings_path=settings_path,
     )

@@ -13,7 +13,8 @@ from typing import Any
 
 from dotenv import dotenv_values
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
+SUPPORTED_SCHEMA_VERSIONS = {1, 2}
 REQUIRED_NODE_FILES = (
     "prompt.md",
     "response.md",
@@ -119,6 +120,13 @@ def compact_validation(report: dict[str, Any]) -> dict[str, Any]:
         category = "execution"
     else:
         category = "prediction_or_execution"
+    predictions = [fold.get("prediction") for fold in report.get("folds", [])]
+    prediction_vector_sha256 = None
+    if predictions and all(value is not None for value in predictions):
+        encoded = json.dumps(
+            predictions, separators=(",", ":"), allow_nan=False
+        ).encode("utf-8")
+        prediction_vector_sha256 = sha256_bytes(encoded)
     return {
         "split": "validation",
         "status": report.get("status"),
@@ -131,6 +139,7 @@ def compact_validation(report: dict[str, Any]) -> dict[str, Any]:
             float(fold.get("execution_seconds") or 0.0)
             for fold in report.get("folds", [])
         ),
+        "prediction_vector_sha256": prediction_vector_sha256,
         "error_category": category,
         "error_types": error_types[:3],
         "error_messages": messages[:3],
@@ -169,13 +178,31 @@ def validate_tree(tree_dir: str | Path, *, repo_root: str | Path | None = None) 
     if not tree_path.is_file():
         raise TreeValidationError("tree.json is missing")
     tree = read_json(tree_path)
-    if tree.get("schema_version") != SCHEMA_VERSION:
+    schema_version = tree.get("schema_version")
+    if schema_version not in SUPPORTED_SCHEMA_VERSIONS:
         raise TreeValidationError("unsupported tree schema version")
     if tree.get("task", {}).get("split") != "validation":
         raise TreeValidationError("tree task must use validation only")
     if tree.get("pilot_status") not in {"PASS", "BLOCKED"}:
         raise TreeValidationError("pilot is not complete")
     _reject_test_metrics(tree, tree_path)
+    if schema_version == 2:
+        prompt = tree.get("prompt", {})
+        if prompt.get("profile") != "era-v2":
+            raise TreeValidationError("schema v2 requires era-v2 prompt profile")
+        for relative_key, checksum_key in (
+            ("template_path", "template_sha256"),
+            ("data_overview_path", "data_overview_sha256"),
+        ):
+            relative = prompt.get(relative_key)
+            checksum = prompt.get(checksum_key)
+            if not isinstance(relative, str) or not isinstance(checksum, str):
+                raise TreeValidationError("schema v2 prompt metadata is incomplete")
+            path = directory / relative
+            if not path.is_file() or sha256_file(path) != checksum:
+                raise TreeValidationError(
+                    f"schema v2 prompt checksum mismatch: {relative}"
+                )
     branch_factor = tree.get("limits", {}).get("branch_factor")
     max_depth = tree.get("limits", {}).get("max_depth")
     if not isinstance(branch_factor, int) or not isinstance(max_depth, int):
@@ -207,11 +234,31 @@ def validate_tree(tree_dir: str | Path, *, repo_root: str | Path | None = None) 
             raise TreeValidationError(f"invalid status for {node_id}")
         if validation.get("split") != "validation":
             raise TreeValidationError(f"non-validation result in {node_id}")
+        if schema_version == 2:
+            expected_sample = None if node_id == "n000" else node_id
+            if node.get("sample_id") != expected_sample:
+                raise TreeValidationError(f"invalid sample_id for {node_id}")
+            if generation.get("prompt_profile") != "era-v2":
+                raise TreeValidationError(f"invalid prompt profile for {node_id}")
+            if generation.get("sample_id") != expected_sample:
+                raise TreeValidationError(
+                    f"generation sample_id mismatch for {node_id}"
+                )
+            if generation.get("data_overview_sha256") != tree["prompt"].get(
+                "data_overview_sha256"
+            ):
+                raise TreeValidationError(f"data overview mismatch for {node_id}")
         if status == "PASS":
             mae = validation.get("mae")
             score = validation.get("score")
             if not isinstance(mae, (int, float)) or score != -float(mae):
                 raise TreeValidationError(f"invalid MAE/score for {node_id}")
+            if schema_version == 2 and not isinstance(
+                validation.get("prediction_vector_sha256"), str
+            ):
+                raise TreeValidationError(
+                    f"successful schema v2 node has no prediction vector for {node_id}"
+                )
             if node_id == "n000" and not math.isclose(
                 float(mae), 6332.714285714285, rel_tol=0, abs_tol=1e-12
             ):
@@ -248,6 +295,54 @@ def validate_tree(tree_dir: str | Path, *, repo_root: str | Path | None = None) 
     summary = tree.get("summary", {})
     if summary.get("nodes") != len(nodes):
         raise TreeValidationError("tree summary node count mismatch")
+    if schema_version == 2:
+        validation_by_id = {
+            node["node_id"]: read_json(
+                directory / "nodes" / node["node_id"] / "validation.json"
+            )
+            for node in nodes
+        }
+        candidate_validations = [
+            validation_by_id[node["node_id"]]
+            for node in nodes
+            if node["node_id"] != tree.get("root_id")
+        ]
+        candidate_vectors = {
+            validation["prediction_vector_sha256"]
+            for validation in candidate_validations
+            if validation.get("prediction_vector_sha256")
+        }
+        first_level_vectors = {
+            validation_by_id[node["node_id"]].get("prediction_vector_sha256")
+            for node in nodes
+            if node.get("depth") == 1
+        }
+        first_level_vectors.discard(None)
+        candidate_maes = [
+            float(validation["mae"])
+            for validation in candidate_validations
+            if validation.get("mae") is not None
+        ]
+        best_candidate_mae = min(candidate_maes, default=None)
+        beats_baseline = (
+            best_candidate_mae is not None and best_candidate_mae < 6332.714285714285
+        )
+        ready = (
+            len(first_level_vectors) == branch_factor
+            and len(candidate_vectors) >= branch_factor
+            and beats_baseline
+        )
+        readiness = tree.get("readiness", {})
+        expected_readiness = {
+            "status": "READY" if ready else "NEEDS_REVISION",
+            "unique_first_level_prediction_vectors": len(first_level_vectors),
+            "unique_candidate_prediction_vectors": len(candidate_vectors),
+            "best_candidate_mae": best_candidate_mae,
+            "baseline_mae": 6332.714285714285,
+            "beats_baseline": beats_baseline,
+        }
+        if readiness != expected_readiness:
+            raise TreeValidationError("tree readiness summary is inconsistent")
     _scan_secrets(directory, _sensitive_values(root))
     manifest_path = directory / "manifest.json"
     if tree.get("frozen"):
@@ -299,7 +394,7 @@ def freeze_tree(
     atomic_write_json(
         destination / "manifest.json",
         {
-            "schema_version": SCHEMA_VERSION,
+            "schema_version": tree["schema_version"],
             "tree_id": tree["tree_id"],
             "created_at": utc_now(),
             "files": files,

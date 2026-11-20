@@ -7,8 +7,8 @@ from types import SimpleNamespace
 import pytest
 
 from nir_stage0.config import LLMConfig
-from nir_stage2.config import Stage2Config, TreeSettings
-from nir_stage2.pipeline import BASELINE_MAE, build_pilot
+from nir_stage2.config import PromptSettings, Stage2Config, TreeSettings
+from nir_stage2.pipeline import BASELINE_MAE, BuildInfrastructureError, build_pilot
 from nir_stage2.tree import (
     TreeValidationError,
     expected_schedule,
@@ -30,24 +30,26 @@ def _config(tmp_path: Path) -> Stage2Config:
             request_timeout=300,
             executor_image="fixture-image",
         ),
+        prompt=PromptSettings("era-v2"),
         tree=TreeSettings(3, 2, "validation", "mae", 3),
         settings_path=tmp_path / "stage2.toml",
     )
 
 
 class FakeCompletions:
-    def __init__(self):
+    def __init__(self, *, invalid_first: bool = False):
         self.calls = []
+        self.invalid_first = invalid_first
 
     def create(self, **kwargs):
         index = len(self.calls)
         self.calls.append(kwargs)
-        if index == 0:
+        if self.invalid_first and index == 0:
             content = "This response deliberately has no code block."
         else:
             content = (
-                "Use a deterministic persistence forecast.\n"
                 "```python\n"
+                '"""Use a deterministic persistence forecast."""\n'
                 "import json\n"
                 "from pathlib import Path\n"
                 "Path('working/prediction.json').write_text(json.dumps({'prediction': 1}))\n"
@@ -66,8 +68,8 @@ class FakeCompletions:
 
 
 class FakeClient:
-    def __init__(self):
-        self.completions = FakeCompletions()
+    def __init__(self, *, invalid_first: bool = False):
+        self.completions = FakeCompletions(invalid_first=invalid_first)
         self.chat = SimpleNamespace(completions=self.completions)
 
 
@@ -77,14 +79,19 @@ class FakeEvaluator:
 
     def __call__(self, program, dataset, *, image, artifact_root):
         self.calls.append(Path(program))
-        mae = BASELINE_MAE if Path(program).parent.name == "n000" else 1000.0
+        node_id = Path(program).parent.name
+        node_number = int(node_id[1:])
+        mae = BASELINE_MAE if node_id == "n000" else 1000.0 + node_number
         report = {
             "status": "PASS",
             "mae": mae,
             "total_weeks": 35,
             "successful_weeks": 35,
             "error_weeks": 0,
-            "folds": [{"execution_seconds": 0.01} for _ in range(35)],
+            "folds": [
+                {"execution_seconds": 0.01, "prediction": float(node_number)}
+                for _ in range(35)
+            ],
         }
         return report, Path(artifact_root) / "report.json"
 
@@ -114,22 +121,21 @@ def test_builds_resumes_validates_and_freezes_pilot(tmp_path):
 
     assert len(tree["nodes"]) == 13
     assert len(client.completions.calls) == 12
-    assert len(evaluator.calls) == 12  # root + 11 parseable candidates
-    assert tree["nodes"][1]["status"] == "GENERATION_ERROR"
-    assert [node["operator"] for node in tree["nodes"][4:7]] == ["debug"] * 3
-    assert (
-        "deliberately has no code block"
-        in (run_dir / "nodes/n004/prompt.md").read_text()
-    )
-    assert (
-        "No valid candidate program was extracted"
-        not in (run_dir / "nodes/n004/prompt.md").read_text()
-    )
+    assert len(evaluator.calls) == 13
+    assert all(node["status"] == "PASS" for node in tree["nodes"])
+    assert [node["operator"] for node in tree["nodes"][4:7]] == ["improve"] * 3
     assert tree["pilot_status"] == "PASS"
     assert (
         json.loads((run_dir / "nodes/n002/validation.json").read_text())["score"]
-        == -1000.0
+        == -1002.0
     )
+    assert tree["schema_version"] == 2
+    assert tree["prompt"]["profile"] == "era-v2"
+    assert tree["nodes"][1]["sample_id"] == "n001"
+    assert (run_dir / "data_overview.json").is_file()
+    assert tree["readiness"]["status"] == "READY"
+    assert tree["readiness"]["unique_first_level_prediction_vectors"] == 3
+    assert tree["readiness"]["unique_candidate_prediction_vectors"] == 12
     assert "987654" not in (run_dir / "nodes/n002/prompt.md").read_text()
     validate_tree(run_dir, repo_root=tmp_path)
 
@@ -161,6 +167,70 @@ def test_builds_resumes_validates_and_freezes_pilot(tmp_path):
             destination_root=tmp_path / "data/stage2/trees",
             repo_root=tmp_path,
         )
+
+
+def test_failed_parent_is_expanded_with_debug(tmp_path):
+    tree, run_dir = build_pilot(
+        _config(tmp_path),
+        tree_id="qwen-pilot-debug",
+        artifact_root=tmp_path / "artifacts",
+        client=FakeClient(invalid_first=True),
+        evaluator=FakeEvaluator(),
+        progress=lambda message: None,
+    )
+
+    assert tree["nodes"][1]["status"] == "GENERATION_ERROR"
+    assert [node["operator"] for node in tree["nodes"][4:7]] == ["debug"] * 3
+    debug_prompt = (run_dir / "nodes/n004/prompt.md").read_text()
+    assert "deliberately has no code block" in debug_prompt
+    assert "No valid candidate program was extracted" not in debug_prompt
+    assert tree["readiness"]["status"] == "NEEDS_REVISION"
+    validate_tree(run_dir, repo_root=tmp_path)
+
+
+def test_validator_remains_compatible_with_schema_v1_tree(tmp_path):
+    _, run_dir = build_pilot(
+        _config(tmp_path),
+        tree_id="qwen-schema-v1-fixture",
+        artifact_root=tmp_path / "artifacts",
+        client=FakeClient(),
+        evaluator=FakeEvaluator(),
+        progress=lambda message: None,
+    )
+    tree_path = run_dir / "tree.json"
+    tree = json.loads(tree_path.read_text())
+    tree["schema_version"] = 1
+    tree.pop("prompt")
+    tree.pop("readiness")
+    for node in tree["nodes"]:
+        node.pop("sample_id")
+    tree_path.write_text(json.dumps(tree))
+
+    assert validate_tree(run_dir, repo_root=tmp_path)["schema_version"] == 1
+
+
+def test_resume_refuses_to_overwrite_changed_prompt_template(tmp_path):
+    _, run_dir = build_pilot(
+        _config(tmp_path),
+        tree_id="qwen-checkpoint-template",
+        artifact_root=tmp_path / "artifacts",
+        client=FakeClient(),
+        evaluator=FakeEvaluator(),
+        progress=lambda message: None,
+    )
+    template_path = run_dir / "prompt_template.md"
+    template_path.write_text("tampered\n")
+
+    with pytest.raises(BuildInfrastructureError, match="prompt template changed"):
+        build_pilot(
+            _config(tmp_path),
+            tree_id="qwen-checkpoint-template",
+            artifact_root=tmp_path / "artifacts",
+            client=FakeClient(),
+            evaluator=FakeEvaluator(),
+            progress=lambda message: None,
+        )
+    assert template_path.read_text() == "tampered\n"
 
 
 def test_validator_detects_tampering_and_secret_leak(tmp_path):

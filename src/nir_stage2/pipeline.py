@@ -20,7 +20,7 @@ from .generator import (
     parse_raw_generation,
     request_generation,
 )
-from .prompts import RESPONSE_CONTRACT, TASK_CONTRACT, build_prompt
+from .prompts import build_data_overview, build_prompt, prompt_template
 from .tree import (
     SCHEMA_VERSION,
     atomic_write_json,
@@ -56,11 +56,13 @@ def _node_entry(
     operator: str,
     status: str,
     schedule: list[dict[str, Any]],
+    sample_id: str | None,
 ) -> dict[str, Any]:
     node_id = specification["node_id"]
     return {
         **specification,
         "operator": operator,
+        "sample_id": sample_id,
         "status": status,
         "children": _node_children(schedule, node_id),
         "artifacts": {
@@ -86,7 +88,12 @@ def _upsert_node(tree: dict[str, Any], entry: dict[str, Any]) -> None:
     nodes.append(entry)
 
 
-def _initial_tree(config: Stage2Config, tree_id: str, schedule: list[dict]) -> dict:
+def _initial_tree(
+    config: Stage2Config,
+    tree_id: str,
+    schedule: list[dict],
+    prompt_metadata: dict[str, Any],
+) -> dict:
     return {
         "schema_version": SCHEMA_VERSION,
         "tree_id": tree_id,
@@ -111,6 +118,7 @@ def _initial_tree(config: Stage2Config, tree_id: str, schedule: list[dict]) -> d
             "reasoning_effort": config.llm.reasoning_effort,
             "request_timeout": config.llm.request_timeout,
             "transport_attempts": config.tree.transport_attempts,
+            "prompt_profile": config.prompt.profile,
             "cost_usd": None,
             "comparison": {
                 "selected": config.llm.llm_model,
@@ -123,6 +131,7 @@ def _initial_tree(config: Stage2Config, tree_id: str, schedule: list[dict]) -> d
             "max_depth": config.tree.max_depth,
             "maximum_nodes": len(schedule),
         },
+        "prompt": prompt_metadata,
         "root_id": "n000",
         "node_order": [item["node_id"] for item in schedule],
         "nodes": [],
@@ -130,18 +139,22 @@ def _initial_tree(config: Stage2Config, tree_id: str, schedule: list[dict]) -> d
 
 
 def _load_or_initialize(
-    directory: Path, config: Stage2Config, tree_id: str, schedule: list[dict]
+    directory: Path,
+    config: Stage2Config,
+    tree_id: str,
+    schedule: list[dict],
+    prompt_metadata: dict[str, Any],
 ) -> dict:
     tree_path = directory / "tree.json"
     if not tree_path.exists():
-        tree = _initial_tree(config, tree_id, schedule)
+        tree = _initial_tree(config, tree_id, schedule, prompt_metadata)
         _save_tree(directory, tree)
         return tree
     tree = read_json(tree_path)
     if tree.get("frozen"):
         raise BuildInfrastructureError("a frozen tree cannot be resumed")
-    expected = _initial_tree(config, tree_id, schedule)
-    for key in ("tree_id", "task", "generator", "limits", "node_order"):
+    expected = _initial_tree(config, tree_id, schedule, prompt_metadata)
+    for key in ("tree_id", "task", "generator", "limits", "prompt", "node_order"):
         if tree.get(key) != expected[key]:
             raise BuildInfrastructureError(
                 f"existing checkpoint is incompatible with current {key}"
@@ -200,6 +213,7 @@ def _create_root(
     tree: dict[str, Any],
     schedule: list[dict[str, Any]],
     config: Stage2Config,
+    prompt_metadata: dict[str, Any],
     evaluator: Callable[..., tuple[dict, Path]],
 ) -> None:
     node_dir = run_dir / "nodes/n000"
@@ -226,6 +240,9 @@ def _create_root(
             "input_tokens": 0,
             "output_tokens": 0,
             "cost_usd": None,
+            "prompt_profile": config.prompt.profile,
+            "sample_id": None,
+            "data_overview_sha256": prompt_metadata["data_overview_sha256"],
             "prompt_sha256": sha256_file(node_dir / "prompt.md"),
             "response_sha256": sha256_file(node_dir / "response.md"),
             "code_sha256": sha256_file(candidate_path),
@@ -249,7 +266,13 @@ def _create_root(
         )
     _upsert_node(
         tree,
-        _node_entry(schedule[0], operator="root", status="PASS", schedule=schedule),
+        _node_entry(
+            schedule[0],
+            operator="root",
+            status="PASS",
+            schedule=schedule,
+            sample_id=None,
+        ),
     )
     _save_tree(run_dir, tree)
 
@@ -265,6 +288,8 @@ def _generate_node(
     specification: dict[str, Any],
     schedule: list[dict[str, Any]],
     config: Stage2Config,
+    data_overview: dict[str, Any],
+    prompt_metadata: dict[str, Any],
     client: Any,
     evaluator: Callable[..., tuple[dict, Path]],
 ) -> None:
@@ -279,11 +304,14 @@ def _generate_node(
     parent_code = (parent_dir / "candidate.py").read_text(encoding="utf-8")
     if parent["status"] == "GENERATION_ERROR":
         parent_code = ""
+    sample_id = node_id
     prompt = build_prompt(
+        profile=config.prompt.profile,
         operator=operator,
         parent_code=parent_code,
+        sample_id=sample_id,
+        data_overview=data_overview,
         parent_response=(parent_dir / "response.md").read_text(encoding="utf-8"),
-        child_index=specification["child_index"],
         parent_validation=parent_validation,
         error_messages=parent_validation.get("error_messages", []),
     )
@@ -351,6 +379,9 @@ def _generate_node(
                 "output_tokens": raw.output_tokens,
                 "finish_reason": raw.finish_reason,
                 "cost_usd": None,
+                "prompt_profile": config.prompt.profile,
+                "sample_id": sample_id,
+                "data_overview_sha256": prompt_metadata["data_overview_sha256"],
                 "error_category": category,
                 "error_type": type(exc).__name__,
                 "error_message": str(exc),
@@ -375,6 +406,9 @@ def _generate_node(
                 "output_tokens": raw.output_tokens,
                 "finish_reason": raw.finish_reason,
                 "cost_usd": None,
+                "prompt_profile": config.prompt.profile,
+                "sample_id": sample_id,
+                "data_overview_sha256": prompt_metadata["data_overview_sha256"],
                 "plan": plan,
                 "prompt_sha256": sha256_file(prompt_path),
                 "response_sha256": sha256_file(response_path),
@@ -411,6 +445,7 @@ def _generate_node(
             operator=operator,
             status=status,
             schedule=schedule,
+            sample_id=sample_id,
         ),
     )
     _save_tree(run_dir, tree)
@@ -435,14 +470,48 @@ def build_pilot(
     schedule = expected_schedule(config.tree.branch_factor, config.tree.max_depth)
     run_dir = Path(artifact_root).resolve() / tree_id
     run_dir.mkdir(parents=True, exist_ok=True)
-    _write_text(
-        run_dir / "prompt_template.md",
-        f"# Task contract\n\n{TASK_CONTRACT}\n\n# Response contract\n\n{RESPONSE_CONTRACT}\n",
+    dataset = load_verified_dataset(DATA_PATH)
+    data_overview = build_data_overview(dataset)
+    data_overview_path = run_dir / "data_overview.json"
+    if data_overview_path.exists():
+        if read_json(data_overview_path) != data_overview:
+            raise BuildInfrastructureError("checkpoint data overview changed")
+    else:
+        atomic_write_json(data_overview_path, data_overview)
+    template_path = run_dir / "prompt_template.md"
+    template = prompt_template(
+        profile=config.prompt.profile,
+        data_overview=data_overview,
     )
-    tree = _load_or_initialize(run_dir, config, tree_id, schedule)
+    if template_path.exists():
+        if template_path.read_text(encoding="utf-8") != template:
+            raise BuildInfrastructureError("checkpoint prompt template changed")
+    else:
+        _write_text(template_path, template)
+    prompt_metadata = {
+        "profile": config.prompt.profile,
+        "template_path": "prompt_template.md",
+        "template_sha256": sha256_file(template_path),
+        "data_overview_path": "data_overview.json",
+        "data_overview_sha256": sha256_file(data_overview_path),
+    }
+    tree = _load_or_initialize(
+        run_dir,
+        config,
+        tree_id,
+        schedule,
+        prompt_metadata,
+    )
     if not any(node["node_id"] == "n000" for node in tree["nodes"]):
         progress("[n000] evaluating Stage 1 baseline")
-        _create_root(run_dir, tree, schedule, config, evaluator)
+        _create_root(
+            run_dir,
+            tree,
+            schedule,
+            config,
+            prompt_metadata,
+            evaluator,
+        )
     else:
         progress("[n000] checkpoint reused")
 
@@ -468,6 +537,8 @@ def build_pilot(
             specification,
             schedule,
             config,
+            data_overview,
+            prompt_metadata,
             resolved_client,
             evaluator,
         )
@@ -487,6 +558,50 @@ def build_pilot(
         ),
         "execution_errors": sum(
             node["status"] == "EXECUTION_ERROR" for node in tree["nodes"]
+        ),
+    }
+    candidate_validations = [
+        read_json(run_dir / "nodes" / node["node_id"] / "validation.json")
+        for node in tree["nodes"]
+        if node["node_id"] != "n000"
+    ]
+    vector_hashes = {
+        validation["prediction_vector_sha256"]
+        for validation in candidate_validations
+        if validation.get("prediction_vector_sha256")
+    }
+    first_level_ids = [
+        specification["node_id"]
+        for specification in schedule
+        if specification["depth"] == 1
+    ]
+    first_level_vector_hashes = {
+        read_json(run_dir / "nodes" / node_id / "validation.json").get(
+            "prediction_vector_sha256"
+        )
+        for node_id in first_level_ids
+    }
+    first_level_vector_hashes.discard(None)
+    candidate_maes = [
+        float(validation["mae"])
+        for validation in candidate_validations
+        if validation.get("mae") is not None
+    ]
+    best_candidate_mae = min(candidate_maes, default=None)
+    ready = (
+        len(first_level_vector_hashes) == config.tree.branch_factor
+        and len(vector_hashes) >= config.tree.branch_factor
+        and best_candidate_mae is not None
+        and best_candidate_mae < BASELINE_MAE
+    )
+    tree["readiness"] = {
+        "status": "READY" if ready else "NEEDS_REVISION",
+        "unique_first_level_prediction_vectors": len(first_level_vector_hashes),
+        "unique_candidate_prediction_vectors": len(vector_hashes),
+        "best_candidate_mae": best_candidate_mae,
+        "baseline_mae": BASELINE_MAE,
+        "beats_baseline": (
+            best_candidate_mae is not None and best_candidate_mae < BASELINE_MAE
         ),
     }
     _save_tree(run_dir, tree)

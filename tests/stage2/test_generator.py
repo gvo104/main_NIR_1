@@ -46,7 +46,7 @@ def test_sends_expected_openai_compatible_request_and_parses_code():
     class Completions:
         def create(self, **kwargs):
             captured.update(kwargs)
-            return _response("Use persistence.\n```python\nprint('ok')\n```")
+            return _response('```python\n"""Use persistence."""\nprint(\'ok\')\n```')
 
     client = SimpleNamespace(chat=SimpleNamespace(completions=Completions()))
     result = generate_candidate(client, _config(), "prompt", attempts=3)
@@ -57,6 +57,7 @@ def test_sends_expected_openai_compatible_request_and_parses_code():
     assert captured["temperature"] == 0.7
     assert captured["reasoning_effort"] == "low"
     assert result.input_tokens == 10 and result.output_tokens == 20
+    assert result.plan == "Use persistence."
     assert "print" in result.code
 
 
@@ -68,8 +69,11 @@ def test_rejects_response_without_plan_and_code():
 @pytest.mark.parametrize(
     "content",
     [
-        "Plan.\n```python\nprint(1)\n```\n```python\nprint(2)\n```",
-        "Plan.\n```python\nprint(1)\n```\nextra text",
+        '```python\n"""one"""\nprint(1)\n```\n```python\nprint(2)\n```',
+        '```python\n"""one"""\nprint(1)\n```\nextra text',
+        'Plan.\n```python\n"""one"""\nprint(1)\n```',
+        "```python\nprint(1)\n```",
+        '```python\n"""broken"""\nif\n```',
     ],
 )
 def test_requires_exactly_one_final_code_block(content):
