@@ -8,8 +8,14 @@ from types import SimpleNamespace
 import pytest
 
 from nir_stage0.config import LLMConfig
+from nir_stage2.analysis import analyze_tree
 from nir_stage2.config import PromptSettings, Stage2Config, TreeSettings
-from nir_stage2.pipeline import BASELINE_MAE, BuildInfrastructureError, build_pilot
+from nir_stage2.pipeline import (
+    BASELINE_MAE,
+    BuildInfrastructureError,
+    build_pilot,
+    build_tree,
+)
 from nir_stage2.tree import (
     TreeValidationError,
     expected_schedule,
@@ -18,7 +24,9 @@ from nir_stage2.tree import (
 )
 
 
-def _config(tmp_path: Path) -> Stage2Config:
+def _config(
+    tmp_path: Path, *, branch_factor: int = 3, max_depth: int = 2
+) -> Stage2Config:
     return Stage2Config(
         llm=LLMConfig(
             api_token="fixture-token",
@@ -32,7 +40,7 @@ def _config(tmp_path: Path) -> Stage2Config:
             executor_image="fixture-image",
         ),
         prompt=PromptSettings("era-v2"),
-        tree=TreeSettings(3, 2, "validation", "mae", 3),
+        tree=TreeSettings(branch_factor, max_depth, "validation", "mae", 3),
         settings_path=tmp_path / "stage2.toml",
     )
 
@@ -105,6 +113,65 @@ def test_expected_schedule_is_breadth_first():
     assert [item["parent_id"] for item in schedule[4:7]] == ["n001"] * 3
     assert [item["parent_id"] for item in schedule[7:10]] == ["n002"] * 3
     assert [item["parent_id"] for item in schedule[10:13]] == ["n003"] * 3
+
+
+def test_expected_schedule_supports_binary_depth_five_tree():
+    schedule = expected_schedule(2, 5)
+
+    assert len(schedule) == 63
+    assert [item["node_id"] for item in schedule] == [
+        f"n{index:03d}" for index in range(63)
+    ]
+    assert [sum(item["depth"] == depth for item in schedule) for depth in range(6)] == [
+        1,
+        2,
+        4,
+        8,
+        16,
+        32,
+    ]
+    assert max(item["depth"] for item in schedule) == 5
+
+
+def test_builds_and_validates_configurable_deep_tree(tmp_path):
+    client = FakeClient()
+    evaluator = FakeEvaluator()
+
+    tree, run_dir = build_tree(
+        _config(tmp_path, branch_factor=2, max_depth=5),
+        tree_id="qwen-main-era-v2-001",
+        artifact_root=tmp_path / "artifacts",
+        client=client,
+        evaluator=evaluator,
+        progress=lambda message: None,
+    )
+
+    assert len(tree["nodes"]) == 63
+    assert len(client.completions.calls) == 62
+    assert len(evaluator.calls) == 63
+    assert tree["limits"] == {
+        "branch_factor": 2,
+        "max_depth": 5,
+        "maximum_nodes": 63,
+    }
+    assert tree["node_order"] == [f"n{index:03d}" for index in range(63)]
+    assert validate_tree(run_dir, repo_root=tmp_path)["tree_id"] == tree["tree_id"]
+    analysis = analyze_tree(run_dir, repo_root=tmp_path)
+    assert analysis["successful_candidates"] == 62
+    assert analysis["unique_prediction_vectors"] == 62
+    assert analysis["successful_max_depth_by_root_subtree"] == {
+        "n001": 16,
+        "n002": 16,
+    }
+    assert analysis["diagnostic"]["status"] == "PASS"
+    assert (run_dir / "analysis.json").is_file()
+    frozen = freeze_tree(
+        run_dir,
+        destination_root=tmp_path / "data/stage2/trees",
+        repo_root=tmp_path,
+    )
+    assert (frozen / "analysis.json").is_file()
+    assert validate_tree(frozen, repo_root=tmp_path)["frozen"] is True
 
 
 def test_builds_resumes_validates_and_freezes_pilot(tmp_path):
@@ -313,6 +380,27 @@ def test_resume_rejects_changed_generator_provenance(tmp_path, llm_changes):
         build_pilot(
             changed,
             tree_id="checkpoint-provenance",
+            artifact_root=tmp_path / "artifacts",
+            client=FakeClient(),
+            evaluator=FakeEvaluator(),
+            progress=lambda message: None,
+        )
+
+
+def test_resume_rejects_changed_tree_limits(tmp_path):
+    build_tree(
+        _config(tmp_path),
+        tree_id="checkpoint-tree-limits",
+        artifact_root=tmp_path / "artifacts",
+        client=FakeClient(),
+        evaluator=FakeEvaluator(),
+        progress=lambda message: None,
+    )
+
+    with pytest.raises(BuildInfrastructureError, match="limits"):
+        build_tree(
+            _config(tmp_path, branch_factor=2, max_depth=5),
+            tree_id="checkpoint-tree-limits",
             artifact_root=tmp_path / "artifacts",
             client=FakeClient(),
             evaluator=FakeEvaluator(),

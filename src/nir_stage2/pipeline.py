@@ -1,4 +1,4 @@
-"""Resumable breadth-first construction of the Qwen pilot tree."""
+"""Resumable breadth-first construction of fixed candidate trees."""
 
 from __future__ import annotations
 
@@ -457,7 +457,7 @@ def _generate_node(
     _save_tree(run_dir, tree)
 
 
-def build_pilot(
+def build_tree(
     config: Stage2Config,
     *,
     tree_id: str,
@@ -467,10 +467,6 @@ def build_pilot(
     progress: Callable[[str], None] = print,
 ) -> tuple[dict[str, Any], Path]:
     validate_tree_id(tree_id)
-    if config.tree.branch_factor != 3 or config.tree.max_depth != 2:
-        raise BuildInfrastructureError(
-            "the stage 2 pilot requires branch_factor=3 and max_depth=2"
-        )
     if not DATA_PATH.is_file() or not BASELINE_PATH.is_file():
         raise BuildInfrastructureError("stage 1 data or baseline is missing")
     schedule = expected_schedule(config.tree.branch_factor, config.tree.max_depth)
@@ -612,3 +608,24 @@ def build_pilot(
     }
     _save_tree(run_dir, tree)
     return tree, run_dir
+
+
+def build_pilot(
+    config: Stage2Config,
+    *,
+    tree_id: str,
+    artifact_root: str | Path = ROOT / "artifacts/stage2/runs",
+    client: Any | None = None,
+    evaluator: Callable[..., tuple[dict, Path]] = evaluate_validation,
+    progress: Callable[[str], None] = print,
+) -> tuple[dict[str, Any], Path]:
+    """Backward-compatible wrapper for existing pilot callers."""
+
+    return build_tree(
+        config,
+        tree_id=tree_id,
+        artifact_root=artifact_root,
+        client=client,
+        evaluator=evaluator,
+        progress=progress,
+    )

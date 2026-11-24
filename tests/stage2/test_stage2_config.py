@@ -51,6 +51,28 @@ def test_loads_stage2_settings_and_secrets_separately(tmp_path):
     assert "secret" not in repr(config.llm)
 
 
+def test_loads_main_tree_profile(tmp_path):
+    env = tmp_path / ".env"
+    env.write_text(
+        "router_ai_token=secret\n"
+        "router_ai_adress=https://routerai.ru/api/v1\n"
+    )
+
+    config = load_stage2_config(
+        env_file=env,
+        settings_file=ROOT / "config/stage2-main.toml",
+        repo_root=ROOT,
+    )
+
+    assert config.llm.provider == "routerai"
+    assert config.llm.llm_model == "qwen/qwen3.8-27b"
+    assert config.llm.reasoning_api == "object"
+    assert config.prompt.profile == "era-v2"
+    assert config.tree.branch_factor == 2
+    assert config.tree.max_depth == 5
+    assert config.tree.maximum_nodes == 63
+
+
 @pytest.mark.parametrize("tree_id", ["Pilot", "pilot_1", "../pilot", ""])
 def test_rejects_unsafe_tree_id(tree_id):
     with pytest.raises(ConfigError):

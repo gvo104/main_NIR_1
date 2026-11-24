@@ -8,8 +8,9 @@ from pathlib import Path
 
 from nir_stage1.prepare import ROOT
 
+from .analysis import analyze_tree
 from .config import load_stage2_config
-from .pipeline import build_pilot
+from .pipeline import build_tree
 from .tree import freeze_tree, validate_tree
 
 
@@ -25,6 +26,8 @@ def _parser() -> argparse.ArgumentParser:
     )
     validate = subparsers.add_parser("validate")
     validate.add_argument("tree", type=Path)
+    analyze = subparsers.add_parser("analyze")
+    analyze.add_argument("tree", type=Path)
     freeze = subparsers.add_parser("freeze")
     freeze.add_argument("tree", type=Path)
     freeze.add_argument(
@@ -41,7 +44,7 @@ def main() -> None:
             settings_file=args.config,
             repo_root=ROOT,
         )
-        tree, path = build_pilot(
+        tree, path = build_tree(
             config,
             tree_id=args.tree_id,
             artifact_root=args.artifact_root,
@@ -67,6 +70,14 @@ def main() -> None:
                     "valid": True,
                 },
                 ensure_ascii=False,
+            )
+        )
+    elif args.command == "analyze":
+        print(
+            json.dumps(
+                analyze_tree(args.tree, repo_root=ROOT),
+                ensure_ascii=False,
+                indent=2,
             )
         )
     else:
