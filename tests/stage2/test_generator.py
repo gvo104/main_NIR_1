@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 from types import SimpleNamespace
 
 import httpx
@@ -14,6 +15,7 @@ from nir_stage2.generator import (
     TransportExhaustedError,
     generate_candidate,
     parse_candidate_response,
+    request_generation,
 )
 
 
@@ -64,6 +66,52 @@ def test_sends_expected_openai_compatible_request_and_parses_code():
     assert result.reasoning_tokens == 7
     assert result.plan == "Use persistence."
     assert "print" in result.code
+
+
+def test_json_mode_is_serialized_by_openai_sdk_without_live_request():
+    captured = {}
+
+    def handle(request):
+        captured.update(json.loads(request.content))
+        return httpx.Response(
+            200,
+            json={
+                "id": "fixture",
+                "object": "chat.completion",
+                "created": 0,
+                "model": "served-qwen",
+                "choices": [
+                    {
+                        "index": 0,
+                        "finish_reason": "stop",
+                        "message": {
+                            "role": "assistant",
+                            "content": '{"directions": []}',
+                        },
+                    }
+                ],
+            },
+        )
+
+    with openai.OpenAI(
+        api_key="fixture",
+        base_url="https://fixture.invalid/v1",
+        http_client=httpx.Client(transport=httpx.MockTransport(handle)),
+        max_retries=0,
+    ) as client:
+        result = request_generation(
+            client,
+            _config(),
+            "Return a JSON object",
+            attempts=1,
+            response_format={"type": "json_object"},
+        )
+    assert captured["response_format"] == {"type": "json_object"}
+    assert captured["model"] == "qwen3.8-27b"
+    assert captured["max_tokens"] == 32768
+    assert captured["reasoning_effort"] == "low"
+    assert captured["messages"] == [{"role": "user", "content": "Return a JSON object"}]
+    assert result.response == '{"directions": []}'
 
 
 def test_rejects_response_without_plan_and_code():

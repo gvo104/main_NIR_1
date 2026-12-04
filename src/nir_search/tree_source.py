@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from types import MappingProxyType
 from typing import Mapping
@@ -11,6 +11,7 @@ from typing import Mapping
 from nir_stage2.tree import read_json, sha256_file, validate_tree
 
 from .models import ObservedNode
+from nir_stage2.resources import RequestUsage
 
 
 @dataclass(frozen=True)
@@ -33,6 +34,10 @@ class TreeSource:
     nodes: Mapping[str, StoredNode]
     manifest_sha256: str
     provenance: dict
+    planning_usage: Mapping[str, tuple[RequestUsage, ...]] = field(default_factory=dict)
+    generation_usage: Mapping[str, tuple[RequestUsage, ...]] = field(
+        default_factory=dict
+    )
 
     def observation(self, node_id: str, discovery_index: int) -> ObservedNode:
         node = self.nodes[node_id]
@@ -105,6 +110,25 @@ def load_tree(path: str | Path) -> TreeSource:
         "prompt": tree.get("prompt"),
         "limits": tree["limits"],
     }
+    generation_usage = {
+        nid: (
+            RequestUsage.from_record(
+                read_json(directory / "nodes" / nid / "generation.json")
+            ),
+        )
+        for nid in nodes
+        if nid != tree["root_id"]
+    }
+    planning_usage = {}
+    if tree["schema_version"] == 4:
+        from nir_stage2.planning import packet_usage
+
+        provenance["planning"] = tree["planning"]
+        planning_usage = {
+            nid: packet_usage(directory, nid)
+            for nid, node in nodes.items()
+            if node.children
+        }
     return TreeSource(
         tree["tree_id"],
         tree["root_id"],
@@ -113,6 +137,8 @@ def load_tree(path: str | Path) -> TreeSource:
         MappingProxyType(nodes),
         sha256_file(directory / "manifest.json"),
         provenance,
+        MappingProxyType(planning_usage),
+        MappingProxyType(generation_usage),
     )
 
 

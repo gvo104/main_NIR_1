@@ -1,0 +1,578 @@
+"""One durable direction packet per parent, created before any sibling result."""
+
+from __future__ import annotations
+
+import json
+import re
+import time
+from dataclasses import asdict, replace
+from pathlib import Path
+
+from .config import PlannerSettings
+from .planner_prompts import (
+    PLANNER_INSTRUCTION,
+    SUPPORTED_PLANNER_INSTRUCTIONS,
+    build_planner_prompt,
+)
+from .resources import RequestUsage, resource_groups
+from .tree import (
+    atomic_write_json,
+    read_json,
+    sha256_bytes,
+    sha256_file,
+    _reject_test_metrics,
+)
+
+PROFILE = "era-v3-planned"
+FIELDS = {"title", "hypothesis", "rationale", "implementation_instructions"}
+
+
+class PlanningError(RuntimeError):
+    """Planning stopped before a code candidate was requested."""
+
+
+def canonical_hash(value) -> str:
+    return sha256_bytes(
+        json.dumps(
+            value,
+            sort_keys=True,
+            ensure_ascii=False,
+            separators=(",", ":"),
+            allow_nan=False,
+        ).encode()
+    )
+
+
+def write_text(path: Path, text: str):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = path.with_name(f".{path.name}.tmp")
+    temporary.write_text(text, encoding="utf-8")
+    temporary.replace(path)
+
+
+def parse_directions(content: str | None, *, count: int, parent_id: str) -> list[dict]:
+    if not content or not content.strip():
+        raise ValueError(
+            "reasoning_budget_exhausted: planner returned no final content"
+        )
+    # Accept only one complete outer JSON fence; never extract an arbitrary
+    # JSON fragment from prose or from several competing blocks.
+    fenced = re.fullmatch(
+        r"\s*```(?:json)?[ \t]*\r?\n(.*?)\r?\n```\s*",
+        content,
+        re.DOTALL | re.IGNORECASE,
+    )
+    if fenced:
+        content = fenced[1]
+
+    def unique_object(pairs):
+        result = {}
+        for key, value in pairs:
+            if key in result:
+                raise ValueError("duplicate JSON key")
+            result[key] = value
+        return result
+
+    payload = json.loads(content, object_pairs_hook=unique_object)
+    if not isinstance(payload, dict) or set(payload) != {"directions"}:
+        raise ValueError("planner must return a directions object")
+    items = payload["directions"]
+    if not isinstance(items, list) or len(items) != count:
+        raise ValueError(f"planner must return exactly {count} directions")
+    directions, seen = [], set()
+    for index, item in enumerate(items):
+        if not isinstance(item, dict) or set(item) != FIELDS:
+            raise ValueError("invalid direction fields")
+        for key, value in item.items():
+            if (
+                not isinstance(value, str)
+                or not value.strip()
+                or len(value) > (120 if key == "title" else 3000)
+            ):
+                raise ValueError(f"invalid direction {key}")
+        normalized = tuple(
+            " ".join(item[k].casefold().split())
+            for k in ("hypothesis", "implementation_instructions")
+        )
+        if normalized in seen:
+            raise ValueError("duplicate planner directions")
+        seen.add(normalized)
+        directions.append(
+            {
+                "direction_id": f"{parent_id}-d{index:03d}",
+                **{key: item[key].strip() for key in sorted(FIELDS)},
+            }
+        )
+    return directions
+
+
+def planner_protocol(config) -> dict:
+    if config.planner is None:
+        raise PlanningError("planned profile requires planner settings")
+    return {
+        "profile": PROFILE,
+        "settings": asdict(config.planner),
+        "provider": config.llm.provider,
+        "model": config.llm.llm_model,
+        "reasoning_api": config.llm.reasoning_api,
+        "transport_attempts": config.tree.transport_attempts,
+        "template_path": "planner_template.md",
+        "template_sha256": sha256_bytes(PLANNER_INSTRUCTION.encode()),
+    }
+
+
+def history_for_parent(directory: Path, tree: dict, parent_id: str) -> list[dict]:
+    settings = PlannerSettings(**tree["planning"]["settings"])
+    nodes = {node["node_id"]: node for node in tree["nodes"]}
+    history = []
+    current = parent_id
+    while current is not None and len(history) < settings.history_max_nodes:
+        node = nodes[current]
+        node_dir = directory / "nodes" / current
+        generation = read_json(node_dir / "generation.json")
+        validation = read_json(node_dir / "validation.json")
+        assigned = generation.get("direction", {})
+        parts = [
+            x
+            for x in (
+                assigned.get("hypothesis"),
+                generation.get("plan"),
+                "Stage 1 persistence baseline" if node["parent_id"] is None else None,
+            )
+            if x
+        ]
+        share = max(
+            1,
+            (settings.history_entry_max_chars - 3 * max(0, len(parts) - 1))
+            // max(1, len(parts)),
+        )
+        summary = " | ".join(x[:share] for x in parts)
+        history.append(
+            {
+                "node_id": current,
+                "status": node["status"],
+                "mae": validation.get("mae"),
+                "summary": summary[: settings.history_entry_max_chars],
+            }
+        )
+        current = node["parent_id"]
+    return list(reversed(history))
+
+
+def planner_prompt(directory: Path, tree: dict, parent_id: str) -> str:
+    node_dir = directory / "nodes" / parent_id
+    node = next(n for n in tree["nodes"] if n["node_id"] == parent_id)
+    return build_planner_prompt(
+        overview=read_json(directory / "data_overview.json"),
+        parent_code=(
+            (node_dir / "candidate.py").read_text(encoding="utf-8")
+            if node["status"] != "GENERATION_ERROR"
+            else ""
+        ),
+        parent_response=(node_dir / "response.md").read_text(encoding="utf-8"),
+        validation=read_json(node_dir / "validation.json"),
+        history=history_for_parent(directory, tree, parent_id),
+        count=tree["limits"]["branch_factor"],
+        instruction=(directory / "planner_template.md").read_text(encoding="utf-8"),
+    )
+
+
+def ensure_plan(
+    directory: Path, tree: dict, config, parent_id: str, client, *, retry=False
+) -> dict:
+    from .generator import (
+        APIRequestError,
+        RawGeneration,
+        TransportExhaustedError,
+        request_generation,
+    )
+
+    plan_dir = directory / "nodes" / parent_id / "planning"
+    plan_path = plan_dir / "plan.json"
+    prompt = planner_prompt(directory, tree, parent_id)
+    context_hash = sha256_bytes(prompt.encode())
+    protocol_hash = canonical_hash(tree["planning"])
+    packet = (
+        read_json(plan_path)
+        if plan_path.exists()
+        else {
+            "parent_id": parent_id,
+            "context_sha256": context_hash,
+            "protocol_sha256": protocol_hash,
+            "status": "RUNNING",
+            "directions": [],
+            "attempts": [],
+        }
+    )
+    if (
+        packet.get("context_sha256") != context_hash
+        or packet.get("protocol_sha256") != protocol_hash
+    ):
+        raise PlanningError(f"planner checkpoint changed for {parent_id}")
+    if packet["status"] == "PASS":
+        validate_packet(directory, tree, parent_id)
+        return packet
+    if packet["status"] == "ERROR" and not retry:
+        if reparse_saved_plan(plan_path, packet, count=config.tree.branch_factor):
+            validate_packet(directory, tree, parent_id)
+            return packet
+    if packet["status"] == "ERROR" and not retry:
+        raise PlanningError(
+            f"planner failed for {parent_id}; use --retry-planner {parent_id}"
+        )
+    if packet["status"] in {"ERROR", "TRANSPORT_ERROR"} or not packet["attempts"]:
+        packet["attempts"].append(
+            {
+                "directory": f"attempts/{len(packet['attempts']) + 1:04d}",
+                "response_format": {"type": "json_object"},
+            }
+        )
+    packet["status"] = "RUNNING"
+    atomic_write_json(plan_path, packet)
+    entry = packet["attempts"][-1]
+    attempt_dir = plan_dir / entry["directory"]
+    write_text(attempt_dir / "prompt.md", prompt)
+    raw_path = attempt_dir / "raw_generation.json"
+    llm = replace(
+        config.llm,
+        aide_max_tokens=config.planner.max_tokens,
+        temperature=config.planner.temperature,
+        reasoning_effort=config.planner.reasoning_effort,
+        request_timeout=config.planner.request_timeout,
+    )
+    if raw_path.exists():
+        raw = RawGeneration(**read_json(raw_path))
+    else:
+        started = time.monotonic()
+        try:
+            raw = request_generation(
+                client,
+                llm,
+                prompt,
+                attempts=config.tree.transport_attempts,
+                response_format=entry.get("response_format"),
+            )
+        except (TransportExhaustedError, APIRequestError) as exc:
+            # HTTP attempts without a model response have no reliable token usage.
+            write_text(attempt_dir / "response.md", "")
+            atomic_write_json(
+                attempt_dir / "result.json",
+                {
+                    "status": "TRANSPORT_ERROR",
+                    "error_type": type(exc).__name__,
+                    "error_category": (
+                        "transport"
+                        if isinstance(exc, TransportExhaustedError)
+                        else "api"
+                    ),
+                    "request_seconds": time.monotonic() - started,
+                    "input_tokens": None,
+                    "output_tokens": None,
+                    "reasoning_tokens": None,
+                    "response_format": entry.get("response_format"),
+                },
+            )
+            packet["status"] = (
+                "TRANSPORT_ERROR"
+                if isinstance(exc, TransportExhaustedError)
+                else "ERROR"
+            )
+            _save_attempt(plan_path, packet, attempt_dir)
+            raise PlanningError(
+                f"planner API failure for {parent_id}: {type(exc).__name__}"
+            ) from exc
+        atomic_write_json(raw_path, asdict(raw))
+    write_text(attempt_dir / "response.md", raw.response or "")
+    result = {
+        key: getattr(raw, key)
+        for key in (
+            "input_tokens",
+            "output_tokens",
+            "reasoning_tokens",
+            "request_seconds",
+            "finish_reason",
+            "response_model",
+        )
+    }
+    result["response_format"] = entry.get("response_format")
+    try:
+        if raw.finish_reason not in (None, "stop"):
+            raise ValueError("planner response did not finish normally")
+        directions = parse_directions(
+            raw.response, count=config.tree.branch_factor, parent_id=parent_id
+        )
+    except ValueError as exc:
+        if not raw.response or not raw.response.strip():
+            category = "reasoning_budget_exhausted"
+        elif raw.finish_reason == "length":
+            category = "output_truncated"
+        elif raw.finish_reason not in (None, "stop"):
+            category = "incomplete_response"
+        else:
+            category = "response_format"
+        result.update(
+            status="ERROR",
+            error_type=type(exc).__name__,
+            error_category=category,
+            message=str(exc),
+        )
+        packet.update(status="ERROR", directions=[])
+    else:
+        result["status"] = "PASS"
+        packet.update(status="PASS", directions=directions)
+    atomic_write_json(attempt_dir / "result.json", result)
+    _save_attempt(plan_path, packet, attempt_dir)
+    if packet["status"] != "PASS":
+        # Parser diagnostics are generated locally; do not print the model
+        # response or arbitrary provider messages in the terminal.
+        raise PlanningError(
+            f"invalid planner response for {parent_id} "
+            f"({result['error_category']}: {result['message']}); "
+            f"use --retry-planner {parent_id}"
+        )
+    return packet
+
+
+def _save_attempt(plan_path, packet, attempt_dir):
+    packet["attempts"][-1].update(
+        {
+            f"{name}_sha256": sha256_file(attempt_dir / filename)
+            for name, filename in (
+                ("prompt", "prompt.md"),
+                ("response", "response.md"),
+                ("result", "result.json"),
+            )
+        }
+    )
+    atomic_write_json(plan_path, packet)
+
+
+def reparse_saved_plan(plan_path: Path, packet: dict, *, count: int) -> bool:
+    """Recover a format-only failure locally, retaining the original validation.
+
+    No response is replaced, no model request is made and no new paid attempt
+    is added. Truly malformed answers still require explicit --retry-planner.
+    """
+    if not packet.get("attempts"):
+        return False
+    entry = packet["attempts"][-1]
+    if entry.get("directory") != f"attempts/{len(packet['attempts']):04d}":
+        raise PlanningError("invalid saved planner attempt path")
+    attempt = plan_path.parent / entry["directory"]
+    for name, filename in (
+        ("prompt", "prompt.md"),
+        ("response", "response.md"),
+        ("result", "result.json"),
+    ):
+        if sha256_file(attempt / filename) != entry.get(f"{name}_sha256"):
+            raise PlanningError(f"saved planning {name} checksum mismatch")
+    result = read_json(attempt / "result.json")
+    if result.get("error_category") != "response_format" or result.get(
+        "finish_reason"
+    ) not in (None, "stop"):
+        return False
+    try:
+        directions = parse_directions(
+            (attempt / "response.md").read_text(encoding="utf-8"),
+            count=count,
+            parent_id=packet["parent_id"],
+        )
+    except ValueError:
+        return False
+    previous = {
+        key: result[key]
+        for key in ("status", "error_type", "error_category", "message")
+        if key in result
+    }
+    result.setdefault("validation_history", []).append(previous)
+    result.update(status="PASS", local_reparse=True)
+    for key in ("error_type", "error_category", "message"):
+        result.pop(key, None)
+    atomic_write_json(attempt / "result.json", result)
+    packet.update(status="PASS", directions=directions)
+    _save_attempt(plan_path, packet, attempt)
+    return True
+
+
+def packet_usage(directory, parent_id):
+    plan_dir = directory / "nodes" / parent_id / "planning"
+    packet = read_json(plan_dir / "plan.json")
+    return tuple(
+        RequestUsage.from_record(read_json(plan_dir / a["directory"] / "result.json"))
+        for a in packet["attempts"]
+    )
+
+
+def validate_packet(directory: Path, tree: dict, parent_id: str) -> dict:
+    plan_dir = directory / "nodes" / parent_id / "planning"
+    packet = read_json(plan_dir / "plan.json")
+    _reject_test_metrics(packet, plan_dir / "plan.json")
+    expected_prompt = planner_prompt(directory, tree, parent_id)
+    if (
+        packet.get("parent_id") != parent_id
+        or packet.get("status") != "PASS"
+        or packet.get("context_sha256") != sha256_bytes(expected_prompt.encode())
+        or packet.get("protocol_sha256") != canonical_hash(tree["planning"])
+    ):
+        raise ValueError(f"invalid planning context for {parent_id}")
+    attempts = packet.get("attempts")
+    if not isinstance(attempts, list) or not attempts:
+        raise ValueError("missing planning attempts")
+    final = None
+    for index, entry in enumerate(attempts, 1):
+        if entry.get("directory") != f"attempts/{index:04d}":
+            raise ValueError("invalid planning attempt path")
+        attempt = plan_dir / entry["directory"]
+        for name, filename in (
+            ("prompt", "prompt.md"),
+            ("response", "response.md"),
+            ("result", "result.json"),
+        ):
+            if sha256_file(attempt / filename) != entry.get(f"{name}_sha256"):
+                raise ValueError(f"planning {name} checksum mismatch")
+        if (attempt / "prompt.md").read_text(encoding="utf-8") != expected_prompt:
+            raise ValueError("planning prompt changed between attempts")
+        final = read_json(attempt / "result.json")
+        response_format = entry.get("response_format")
+        if response_format not in (None, {"type": "json_object"}):
+            raise ValueError("unsupported saved planner response format")
+        if final.get("response_format") != response_format:
+            raise ValueError("planner request format metadata mismatch")
+        _reject_test_metrics(final, attempt / "result.json")
+        RequestUsage.from_record(final)
+        if index < len(attempts) and final.get("status") not in {
+            "ERROR",
+            "TRANSPORT_ERROR",
+        }:
+            raise ValueError("a successful packet was replanned")
+    if final.get("status") != "PASS":
+        raise ValueError("last planning attempt is not successful")
+    if final.get("finish_reason") not in (None, "stop"):
+        raise ValueError("last planning response is incomplete")
+    directions = parse_directions(
+        (attempt / "response.md").read_text(encoding="utf-8"),
+        count=tree["limits"]["branch_factor"],
+        parent_id=parent_id,
+    )
+    if directions != packet.get("directions"):
+        raise ValueError("directions do not match saved planner response")
+    return packet
+
+
+def tree_resources(directory: Path, tree: dict) -> dict:
+    planning, generation = [], []
+    for node in tree["nodes"]:
+        if node["children"]:
+            planning.extend(packet_usage(directory, node["node_id"]))
+        if node["parent_id"] is not None:
+            generation.append(
+                RequestUsage.from_record(
+                    read_json(directory / "nodes" / node["node_id"] / "generation.json")
+                )
+            )
+    return resource_groups(planning, generation)
+
+
+def validate_planning_tree(directory: Path, tree: dict):
+    metadata = tree.get("planning", {})
+    if (
+        metadata.get("profile") != PROFILE
+        or tree["generator"].get("prompt_profile") != PROFILE
+    ):
+        raise ValueError("missing planned generation metadata")
+    PlannerSettings(**metadata["settings"])
+    if (
+        metadata.get("provider") != tree["generator"]["provider"]
+        or metadata.get("model") != tree["generator"]["model"]
+        or metadata.get("reasoning_api") != tree["generator"]["reasoning_api"]
+        or metadata.get("transport_attempts") != tree["generator"]["transport_attempts"]
+    ):
+        raise ValueError("planner generator provenance mismatch")
+    if metadata.get("template_path") != "planner_template.md" or sha256_file(
+        directory / "planner_template.md"
+    ) != metadata.get("template_sha256"):
+        raise ValueError("planner template checksum mismatch")
+    packets = {}
+    for node in tree["nodes"]:
+        if node["children"]:
+            packets[node["node_id"]] = validate_packet(directory, tree, node["node_id"])
+    for node in tree["nodes"]:
+        if node["parent_id"] is None:
+            continue
+        parent_id = node["parent_id"]
+        direction = packets[parent_id]["directions"][node["child_index"]]
+        generation = read_json(
+            directory / "nodes" / node["node_id"] / "generation.json"
+        )
+        expected = direction_reference(directory, parent_id, direction)
+        if any(generation.get(k) != v for k, v in expected.items()):
+            raise ValueError(f"child direction mismatch for {node['node_id']}")
+        parent = next(n for n in tree["nodes"] if n["node_id"] == parent_id)
+        from .prompts import build_prompt, response_contract_for_template
+
+        parent_dir = directory / "nodes" / parent_id
+        validation = read_json(parent_dir / "validation.json")
+        prompt = build_prompt(
+            profile=PROFILE,
+            operator="improve" if parent["status"] == "PASS" else "debug",
+            parent_code=(
+                (parent_dir / "candidate.py").read_text(encoding="utf-8")
+                if parent["status"] != "GENERATION_ERROR"
+                else ""
+            ),
+            parent_response=(parent_dir / "response.md").read_text(encoding="utf-8"),
+            sample_id=node["node_id"],
+            data_overview=read_json(directory / "data_overview.json"),
+            parent_validation=validation,
+            error_messages=validation.get("error_messages", []),
+            direction=direction,
+            response_contract=response_contract_for_template(
+                (directory / "prompt_template.md").read_text(encoding="utf-8"),
+                profile=PROFILE,
+                data_overview=read_json(directory / "data_overview.json"),
+            ),
+        )
+        if (directory / "nodes" / node["node_id"] / "prompt.md").read_text(
+            encoding="utf-8"
+        ) != prompt:
+            raise ValueError("candidate prompt does not match assigned direction")
+    if tree.get("resources") != tree_resources(directory, tree):
+        raise ValueError("tree resource totals mismatch")
+
+
+def direction_reference(directory, parent_id, direction):
+    return {
+        "direction": direction,
+        "direction_sha256": canonical_hash(direction),
+        "planning_parent_id": parent_id,
+        "planning_sha256": sha256_file(
+            directory / "nodes" / parent_id / "planning/plan.json"
+        ),
+    }
+
+
+def validate_saved_nodes(directory: Path, tree: dict):
+    """Check completed checkpoint content before any new model request."""
+    for node in tree["nodes"]:
+        node_dir = directory / "nodes" / node["node_id"]
+        generation = read_json(node_dir / "generation.json")
+        for field, filename in (
+            ("prompt_sha256", "prompt.md"),
+            ("response_sha256", "response.md"),
+            ("code_sha256", "candidate.py"),
+        ):
+            if generation.get(field) != sha256_file(node_dir / filename):
+                raise PlanningError(
+                    f"checkpoint checksum mismatch for {node['node_id']}"
+                )
+        if node["parent_id"] is not None:
+            parent_id = node["parent_id"]
+            packet = validate_packet(directory, tree, parent_id)
+            direction = packet["directions"][node["child_index"]]
+            if any(
+                generation.get(k) != v
+                for k, v in direction_reference(directory, parent_id, direction).items()
+            ):
+                raise PlanningError(
+                    f"checkpoint direction mismatch for {node['node_id']}"
+                )

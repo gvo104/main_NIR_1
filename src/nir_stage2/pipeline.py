@@ -20,7 +20,13 @@ from .generator import (
     parse_raw_generation,
     request_generation,
 )
-from .prompts import build_data_overview, build_prompt, prompt_template
+from .prompts import (
+    build_data_overview,
+    build_prompt,
+    prompt_template,
+    response_contract_for_template,
+)
+from . import planning
 from .tree import (
     SCHEMA_VERSION,
     atomic_write_json,
@@ -94,8 +100,8 @@ def _initial_tree(
     schedule: list[dict],
     prompt_metadata: dict[str, Any],
 ) -> dict:
-    return {
-        "schema_version": SCHEMA_VERSION,
+    result = {
+        "schema_version": 4 if config.planner is not None else SCHEMA_VERSION,
         "tree_id": tree_id,
         "created_at": utc_now(),
         "frozen": False,
@@ -132,6 +138,9 @@ def _initial_tree(
         "node_order": [item["node_id"] for item in schedule],
         "nodes": [],
     }
+    if config.planner is not None:
+        result["planning"] = planning.planner_protocol(config)
+    return result
 
 
 def _load_or_initialize(
@@ -150,8 +159,23 @@ def _load_or_initialize(
     if tree.get("frozen"):
         raise BuildInfrastructureError("a frozen tree cannot be resumed")
     expected = _initial_tree(config, tree_id, schedule, prompt_metadata)
-    for key in ("tree_id", "task", "generator", "limits", "prompt", "node_order"):
-        if tree.get(key) != expected[key]:
+    if config.planner is not None:
+        # A known older prompt remains pinned for the entire existing run.
+        # The file is checked before loading; its hash must still match metadata.
+        expected["planning"]["template_sha256"] = sha256_file(
+            directory / "planner_template.md"
+        )
+    for key in (
+        "schema_version",
+        "tree_id",
+        "task",
+        "generator",
+        "limits",
+        "prompt",
+        "node_order",
+        "planning",
+    ):
+        if tree.get(key) != expected.get(key):
             raise BuildInfrastructureError(
                 f"existing checkpoint is incompatible with current {key}"
             )
@@ -292,6 +316,9 @@ def _generate_node(
     prompt_metadata: dict[str, Any],
     client: Any,
     evaluator: Callable[..., tuple[dict, Path]],
+    retry_planner: bool = False,
+    planner_client: Any | None = None,
+    response_contract: str | None = None,
 ) -> None:
     node_id = specification["node_id"]
     parent_id = specification["parent_id"]
@@ -299,6 +326,20 @@ def _generate_node(
     operator = "improve" if parent["status"] == "PASS" else "debug"
     parent_dir = run_dir / "nodes" / parent_id
     parent_validation = read_json(parent_dir / "validation.json")
+    direction = None
+    if config.planner is not None:
+        try:
+            packet = planning.ensure_plan(
+                run_dir,
+                tree,
+                config,
+                parent_id,
+                planner_client or client,
+                retry=retry_planner,
+            )
+        except (planning.PlanningError, ValueError, KeyError, OSError) as exc:
+            raise BuildInfrastructureError(str(exc)) from exc
+        direction = packet["directions"][specification["child_index"]]
     node_dir = run_dir / "nodes" / node_id
     node_dir.mkdir(parents=True, exist_ok=True)
     parent_code = (parent_dir / "candidate.py").read_text(encoding="utf-8")
@@ -314,6 +355,8 @@ def _generate_node(
         parent_response=(parent_dir / "response.md").read_text(encoding="utf-8"),
         parent_validation=parent_validation,
         error_messages=parent_validation.get("error_messages", []),
+        direction=direction,
+        response_contract=response_contract,
     )
     prompt_path = node_dir / "prompt.md"
     if prompt_path.exists() and prompt_path.read_text(encoding="utf-8") != prompt:
@@ -420,7 +463,17 @@ def _generate_node(
                 "response_sha256": sha256_file(response_path),
                 "code_sha256": sha256_file(candidate_path),
             }
+        if direction is not None:
+            generation.update(
+                planning.direction_reference(run_dir, parent_id, direction)
+            )
         atomic_write_json(generation_path, generation)
+
+    if direction is not None and any(
+        generation.get(k) != v
+        for k, v in planning.direction_reference(run_dir, parent_id, direction).items()
+    ):
+        raise BuildInfrastructureError(f"checkpoint direction changed for {node_id}")
 
     if validation_path.exists():
         validation = read_json(validation_path)
@@ -465,12 +518,26 @@ def build_tree(
     client: Any | None = None,
     evaluator: Callable[..., tuple[dict, Path]] = evaluate_validation,
     progress: Callable[[str], None] = print,
+    retry_planner: str | None = None,
 ) -> tuple[dict[str, Any], Path]:
     validate_tree_id(tree_id)
+    if (config.prompt.profile == planning.PROFILE) != (config.planner is not None):
+        raise BuildInfrastructureError(
+            "planner settings require era-v3-planned and vice versa"
+        )
+    if retry_planner is not None and config.planner is None:
+        raise BuildInfrastructureError("--retry-planner requires a planned tree")
+    frozen_dir = ROOT / "data/stage2/trees" / tree_id
+    if frozen_dir.exists():
+        raise BuildInfrastructureError("a frozen tree cannot be resumed")
     if not DATA_PATH.is_file() or not BASELINE_PATH.is_file():
         raise BuildInfrastructureError("stage 1 data or baseline is missing")
     schedule = expected_schedule(config.tree.branch_factor, config.tree.max_depth)
     run_dir = Path(artifact_root).resolve() / tree_id
+    if (run_dir / "tree.json").exists() and read_json(run_dir / "tree.json").get(
+        "frozen"
+    ):
+        raise BuildInfrastructureError("a frozen tree cannot be resumed")
     run_dir.mkdir(parents=True, exist_ok=True)
     dataset = load_verified_dataset(DATA_PATH)
     data_overview = build_data_overview(dataset)
@@ -486,10 +553,15 @@ def build_tree(
         data_overview=data_overview,
     )
     if template_path.exists():
-        if template_path.read_text(encoding="utf-8") != template:
-            raise BuildInfrastructureError("checkpoint prompt template changed")
+        template = template_path.read_text(encoding="utf-8")
     else:
         _write_text(template_path, template)
+    try:
+        response_contract = response_contract_for_template(
+            template, profile=config.prompt.profile, data_overview=data_overview
+        )
+    except ValueError as exc:
+        raise BuildInfrastructureError(str(exc)) from exc
     prompt_metadata = {
         "profile": config.prompt.profile,
         "template_path": "prompt_template.md",
@@ -497,6 +569,16 @@ def build_tree(
         "data_overview_path": "data_overview.json",
         "data_overview_sha256": sha256_file(data_overview_path),
     }
+    if config.planner is not None:
+        planner_template = run_dir / "planner_template.md"
+        if planner_template.exists():
+            if (
+                planner_template.read_text(encoding="utf-8")
+                not in planning.SUPPORTED_PLANNER_INSTRUCTIONS
+            ):
+                raise BuildInfrastructureError("checkpoint planner template changed")
+        else:
+            planning.write_text(planner_template, planning.PLANNER_INSTRUCTION)
     tree = _load_or_initialize(
         run_dir,
         config,
@@ -504,6 +586,37 @@ def build_tree(
         schedule,
         prompt_metadata,
     )
+    if config.planner is not None:
+        try:
+            planning.validate_saved_nodes(run_dir, tree)
+        except (ValueError, KeyError, OSError, planning.PlanningError) as exc:
+            raise BuildInfrastructureError(
+                f"invalid planned checkpoint: {exc}"
+            ) from exc
+    if retry_planner is not None:
+        if not any(n["node_id"] == retry_planner for n in tree["nodes"]):
+            raise BuildInfrastructureError("retry parent is not an existing node")
+        children = [s["node_id"] for s in schedule if s["parent_id"] == retry_planner]
+        plan_path = run_dir / "nodes" / retry_planner / "planning/plan.json"
+        if (
+            not children
+            or not plan_path.exists()
+            or read_json(plan_path).get("status") != "ERROR"
+        ):
+            raise BuildInfrastructureError(
+                "retry requires an erroneous planning packet"
+            )
+        if any(n["node_id"] in children for n in tree["nodes"]) or any(
+            (run_dir / "nodes" / child / name).exists()
+            for child in children
+            for name in (
+                "generation.json",
+                "raw_generation.json",
+                "candidate.py",
+                "response.md",
+            )
+        ):
+            raise BuildInfrastructureError("cannot replan after creating a child")
     if not any(node["node_id"] == "n000" for node in tree["nodes"]):
         progress("[n000] evaluating Stage 1 baseline")
         _create_root(
@@ -518,7 +631,16 @@ def build_tree(
         progress("[n000] checkpoint reused")
 
     resolved_client = client or create_openai_client(
-        config.llm, timeout=config.llm.request_timeout
+        config.llm,
+        timeout=config.llm.request_timeout,
+    )
+    resolved_planner_client = (
+        (
+            client
+            or create_openai_client(config.llm, timeout=config.planner.request_timeout)
+        )
+        if config.planner
+        else None
     )
     completed = {node["node_id"] for node in tree["nodes"]}
     for specification in schedule[1:]:
@@ -543,7 +665,12 @@ def build_tree(
             prompt_metadata,
             resolved_client,
             evaluator,
+            retry_planner=specification["parent_id"] == retry_planner,
+            planner_client=resolved_planner_client,
+            response_contract=response_contract,
         )
+        if specification["parent_id"] == retry_planner:
+            retry_planner = None
         completed.add(node_id)
         progress(f"[{node_id}] {tree['nodes'][-1]['status']}")
 
@@ -552,6 +679,8 @@ def build_tree(
     )
     tree["pilot_status"] = "PASS" if successful_candidates else "BLOCKED"
     tree["completed_at"] = utc_now()
+    if config.planner is not None:
+        tree["resources"] = planning.tree_resources(run_dir, tree)
     tree["summary"] = {
         "nodes": len(tree["nodes"]),
         "successful_candidates": successful_candidates,

@@ -8,6 +8,7 @@ from random import Random
 from .models import SearchState
 from .policies.base import Policy
 from .tree_source import TreeSource
+from nir_stage2.resources import resource_groups
 
 
 def boundary_pressure(policy: Policy, state: SearchState) -> dict[str, float]:
@@ -41,6 +42,8 @@ def simulate(
     nodes = {root.node_id: root}
     best = root
     events = []
+    planning_usage, generation_usage = [], []
+    charged_parents = set()
 
     def record(step, parent_id, revealed, pressure):
         return {
@@ -55,6 +58,7 @@ def simulate(
                 nid: node.revealed_children for nid, node in nodes.items()
             },
             "boundary_pressure": pressure,
+            "resources": resource_groups(planning_usage, generation_usage),
         }
 
     events.append(record(0, None, root, None))
@@ -72,6 +76,10 @@ def simulate(
         child = source.reveal(parent_id, parent.revealed_children, len(nodes))
         if child.node_id in nodes:
             raise ValueError("source revealed an already known child")
+        if parent_id not in charged_parents:
+            planning_usage.extend(source.planning_usage.get(parent_id, ()))
+            charged_parents.add(parent_id)
+        generation_usage.extend(source.generation_usage.get(child.node_id, ()))
         nodes[parent_id] = replace(
             parent, revealed_children=parent.revealed_children + 1
         )

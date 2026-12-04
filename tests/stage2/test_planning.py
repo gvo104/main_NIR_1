@@ -1,0 +1,751 @@
+from __future__ import annotations
+
+import json
+import re
+from dataclasses import replace
+from pathlib import Path
+from random import Random
+from types import SimpleNamespace
+
+import openai
+import httpx
+import pytest
+
+from nir_stage0.config import ConfigError, LLMConfig
+from nir_stage2.config import (
+    PlannerSettings,
+    PromptSettings,
+    Stage2Config,
+    TreeSettings,
+    load_stage2_config,
+)
+from nir_stage2.pipeline import BASELINE_MAE, BuildInfrastructureError, build_tree
+from nir_stage2 import planning
+from nir_stage2.planning import PlanningError, parse_directions
+from nir_stage2.resources import RequestUsage, resource_groups
+from nir_stage2.tree import (
+    TreeValidationError,
+    atomic_write_json,
+    freeze_tree,
+    read_json,
+    validate_tree,
+)
+from nir_search.child_order import reorder_children
+from nir_search.comparison import run_comparison
+from nir_search.config import ComparisonConfig
+from nir_search.metrics import budget_metrics
+from nir_search.policies import make_policy
+from nir_search.simulator import simulate
+from nir_search.tree_source import check_compatible, load_tree
+
+ROOT = Path(__file__).resolve().parents[2]
+
+
+def config(tmp_path, depth=1):
+    return Stage2Config(
+        llm=LLMConfig(
+            api_token="fixture-private-key",
+            base_url="https://fixture.invalid/api/v1",
+            llm_model="qwen/qwen3.8-27b",
+            max_tokens=4096,
+            provider="routerai",
+            reasoning_api="object",
+            temperature=0.7,
+            executor_image="fixture-image",
+        ),
+        prompt=PromptSettings("era-v3-planned"),
+        tree=TreeSettings(2, depth, "validation", "mae", 3),
+        settings_path=tmp_path / "settings.toml",
+        planner=PlannerSettings(),
+    )
+
+
+def packet(count=2):
+    return json.dumps(
+        {
+            "directions": [
+                {
+                    "title": f"Direction {i}",
+                    "hypothesis": f"Hypothesis {i}",
+                    "rationale": f"Reason {i}",
+                    "implementation_instructions": f"Implementation {i}",
+                }
+                for i in range(count)
+            ]
+        }
+    )
+
+
+class Client:
+    def __init__(self):
+        self.calls = []
+        self.planner_response = "valid"
+        self.invalid_candidate = False
+        self.usage = True
+        self.finish_reason = "stop"
+        self.chat = SimpleNamespace(completions=self)
+
+    @property
+    def plans(self):
+        return [
+            r
+            for r in self.calls
+            if r["messages"][0]["content"].startswith("# Planning contract")
+        ]
+
+    def create(self, **kwargs):
+        self.calls.append(kwargs)
+        prompt = kwargs["messages"][0]["content"]
+        if prompt.startswith("# Planning contract"):
+            content = (
+                packet(int(re.search(r"K = (\d+)", prompt)[1]))
+                if self.planner_response == "valid"
+                else self.planner_response
+            )
+        elif self.invalid_candidate:
+            content = "invalid candidate response"
+        else:
+            content = '```python\n"""Actual implementation summary."""\nprint("candidate")\n```'
+        return SimpleNamespace(
+            choices=[
+                SimpleNamespace(
+                    message=SimpleNamespace(
+                        content=content, reasoning_content="reason"
+                    ),
+                    finish_reason=self.finish_reason,
+                )
+            ],
+            usage=(
+                SimpleNamespace(
+                    prompt_tokens=10,
+                    completion_tokens=20,
+                    completion_tokens_details=SimpleNamespace(reasoning_tokens=15),
+                )
+                if self.usage
+                else None
+            ),
+            model="served-fixture",
+        )
+
+
+class Evaluator:
+    def __init__(self, fail_nodes=()):
+        self.calls = []
+        self.fail_nodes = fail_nodes
+
+    def __call__(self, program, dataset, *, image, artifact_root):
+        nid = program.parent.name
+        self.calls.append(nid)
+        if nid != "n000":
+            tree_dir = program.parents[2]
+            tree = read_json(tree_dir / "tree.json")
+            order = tree["node_order"].index(nid)
+            parent_id = f"n{(order-1)//2:03d}"
+            assert (
+                read_json(tree_dir / "nodes" / parent_id / "planning/plan.json")[
+                    "status"
+                ]
+                == "PASS"
+            )
+        failed = nid in self.fail_nodes
+        return {
+            "status": "ERROR" if failed else "PASS",
+            "mae": (
+                None
+                if failed
+                else BASELINE_MAE if nid == "n000" else 1000 + int(nid[1:])
+            ),
+            "total_weeks": 35,
+            "successful_weeks": 0 if failed else 35,
+            "error_weeks": 35 if failed else 0,
+            "folds": [
+                {
+                    "prediction": None if failed else float(int(nid[1:])),
+                    "execution_seconds": 0.01,
+                    "error_type": "ContainerExecutionError" if failed else None,
+                    "message": "repair this bug" if failed else None,
+                }
+                for _ in range(35)
+            ],
+        }, Path(artifact_root) / "report.json"
+
+
+def build(tmp_path, *, cfg=None, client=None, evaluator=None, retry=None):
+    return build_tree(
+        cfg or config(tmp_path),
+        tree_id="mock-planned",
+        artifact_root=tmp_path / "runs",
+        client=client or Client(),
+        evaluator=evaluator or Evaluator(),
+        progress=lambda s: None,
+        retry_planner=retry,
+    )
+
+
+def test_planned_config_loads_without_changing_existing_profiles(tmp_path):
+    env = tmp_path / ".env"
+    env.write_text(
+        "router_ai_token=fixture\nrouter_ai_adress=https://fixture.invalid/api/v1\n"
+    )
+    cfg = load_stage2_config(
+        env_file=env,
+        settings_file=ROOT / "config/stage2-planned.toml",
+        repo_root=tmp_path,
+    )
+    assert cfg.planner.max_tokens == 8192
+    assert cfg.llm.aide_max_tokens == 32768
+    assert cfg.tree.maximum_nodes == 63
+    assert cfg.prompt.profile == "era-v3-planned"
+    for changed in (
+        {"max_tokens": True},
+        {"temperature": float("nan")},
+        {"request_timeout": 0},
+        {"history_max_nodes": -1},
+        {"reasoning_effort": "invalid"},
+    ):
+        with pytest.raises(ConfigError):
+            PlannerSettings(**changed)
+
+
+@pytest.mark.parametrize(
+    "content",
+    [
+        None,
+        "",
+        "```json\n{}\n```",
+        "{}",
+        '{"directions":null}',
+        packet(1),
+        json.dumps({"directions": [{"title": "x"}, {"title": "y"}]}),
+        '{"directions":[],"directions":[]}',
+    ],
+)
+def test_invalid_packets(content):
+    with pytest.raises(ValueError):
+        parse_directions(content, count=2, parent_id="n000")
+
+
+def test_exact_duplicates_and_stable_ids():
+    raw = json.loads(packet())
+    raw["directions"][1].update(
+        hypothesis="  HYPOTHESIS   0 ", implementation_instructions="implementation 0"
+    )
+    with pytest.raises(ValueError, match="duplicate"):
+        parse_directions(json.dumps(raw), count=2, parent_id="n000")
+    directions = parse_directions(packet(), count=2, parent_id="n000")
+    assert [r["direction_id"] for r in directions] == ["n000-d000", "n000-d001"]
+
+
+@pytest.mark.parametrize(
+    "wrapper",
+    [
+        "```json\n{}\n```",
+        "\n\n```JSON\n{}\n```\n",
+        "```\n{}\n```",
+    ],
+)
+def test_single_outer_json_fence_is_accepted(wrapper):
+    assert parse_directions(
+        wrapper.format(packet()), count=2, parent_id="n001"
+    ) == parse_directions(packet(), count=2, parent_id="n001")
+
+
+@pytest.mark.parametrize(
+    "content",
+    [
+        "Explanation\n```json\n{}\n```",
+        "```json\n{}\n```\ntrailing prose",
+        "```json\n{}\n```\n```json\n{}\n```",
+        "```json\n{}\ntrailing prose",
+        '```json\n{{"directions": [',
+        "\n\n```json\n{}",
+    ],
+)
+def test_prose_and_multiple_fences_are_not_accepted(content):
+    with pytest.raises(ValueError):
+        parse_directions(content.format(packet(), packet()), count=2, parent_id="n000")
+
+
+def test_existing_fenced_failure_is_reparsed_without_another_planner_call(
+    tmp_path, monkeypatch
+):
+    client, evaluator = Client(), Evaluator()
+    client.planner_response = "\n\n```json\n" + packet() + "\n```\n"
+    parser = planning.parse_directions
+
+    def strict_parser(content, **kwargs):
+        json.loads(content)  # Simulate the original parser rejecting the fence.
+        return parser(content, **kwargs)
+
+    monkeypatch.setattr(planning, "parse_directions", strict_parser)
+    with pytest.raises(BuildInfrastructureError, match="invalid planner"):
+        build(tmp_path, client=client, evaluator=evaluator)
+    root = tmp_path / "runs/mock-planned/nodes/n000/planning"
+    response_before = (root / "attempts/0001/response.md").read_bytes()
+    monkeypatch.setattr(planning, "parse_directions", parser)
+    tree, directory = build(tmp_path, client=client, evaluator=evaluator)
+    assert len(client.plans) == 1
+    assert (root / "attempts/0001/response.md").read_bytes() == response_before
+    assert len(read_json(root / "plan.json")["attempts"]) == 1
+    result = read_json(root / "attempts/0001/result.json")
+    assert result["status"] == "PASS" and result["local_reparse"] is True
+    assert result["validation_history"][0]["error_type"] == "JSONDecodeError"
+    assert tree["resources"]["planning"]["requests"] == 1
+    assert validate_tree(directory, repo_root=tmp_path)
+    frozen = freeze_tree(
+        directory, destination_root=tmp_path / "frozen", repo_root=tmp_path
+    )
+    assert load_tree(frozen)
+
+
+@pytest.mark.parametrize(
+    "field", ["hypothesis", "rationale", "implementation_instructions"]
+)
+def test_planner_text_fields_allow_3000_characters_without_truncation(field):
+    raw = json.loads(packet())
+    raw["directions"][0][field] = "x" * 3000
+    result = parse_directions(json.dumps(raw), count=2, parent_id="n000")
+    assert result[0][field] == "x" * 3000
+    raw["directions"][0][field] += "x"
+    with pytest.raises(ValueError, match=f"invalid direction {field}"):
+        parse_directions(json.dumps(raw), count=2, parent_id="n000")
+
+
+def test_planner_title_still_limited_to_120_characters():
+    raw = json.loads(packet())
+    raw["directions"][0]["title"] = "x" * 121
+    with pytest.raises(ValueError, match="invalid direction title"):
+        parse_directions(json.dumps(raw), count=2, parent_id="n000")
+
+
+def test_legacy_prompt_checkpoint_recovers_long_complete_response_without_api_retry(
+    tmp_path, monkeypatch
+):
+    from nir_stage2.planner_prompts import LEGACY_PLANNER_INSTRUCTION
+
+    client, evaluator = Client(), Evaluator()
+    raw = json.loads(packet())
+    raw["directions"][0]["implementation_instructions"] = "x" * 1702
+    raw["directions"][1]["implementation_instructions"] = "y" * 1631
+    client.planner_response = "\n\n```json\n" + json.dumps(raw) + "\n```"
+    parser = planning.parse_directions
+    current_template = planning.PLANNER_INSTRUCTION
+
+    def old_parser(content, **kwargs):
+        json.loads(content)
+        return parser(content, **kwargs)
+
+    monkeypatch.setattr(planning, "PLANNER_INSTRUCTION", LEGACY_PLANNER_INSTRUCTION)
+    monkeypatch.setattr(planning, "parse_directions", old_parser)
+    with pytest.raises(BuildInfrastructureError, match="invalid planner"):
+        build(tmp_path, client=client, evaluator=evaluator)
+    root = tmp_path / "runs/mock-planned"
+    original_response = (
+        root / "nodes/n000/planning/attempts/0001/response.md"
+    ).read_bytes()
+    monkeypatch.setattr(planning, "PLANNER_INSTRUCTION", current_template)
+    monkeypatch.setattr(planning, "parse_directions", parser)
+    tree, directory = build(tmp_path, client=client, evaluator=evaluator)
+    assert len(client.plans) == 1
+    assert evaluator.calls == ["n000", "n001", "n002"]
+    assert (root / "planner_template.md").read_text() == LEGACY_PLANNER_INSTRUCTION
+    assert (
+        root / "nodes/n000/planning/attempts/0001/response.md"
+    ).read_bytes() == original_response
+    result = read_json(root / "nodes/n000/planning/attempts/0001/result.json")
+    assert result["local_reparse"] is True
+    assert result["validation_history"][0]["error_type"] == "JSONDecodeError"
+    assert validate_tree(directory, repo_root=tmp_path)
+    frozen = freeze_tree(
+        directory, destination_root=tmp_path / "frozen", repo_root=tmp_path
+    )
+    assert load_tree(frozen)
+
+
+def test_old_prompt_tree_resumes_without_mixing_new_examples(tmp_path, monkeypatch):
+    from nir_stage2 import prompts
+    from nir_stage2.planner_prompts import LEGACY_PLANNER_INSTRUCTION
+
+    client, evaluator = Client(), Evaluator()
+    cfg = config(tmp_path, depth=2)
+    create = client.create
+
+    def interrupt_second_packet(**kwargs):
+        prompt = kwargs["messages"][0]["content"]
+        if prompt.startswith("# Planning contract") and client.plans:
+            raise RuntimeError("simulated process interruption")
+        return create(**kwargs)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(prompts, "RESPONSE_CONTRACT", prompts.LEGACY_RESPONSE_CONTRACT)
+        patch.setattr(planning, "PLANNER_INSTRUCTION", LEGACY_PLANNER_INSTRUCTION)
+        patch.setattr(client, "create", interrupt_second_packet)
+        with pytest.raises(RuntimeError, match="simulated process interruption"):
+            build(tmp_path, cfg=cfg, client=client, evaluator=evaluator)
+
+    directory = tmp_path / "runs/mock-planned"
+    saved = {
+        p: p.read_bytes()
+        for p in directory.rglob("*")
+        if p.is_file()
+        and (
+            p.parent.name in {"n000", "n001", "n002"} or p.name.endswith("template.md")
+        )
+    }
+    tree, directory = build(tmp_path, cfg=cfg, client=client, evaluator=evaluator)
+    assert len(tree["nodes"]) == 7
+    assert evaluator.calls == [f"n{i:03d}" for i in range(7)]
+    assert len(client.plans) == 3
+    for path, content in saved.items():
+        assert path.read_bytes() == content
+    for node in tree["nodes"][1:]:
+        prompt = (directory / "nodes" / node["node_id"] / "prompt.md").read_text()
+        assert prompt.endswith(prompts.LEGACY_RESPONSE_CONTRACT + "\n")
+        assert "Response structure example" not in prompt
+    assert (directory / "planner_template.md").read_text() == LEGACY_PLANNER_INSTRUCTION
+    assert validate_tree(directory, repo_root=tmp_path)
+    frozen = freeze_tree(
+        directory, destination_root=tmp_path / "frozen", repo_root=tmp_path
+    )
+    assert load_tree(frozen)
+
+
+def test_full_63_node_mock_tree_and_resume_freeze_resources(tmp_path):
+    client, evaluator = Client(), Evaluator()
+    cfg = config(tmp_path, depth=5)
+    tree, directory = build(tmp_path, cfg=cfg, client=client, evaluator=evaluator)
+    assert tree["schema_version"] == 4
+    assert len(tree["nodes"]) == 63
+    assert len(client.plans) == 31
+    assert len(client.calls) == 31 + 62
+    assert len(evaluator.calls) == 63
+    assert tree["resources"]["planning"]["requests"] == 31
+    assert tree["resources"]["generation"]["requests"] == 62
+    assert tree["resources"]["total"]["total_tokens"] == 93 * 30
+    assert validate_tree(directory, repo_root=tmp_path)["schema_version"] == 4
+    # Check separate model parameters and prompts on the actual mock requests.
+    assert client.plans[0]["max_tokens"] == 8192
+    assert all(r["response_format"] == {"type": "json_object"} for r in client.plans)
+    candidate_calls = [c for c in client.calls if c not in client.plans]
+    assert all(c["max_tokens"] == 32768 for c in candidate_calls)
+    assert all("response_format" not in c for c in candidate_calls)
+    assert "Ancestor path" not in candidate_calls[0]["messages"][0]["content"]
+    assert "n000-d000" in candidate_calls[0]["messages"][0]["content"]
+    assert "n000-d001" not in candidate_calls[0]["messages"][0]["content"]
+    for path in directory.rglob("*"):
+        if path.is_file():
+            assert b"fixture-private-key" not in path.read_bytes()
+            assert b"https://fixture.invalid" not in path.read_bytes()
+    build(tmp_path, cfg=cfg, client=client, evaluator=evaluator)
+    assert len(client.calls) == 93 and len(evaluator.calls) == 63
+    frozen = freeze_tree(
+        directory, destination_root=tmp_path / "frozen", repo_root=tmp_path
+    )
+    assert not list(frozen.rglob("raw_generation.json"))
+    source = load_tree(frozen)
+    assert source.provenance["planning"]["settings"]["max_tokens"] == 8192
+    assert len(source.planning_usage) == 31
+    trajectory = simulate(source, make_policy("greedy"), budget=62, rng=Random(1))
+    assert trajectory["events"][-1]["resources"] == tree["resources"]
+    assert trajectory["events"][1]["resources"]["planning"]["requests"] == 1
+    assert (
+        trajectory["events"][2]["parent_id"] != "n000"
+        or trajectory["events"][2]["resources"]["planning"]["requests"] == 1
+    )
+    with pytest.raises(BuildInfrastructureError, match="frozen"):
+        build_tree(
+            cfg,
+            tree_id="mock-planned",
+            artifact_root=tmp_path / "frozen",
+            client=client,
+            evaluator=evaluator,
+        )
+
+
+@pytest.mark.parametrize(
+    "bad_response",
+    ["malformed", "\n\n```json\n" + packet(), packet().replace("}, {", "}], [{")],
+)
+def test_bad_plan_is_durable_and_explicit_retry_keeps_old_attempt(
+    tmp_path, bad_response
+):
+    client, evaluator = Client(), Evaluator()
+    client.planner_response = bad_response
+    with pytest.raises(BuildInfrastructureError, match="invalid planner"):
+        build(tmp_path, client=client, evaluator=evaluator)
+    assert len(client.calls) == 1 and evaluator.calls == ["n000"]
+    assert not (tmp_path / "runs/mock-planned/nodes/n001").exists()
+    with pytest.raises(BuildInfrastructureError, match="retry-planner"):
+        build(tmp_path, client=client, evaluator=evaluator)
+    assert len(client.calls) == 1
+    client.planner_response = "valid"
+    tree, directory = build(tmp_path, client=client, evaluator=evaluator, retry="n000")
+    packet = read_json(directory / "nodes/n000/planning/plan.json")
+    assert len(packet["attempts"]) == 2
+    assert tree["resources"]["planning"]["requests"] == 2
+    assert tree["resources"]["planning"]["input_tokens"] == 20
+    assert all(
+        a["response_format"] == {"type": "json_object"} for a in packet["attempts"]
+    )
+    for attempt in packet["attempts"]:
+        result = read_json(
+            directory / "nodes/n000/planning" / attempt["directory"] / "result.json"
+        )
+        assert result["response_format"] == {"type": "json_object"}
+    assert validate_tree(directory, repo_root=tmp_path)
+    frozen = freeze_tree(
+        directory, destination_root=tmp_path / "frozen", repo_root=tmp_path
+    )
+    source = load_tree(frozen)
+    t = simulate(source, make_policy("greedy"), budget=2, rng=Random())
+    assert t["events"][1]["resources"]["planning"]["requests"] == 2
+    assert t["events"][2]["resources"]["planning"]["requests"] == 2
+    with pytest.raises(BuildInfrastructureError, match="erroneous"):
+        build(tmp_path, client=client, evaluator=evaluator, retry="n000")
+
+
+def test_saved_raw_plan_survives_interrupted_parse(tmp_path, monkeypatch):
+    client, evaluator = Client(), Evaluator()
+    parser = planning.parse_directions
+
+    def interrupt(*args, **kwargs):
+        raise RuntimeError("crash before parsing")
+
+    monkeypatch.setattr(planning, "parse_directions", interrupt)
+    with pytest.raises(RuntimeError, match="crash"):
+        build(tmp_path, client=client, evaluator=evaluator)
+    monkeypatch.setattr(planning, "parse_directions", parser)
+    build(tmp_path, client=client, evaluator=evaluator)
+    assert len(client.plans) == 1
+
+
+def test_debug_context_uses_only_own_history_and_fixed_sibling_packet(tmp_path):
+    client = Client()
+    tree, directory = build(
+        tmp_path,
+        cfg=config(tmp_path, depth=2),
+        client=client,
+        evaluator=Evaluator(fail_nodes=("n001",)),
+    )
+    root_packet = read_json(directory / "nodes/n000/planning/plan.json")
+    assert [d["direction_id"] for d in root_packet["directions"]] == [
+        "n000-d000",
+        "n000-d001",
+    ]
+    assert (
+        read_json(directory / "nodes/n002/generation.json")["direction"]
+        == root_packet["directions"][1]
+    )
+    n001_prompt = (
+        directory / "nodes/n001/planning/attempts/0001/prompt.md"
+    ).read_text()
+    assert "repair this bug" in n001_prompt and "EXECUTION_ERROR" in n001_prompt
+    history = planning.history_for_parent(directory, tree, "n001")
+    assert [n["node_id"] for n in history] == ["n000", "n001"]
+    assert "n002" not in n001_prompt
+    assert "Selected parent failure" in (directory / "nodes/n003/prompt.md").read_text()
+    for entry in history:
+        assert len(entry["summary"]) <= 400
+    assert validate_tree(directory, repo_root=tmp_path)
+
+
+def test_generation_error_parent_retains_direction_in_planning_history(tmp_path):
+    client = Client()
+    client.invalid_candidate = True
+    tree, directory = build(tmp_path, cfg=config(tmp_path, depth=2), client=client)
+    assert tree["summary"]["generation_errors"] == 6
+    prompt = (directory / "nodes/n001/planning/attempts/0001/prompt.md").read_text()
+    assert "invalid candidate response" in prompt
+    assert "Hypothesis 0" in prompt
+    assert validate_tree(directory, repo_root=tmp_path)
+
+
+def test_resume_rejects_planner_parameter_changes(tmp_path):
+    build(tmp_path)
+    with pytest.raises(BuildInfrastructureError, match="planning"):
+        build(
+            tmp_path,
+            cfg=replace(config(tmp_path), planner=PlannerSettings(max_tokens=4096)),
+        )
+
+
+def test_unknown_usage_keeps_candidate_valid_and_does_not_double_count_reasoning(
+    tmp_path,
+):
+    client = Client()
+    client.usage = False
+    tree, directory = build(tmp_path, client=client)
+    assert tree["pilot_status"] == "PASS"
+    usage = tree["resources"]["total"]
+    assert usage["requests"] == 3 and usage["input_tokens"] is None
+    assert usage["known_input_tokens"] == 0 and usage["input_tokens_coverage"] == 0
+    assert usage["cost_usd"] is None
+    totals = resource_groups(
+        [RequestUsage(10, 20, 15, 1)], [RequestUsage(None, 30, None, 2)]
+    )
+    assert totals["total"]["output_tokens"] == 50
+    assert totals["total"]["total_tokens"] is None
+
+
+@pytest.mark.parametrize("target", ["packet", "direction", "template", "resources"])
+def test_validator_detects_planning_tampering(tmp_path, target):
+    tree, directory = build(tmp_path)
+    if target == "packet":
+        path = directory / "nodes/n000/planning/plan.json"
+        data = read_json(path)
+        data["directions"][0]["hypothesis"] = "tampered"
+        atomic_write_json(path, data)
+    elif target == "direction":
+        path = directory / "nodes/n001/generation.json"
+        data = read_json(path)
+        data["direction_sha256"] = "wrong"
+        atomic_write_json(path, data)
+    elif target == "template":
+        (directory / "planner_template.md").write_text("modified")
+    else:
+        tree["resources"]["planning"]["requests"] = 999
+        atomic_write_json(directory / "tree.json", tree)
+    with pytest.raises(TreeValidationError, match="planning"):
+        validate_tree(directory, repo_root=tmp_path)
+
+
+def test_transport_retries_are_reused_and_exhaustion_can_resume(tmp_path, monkeypatch):
+    from nir_stage2 import generator
+
+    sleeps = []
+    transport = generator.request_generation
+    # Avoid real backoff sleeps while retaining request_generation's retry logic.
+    monkeypatch.setattr(
+        generator,
+        "request_generation",
+        lambda *a, **k: transport(*a, **k, sleep=sleeps.append),
+    )
+    client, evaluator = Client(), Evaluator()
+    real_create = client.create
+    count = 0
+
+    def failing(**kwargs):
+        nonlocal count
+        count += 1
+        if count <= 3:
+            raise openai.APIConnectionError(
+                request=httpx.Request("POST", "https://fixture.invalid")
+            )
+        return real_create(**kwargs)
+
+    client.create = failing
+    with pytest.raises(BuildInfrastructureError, match="planner API failure"):
+        build(tmp_path, client=client, evaluator=evaluator)
+    assert count == 3 and sleeps == [1.0, 5.0]
+    assert evaluator.calls == ["n000"]
+    tree, directory = build(tmp_path, client=client, evaluator=evaluator)
+    assert tree["resources"]["planning"]["requests"] == 2
+    assert tree["resources"]["planning"]["input_tokens_coverage"] == 1
+    assert tree["resources"]["planning"]["input_tokens"] is None
+    assert validate_tree(directory, repo_root=tmp_path)
+
+
+def test_schema_v4_comparison_and_order_diagnostics_charge_packets_once(tmp_path):
+    from nir_search.order_sensitivity import run_sensitivity
+
+    tree, directory = build(tmp_path)
+    frozen = freeze_tree(
+        directory, destination_root=tmp_path / "frozen", repo_root=tmp_path
+    )
+    source = load_tree(frozen)
+    check_compatible((source, replace(source, tree_id="another")))
+    with pytest.raises(ValueError, match="incompatible"):
+        check_compatible(
+            (
+                source,
+                replace(
+                    source,
+                    tree_id="another",
+                    provenance={**source.provenance, "planning": {}},
+                ),
+            )
+        )
+    reverse = reorder_children(source, mode="reverse")
+    t = simulate(reverse, make_policy("greedy"), budget=2, rng=Random())
+    assert t["events"][1]["revealed_node"]["node_id"] == "n002"
+    for event in t["events"][1:]:
+        assert event["resources"]["planning"]["requests"] == 1
+    config = ComparisonConfig((frozen,), ("greedy", "random"), (1, 2), (0, 1))
+    result = run_comparison(
+        config,
+        experiment_id="schema4",
+        artifact_root=tmp_path / "compare",
+        progress=lambda s: None,
+    )
+    assert "Запросы планирования" in (result / "report.md").read_text()
+    import csv
+
+    with (result / "runs.csv").open() as f:
+        rows = list(csv.DictReader(f))
+    assert all(r["planning_requests"] == "1" for r in rows)
+    assert all(r["generation_requests"] == r["budget"] for r in rows)
+    diag = run_sensitivity(
+        config,
+        experiment_id="schema4-order",
+        artifact_root=tmp_path / "compare",
+        random_orders=2,
+        policy_seeds=2,
+        progress=lambda s: None,
+    )
+    with (diag / "runs.csv").open() as f:
+        assert all(r["planning_requests"] == "1" for r in csv.DictReader(f))
+
+
+def test_checkpoint_checksum_is_checked_before_model_requests(tmp_path):
+    client = Client()
+    _, directory = build(tmp_path, client=client)
+    calls = len(client.calls)
+    (directory / "nodes/n001/candidate.py").write_text("modified")
+    with pytest.raises(BuildInfrastructureError, match="checkpoint checksum"):
+        build(tmp_path, client=client)
+    assert len(client.calls) == calls
+
+
+def test_planner_empty_content_stops_without_code_generation(tmp_path):
+    client = Client()
+    client.planner_response = None
+    with pytest.raises(BuildInfrastructureError, match="invalid planner"):
+        build(tmp_path, client=client)
+    directory = tmp_path / "runs/mock-planned"
+    result = read_json(directory / "nodes/n000/planning/attempts/0001/result.json")
+    assert result["error_category"] == "reasoning_budget_exhausted"
+    assert len(client.calls) == 1
+
+
+@pytest.mark.parametrize(
+    ("finish_reason", "category"),
+    [("length", "output_truncated"), ("content_filter", "incomplete_response")],
+)
+def test_planner_incomplete_finish_is_rejected_even_with_complete_json(
+    tmp_path, finish_reason, category
+):
+    client = Client()
+    client.finish_reason = finish_reason
+    with pytest.raises(BuildInfrastructureError, match=category):
+        build(tmp_path, client=client)
+    path = tmp_path / "runs/mock-planned/nodes/n000/planning/attempts/0001"
+    result = read_json(path / "result.json")
+    assert result["error_category"] == category
+    assert result["finish_reason"] == finish_reason
+    assert (path / "response.md").read_text() == packet()
+    with pytest.raises(BuildInfrastructureError, match="retry-planner"):
+        build(tmp_path, client=client)
+    assert len(client.calls) == 1
+
+
+def test_profile_requires_planner_and_history_can_be_bounded(tmp_path):
+    with pytest.raises(BuildInfrastructureError, match="require"):
+        build(tmp_path, cfg=replace(config(tmp_path), planner=None))
+    cfg = replace(
+        config(tmp_path, depth=2),
+        planner=PlannerSettings(history_max_nodes=1, history_entry_max_chars=40),
+    )
+    tree, directory = build(tmp_path, cfg=cfg)
+    history = planning.history_for_parent(directory, tree, "n001")
+    assert len(history) == 1 and history[0]["node_id"] == "n001"
+    assert len(history[0]["summary"]) <= 40

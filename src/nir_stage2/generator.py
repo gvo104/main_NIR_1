@@ -98,20 +98,22 @@ def request_generation(
     *,
     attempts: int,
     sleep: Callable[[float], None] = time.sleep,
+    response_format: dict[str, Any] | None = None,
 ) -> RawGeneration:
     if attempts <= 0:
         raise ValueError("attempts must be positive")
     response = None
     started = time.monotonic()
+    request = build_chat_completion_kwargs(
+        config,
+        messages=[{"role": "user", "content": prompt}],
+        max_tokens=config.aide_max_tokens,
+    )
+    if response_format is not None:
+        request["response_format"] = response_format
     for attempt in range(attempts):
         try:
-            response = client.chat.completions.create(
-                **build_chat_completion_kwargs(
-                    config,
-                    messages=[{"role": "user", "content": prompt}],
-                    max_tokens=config.aide_max_tokens,
-                )
-            )
+            response = client.chat.completions.create(**request)
             break
         except TRANSIENT_ERRORS as exc:
             if attempt + 1 == attempts:

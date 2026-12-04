@@ -5,20 +5,13 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from datetime import date
 from typing import Any
+import json
 
-TASK_CONTRACT = """You are an expert time-series data scientist and Python programmer. Create a single-file program for one-week-ahead point forecasting of weekly US influenza hospital admissions.
+from .prompt_files import load_prompt
 
-The program is evaluated independently at 35 rolling forecast origins. At each origin it receives only:
-- ./input/history.csv with columns date,admissions;
-- ./input/task.json with issue_date, reference_date, and target_end_date.
-
-It must write exactly one finite nonnegative numeric forecast to ./working/prediction.json as {\"prediction\": number}. The score is mean absolute error (MAE) over all origins; lower is better. A candidate receives no MAE unless all 35 origins succeed.
-
-history.csv contains only observations published by issue_date. Dates are authoritative and the history can contain large seasonal gaps. The last row is not necessarily the week before target_end_date, and row offsets such as n-52 are not calendar-year lags unless dates prove that they are. Align every forecast to target_end_date from task.json and never use future observations.
-
-The sandbox has no network or secrets. Available packages are the Python standard library, NumPy, pandas, scikit-learn, SciPy, statsmodels, XGBoost, and LightGBM. Keep execution deterministic and comfortably below 120 seconds for one origin."""
-
-RESPONSE_CONTRACT = """Return exactly one fenced Python code block and no prose outside it. The block must contain the complete runnable program, including imports. Begin the program with a short module docstring explaining the chosen modelling improvement."""
+TASK_CONTRACT = load_prompt("task.md")
+RESPONSE_CONTRACT = load_prompt("generator.md")
+LEGACY_RESPONSE_CONTRACT = load_prompt("legacy/generator.md")
 
 
 def build_data_overview(dataset: Any) -> dict[str, Any]:
@@ -87,9 +80,14 @@ def _fenced_block(value: str, language: str) -> str:
     return f"{fence}{language}\n{value.rstrip()}\n{fence}"
 
 
-def prompt_template(*, profile: str, data_overview: Mapping[str, Any]) -> str:
-    if profile != "era-v2":
-        raise ValueError("only the era-v2 prompt profile is supported for new trees")
+def prompt_template(
+    *,
+    profile: str,
+    data_overview: Mapping[str, Any],
+    response_contract: str | None = None,
+) -> str:
+    if profile not in {"era-v2", "era-v3-planned"}:
+        raise ValueError("unsupported prompt profile")
     return (
         "\n\n".join(
             (
@@ -98,13 +96,29 @@ def prompt_template(*, profile: str, data_overview: Mapping[str, Any]) -> str:
                 "# Released data overview",
                 render_data_overview(data_overview),
                 "# Selected parent",
-                "The concrete request supplies one parent program and its aggregate validation MAE.",
+                (
+                    "The concrete request supplies one parent program and its aggregate validation MAE."
+                    if profile == "era-v2"
+                    else "The concrete request supplies one parent, its result and exactly one frozen planner direction. Follow that direction independently; do not request sibling results."
+                ),
                 "# Response format",
-                RESPONSE_CONTRACT,
+                RESPONSE_CONTRACT if response_contract is None else response_contract,
             )
         ).strip()
         + "\n"
     )
+
+
+def response_contract_for_template(
+    template: str, *, profile: str, data_overview: Mapping[str, Any]
+) -> str:
+    """Resume a known prompt version without rewriting the existing run."""
+    for contract in (RESPONSE_CONTRACT, LEGACY_RESPONSE_CONTRACT):
+        if template == prompt_template(
+            profile=profile, data_overview=data_overview, response_contract=contract
+        ):
+            return contract
+    raise ValueError("checkpoint prompt template changed")
 
 
 def build_prompt(
@@ -117,9 +131,13 @@ def build_prompt(
     parent_validation: Mapping[str, object],
     parent_response: str = "",
     error_messages: Sequence[str] = (),
+    direction: Mapping[str, Any] | None = None,
+    response_contract: str | None = None,
 ) -> str:
-    if profile != "era-v2":
-        raise ValueError("only the era-v2 prompt profile is supported for new trees")
+    if profile not in {"era-v2", "era-v3-planned"}:
+        raise ValueError("unsupported prompt profile")
+    if (profile == "era-v3-planned") != (direction is not None):
+        raise ValueError("planned profile requires exactly one direction")
     if operator not in {"improve", "debug"}:
         raise ValueError("operator must be improve or debug")
     if not sample_id:
@@ -132,11 +150,23 @@ def build_prompt(
         render_data_overview(data_overview),
         "# Independent sample",
         (
-            f"sample_id: {sample_id}. This identifier only prevents response caching; "
-            "it does not prescribe a modelling direction. Independently choose the most "
-            "promising improvement to the selected parent."
+            (
+                f"sample_id: {sample_id}. Implement the selected planner direction from the supplied parent. "
+                "Your module docstring must explain the actual implementation and any necessary deviation."
+                if direction is not None
+                else f"sample_id: {sample_id}. This identifier only prevents response caching; "
+                "it does not prescribe a modelling direction. Independently choose the most "
+                "promising improvement to the selected parent."
+            )
         ),
     ]
+    if direction is not None:
+        sections.extend(
+            [
+                "# Selected planner direction",
+                _fenced_block(json.dumps(dict(direction), ensure_ascii=False), "json"),
+            ]
+        )
     if operator == "improve":
         mae = parent_validation.get("mae")
         successes = parent_validation.get("successful_weeks")
@@ -183,7 +213,7 @@ def build_prompt(
                 source_language,
             ),
             "# Response format",
-            RESPONSE_CONTRACT,
+            RESPONSE_CONTRACT if response_contract is None else response_contract,
         ]
     )
     return "\n\n".join(part for part in sections if part).strip() + "\n"

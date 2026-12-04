@@ -7,6 +7,7 @@ cd "$repo_root"
 env_file=../.env
 settings_file=config/stage2.toml
 tree_id=
+retry_args=()
 
 while [[ $# -gt 0 ]]; do
     case "$1" in
@@ -20,6 +21,10 @@ while [[ $# -gt 0 ]]; do
             ;;
         --tree-id)
             tree_id=$2
+            shift 2
+            ;;
+        --retry-planner)
+            retry_args=(--retry-planner "$2")
             shift 2
             ;;
         *)
@@ -55,4 +60,4 @@ fi
 .venvs/aide/bin/python -m nir_stage2.cli generate \
     --env-file "$env_file" \
     --config "$settings_file" \
-    --tree-id "$tree_id"
+    --tree-id "$tree_id" "${retry_args[@]}"
