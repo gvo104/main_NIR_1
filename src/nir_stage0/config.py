@@ -1,4 +1,4 @@
-"""Validated configuration for the OpenAI-compatible research endpoint."""
+"""Validated configuration for supported OpenAI-compatible endpoints."""
 
 from __future__ import annotations
 
@@ -12,8 +12,28 @@ from urllib.parse import urlsplit, urlunsplit
 
 from dotenv import dotenv_values
 
-REQUIRED_ENV_KEYS = ("lite_llm_token", "server_address")
+PROVIDERS = {"litellm", "routerai"}
+REASONING_APIS = {"flat", "object", "none"}
 REASONING_EFFORTS = {"none", "minimal", "low", "medium", "high", "xhigh", "max"}
+PROVIDER_ENV_KEYS = {
+    "litellm": {
+        "token": ("lite_llm_token",),
+        "address": ("server_address",),
+    },
+    "routerai": {
+        "token": ("router_ai_token",),
+        # Keep the misspelling for compatibility with the existing local .env.
+        "address": ("router_ai_address", "router_ai_adress"),
+    },
+}
+ALL_SECRET_ENV_KEYS = tuple(
+    dict.fromkeys(
+        key
+        for provider_keys in PROVIDER_ENV_KEYS.values()
+        for kind_keys in provider_keys.values()
+        for key in kind_keys
+    )
+)
 
 
 class ConfigError(ValueError):
@@ -22,19 +42,21 @@ class ConfigError(ValueError):
 
 @dataclass(frozen=True)
 class LLMConfig:
-    lite_llm_token: str = field(repr=False)
-    server_address: str
+    api_token: str = field(repr=False)
+    base_url: str
     llm_model: str
     max_tokens: int
     temperature: float
+    provider: str = "litellm"
     reasoning_effort: str = "low"
+    reasoning_api: str = "flat"
     aide_max_tokens: int = 32768
     request_timeout: float = 300.0
     executor_image: str = "nir-stage0-executor:latest"
 
     def redacted_dict(self) -> dict[str, str | int | float]:
         values = asdict(self)
-        values["lite_llm_token"] = "***"
+        values["api_token"] = "***"
         return values
 
     @contextmanager
@@ -43,8 +65,8 @@ class LLMConfig:
 
         keys = ("OPENAI_API_KEY", "OPENAI_BASE_URL")
         previous = {key: os.environ.get(key) for key in keys}
-        os.environ["OPENAI_API_KEY"] = self.lite_llm_token
-        os.environ["OPENAI_BASE_URL"] = self.server_address
+        os.environ["OPENAI_API_KEY"] = self.api_token
+        os.environ["OPENAI_BASE_URL"] = self.base_url
         try:
             yield
         finally:
@@ -97,20 +119,57 @@ def _positive_float(value: object, name: str) -> float:
     return result
 
 
-def _normalize_base_url(raw: str) -> str:
+def _normalize_base_url(raw: str, provider: str) -> str:
     value = raw.strip().rstrip("/")
     parsed = urlsplit(value)
-    if parsed.scheme not in {"http", "https"} or not parsed.netloc:
-        raise ConfigError("server_address must be an absolute HTTP(S) URL")
+    expected_path = "/v1" if provider == "litellm" else "/api/v1"
+    allowed_schemes = {"http", "https"} if provider == "litellm" else {"https"}
+    address_name = "server_address" if provider == "litellm" else "router_ai_address"
+    scheme_description = "HTTP(S)" if provider == "litellm" else "HTTPS"
+    if parsed.scheme not in allowed_schemes or not parsed.netloc:
+        raise ConfigError(
+            f"{address_name} must be an absolute {scheme_description} URL"
+        )
     if parsed.query or parsed.fragment:
         raise ConfigError(
-            "server_address must not contain query parameters or a fragment"
+            f"{address_name} must not contain query parameters or a fragment"
         )
-    if parsed.path.rstrip("/") != "/v1":
+    if parsed.path.rstrip("/") != expected_path:
         raise ConfigError(
-            "server_address must point to the OpenAI-compatible /v1 base URL"
+            f"{address_name} must point to the OpenAI-compatible "
+            f"{expected_path} base URL"
         )
-    return urlunsplit((parsed.scheme, parsed.netloc, "/v1", "", ""))
+    return urlunsplit((parsed.scheme, parsed.netloc, expected_path, "", ""))
+
+
+def _provider_credentials(
+    provider: str, sources: list[Mapping[str, str]]
+) -> tuple[str, str]:
+    keys = PROVIDER_ENV_KEYS[provider]
+    resolved: dict[str, str] = {}
+    for source in sources:
+        if provider == "routerai":
+            canonical = source.get("router_ai_address", "").strip()
+            legacy = source.get("router_ai_adress", "").strip()
+            if canonical and legacy and canonical != legacy:
+                raise ConfigError(
+                    "router_ai_address and router_ai_adress conflict in one "
+                    "configuration source"
+                )
+        for kind, aliases in keys.items():
+            present = [source.get(alias, "").strip() for alias in aliases]
+            present = [value for value in present if value]
+            if present:
+                resolved[kind] = present[0]
+
+    missing: list[str] = []
+    if "token" not in resolved:
+        missing.append(keys["token"][0])
+    if "address" not in resolved:
+        missing.append(" or ".join(keys["address"]))
+    if missing:
+        raise ConfigError(f"missing required configuration keys: {', '.join(missing)}")
+    return resolved["token"], resolved["address"]
 
 
 def load_llm_config(
@@ -120,7 +179,7 @@ def load_llm_config(
     environ: Mapping[str, str] | None = None,
     repo_root: str | Path | None = None,
 ) -> LLMConfig:
-    """Load secrets from dotenv and non-secret runtime settings from TOML."""
+    """Load provider secrets from dotenv and runtime settings from TOML."""
 
     root = Path(repo_root) if repo_root is not None else Path.cwd()
     root = root.resolve()
@@ -135,25 +194,29 @@ def load_llm_config(
     llm_settings = _settings_section(settings, "llm")
     runtime_settings = _settings_section(settings, "runtime")
 
-    merged: dict[str, str] = {}
+    provider = llm_settings.get("provider", "litellm")
+    if provider not in PROVIDERS:
+        allowed = ", ".join(sorted(PROVIDERS))
+        raise ConfigError(f"llm.provider must be one of: {allowed}")
+    reasoning_api = llm_settings.get("reasoning_api", "flat")
+    if reasoning_api not in REASONING_APIS:
+        allowed = ", ".join(sorted(REASONING_APIS))
+        raise ConfigError(f"llm.reasoning_api must be one of: {allowed}")
 
-    for candidate in (root.parent / ".env", root / ".env"):
-        merged.update(_read_env_file(candidate))
-
+    sources: list[Mapping[str, str]] = [
+        _read_env_file(root.parent / ".env"),
+        _read_env_file(root / ".env"),
+    ]
     if env_file is not None:
         explicit = Path(env_file).expanduser().resolve()
         if not explicit.is_file():
             raise ConfigError(f"env file does not exist: {explicit}")
-        merged.update(_read_env_file(explicit))
-
+        sources.append(_read_env_file(explicit))
     source_env = os.environ if environ is None else environ
-    for key in REQUIRED_ENV_KEYS:
-        if key in source_env:
-            merged[key] = source_env[key]
-
-    missing = [key for key in REQUIRED_ENV_KEYS if not merged.get(key, "").strip()]
-    if missing:
-        raise ConfigError(f"missing required configuration keys: {', '.join(missing)}")
+    sources.append(
+        {key: source_env[key] for key in ALL_SECRET_ENV_KEYS if key in source_env}
+    )
+    api_token, raw_base_url = _provider_credentials(provider, sources)
 
     model = llm_settings.get("model")
     if not isinstance(model, str) or not model.strip():
@@ -185,12 +248,14 @@ def load_llm_config(
         raise ConfigError("runtime.executor_image must be a non-empty string")
 
     return LLMConfig(
-        lite_llm_token=merged["lite_llm_token"].strip(),
-        server_address=_normalize_base_url(merged["server_address"]),
+        api_token=api_token,
+        base_url=_normalize_base_url(raw_base_url, provider),
         llm_model=model.strip(),
         max_tokens=max_tokens,
         temperature=temperature,
+        provider=provider,
         reasoning_effort=reasoning_effort,
+        reasoning_api=reasoning_api,
         aide_max_tokens=aide_max_tokens,
         request_timeout=request_timeout,
         executor_image=executor_image.strip(),

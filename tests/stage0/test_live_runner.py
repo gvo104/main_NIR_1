@@ -16,8 +16,8 @@ def test_live_experiment_names_do_not_reuse_partial_workspace():
 
 def test_error_record_redacts_endpoint_and_token_and_adds_category():
     config = LLMConfig(
-        lite_llm_token="private-token",
-        server_address="https://private.example/v1",
+        api_token="private-token",
+        base_url="https://private.example/v1",
         llm_model="test-model",
         max_tokens=512,
         temperature=0.7,
@@ -41,8 +41,8 @@ def test_live_runner_rejects_non_positive_timeout(tmp_path):
 
 def test_reasoning_budget_error_has_distinct_category():
     config = LLMConfig(
-        lite_llm_token="private-token",
-        server_address="https://private.example/v1",
+        api_token="private-token",
+        base_url="https://private.example/v1",
         llm_model="test-model",
         max_tokens=512,
         temperature=0.7,

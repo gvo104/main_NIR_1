@@ -61,8 +61,8 @@ def _record_error(
 ) -> None:
     message = str(exc)
     for sensitive, replacement in (
-        (config.lite_llm_token, "***"),
-        (config.server_address, "<server>"),
+        (config.api_token, "***"),
+        (config.base_url, "<server>"),
     ):
         if sensitive:
             message = message.replace(sensitive, replacement)
@@ -238,7 +238,7 @@ def run_all_live(
         raise LiveStageError("AIDE two-step check failed") from exc
 
     _write_result(result_path, result)
-    token = config.lite_llm_token
+    token = config.api_token
     for path in artifacts.rglob("*"):
         if path.is_file() and token.encode() in path.read_bytes():
             raise LiveStageError(f"secret token leaked into artifact: {path}")
