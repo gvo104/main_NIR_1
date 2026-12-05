@@ -178,15 +178,15 @@ def planner_prompt(directory: Path, tree: dict, parent_id: str) -> str:
 
 
 def ensure_plan(
-    directory: Path, tree: dict, config, parent_id: str, client, *, retry=False
+    directory: Path,
+    tree: dict,
+    config,
+    parent_id: str,
+    client,
+    *,
+    retry=False,
+    progress=print,
 ) -> dict:
-    from .generator import (
-        APIRequestError,
-        RawGeneration,
-        TransportExhaustedError,
-        request_generation,
-    )
-
     plan_dir = directory / "nodes" / parent_id / "planning"
     plan_path = plan_dir / "plan.json"
     prompt = planner_prompt(directory, tree, parent_id)
@@ -212,25 +212,67 @@ def ensure_plan(
     if packet["status"] == "PASS":
         validate_packet(directory, tree, parent_id)
         return packet
+    automatic_retry = False
     if packet["status"] == "ERROR" and not retry:
         if reparse_saved_plan(plan_path, packet, count=config.tree.branch_factor):
             validate_packet(directory, tree, parent_id)
             return packet
-    if packet["status"] == "ERROR" and not retry:
-        raise PlanningError(
-            f"planner failed for {parent_id}; use --retry-planner {parent_id}"
-        )
-    if packet["status"] in {"ERROR", "TRANSPORT_ERROR"} or not packet["attempts"]:
-        packet["attempts"].append(
-            {
+        if len(packet["attempts"]) == 1:
+            _, result = _read_saved_attempt(plan_path, packet)
+            automatic_retry = _truncation_retry_available(packet, result)
+        if not automatic_retry:
+            raise PlanningError(
+                f"planner failed for {parent_id}; use --retry-planner {parent_id}"
+            )
+
+    while True:
+        if packet["status"] in {"ERROR", "TRANSPORT_ERROR"} or not packet["attempts"]:
+            entry = {
                 "directory": f"attempts/{len(packet['attempts']) + 1:04d}",
                 "response_format": {"type": "json_object"},
             }
-        )
+            if automatic_retry:
+                entry["response_format"] = packet["attempts"][-1].get("response_format")
+                entry["retry_reason"] = "output_truncated"
+            packet["attempts"].append(entry)
+        if automatic_retry:
+            progress(f"[{parent_id}] planner output truncated; retrying once")
+
+        result = _run_planner_attempt(plan_path, packet, prompt, config, client)
+        if packet["status"] == "PASS":
+            return packet
+        automatic_retry = _truncation_retry_available(packet, result)
+        if not automatic_retry:
+            raise PlanningError(
+                f"invalid planner response for {parent_id} "
+                f"({result['error_category']}: {result['message']}); "
+                f"use --retry-planner {parent_id}"
+            )
+
+
+def _truncation_retry_available(packet: dict, result: dict) -> bool:
+    return (
+        len(packet["attempts"]) == 1
+        and result.get("status") == "ERROR"
+        and result.get("finish_reason") == "length"
+    )
+
+
+def _run_planner_attempt(
+    plan_path: Path, packet: dict, prompt: str, config, client
+) -> dict:
+    from .generator import (
+        APIRequestError,
+        RawGeneration,
+        TransportExhaustedError,
+        request_generation,
+    )
+
+    parent_id = packet["parent_id"]
     packet["status"] = "RUNNING"
     atomic_write_json(plan_path, packet)
     entry = packet["attempts"][-1]
-    attempt_dir = plan_dir / entry["directory"]
+    attempt_dir = plan_path.parent / entry["directory"]
     write_text(attempt_dir / "prompt.md", prompt)
     raw_path = attempt_dir / "raw_generation.json"
     llm = replace(
@@ -322,15 +364,7 @@ def ensure_plan(
         packet.update(status="PASS", directions=directions)
     atomic_write_json(attempt_dir / "result.json", result)
     _save_attempt(plan_path, packet, attempt_dir)
-    if packet["status"] != "PASS":
-        # Parser diagnostics are generated locally; do not print the model
-        # response or arbitrary provider messages in the terminal.
-        raise PlanningError(
-            f"invalid planner response for {parent_id} "
-            f"({result['error_category']}: {result['message']}); "
-            f"use --retry-planner {parent_id}"
-        )
-    return packet
+    return result
 
 
 def _save_attempt(plan_path, packet, attempt_dir):
@@ -347,14 +381,7 @@ def _save_attempt(plan_path, packet, attempt_dir):
     atomic_write_json(plan_path, packet)
 
 
-def reparse_saved_plan(plan_path: Path, packet: dict, *, count: int) -> bool:
-    """Recover a format-only failure locally, retaining the original validation.
-
-    No response is replaced, no model request is made and no new paid attempt
-    is added. Truly malformed answers still require explicit --retry-planner.
-    """
-    if not packet.get("attempts"):
-        return False
+def _read_saved_attempt(plan_path: Path, packet: dict) -> tuple[Path, dict]:
     entry = packet["attempts"][-1]
     if entry.get("directory") != f"attempts/{len(packet['attempts']):04d}":
         raise PlanningError("invalid saved planner attempt path")
@@ -366,7 +393,18 @@ def reparse_saved_plan(plan_path: Path, packet: dict, *, count: int) -> bool:
     ):
         if sha256_file(attempt / filename) != entry.get(f"{name}_sha256"):
             raise PlanningError(f"saved planning {name} checksum mismatch")
-    result = read_json(attempt / "result.json")
+    return attempt, read_json(attempt / "result.json")
+
+
+def reparse_saved_plan(plan_path: Path, packet: dict, *, count: int) -> bool:
+    """Recover a format-only failure locally, retaining the original validation.
+
+    No response is replaced, no model request is made and no new paid attempt
+    is added. Truly malformed answers still require explicit --retry-planner.
+    """
+    if not packet.get("attempts"):
+        return False
+    attempt, result = _read_saved_attempt(plan_path, packet)
     if result.get("error_category") != "response_format" or result.get(
         "finish_reason"
     ) not in (None, "stop"):
@@ -420,6 +458,14 @@ def validate_packet(directory: Path, tree: dict, parent_id: str) -> dict:
         raise ValueError("missing planning attempts")
     final = None
     for index, entry in enumerate(attempts, 1):
+        if "retry_reason" in entry and (
+            index != 2
+            or entry["retry_reason"] != "output_truncated"
+            or final.get("status") != "ERROR"
+            or final.get("finish_reason") != "length"
+            or entry.get("response_format") != attempts[0].get("response_format")
+        ):
+            raise ValueError("invalid automatic planner retry provenance")
         if entry.get("directory") != f"attempts/{index:04d}":
             raise ValueError("invalid planning attempt path")
         attempt = plan_dir / entry["directory"]

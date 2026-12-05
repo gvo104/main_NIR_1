@@ -718,11 +718,11 @@ def test_planner_empty_content_stops_without_code_generation(tmp_path):
 
 
 @pytest.mark.parametrize(
-    ("finish_reason", "category"),
-    [("length", "output_truncated"), ("content_filter", "incomplete_response")],
+    ("finish_reason", "category", "requests"),
+    [("length", "output_truncated", 2), ("content_filter", "incomplete_response", 1)],
 )
 def test_planner_incomplete_finish_is_rejected_even_with_complete_json(
-    tmp_path, finish_reason, category
+    tmp_path, finish_reason, category, requests
 ):
     client = Client()
     client.finish_reason = finish_reason
@@ -735,7 +735,55 @@ def test_planner_incomplete_finish_is_rejected_even_with_complete_json(
     assert (path / "response.md").read_text() == packet()
     with pytest.raises(BuildInfrastructureError, match="retry-planner"):
         build(tmp_path, client=client)
-    assert len(client.calls) == 1
+    assert len(client.plans) == len(client.calls) == requests
+    if requests == 2:
+        assert read_json(path.parent / "0002/result.json")["finish_reason"] == "length"
+        client.finish_reason = "stop"
+        tree, _ = build(tmp_path, client=client, retry="n000")
+        assert tree["resources"]["planning"]["requests"] == 3
+
+
+@pytest.mark.parametrize("interrupt_after_first_attempt", [False, True])
+def test_truncated_plan_is_retried_once_and_both_attempts_count(
+    tmp_path, monkeypatch, interrupt_after_first_attempt
+):
+    client, evaluator = Client(), Evaluator()
+    create = client.create
+
+    def truncate_first_request(**kwargs):
+        response = create(**kwargs)
+        if len(client.calls) == 1:
+            response.choices[0].finish_reason = "length"
+            response.choices[0].message.content = '{"directions": ['
+        return response
+
+    monkeypatch.setattr(client, "create", truncate_first_request)
+    if interrupt_after_first_attempt:
+        run_attempt = planning._run_planner_attempt
+
+        def stop_after_checkpoint(*args):
+            run_attempt(*args)
+            raise RuntimeError("interrupted after saving the attempt")
+
+        with monkeypatch.context() as patch:
+            patch.setattr(planning, "_run_planner_attempt", stop_after_checkpoint)
+            with pytest.raises(RuntimeError, match="interrupted after saving"):
+                build(tmp_path, client=client, evaluator=evaluator)
+        assert evaluator.calls == ["n000"]
+        assert len(client.calls) == 1
+
+    tree, directory = build(tmp_path, client=client, evaluator=evaluator)
+    assert client.plans[0] == client.plans[1]
+    assert len(client.plans) == 2
+    assert evaluator.calls == ["n000", "n001", "n002"]
+    plan_dir = directory / "nodes/n000/planning"
+    saved = read_json(plan_dir / "plan.json")
+    assert saved["status"] == "PASS"
+    assert saved["attempts"][1]["retry_reason"] == "output_truncated"
+    assert (plan_dir / "attempts/0001/response.md").read_text() == '{"directions": ['
+    assert tree["resources"]["planning"]["requests"] == 2
+    assert tree["resources"]["planning"]["output_tokens"] == 40
+    assert validate_tree(directory, repo_root=tmp_path)
 
 
 def test_profile_requires_planner_and_history_can_be_bounded(tmp_path):

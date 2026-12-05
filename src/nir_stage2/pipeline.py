@@ -319,6 +319,7 @@ def _generate_node(
     retry_planner: bool = False,
     planner_client: Any | None = None,
     response_contract: str | None = None,
+    progress: Callable[[str], None] = print,
 ) -> None:
     node_id = specification["node_id"]
     parent_id = specification["parent_id"]
@@ -336,6 +337,7 @@ def _generate_node(
                 parent_id,
                 planner_client or client,
                 retry=retry_planner,
+                progress=progress,
             )
         except (planning.PlanningError, ValueError, KeyError, OSError) as exc:
             raise BuildInfrastructureError(str(exc)) from exc
@@ -668,6 +670,7 @@ def build_tree(
             retry_planner=specification["parent_id"] == retry_planner,
             planner_client=resolved_planner_client,
             response_contract=response_contract,
+            progress=progress,
         )
         if specification["parent_id"] == retry_planner:
             retry_planner = None
