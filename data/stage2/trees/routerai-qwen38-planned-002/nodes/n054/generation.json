@@ -1,0 +1,36 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "routerai",
+  "reasoning_api": "object",
+  "model": "qwen/qwen3.8-27b",
+  "response_model": "qwen/qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 55.95782559399959,
+  "input_tokens": 2324,
+  "output_tokens": 3095,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n054",
+  "data_overview_sha256": "7c58631da98cad3d82d77e790f187ddc4044973fcf137eb9562d55affefd1da0",
+  "plan": "Recency-weighted seasonal forecast blended with persistence based on gap size.\nFor each target week, collect all prior-year observations at the same ISO week,\nweight them by 0.55^(age_in_years), and compute a weighted mean as the seasonal\nforecast. Blend with the last observed value (persistence) using gap-dependent\nweights: 20% seasonal for gaps <= 3 weeks, 50% for 3-10 weeks, 75% for > 10 weeks.\nThis avoids anchoring to a stale last observation when the gap is large (up to 29 weeks),\nwhile preserving strong persistence performance for small gaps. Deviation from planner:\nalways use weighted mean (not median) per the implementation note for robustness.",
+  "prompt_sha256": "c58999cde31383c47c0f3427f121ef1c9614477ac828c9ac70469829acc71414",
+  "response_sha256": "8ff3ebda557e3601d10caf3fec4bbb575267c05d0d5da00c7893d85113d94570",
+  "code_sha256": "781e84460ef20b53e3d6c5062c8da41d0ada9e1072e6b125e7dbc8d04040654c",
+  "direction": {
+    "direction_id": "n026-d001",
+    "hypothesis": "Directly estimating the target-week value from prior years' same-week observations (weighted by recency) and blending with persistence only for small gaps will outperform the parent because it does not anchor to a potentially stale last observation. For large gaps the forecast is driven by the seasonal pattern itself rather than a single point that may be at a very different seasonal level.",
+    "implementation_instructions": "1. Read history.csv and task.json. 2. Compute gap_weeks = (target_end - last_obs_date).days / 7.0, clamped to [0, 52]. 3. Compute target_week = target_end.isocalendar().week. 4. For each observation in history, record (date, admissions, iso_week, iso_year). 5. Collect all observations where iso_week == target_week. For each, compute its age in years relative to the target year (target_year - obs_iso_year). 6. Assign recency weight w = 0.55^(age_years) to each. 7. Compute seasonal_forecast = weighted median (or weighted mean if fewer than 3 observations) of the collected values. If no observations at target week, set seasonal_forecast = last_obs. 8. Compute blend weight: if gap_weeks <= 3, w_blend = 0.2; if 3 < gap_weeks <= 10, w_blend = 0.5; if gap_weeks > 10, w_blend = 0.75. 9. prediction = (1 - w_blend) * last_obs + w_blend * seasonal_forecast. 10. Clamp prediction to max(0.0, prediction). 11. Write to working/prediction.json. Note: use weighted mean (not median) for robustness with small sample sizes; if only 1 prior-year observation exists at target week, use it directly as seasonal_forecast.",
+    "rationale": "The parent always uses last_obs as the base and applies a small multiplicative tweak. When the gap is 20+ weeks, last_obs may be at the seasonal trough (e.g., April) while the target is at the seasonal peak (e.g., January), making the base fundamentally wrong and no small multiplicative adjustment can fix it. The seasonal median approach (n002, MAE 11372) failed because it used all prior years equally and did not blend with persistence for small gaps. A recency-weighted version that blends with persistence for small gaps should capture the seasonal level for large gaps while preserving the strong persistence performance for small gaps.",
+    "title": "Recency-weighted seasonal median with gap-dependent persistence blend"
+  },
+  "direction_sha256": "0568358999305e965b375321c4cf3b79321f6dbbd73c90e44c5308163d6abbeb",
+  "planning_parent_id": "n026",
+  "planning_sha256": "c501cce3548cf8b0b2d0db211b542a5067b2c9d0f22c7ba9ae413f1bed85b885"
+}

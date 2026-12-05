@@ -1,0 +1,33 @@
+{
+  "parent_id": "n016",
+  "context_sha256": "3227cde21600fbfe8ddf2dad2bd6bceadfb6dc76a74d6136e1c713764100ac6a",
+  "protocol_sha256": "45c52e3add360d1f80e93b073c2588943517cf5477ec8b906a4b8da82c5a3824",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n016-d000",
+      "hypothesis": "The parent uses exp(y-1) as the inverse of log(x+1), which equals (x+1)/e rather than x. This causes systematic underestimation of the deseasonalized level by a factor of roughly 2.7. Correcting the inverse to exp(y)-1 and damping the slope exponentially with gap length will restore the level estimate to the correct scale while preventing over-extrapolation at origins with large gaps, bringing MAE close to or below the persistence baseline of 6333.",
+      "implementation_instructions": "1. Load history.csv and task.json as in the parent. 2. Compute ISO weeks, overall median, and circular-kernel smoothed seasonal indices exactly as in the parent (kernel [0.1,0.2,0.4,0.2,0.1] over 52 weeks). 3. Deseasonalize: deseasonalized = values / smoothed_per_obs. 4. Compute log_deseasonalized = np.log(deseasonalized + 1.0). 5. Fit linear trend: slope, intercept = np.polyfit(t, log_deseasonalized, 1) where t = np.arange(n). 6. Compute gap_weeks = (target_end - dates[-1]).days / 7.0. 7. Apply damping: effective_slope = slope * (0.92 ** max(gap_weeks, 0)). 8. Compute t_target = (target_end - dates[0]).days / 7.0. 9. log_level = intercept + effective_slope * t_target. 10. FIX: deseasonalized_at_target = np.exp(log_level) - 1.0 (NOT np.exp(log_level - 1.0)). 11. idx_target = smoothed[target_week_mapped - 1]; if nan or <=0 set to 1.0. 12. prediction = max(0.0, deseasonalized_at_target * idx_target). 13. Write to working/prediction.json.",
+      "rationale": "The parent MAE of 13908 is more than double the persistence baseline (6333) and the circular-kernel seasonal index model (6357). The inverse transform bug alone would scale the deseasonalized component down by factor e, producing large negative errors when true values are in the thousands. Additionally, linear extrapolation over up to 29 weeks (203-day gap) amplifies any slope error. The ancestor n007 shows the seasonal index machinery works well when the level is correct, confirming the bug and extrapolation are the primary failure modes.",
+      "title": "Fix log-inverse bug and add damped trend for large gaps"
+    },
+    {
+      "direction_id": "n016-d001",
+      "hypothesis": "Replacing trend extrapolation with an exponentially-weighted median of the most recent 12 deseasonalized observations eliminates all extrapolation risk while still adapting to recent level shifts. Multiplying this robust level by the circular-kernel smoothed seasonal index for the target week yields a forecast that tracks the current regime without assuming linear drift, expected to achieve MAE near or below the 6333 persistence baseline.",
+      "implementation_instructions": "1. Load history.csv and task.json as in the parent. 2. Compute ISO weeks, overall median, and circular-kernel smoothed seasonal indices (kernel [0.1,0.2,0.4,0.2,0.1]) exactly as in the parent. 3. Deseasonalize: deseasonalized = values / smoothed_per_obs. 4. Take the last min(12, n) deseasonalized values. 5. Assign exponential decay weights: w_i = 0.85^(n_recent - 1 - i) for i=0..n_recent-1 (most recent gets weight 1.0, each older observation gets 0.85x the next). 6. Compute weighted median: sort deseasonalized values by weight, find the value where cumulative weight reaches 0.5 * total_weight. Implement via np.searchsorted on cumulative sorted weights. 7. If n < 4, fall back to the last deseasonalized value. 8. idx_target = smoothed[target_week_mapped - 1]; if nan or <=0 set to 1.0. 9. prediction = max(0.0, weighted_median_level * idx_target). 10. Write to working/prediction.json. No trend fitting, no log transform, no extrapolation.",
+      "rationale": "The two best ancestors are persistence (n000, MAE 6333) and circular-kernel seasonal indices (n007, MAE 6357), both of which avoid trend extrapolation. The trend approach (n016, MAE 13908) is catastrophically worse, indicating that linear extrapolation over large gaps introduces more error than signal. A weighted recent level is a natural improvement over pure persistence: it incorporates multiple recent observations for robustness and gives more weight to the latest values to capture level shifts, but it never projects beyond the data. This is a fundamentally different level-estimation mechanism from the parent's trend extrapolation.",
+      "title": "Weighted recent deseasonalized level with smoothed seasonal index"
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "response_format": {
+        "type": "json_object"
+      },
+      "prompt_sha256": "3227cde21600fbfe8ddf2dad2bd6bceadfb6dc76a74d6136e1c713764100ac6a",
+      "response_sha256": "f312b89691bf20902de473d4fce91fe5308cad3da75f9bb83716cafdd195121b",
+      "result_sha256": "9bfce95fd928aab95efbc6e21849107af246a1ae1ef7f8e18f26fe922b84cb51"
+    }
+  ]
+}

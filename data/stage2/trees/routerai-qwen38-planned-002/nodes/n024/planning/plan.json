@@ -1,0 +1,33 @@
+{
+  "parent_id": "n024",
+  "context_sha256": "69d6ead3ba2e3768e24a1c5f3477978f8c3394164e95f5046af275a77011608c",
+  "protocol_sha256": "45c52e3add360d1f80e93b073c2588943517cf5477ec8b906a4b8da82c5a3824",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n024-d000",
+      "hypothesis": "Anchoring to the last observation and applying a data-adaptive damped seasonal correction from a wider ±3-week window will reduce MAE below 5663 because it captures seasonal position more robustly than the parent's trend extrapolation while avoiding the over-extrapolation that hurt n024.",
+      "implementation_instructions": "1. Read history.csv and task.json as in the parent. Parse target_end_date.\n2. Compute last_obs = admissions.iloc[-1], last_date = date.iloc[-1], gap_weeks = (target_end - last_date).days / 7.0 (clip to 0 if negative).\n3. Compute ISO year and week for all history rows. Compute target_iso_week = target_end_date.isocalendar().week.\n4. For each history row, compute year_mean = mean of admissions for that ISO year. Compute seasonal_ratio[i] = admissions[i] / year_mean[i] (guard year_mean > 1).\n5. Build a candidate pool: all rows whose ISO week is within ±3 of target_iso_week (circular distance on 52-week cycle). If pool is empty, fall back to the single closest week.\n6. Compute the seasonal ratio estimate as the median of seasonal_ratio over the candidate pool.\n7. Compute consistency = 1.0 / (1.0 + std(seasonal_ratio in pool) / (abs(median) + 1e-6)). This is high when the seasonal pattern is consistent across years.\n8. Set base_alpha = 0.25 * consistency (range roughly 0.1 to 0.25).\n9. Apply gap penalty: if gap_weeks > 4, multiply alpha by max(0.5, 1.0 - (gap_weeks - 4) / 20.0). This reduces seasonal trust when the epidemic may have evolved.\n10. forecast = last_obs * (1.0 + alpha * (ratio_estimate - 1.0)). Clip to max(0, forecast).\n11. Write prediction.json as before.",
+      "rationale": "n011 (MAE 5663) used persistence + 20% damped seasonal nudge and outperformed the parent n024 (MAE 6027) which added trend extrapolation. The trend component clearly hurt, especially with gaps up to 203 days. n011's fixed 20% damping and exact same-ISO-week ratio may be suboptimal: a wider window gives more stable ratio estimates, and adaptive damping (higher when seasonal pattern is consistent across years, lower when noisy) should reduce forecast error in both stable and volatile regimes.",
+      "title": "Persistence with adaptive multi-week seasonal ratio and gap-aware damping"
+    },
+    {
+      "direction_id": "n024-d001",
+      "hypothesis": "Computing the current epidemic intensity as the ratio of recent level to its seasonal expectation, then projecting that intensity onto the target date's seasonal expectation, will reduce MAE because it directly maps the current epidemic trajectory onto the seasonal shape rather than applying a small correction to a single point.",
+      "implementation_instructions": "1. Read history.csv and task.json. Parse target_end_date, compute target_iso_week.\n2. Compute last_obs = admissions.iloc[-1], last_date = date.iloc[-1], gap_weeks = (target_end - last_date).days / 7.0 (clip to 0).\n3. Compute ISO year/week for all rows. Compute year_means for each ISO year present.\n4. Compute seasonal_expectation for each row: for row i, find all rows with the same ISO week (any year), take the median of their admissions values. If no same-week match, use the median of the 3 nearest weeks (circular). This gives a 'seasonal curve' value per row.\n5. Compute recent_level = mean of the last min(6, len(history)) admissions values.\n6. Compute seasonal_at_last = the seasonal_expectation value corresponding to the ISO week of last_date (use median of same-week historical values; if none, use nearest week).\n7. If seasonal_at_last > 1: intensity = recent_level / seasonal_at_last. Else: intensity = 1.0.\n8. Compute seasonal_at_target = seasonal_expectation for target_iso_week (median of same-week historical values; if none, nearest week).\n9. seasonal_forecast = intensity * seasonal_at_target. Clip to max(0, seasonal_forecast).\n10. Blend with persistence: weight = 1.0 / (1.0 + gap_weeks / 6.0). forecast = weight * seasonal_forecast + (1.0 - weight) * last_obs.\n11. If gap_weeks < 2, increase trust in seasonal_forecast: weight = min(1.0, weight * 1.5).\n12. Clip forecast to max(0, forecast). Write prediction.json.",
+      "rationale": "The parent's approach treats the seasonal adjustment as a small multiplicative nudge on the last observation, which works when the last observation is near the target date but becomes less meaningful with large gaps. n005 (MAE 9182) used a multiplicative seasonal ratio but anchored to year means rather than recent level, making it too sensitive to year-to-year intensity shifts. n011 (MAE 5663) showed that anchoring to the recent level is critical. A ratio-projection approach that computes intensity = recent_level / seasonal_at_last_week and then forecasts intensity * seasonal_at_target_week captures both the current epidemic state and the seasonal shape in one coherent mechanism, and blending with persistence handles large gaps.",
+      "title": "Epidemic-intensity ratio projected onto seasonal curve with persistence blend"
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "response_format": {
+        "type": "json_object"
+      },
+      "prompt_sha256": "69d6ead3ba2e3768e24a1c5f3477978f8c3394164e95f5046af275a77011608c",
+      "response_sha256": "52e3321be22640afbba0cc1745c8c1b86f8b4726dcf3e7ecd14048eb5ad03085",
+      "result_sha256": "520f93ddb8c2bf5b6c5a476aa3a3fa61e00702fcb65803169cfbdaef796e41b8"
+    }
+  ]
+}

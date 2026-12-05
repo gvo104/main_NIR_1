@@ -1,0 +1,36 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "routerai",
+  "reasoning_api": "object",
+  "model": "qwen/qwen3.8-27b",
+  "response_model": "qwen/qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 69.74715436599945,
+  "input_tokens": 2324,
+  "output_tokens": 3944,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n046",
+  "data_overview_sha256": "7c58631da98cad3d82d77e790f187ddc4044973fcf137eb9562d55affefd1da0",
+  "plan": "Trend-corrected seasonal naive with multiplicative level adjustment.\nExtends the parent's horizon-aware blend by adjusting the 52-weeks-back\nseasonal reference with a log-linear trend estimated from the last 13\nobservations. The trend corrects for secular level shifts between the\nreference period and the target, reducing bias when admissions are\ntrending. The multiplicative adjustment is capped to [0.5, 2.0] for\nrobustness. Deviation: added R-squared threshold (0.3) and multiplicative\ncap beyond the direction's specification.",
+  "prompt_sha256": "f9a587a2e1d984bf0a800a1088a7107e41d5b6d156772592f454a85edd16b8bf",
+  "response_sha256": "6284619aabb26f73d0fb4ba204c7a2fd7d17099691cbd95edb01b17e8bbe0d41",
+  "code_sha256": "ee18f81051507299e08bacac252b241102952a4b8ccb62759eb92c0c1ee49ffc",
+  "direction": {
+    "direction_id": "n022-d001",
+    "hypothesis": "Adjusting the 52-weeks-back seasonal reference by the estimated recent trend (on the log scale) will reduce MAE when the overall admission level has shifted between the reference period and the current period, because the raw seasonal naive is biased when there is a secular level change.",
+    "implementation_instructions": "1. Load history.csv and task.json. Parse dates and values. Compute h = (target_end_date - last_date).days / 7.0. 2. Compute the seasonal reference: find the observation nearest to 52 weeks (364 days) before target_end_date. Use the same top-3 weighted average as the parent (weight = exp(-distance_days/14)). Call this S. 3. Estimate trend: take the last min(13, n) observations. Fit an OLS linear regression of log(value) on time_index (0, 1, ..., k-1). Extract the slope beta. If the fit is degenerate (all values equal or R-squared < 0), set beta = 0. 4. Compute trend-adjusted seasonal: S_adj = S * exp(beta * h). This extrapolates the recent trend forward by h weeks and applies it to the seasonal reference. 5. Compute persistence: last observation value. 6. Blend using the same confidence weights as the parent: conf_p = exp(-h/6.0), conf_s = exp(-dist_s/14.0) * exp(-h/20.0). Apply the same edge cases: if h <= 1.5, return persistence; if h > 20 and dist_s > 60, return persistence. 7. forecast = (conf_p * persistence + conf_s * S_adj) / (conf_p + conf_s). Clamp to nonnegative. Write to prediction.json.",
+    "rationale": "The parent's seasonal predictor uses the raw observation nearest to 52 weeks back without any level correction. If admissions have been trending upward or downward over the 52 weeks between the reference and target, the seasonal naive will be systematically biased. The ancestor n004 (Fourier model) achieved 7357 by capturing a smooth seasonal curve, suggesting that level information beyond the single seasonal point is useful. The parent's horizon-aware blending (5760) is the best so far, but it still uses the unadjusted seasonal point. A log-linear trend fit on the last 13 observations gives a simple, robust estimate of the level drift that can be applied multiplicatively to the seasonal reference, correcting for level shifts without requiring a full seasonal decomposition.",
+    "title": "Trend-corrected seasonal naive with multiplicative level adjustment"
+  },
+  "direction_sha256": "9028b2d3572063ea1d5b4ce870608f6305658231cfb469072be77c8aaebadf8f",
+  "planning_parent_id": "n022",
+  "planning_sha256": "d4a50a4c975b5d0cb3f65a81744ea784f1475da5a09d6da401dee4541a5d7673"
+}

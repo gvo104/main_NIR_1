@@ -1,0 +1,33 @@
+{
+  "parent_id": "n013",
+  "context_sha256": "1ddf3f526a95ae4449fff2001e6bada0275d8964e85851e64ca923525839de84",
+  "protocol_sha256": "45c52e3add360d1f80e93b073c2588943517cf5477ec8b906a4b8da82c5a3824",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n013-d000",
+      "hypothesis": "Scaling the seasonal anchor by a ratio of current-season level to same-period last-year level will reduce MAE by correcting for year-to-year intensity shifts that the parent's raw anchor ignores.",
+      "implementation_instructions": "1. Load history.csv and task.json; parse dates; sort by date.\n2. Compute gap_days = (target_end_date - last_obs_date).days.\n3. Find seasonal anchor: anchor_date = target_end_date - 52 weeks; select the observation whose date is closest to anchor_date (use .days on Timedelta for comparison). Record anchor_value and anchor_dist_days.\n4. If anchor_dist_days > 28, set seasonal_forecast = last_obs_val (same fallback as parent).\n5. Estimate level ratio: take the last K=6 observations from history. For each, compute its 52-week-prior date. Find the observation closest to each of those prior dates. Let recent_vals be the K recent values and prior_vals be the K matched last-year values. Compute ratio = mean(recent_vals) / mean(prior_vals). If any prior match is more than 21 days away, exclude that pair. If fewer than 3 valid pairs remain, set ratio = 1.0. Clip ratio to [0.4, 2.5].\n6. adjusted_seasonal = seasonal_forecast * ratio.\n7. Compute blend weight w = min(1.0, gap_days / 28.0).\n8. forecast = (1.0 - w) * last_obs_val + w * adjusted_seasonal.\n9. Trend adjustment: if len(history) >= 8, compute slope = mean(last 4) - mean(preceding 4). If abs(slope) > 0.10 * last_obs_val, add w * slope * (gap_days / 7.0) * 0.5 to forecast.\n10. Clamp forecast to max(0.0, forecast). Write to prediction.json.",
+      "rationale": "The parent uses the raw last-year-same-time value as its seasonal component. When the current influenza season runs at a different intensity than last year (e.g., 20% higher), the forecast is systematically biased. The history contains 83-138 contiguous weekly observations, so for most origins there is an overlap window where both current and previous-season data exist, enabling a reliable ratio estimate. The parent's MAE of 4599 suggests residual systematic bias from unmodeled level shifts.",
+      "title": "Year-over-year level ratio scaling of seasonal anchor"
+    },
+    {
+      "direction_id": "n013-d001",
+      "hypothesis": "Fitting a Holt-Winters additive ETS model with 52-week seasonality and damped trend will reduce MAE by jointly estimating level, trend, and seasonal shape from all available data rather than relying on a single anchor point.",
+      "implementation_instructions": "1. Load history.csv and task.json; parse dates; sort by date.\n2. Resample to weekly on Saturday to ensure a regular grid (should already be regular given max gap is 7 days). Use history.set_index('date')['admissions'].resample('7D').last().dropna().\n3. Determine target_index: compute how many 7-day steps from the last observation date to target_end_date. If this is 0, forecast is just the last value.\n4. Fit statsmodels.tsa.holtwinters.ExponentialSmoothing on the resampled series with parameters: trend='add', seasonal='add', seasonal_periods=52, damped_trend=True, initialization_method='estimated'. Use fit(method='L-BFGS-B', maxiter=200).\n5. If the model fails to converge or raises an exception, fall back to the parent's logic (seasonal anchor blended with persistence).\n6. If successful, call model.fitted_forecast or use the fitted parameters to generate a forecast for the target date. Specifically: use get_forecast(steps=n) where n is the number of weekly steps from the last observation to target_end_date. Extract the mean forecast at step n.\n7. If the ETS forecast is negative or non-finite, fall back to persistence (last observation value).\n8. Clamp final forecast to max(0.0, forecast). Write to prediction.json.",
+      "rationale": "The parent reduces the entire seasonal signal to one observation (closest to 52 weeks before target). With 83-138 contiguous weekly observations (no gaps within history per the problem statement), a state-space ETS model can estimate a full 52-term seasonal profile and a damped trend, producing a smoother and more robust forecast. The damped trend prevents over-extrapolation over large gaps (up to 203 days). This is a fundamentally different mechanism: it uses all data points simultaneously rather than a single lookup.",
+      "title": "Additive ETS with 52-week seasonality and damped trend"
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "response_format": {
+        "type": "json_object"
+      },
+      "prompt_sha256": "1ddf3f526a95ae4449fff2001e6bada0275d8964e85851e64ca923525839de84",
+      "response_sha256": "d77d438bb22217f5383aa420041917124964429589b84459a503e3cc9a972608",
+      "result_sha256": "74501c3dc540d0a5cef1ca41c94806a4ad599fa49befc5120bf59d09e1eec4fe"
+    }
+  ]
+}

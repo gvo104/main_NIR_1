@@ -1,0 +1,33 @@
+{
+  "parent_id": "n023",
+  "context_sha256": "7235bff7cdee7886119f89ce44219566387afcae620872afb0839041a2fd09c1",
+  "protocol_sha256": "45c52e3add360d1f80e93b073c2588943517cf5477ec8b906a4b8da82c5a3824",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n023-d000",
+      "hypothesis": "Replacing the invalid .dt.days call with the correct .days property on TimedeltaIndex will resolve the AttributeError and allow the gap-adaptive blend logic to execute, restoring the modelling approach that was designed to reduce MAE by adapting persistence weight to calendar gap size.",
+      "implementation_instructions": "1. Read input/history.csv with parse_dates=['date'] and input/task.json as in the parent.\n2. In the forecast function, compute target_end, target_iso_week, persistence, last_date, iso week arrays, and admissions array exactly as in the parent.\n3. Find same_week_indices where hist_iso_week == target_iso_week.\n4. If same_week_indices is non-empty, compute dist_days using: (target_end - pd.DatetimeIndex(dates[same_week_indices])).days — note this calls .days directly on the TimedeltaIndex, NOT .dt.days. Wrap with np.abs() and convert to float array. Then compute dist_weeks = dist_days / 7.0, weights = np.power(0.5, dist_weeks / 52.0), and seasonal_forecast as the weighted mean of admissions[same_week_indices].\n5. If same_week_indices is empty, use the circular-distance fallback to find the closest ISO week observation.\n6. Compute gap_weeks = max(0.0, (target_end - last_date).days / 7.0).\n7. Compute w = 1.0 / (1.0 + gap_weeks / 8.0).\n8. forecast_val = w * persistence + (1.0 - w) * seasonal_forecast.\n9. Return max(0.0, float(forecast_val)).\n10. In main(), write the prediction to working/prediction.json with the same safety checks (finite, nonnegative).",
+      "rationale": "The parent n023 failed on all 35 origins with a single AttributeError: subtracting a Timestamp from a DatetimeIndex yields a TimedeltaIndex, which has no .dt accessor. The .days property exists directly on TimedeltaIndex and returns a numpy array of integer days. This is a one-line fix that preserves the entire modelling logic (recency-weighted seasonal forecast blended with persistence via gap-adaptive weight). The ancestor n011 (damped seasonal nudge, MAE 5663) shows that persistence-anchored approaches with seasonal adjustment are competitive, and n023's design extends that by adapting the blend weight to gap size.",
+      "title": "Minimal fix: use TimedeltaIndex.days directly instead of .dt accessor"
+    },
+    {
+      "direction_id": "n023-d001",
+      "hypothesis": "Computing day distances using raw numpy datetime64 integer arithmetic (converting dates to int64 nanoseconds and dividing by 86400e9) eliminates the pandas TimedeltaIndex type entirely, producing the same gap-adaptive blend result while being immune to pandas version-specific accessor changes.",
+      "implementation_instructions": "1. Read input/history.csv with parse_dates=['date'] and input/task.json.\n2. In the forecast function, extract target_end as pd.Timestamp(task['target_end_date']) and convert to numpy: target_ns = target_end.to_datetime64().astype('int64').\n3. Convert all history dates to numpy datetime64: dates_ns = history['date'].values.astype('datetime64[ns]').astype('int64').\n4. Compute target_iso_week from target_end.isocalendar().week.\n5. Compute hist_iso_week from history['date'].dt.isocalendar()['week'].astype(int).values.\n6. Find same_week_indices = np.where(hist_iso_week == target_iso_week)[0].\n7. If same_week_indices is non-empty: compute dist_ns = np.abs(dates_ns[same_week_indices] - target_ns); dist_days = (dist_ns / 86400e9).astype(float); dist_weeks = dist_days / 7.0; weights = np.power(0.5, dist_weeks / 52.0); seasonal_forecast = float(np.sum(weights * admissions[same_week_indices]) / np.sum(weights)).\n8. If empty: use circular ISO-week distance fallback (same as parent).\n9. Compute gap_weeks = max(0.0, (target_ns - dates_ns[-1]) / 86400e9 / 7.0).\n10. Compute w = 1.0 / (1.0 + gap_weeks / 8.0); forecast_val = w * persistence + (1.0 - w) * seasonal_forecast; return max(0.0, float(forecast_val)).\n11. In main(), write prediction to working/prediction.json with finite/nonnegative checks.",
+      "rationale": "The parent's failure stems from a pandas API subtlety: TimedeltaIndex does not expose a .dt accessor. While the minimal fix is a one-character change, a more robust repair avoids the pandas datetime subtraction path altogether. Using numpy's native datetime64[ns] representation and integer division to extract days is deterministic, version-stable, and avoids any intermediate pandas object. The modelling logic (gap-adaptive blend) is identical to the parent, so this direction tests whether the approach itself is sound once the execution bug is resolved via a structurally different code path.",
+      "title": "Repair via numpy datetime64 arithmetic to avoid pandas TimedeltaIndex entirely"
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "response_format": {
+        "type": "json_object"
+      },
+      "prompt_sha256": "7235bff7cdee7886119f89ce44219566387afcae620872afb0839041a2fd09c1",
+      "response_sha256": "e93c455c5e31cb5ee5b8c6f63e30cab5faa978eb77a3c067d59e1482b0ec17d1",
+      "result_sha256": "e29b045ed19b1078bafb3841edec8a6fb2ce4e9356d1871f8f35ed27897dc3d9"
+    }
+  ]
+}

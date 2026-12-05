@@ -1,0 +1,36 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "routerai",
+  "reasoning_api": "object",
+  "model": "qwen/qwen3.8-27b",
+  "response_model": "qwen/qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 62.8907941489997,
+  "input_tokens": 2317,
+  "output_tokens": 3657,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n035",
+  "data_overview_sha256": "7c58631da98cad3d82d77e790f187ddc4044973fcf137eb9562d55affefd1da0",
+  "plan": "Fourier harmonic seasonal adjustment with gap-adaptive blending.\nFits a 2-harmonic Fourier curve (5 params) to log(1+admissions) to capture\nthe dominant influenza seasonality with minimal degrees of freedom. Blends\npersistence with the seasonal ratio using a gap-size-dependent weight:\nsmall gaps rely on persistence, large gaps receive full seasonal correction.\nFalls back to persistence for short histories or exceptions.",
+  "prompt_sha256": "1f21bf02d2013dddb4105e029438736f894dd59992da8116cb20903c16eb44bd",
+  "response_sha256": "0af221b155999e9ce71ecbc58a88e7d5e2260b38155e60ce8f6f137e4cfb9a05",
+  "code_sha256": "4d943f59708ffcc7784353764ddb87756ee127a704725d085df423e81b8456eb",
+  "direction": {
+    "direction_id": "n017-d000",
+    "hypothesis": "A 2-harmonic Fourier seasonal curve (4 parameters + intercept) captures the dominant influenza seasonality far more robustly than 52 discrete indices or a full ETS state-space model, because it matches the single-peak-per-year structure with minimal degrees of freedom. Blending the seasonally-adjusted value with persistence using a gap-size-dependent weight prevents degradation on origins with small gaps. Expected MAE below 6332.",
+    "implementation_instructions": "1. Load history.csv and task.json. Parse dates. Extract target_end_date, last_observed_date, and last_value.\n2. Compute gap_weeks = round((target_end_date - last_observed_date).days / 7). If gap_weeks <= 2, return max(0, last_value) directly (persistence for small gaps).\n3. Assign each observation a continuous week index: w_i = (date_i - first_date).days / 7.0. This gives a smooth time axis in weeks.\n4. Build design matrix X with columns: intercept, cos(2*pi*w/52), sin(2*pi*w/52), cos(4*pi*w/52), sin(4*pi*w/52). Use numpy.\n5. Fit OLS: beta = lstsq(X, log(values + 1)). The +1 avoids log(0). Store fitted seasonal component: s(w) = exp(X @ beta) - 1 is not needed; instead compute the multiplicative seasonal factor as exp of the non-intercept part: seasonal(w) = exp(sum of Fourier terms at w, excluding intercept).\n6. Compute s_target = seasonal(w at target_end_date) and s_last = seasonal(w at last_observed_date). The ratio r = s_target / s_last.\n7. Compute alpha = min(1.0, gap_weeks / 10.0). This ramps from 0 (pure persistence at gap=0) to 1 (full seasonal adjustment at gap>=10 weeks).\n8. prediction = last_value * (1 - alpha) + last_value * r * alpha = last_value * (1 + alpha * (r - 1)).\n9. Clip prediction to max(0.0, prediction). Write to working/prediction.json.\n10. If len(values) < 30 or any exception occurs, fall back to max(0, last_value).",
+    "rationale": "The parent ETS model (n017) ties persistence exactly at 6332.71, indicating its seasonal adjustment is net-zero across origins. The 52-index approach (n003, MAE 7971) overfits with only 83-138 observations. The seasonal naive (n001, MAE 9299) shows that raw 52-week lookback is unreliable. A 2-harmonic Fourier curve uses only 5 parameters, is smooth, and directly encodes the known single-annual-peak structure of influenza. The gap-adaptive blend ensures small-gap origins (where persistence already works) are unaffected while large-gap origins (up to 29 weeks) receive meaningful seasonal correction.",
+    "title": "Fourier harmonic seasonal adjustment with gap-adaptive blending"
+  },
+  "direction_sha256": "b0f515056bc8b589c3a4681ee12d7bd525172f0189c27f042e7699070a8dee9f",
+  "planning_parent_id": "n017",
+  "planning_sha256": "56b128ee391269d776be2738e7a8952793c3f99b7f350e8ba5d390d6d283ac2d"
+}

@@ -1,0 +1,36 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "routerai",
+  "reasoning_api": "object",
+  "model": "qwen/qwen3.8-27b",
+  "response_model": "qwen/qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 122.12299502600217,
+  "input_tokens": 2399,
+  "output_tokens": 7726,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n062",
+  "data_overview_sha256": "7c58631da98cad3d82d77e790f187ddc4044973fcf137eb9562d55affefd1da0",
+  "plan": "LightGBM with date-aligned lags and cyclical seasonal features, blended with\nthe parent's gap-aware persistence-seasonal formula. Trains supervised pairs\n(features at week t -> admissions at t+1) using 52/104-week lags, rolling means,\nand sin/cos seasonality. Blends model output with the parent, shifting weight\ntoward the parent as the observation-to-target gap grows to handle distribution\nshift from limited recent data.",
+  "prompt_sha256": "7876dca74599dd6b9cee7b5fd129cd31e9dff31ef09ea9d14ec642940413961b",
+  "response_sha256": "98f7478d55d3753a1609c6d6e1024f62a307d481b1f08aa2216bc149abd5fbc7",
+  "code_sha256": "df40b6c48a32b7c86d3f5f011dc4d96903dc5fc6cffac463f5f4bd15583185f2",
+  "direction": {
+    "direction_id": "n030-d001",
+    "hypothesis": "A regularized LightGBM model trained on a supervised dataset constructed from the history (predicting week t+1 from features at week t) will outperform the parent's linear blend by learning nonlinear interactions between lag values, seasonal position, and recency, particularly in capturing the sharp onset and decay patterns of influenza seasons.",
+    "implementation_instructions": "1. Parse history.csv and task.json. Convert dates to integer day offsets. Compute ISO week (1-53) and ISO year for each row.\n2. Create a feature matrix from history. For each row i, construct features: lag_52 (admissions 52 weeks prior, 0 if unavailable), lag_104 (104 weeks prior, 0 if unavailable), rolling_4_mean, rolling_8_mean, rolling_13_mean (each computed over available history up to row i, forward-filled with 0 if insufficient), sin_week = sin(2*pi*week/52), cos_week = cos(2*pi*week/52), gap_to_next (always 7 for training rows). Use a mask column indicating whether lag_52 is actually available (1) or imputed (0).\n3. Build training set: for each row i where i+1 < len(history), features from row i, target = admissions[i+1]. Exclude the last row (no target).\n4. Construct the prediction feature vector for the target week: compute lag_52 and lag_104 by finding the observation closest to target_day-364 and target_day-728 respectively (0 if none within 28 days). Compute rolling means from the last available observations. Set sin/cos from target ISO week. Set gap_to_next = gap_days.\n5. Train LightGBM with parameters: n_estimators=200, learning_rate=0.05, max_depth=3, min_child_samples=15, subsample=0.8, colsample_bytree=0.8, reg_alpha=1.0, reg_lambda=1.0, random_state=42.\n6. Predict on the single target feature vector. Clip prediction to max(0, pred).\n7. If the model prediction is NaN or non-finite, fall back to the parent's blend formula. Write to prediction.json.",
+    "rationale": "The parent uses a fixed linear blend between persistence and seasonal anchor with a simple trend correction. Influenza dynamics are highly nonlinear: the transition from baseline to peak and back is not well captured by linear interpolation. With 83-138 rows, we can create 80-135 training samples. LightGBM with strong regularization (high min_data_in_leaf, low n_estimators) can learn the shape of seasonal transitions without overfitting. The parent's MAE of 4599 leaves room for improvement if the model can better capture the timing and magnitude of seasonal peaks relative to the current observation point.",
+    "title": "LightGBM with lag and seasonal features for nonlinear pattern capture"
+  },
+  "direction_sha256": "cc52ba57a5565a75a9bc6263c40cbe66815a2ede516b7541b8cf8ced41a2e899",
+  "planning_parent_id": "n030",
+  "planning_sha256": "8ef05e0049091c86d06541bc49c20c666602a228f877eddabb94af96561e29a9"
+}

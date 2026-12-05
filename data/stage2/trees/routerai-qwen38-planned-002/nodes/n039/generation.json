@@ -1,0 +1,36 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "routerai",
+  "reasoning_api": "object",
+  "model": "qwen/qwen3.8-27b",
+  "response_model": "qwen/qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 48.021538461998716,
+  "input_tokens": 2131,
+  "output_tokens": 2279,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n039",
+  "data_overview_sha256": "7c58631da98cad3d82d77e790f187ddc4044973fcf137eb9562d55affefd1da0",
+  "plan": "Gap-thresholded persistence with Fourier seasonal fallback.\n\nWhen the last observation is within 14 days of target_end_date, pure\npersistence is used. For larger gaps, a 3-harmonic Fourier model fitted\nto all available data provides a seasonally-informed estimate. For\nintermediate gaps (14-42 days), a 50/50 blend is used. For gaps > 42\ndays, the Fourier prediction dominates. This combines the strength of\npersistence (MAE 6333) for recent data with seasonal structure (MAE 7357)\nfor stale data, expected to outperform the parent (MAE 8971).",
+  "prompt_sha256": "833767baa6b45bddc0781732d03998308652ef8c848c479d0e88e1c51ea5d11f",
+  "response_sha256": "fe6820976ddf37d161ef7184674678949ddab90742ed3ab2b30f08909e6dbb2c",
+  "code_sha256": "d9b15a4ec4550856bd93dffb9098a4792bed40cb091b5b4e896acc4d0fb425be",
+  "direction": {
+    "direction_id": "n019-d000",
+    "hypothesis": "Pure persistence is optimal when the last observation is within 2 weeks of the target. For larger gaps, a 3-harmonic Fourier model fitted to all available data provides a seasonally-informed estimate that outperforms a stale observation. Switching strategies at a gap threshold should reduce overall MAE below 6333.",
+    "implementation_instructions": "1. Load input/history.csv (parse date column) and input/task.json. Extract target_end_date as a Timestamp. 2. Build a DatetimeIndex from the date column and a float array of admissions. 3. Compute gap = (target_end_date - dates[-1]).days. 4. If gap <= 14: return max(0, last_observation). 5. If gap > 14: (a) Compute t = (dates - dates[0]).days / 364.4 for each row. (b) Build a 6-column feature matrix: sin(2*pi*k*t) and cos(2*pi*k*t) for k=1,2,3. (c) Add a column of ones for the intercept (7 columns total). (d) Solve the least-squares problem using numpy.linalg.lstsq to get coefficients. (e) Build the feature row for t_target = (target_end_date - dates[0]).days / 364.4 using the same sin/cos terms. (f) Compute fourier_pred = feature_row @ coefficients. (g) If gap <= 42: prediction = 0.5 * fourier_pred + 0.5 * last_observation. If gap > 42: prediction = fourier_pred. 6. Clip prediction to [0, max(admissions) * 1.5]. 7. If prediction is not finite, return 0. 8. Write {\"prediction\": prediction} to working/prediction.json.",
+    "rationale": "Persistence (n000, MAE 6333) outperforms all seasonal approaches, confirming that for most of the 35 origins the last observation is a strong predictor. The Fourier model (n004, MAE 7357) is second best, showing it captures useful seasonal structure. The parent (n019, MAE 8971) degrades performance by replacing the last value with a median and adding a fixed 15% seasonal blend, proving recency matters more than robustness here. A gap-based switch preserves persistence where it excels and only invokes the Fourier model when the last observation is too stale to be reliable.",
+    "title": "Gap-thresholded persistence with Fourier seasonal fallback"
+  },
+  "direction_sha256": "3a33a45984938cda60db01e7c82f793737cb77d69de02e66be8eba60340d82c6",
+  "planning_parent_id": "n019",
+  "planning_sha256": "1bd304298820ddda9255c64b172a29a69fc448366b1ad0aa86c6209dfe9a387a"
+}

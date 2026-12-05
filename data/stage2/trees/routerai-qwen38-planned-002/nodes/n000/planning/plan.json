@@ -1,0 +1,33 @@
+{
+  "parent_id": "n000",
+  "context_sha256": "6878e24bd95ea919aac3a03abaf6ebd6cf2ecb185dec58ffa5c6bea742d7e9ca",
+  "protocol_sha256": "45c52e3add360d1f80e93b073c2588943517cf5477ec8b906a4b8da82c5a3824",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n000-d000",
+      "hypothesis": "Using the observation nearest to 52 weeks before target_end_date will substantially reduce MAE versus persistence because influenza admissions are strongly seasonal and the last available observation often falls in a different season (gap up to 203 days).",
+      "implementation_instructions": "1. Read input/task.json to get target_end_date. 2. Read input/history.csv into a list of (date, admissions) pairs, parsing dates as datetime. 3. Compute the seasonal reference date as target_end_date minus 52 weeks (364 days). 4. Among all historical observations, find the one whose date is closest to the seasonal reference date (minimize absolute day difference). 5. Use that observation's admissions value as the forecast. 6. If no observations exist, output 0. 7. Clamp the forecast to a minimum of 0. 8. Write {\"prediction\": value} to working/prediction.json as valid JSON.",
+      "rationale": "The persistence baseline (last row value) achieves MAE 6333. The last observation can lag target_end_date by up to 203 days, meaning the forecast may be based on a summer value when the target is in winter or vice-versa. Influenza admissions exhibit a clear annual cycle peaking in winter. A same-week-last-year value aligns to the correct seasonal position and should be far more accurate than a recency-based value from a different season.",
+      "title": "Seasonal Naive: Same-Week-Last-Year Lookup"
+    },
+    {
+      "direction_id": "n000-d001",
+      "hypothesis": "Averaging all historical observations that fall in the same ISO calendar week as target_end_date, with exponential recency weighting across years, will reduce MAE by capturing the seasonal pattern while smoothing out year-to-year noise, outperforming both persistence and a single same-week-last-year lookup.",
+      "implementation_instructions": "1. Read input/task.json to get target_end_date. 2. Read input/history.csv into (date, admissions) pairs. 3. Determine the ISO year and ISO week number of target_end_date. 4. Filter history to all rows whose date has the same ISO week number (match on ISO week only, ignore year). 5. If no matches found, fall back to the observation nearest to 52 weeks before target_end_date. 6. For each matched observation, compute its ISO year and calculate years_ago = target_iso_year - obs_iso_year. 7. Assign weight = exp(-0.5 * years_ago) to each observation (half-life roughly 1.4 years). 8. Compute the weighted average of admissions using these weights. 9. Clamp result to minimum 0. 10. Write {\"prediction\": value} to working/prediction.json as valid JSON.",
+      "rationale": "The persistence baseline ignores seasonality entirely. A single same-week-last-year lookup is vulnerable to an anomalous year. By aggregating all available observations in the same ISO week across multiple years (history spans up to 138 rows, roughly 2.6 years), we get a more robust seasonal estimate. Exponential weighting by years-elapsed ensures recent seasons dominate while still benefiting from the extra data. This is a distinct mechanism: multi-point seasonal aggregation with decay rather than a single nearest-point lookup.",
+      "title": "Weighted Multi-Year Seasonal Average by ISO Week"
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "response_format": {
+        "type": "json_object"
+      },
+      "prompt_sha256": "6878e24bd95ea919aac3a03abaf6ebd6cf2ecb185dec58ffa5c6bea742d7e9ca",
+      "response_sha256": "a03446fdcbf602cf14cee05ea2ec033f644ef17fae1d786d67cb0105b3614fb9",
+      "result_sha256": "358fee6a40dcf7709a6ebe65c803a551364a6750ae863571727fb680e430ca81"
+    }
+  ]
+}

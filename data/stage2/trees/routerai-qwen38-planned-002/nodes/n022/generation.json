@@ -1,0 +1,36 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "routerai",
+  "reasoning_api": "object",
+  "model": "qwen/qwen3.8-27b",
+  "response_model": "qwen/qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 114.60046038699875,
+  "input_tokens": 2858,
+  "output_tokens": 5303,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n022",
+  "data_overview_sha256": "7c58631da98cad3d82d77e790f187ddc4044973fcf137eb9562d55affefd1da0",
+  "plan": "Horizon-aware confidence-blended persistence and seasonal naive.\nInstead of backtest-weighted ensembles (which measure 1-step skill), this\ndirectly encodes how forecast confidence should decay with horizon.\nPersistence confidence decays over ~6 weeks; seasonal confidence depends\non data proximity to the 52-week-back reference AND the horizon.\nDeviation: seasonal estimate uses top-3 weighted average for robustness.",
+  "prompt_sha256": "9f7dd55aea29da43935c7ae3e740b3cc60ccc524d298a1594d5d06bc404b5539",
+  "response_sha256": "3e2a80c2387b31a253df24bf204c9573cd5226c6dc19016500fdff86c59e4707",
+  "code_sha256": "42c1c37685abe739fcefa0b07920e130cc98b4afe9e6214a89caf04ef323c21f",
+  "direction": {
+    "direction_id": "n010-d001",
+    "hypothesis": "Explicitly weighting persistence and seasonal-naive by the actual forecast horizon (rather than by 1-step backtest MAE) will improve MAE because the parent's backtest criterion is misaligned: it measures 1-week-ahead skill but the true horizon ranges from 1 to 29 weeks, so the optimal predictor mix changes dramatically with horizon.",
+    "implementation_instructions": "1. Load history.csv and task.json as in the parent. Parse dates (DatetimeIndex) and values (float array).\n2. Compute h = (target_end_date - dates[-1]).days / 7.0 (forecast horizon in weeks, can be fractional).\n3. Compute persistence_pred = values[-1].\n4. Compute seasonal_pred: find the observation whose date is closest to (target_end_date - 364 days). Let dist_s = |closest_date - (target_end_date - 364 days)| in days. seasonal_pred = that observation's value. If no observation exists within 90 days of the 52-week-back reference, set dist_s = 90 and seasonal_pred = values[-1] (degenerate case).\n5. Compute confidence weights: conf_p = exp(-h / 6.0) (persistence confidence decays over ~6 weeks). conf_s = exp(-dist_s / 14.0) * exp(-h / 20.0) (seasonal confidence depends on data proximity to the 52-week point AND the horizon, since longer horizons make seasonal extrapolation less reliable).\n6. If conf_p + conf_s < 1e-6, set forecast = persistence_pred.\n7. Otherwise: forecast = (conf_p * persistence_pred + conf_s * seasonal_pred) / (conf_p + conf_s).\n8. Apply a floor: forecast = max(0.0, forecast).\n9. Optional refinement: if h <= 1.5, use only persistence_pred (no blend needed). If h > 20 and dist_s > 60, use only persistence_pred (seasonal data too stale).\n10. Write prediction to working/prediction.json as before.",
+    "rationale": "Persistence (n000, MAE 6332) dominates when the gap is small because the last value is nearly the target. Seasonal naive (n001, MAE 9298) should dominate when the gap is large because it anchors to the same season. The parent blends all six predictors with weights from 1-step backtests, which cannot distinguish between a 1-week and a 29-week forecast. An explicit horizon-based confidence function directly encodes the correct behavior: confidence in persistence decays exponentially with horizon, while confidence in seasonal-naive depends on data availability at the 52-week-back point.",
+    "title": "Horizon-aware confidence-blended persistence and seasonal naive"
+  },
+  "direction_sha256": "01d708af125f8953af0b7191841e2f193de7237c284f9a49e4b9e0618c984b74",
+  "planning_parent_id": "n010",
+  "planning_sha256": "6b9ddb71a07a8f4931e3527e09465a5e0c251de729b23faf0a22c46ff9014e6f"
+}
