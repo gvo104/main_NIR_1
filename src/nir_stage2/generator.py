@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import ast
+import logging
 import re
 import time
 from dataclasses import dataclass
@@ -18,6 +19,8 @@ from nir_stage0.llm_client import (
     extract_reasoning_content,
     extract_reasoning_tokens,
 )
+
+LOGGER = logging.getLogger(__name__)
 
 TRANSIENT_ERRORS = (
     openai.APIConnectionError,
@@ -116,6 +119,8 @@ def request_generation(
             response = client.chat.completions.create(**request)
             break
         except TRANSIENT_ERRORS as exc:
+            if isinstance(exc, openai.RateLimitError):
+                LOGGER.warning("LLM HTTP 429 on attempt %d/%d", attempt + 1, attempts)
             if attempt + 1 == attempts:
                 raise TransportExhaustedError(
                     f"LLM transport failed after {attempts} attempts: {type(exc).__name__}"

@@ -2,8 +2,12 @@
 
 from __future__ import annotations
 
+import fcntl
 import math
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from contextlib import contextmanager
 from dataclasses import asdict
+from itertools import batched, groupby
 from pathlib import Path
 from typing import Any, Callable
 
@@ -20,6 +24,7 @@ from .generator import (
     parse_raw_generation,
     request_generation,
 )
+from .parallel import process_level
 from .prompts import (
     build_data_overview,
     build_prompt,
@@ -317,40 +322,20 @@ def _raw_from_checkpoint(path: Path) -> RawGeneration:
 
 def _generate_node(
     run_dir: Path,
-    tree: dict[str, Any],
+    parent: dict[str, Any],
     specification: dict[str, Any],
-    schedule: list[dict[str, Any]],
     config: Stage2Config,
     data_overview: dict[str, Any],
     prompt_metadata: dict[str, Any],
     client: Any,
-    evaluator: Callable[..., tuple[dict, Path]],
-    retry_planner: bool = False,
-    planner_client: Any | None = None,
-    response_contract: str | None = None,
-    progress: Callable[[str], None] = print,
-) -> None:
+    direction: dict[str, Any] | None,
+    response_contract: str,
+) -> dict[str, Any]:
     node_id = specification["node_id"]
-    parent_id = specification["parent_id"]
-    parent = next(node for node in tree["nodes"] if node["node_id"] == parent_id)
+    parent_id = parent["node_id"]
     operator = "improve" if parent["status"] == "PASS" else "debug"
     parent_dir = run_dir / "nodes" / parent_id
     parent_validation = read_json(parent_dir / "validation.json")
-    direction = None
-    if config.planner is not None:
-        try:
-            packet = planning.ensure_plan(
-                run_dir,
-                tree,
-                config,
-                parent_id,
-                planner_client or client,
-                retry=retry_planner,
-                progress=progress,
-            )
-        except (planning.PlanningError, ValueError, KeyError, OSError) as exc:
-            raise BuildInfrastructureError(str(exc)) from exc
-        direction = packet["directions"][specification["child_index"]]
     node_dir = run_dir / "nodes" / node_id
     node_dir.mkdir(parents=True, exist_ok=True)
     parent_code = (parent_dir / "candidate.py").read_text(encoding="utf-8")
@@ -375,7 +360,6 @@ def _generate_node(
     _write_text(prompt_path, prompt)
 
     generation_path = node_dir / "generation.json"
-    validation_path = node_dir / "validation.json"
     candidate_path = node_dir / "candidate.py"
     raw_path = node_dir / "raw_generation.json"
     response_path = node_dir / "response.md"
@@ -486,6 +470,20 @@ def _generate_node(
     ):
         raise BuildInfrastructureError(f"checkpoint direction changed for {node_id}")
 
+    return generation
+
+
+def _evaluate_node(
+    run_dir: Path,
+    specification: dict[str, Any],
+    generation: dict[str, Any],
+    schedule: list[dict[str, Any]],
+    config: Stage2Config,
+    evaluator: Callable[..., tuple[dict, Path]],
+) -> dict[str, Any]:
+    node_id = specification["node_id"]
+    node_dir = run_dir / "nodes" / node_id
+    validation_path = node_dir / "validation.json"
     if validation_path.exists():
         validation = read_json(validation_path)
     elif generation["status"] != "PASS":
@@ -495,7 +493,7 @@ def _generate_node(
         atomic_write_json(validation_path, validation)
     else:
         validation = _evaluate(
-            candidate_path,
+            node_dir / "candidate.py",
             config=config,
             raw_root=run_dir / "raw" / node_id,
             evaluator=evaluator,
@@ -508,17 +506,27 @@ def _generate_node(
         status = "PASS"
     else:
         status = "EXECUTION_ERROR"
-    _upsert_node(
-        tree,
-        _node_entry(
-            specification,
-            operator=operator,
-            status=status,
-            schedule=schedule,
-            sample_id=sample_id,
-        ),
+    return _node_entry(
+        specification,
+        operator=generation["operator"],
+        status=status,
+        schedule=schedule,
+        sample_id=generation["sample_id"],
     )
-    _save_tree(run_dir, tree)
+
+
+@contextmanager
+def _lock_run(run_dir: Path):
+    # The lock lives beside the run, outside the tree and freeze manifest.
+    lock_path = run_dir.with_name(f".{run_dir.name}.lock")
+    with lock_path.open("a") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError as exc:
+            raise BuildInfrastructureError(
+                f"another process is building tree {run_dir.name}"
+            ) from exc
+        yield
 
 
 def build_tree(
@@ -532,6 +540,23 @@ def build_tree(
     retry_planner: str | None = None,
 ) -> tuple[dict[str, Any], Path]:
     validate_tree_id(tree_id)
+    run_dir = (Path(artifact_root) / tree_id).resolve()
+    run_dir.parent.mkdir(parents=True, exist_ok=True)
+    with _lock_run(run_dir):
+        return _build_tree(
+            config, tree_id, run_dir, client, evaluator, progress, retry_planner
+        )
+
+
+def _build_tree(
+    config: Stage2Config,
+    tree_id: str,
+    run_dir: Path,
+    client: Any | None,
+    evaluator: Callable[..., tuple[dict, Path]],
+    progress: Callable[[str], None],
+    retry_planner: str | None,
+) -> tuple[dict[str, Any], Path]:
     if (config.prompt.profile == planning.PROFILE) != (config.planner is not None):
         raise BuildInfrastructureError(
             "planner settings require era-v3-planned and vice versa"
@@ -544,7 +569,6 @@ def build_tree(
     if not DATA_PATH.is_file() or not BASELINE_PATH.is_file():
         raise BuildInfrastructureError("stage 1 data or baseline is missing")
     schedule = expected_schedule(config.tree.branch_factor, config.tree.max_depth)
-    run_dir = Path(artifact_root).resolve() / tree_id
     if (run_dir / "tree.json").exists() and read_json(run_dir / "tree.json").get(
         "frozen"
     ):
@@ -661,38 +685,128 @@ def build_tree(
         if config.planner
         else None
     )
-    completed = {node["node_id"] for node in tree["nodes"]}
-    for specification in schedule[1:]:
-        node_id = specification["node_id"]
-        if node_id in completed:
-            progress(f"[{node_id}] checkpoint reused")
-            continue
-        parent = next(
-            node
-            for node in tree["nodes"]
-            if node["node_id"] == specification["parent_id"]
-        )
+    nodes = {node["node_id"]: node for node in tree["nodes"]}
+    order = {node_id: index for index, node_id in enumerate(tree["node_order"])}
+
+    def plan(parent_id):
+        progress(f"[{parent_id}] preparing child directions")
+        try:
+            return planning.ensure_plan(
+                run_dir,
+                tree,
+                config,
+                parent_id,
+                resolved_planner_client,
+                retry=parent_id == retry_planner,
+                progress=progress,
+            )
+        except (planning.PlanningError, ValueError, KeyError, OSError) as exc:
+            raise BuildInfrastructureError(str(exc)) from exc
+
+    def generate(specification, parent, packet):
         operator = "improve" if parent["status"] == "PASS" else "debug"
-        progress(f"[{node_id}] generating {operator} child of {parent['node_id']}")
-        _generate_node(
+        progress(
+            f"[{specification['node_id']}] generating {operator} child of {parent['node_id']}"
+        )
+        direction = (
+            None
+            if packet is None
+            else packet["directions"][specification["child_index"]]
+        )
+        return _generate_node(
             run_dir,
-            tree,
+            parent,
             specification,
-            schedule,
             config,
             data_overview,
             prompt_metadata,
             resolved_client,
-            evaluator,
-            retry_planner=specification["parent_id"] == retry_planner,
-            planner_client=resolved_planner_client,
-            response_contract=response_contract,
-            progress=progress,
+            direction,
+            response_contract,
         )
-        if specification["parent_id"] == retry_planner:
-            retry_planner = None
-        completed.add(node_id)
-        progress(f"[{node_id}] {tree['nodes'][-1]['status']}")
+
+    def evaluate(specification, generation):
+        return _evaluate_node(
+            run_dir, specification, generation, schedule, config, evaluator
+        )
+
+    def record(node):
+        nodes[node["node_id"]] = node
+        tree["nodes"] = sorted(
+            nodes.values(), key=lambda entry: order[entry["node_id"]]
+        )
+        _save_tree(run_dir, tree)
+        progress(f"[{node['node_id']}] {node['status']}")
+
+    pending = []
+    for specification in schedule[1:]:
+        node_id = specification["node_id"]
+        if node_id in nodes:
+            progress(f"[{node_id}] checkpoint reused")
+        else:
+            pending.append(specification)
+
+    if config.llm_workers == config.docker_workers == 1:
+        packets = {}
+        for specification in pending:
+            parent_id = specification["parent_id"]
+            if config.planner is not None and parent_id not in packets:
+                packets[parent_id] = plan(parent_id)
+            generation = generate(
+                specification, nodes[parent_id], packets.get(parent_id)
+            )
+            record(evaluate(specification, generation))
+    else:
+        progress(
+            f"Parallel generation: {config.llm_workers} LLM workers, "
+            f"{config.docker_workers} Docker workers"
+        )
+        with (
+            ThreadPoolExecutor(max_workers=config.llm_workers) as llm_pool,
+            ThreadPoolExecutor(max_workers=config.docker_workers) as docker_pool,
+        ):
+            for _, group in groupby(pending, key=lambda spec: spec["depth"]):
+                level = list(group)
+                parents = {
+                    spec["parent_id"]: nodes[spec["parent_id"]] for spec in level
+                }
+                packets = {}
+                if config.planner is not None:
+                    # If explicitly requested, recover this packet before other
+                    # parents at the same level can block progress again.
+                    if retry_planner in parents:
+                        packets[retry_planner] = plan(retry_planner)
+                    for batch in batched(
+                        (
+                            parent_id
+                            for parent_id in parents
+                            if parent_id not in packets
+                        ),
+                        config.llm_workers,
+                    ):
+                        futures = {
+                            llm_pool.submit(plan, parent_id): parent_id
+                            for parent_id in batch
+                        }
+                        for future in as_completed(futures):
+                            packets[futures[future]] = future.result()
+
+                def generate_child(specification):
+                    parent_id = specification["parent_id"]
+                    return generate(
+                        specification, parents[parent_id], packets.get(parent_id)
+                    )
+
+                process_level(
+                    level,
+                    llm_pool=llm_pool,
+                    docker_pool=docker_pool,
+                    llm_workers=config.llm_workers,
+                    docker_workers=config.docker_workers,
+                    generate=generate_child,
+                    evaluate=evaluate,
+                    record=record,
+                )
 
     successful_candidates = sum(
         node["status"] == "PASS" and node["node_id"] != "n000" for node in tree["nodes"]
