@@ -1,0 +1,33 @@
+{
+  "parent_id": "n003",
+  "context_sha256": "1adc432663205ab37e3d1b3b8e05a3e503e25351fdff9dfa2bd039c1282ec038",
+  "protocol_sha256": "45c52e3add360d1f80e93b073c2588943517cf5477ec8b906a4b8da82c5a3824",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n003-d000",
+      "hypothesis": "The parent's per-week median indices are high-variance estimators (1-3 observations per week). Circular kernel smoothing pools information from adjacent weeks, reducing variance in the seasonal ratio and yielding a more reliable multiplicative adjustment that should lower MAE below both the parent and persistence.",
+      "implementation_instructions": "1. Parse input/history.csv (columns date, admissions) and input/task.json (target_end_date). 2. Build a DatetimeIndex from the date column and extract values as float array. 3. Compute ISO week numbers for all observations and for target_end_date. 4. Compute overall_median = median of all values. If overall_median <= 0, return max(0, last_value). 5. Compute raw seasonal index for each ISO week w (1-53): raw_idx[w] = median(values where iso_week == w) / overall_median. For weeks with no observations, set raw_idx[w] = NaN. 6. Apply circular kernel smoothing: for each week w, smoothed[w] = sum over d in {-2,-1,0,1,2} of raw_idx[((w-1+d) mod 52)+1] * kernel[d], where kernel = [0.1, 0.2, 0.4, 0.2, 0.1]. If any raw_idx in the window is NaN, renormalize weights over available neighbors. 7. Retrieve smoothed_idx_target = smoothed[target_week] and smoothed_idx_last = smoothed[last_week]. 8. Compute adjustment = smoothed_idx_target / smoothed_idx_last. If smoothed_idx_last <= 0, set it to 1.0. 9. Clamp adjustment to [0.3, 3.0]. 10. prediction = last_value * adjustment. 11. Return max(0.0, prediction). 12. Write result to working/prediction.json.",
+      "rationale": "Persistence (n000, MAE 6333) beats the parent (n003, MAE 7972), indicating the seasonal ratio introduces net error. With 83-138 rows over ~2 years, each ISO week has at most 2-3 observations, making the raw median index extremely noisy. The noisy ratio amplifies errors rather than correcting them. Circular smoothing over a 5-week window reduces variance by a factor of roughly 3-5 while introducing only mild bias, which should make the seasonal correction net-beneficial again.",
+      "title": "Circular-kernel smoothed seasonal indices for multiplicative adjustment"
+    },
+    {
+      "direction_id": "n003-d001",
+      "hypothesis": "A parametric ETS model jointly estimates the level, multiplicative seasonal components, and stochastic error in a unified state-space framework. By borrowing strength across all observations through the state equations (rather than per-week medians), it should produce more stable seasonal forecasts and handle the variable gap to target_end_date naturally via the forecast horizon.",
+      "implementation_instructions": "1. Parse input/history.csv and input/task.json. 2. Extract dates as DatetimeIndex and values as float array. 3. If len(values) < 60, fall back to persistence (return max(0, last_value)). 4. Ensure all values are positive: if min(values) <= 0, add 1.0 to all values and set offset = 1.0; otherwise offset = 0.0. 5. From statsmodels.tsa.statespace.exponential_smoothing import ETS. 6. Fit model = ETS(y, trend='none', damped_trend=False, seasonal='multiplicative', seasonal_periods=52, initialization_level='cf', initialization_seasonal='heuristic', error='additive', damped_seasonal=False).fit(disp=False, maxiter=200). 7. Compute gap_weeks = int(round((target_end_date - last_date).days / 7)). If gap_weeks <= 0, use the fitted value at the last observation. 8. If gap_weeks > 0, call fc = model.forecast(gap_weeks) and take the last element (which corresponds to target_end_date). 9. Subtract offset from the forecast value. 10. prediction = max(0.0, float(forecast_value - offset)). 11. If ETS raises any exception (convergence failure, etc.), fall back to persistence: prediction = max(0.0, float(values[-1] - offset)). 12. Write result to working/prediction.json as {\"prediction\": prediction}.",
+      "rationale": "The parent uses a nonparametric per-week median that is highly variable with only 1-3 observations per week. ETS uses a state-space representation where each seasonal component is estimated by combining all observations that map to that season, weighted by the Kalman gain. This is statistically more efficient. Additionally, ETS forecasts forward from the estimated state at the last observation, naturally handling gaps of any length. The parent's approach of anchoring to the last value and applying a ratio is ad-hoc; ETS provides a principled forecast that accounts for uncertainty in both level and season.",
+      "title": "ETS state-space model with multiplicative 52-week seasonality"
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "response_format": {
+        "type": "json_object"
+      },
+      "prompt_sha256": "1adc432663205ab37e3d1b3b8e05a3e503e25351fdff9dfa2bd039c1282ec038",
+      "response_sha256": "99616bafdf004b5d3c3a7b1db7c27d7d53dc1a82b30a0c15070e73c1ac22323d",
+      "result_sha256": "4c556e0898cae1befe28f1915abf0757ba728715683fd2a7fd7d11a12be2a744"
+    }
+  ]
+}

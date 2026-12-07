@@ -1,0 +1,36 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "routerai",
+  "reasoning_api": "object",
+  "model": "qwen/qwen3.8-27b",
+  "response_model": "qwen/qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 69.3523205100064,
+  "input_tokens": 2795,
+  "output_tokens": 5086,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n057",
+  "data_overview_sha256": "7c58631da98cad3d82d77e790f187ddc4044973fcf137eb9562d55affefd1da0",
+  "plan": "Distance-weighted linear seasonal interpolation with smooth gap blending.\nReplaces the parent's single-point seasonal anchor with a weighted linear\nregression over a +/-4-week window around (target_end - 52 weeks), using\nexponential distance weights. Smooth sigmoid blending replaces hard thresholds,\nand a distance penalty reduces seasonal reliance when the anchor is imprecise.\nBlends with ETS when sufficient history is available, preserving the parent's\ndual-component structure while improving the seasonal estimate quality.",
+  "prompt_sha256": "76ea4190801dce2d7d0c548727c2179de2002853dd0c797fc5746aeac22386da",
+  "response_sha256": "924059b3c15bf85e9fe6f5bff83c84b645a6140789bd496d8297595307dc632e",
+  "code_sha256": "c8604b420c987981f86b47190e496ea8e7ede43576a0aa65b96ac66ae83d7ed3",
+  "direction": {
+    "direction_id": "n028-d000",
+    "hypothesis": "Fitting a distance-weighted linear model to observations within a +/-4-week window around (target_end minus 52 weeks), rather than using a single point, will reduce MAE by capturing the local trend within the flu season and reducing sensitivity to single-observation noise. Replacing the hard 28-day threshold with a continuous smooth weight will eliminate discontinuities that cause occasional large errors.",
+    "implementation_instructions": "1. Load history.csv and task.json as in the parent. Sort by date. Compute target_end from task.json. 2. Compute anchor_date = target_end - 52 weeks. 3. Select all rows where |date - anchor_date| <= 28 days (i.e., within +/-4 weeks). Call this window W. 4. If W has at least 2 points: fit a weighted linear regression of admissions on days_since_anchor (x = (date - anchor_date).days), using weights = exp(-|x|/14) so closer points dominate. Predict at x=0 to get seasonal_estimate. If W has exactly 1 point, use that point's value as seasonal_estimate. If W is empty, fall back to last_obs_val. 5. Compute anchor_dist = minimum |date - anchor_date|.days across W (or inf if empty). 6. Compute gap_days = (target_end - last_obs_date).days. 7. Compute smooth weight: w_seasonal = 1 / (1 + exp(-(gap_days - 14) / 7)). This gives w~0.5 at gap=14, w~0.98 at gap=28, w~0.02 at gap=0. 8. Also compute a distance penalty: dist_penalty = min(1.0, anchor_dist / 42.0). Effective seasonal weight = w_seasonal * (1.0 - 0.5 * dist_penalty). This reduces reliance on the seasonal estimate when the anchor is far from the ideal date. 9. forecast = (1 - effective_w) * last_obs_val + effective_w * seasonal_estimate. 10. Add the same trend adjustment as the parent (slope of last 4 vs prior 4 weeks, scaled by gap and seasonal weight). 11. Clamp to max(0, forecast). Write to prediction.json.",
+    "rationale": "The parent selects a single observation closest to target_end minus 52 weeks, which is vulnerable to noise in that one week. The n002 result (MAE 11372) shows that averaging all same-ISO-week observations across years is terrible because flu intensity varies by year, but a local window within one year should be more robust than a single point while still capturing the specific year's pattern. The hard threshold at 28 days creates a discontinuity: if the closest observation is 27 days away, it is used; if 29 days away, the forecast jumps to last_obs_val. A smooth weight based on anchor distance would avoid this.",
+    "title": "Local weighted linear seasonal interpolation with smooth gap blending"
+  },
+  "direction_sha256": "d5e20edca293b27035fb7bfebcaf57992a81eec1833cef89d8520f8db888b038",
+  "planning_parent_id": "n028",
+  "planning_sha256": "e6d7becdc134a70ca1163d383a635438bbcfb1128a3f0b927762912818e8d8d4"
+}

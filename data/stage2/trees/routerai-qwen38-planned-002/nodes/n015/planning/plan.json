@@ -1,0 +1,33 @@
+{
+  "parent_id": "n015",
+  "context_sha256": "a53a8e929099423c5115078284c94a4ce30560e9bdbd15b4c04c80e51d141f15",
+  "protocol_sha256": "45c52e3add360d1f80e93b073c2588943517cf5477ec8b906a4b8da82c5a3824",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n015-d000",
+      "hypothesis": "When the calendar gap between the last observation and target_end_date is small (<=14 days), persistence is optimal because the last value is from the same flu-season phase. When the gap exceeds 14 days, the last observation comes from a different seasonal phase and is systematically biased; in that regime the observation nearest to 52 weeks before target provides a better anchor. Switching on gap size captures the benefit of each method in its respective regime, lowering overall MAE versus either method alone.",
+      "implementation_instructions": "1. Load history.csv and task.json. Parse dates and admissions as before.\n2. Compute gap_days = (target_end_date - last_observation_date).days.\n3. If gap_days <= 14: set prediction = last_observation_value (persistence).\n4. If gap_days > 14:\n   a. Compute anchor_date = target_end_date - 364 days (exactly 52 weeks).\n   b. Find the row in history whose date is closest to anchor_date.\n   c. If that row's date is within 21 days of anchor_date, set prediction = that row's admissions value.\n   d. If no row is within 21 days of anchor_date, fall back to prediction = last_observation_value.\n5. Clamp prediction to max(0, prediction).\n6. Write {\"prediction\": prediction} to working/prediction.json.\nNo model fitting, no seasonal indices, no smoothing. The entire logic is a two-branch decision on gap size with a single nearest-date lookup in the large-gap branch.",
+      "rationale": "The persistence baseline (n000, MAE 6333) outperforms every seasonal variant in the ancestor path, suggesting that for many origins the gap is small and persistence is near-optimal. However, n001 (pure seasonal naive, MAE 9299) was worse overall, which is consistent with it being harmful when the gap is small (overriding a good persistence value with a noisy same-week-last-year value) while potentially helpful when the gap is large. The parent (n015, MAE 10692) made the situation worse by using a median of 10 deseasonalized values as a level, which mixes observations from incompatible seasonal phases. A gap-based switch directly addresses the regime mismatch without introducing noisy seasonal indices.",
+      "title": "Gap-adaptive switch between persistence and seasonal naive"
+    },
+    {
+      "direction_id": "n015-d001",
+      "hypothesis": "A damped Holt-Winters model fitted to the full available history pools information from all 83-138 observations to jointly estimate level, damped trend, and 52-week seasonal component. Unlike ad-hoc methods that rely on 1-3 point estimates, the model produces a smoothed seasonal profile and a damped level projection, reducing variance in both the level and seasonal estimates. The damped trend prevents runaway extrapolation over the forecast horizon (up to 29 weeks ahead). This should yield lower MAE than point-estimate methods, particularly at moderate gaps where neither pure persistence nor pure seasonal naive is well-calibrated.",
+      "implementation_instructions": "1. Load history.csv and task.json. Parse dates and admissions.\n2. Build a complete weekly DatetimeIndex from the first observation date to target_end_date (inclusive), at 7-day frequency.\n3. Reindex admissions onto this complete index; fill any NaN gaps using linear interpolation (method='linear', limit_direction='both').\n4. Compute steps_ahead = (target_end_date - last_observation_date).days // 7. If steps_ahead < 1, set steps_ahead = 1.\n5. Fit statsmodels.tsa.holtwinters.ExponentialSmoothing on the reindexed series with parameters: trend='add', seasonal='add', seasonal_periods=52, damped_trend=True, initialization_method='estimated'. Wrap in a try/except.\n6. If the fit succeeds and produces a finite forecast: call model.fit().forecast(steps_ahead) and take the last value as the prediction.\n7. If the fit fails (exception, NaN, or negative forecast), fall back to the last observation value (persistence).\n8. Clamp prediction to max(0, prediction).\n9. Write {\"prediction\": prediction} to working/prediction.json.\nNote: use additive seasonality for numerical stability with small samples; the flu signal is large relative to the baseline so additive captures the dominant pattern. The damped_trend=True parameter is critical to prevent over-extrapolation over long horizons.",
+      "rationale": "All ancestor methods that attempted to model seasonality (n001, n003, n007, n015) used ad-hoc seasonal indices computed from 1-3 observations per week, which are high-variance estimators. The circular-kernel smoothing in n007 (MAE 6357) barely beat persistence, suggesting the seasonal signal extracted from so few per-week observations is close to noise. A proper state-space model (Holt-Winters) estimates the seasonal component as a smoothed function across all weeks simultaneously, borrowing strength across the entire 52-week cycle. The damped trend is important because the forecast horizon can be up to 29 weeks, during which an undamped trend would over-extrapolate. With 1.6-2.6 years of data, the model has enough observations to identify a 52-week seasonal pattern, and the damping ensures stability even when the trend is weak or noisy.",
+      "title": "Damped Holt-Winters exponential smoothing with 52-week seasonality"
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "response_format": {
+        "type": "json_object"
+      },
+      "prompt_sha256": "a53a8e929099423c5115078284c94a4ce30560e9bdbd15b4c04c80e51d141f15",
+      "response_sha256": "e9a2aa74e611079333f6b8c55ef86ca6833209317d66655d6663fe12ce62e58f",
+      "result_sha256": "1478e82ea39d65674f0aeeef6a3331eb2ee37668be84bf04e129bf7738094079"
+    }
+  ]
+}

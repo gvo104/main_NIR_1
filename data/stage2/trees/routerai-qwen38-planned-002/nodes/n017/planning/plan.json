@@ -1,0 +1,33 @@
+{
+  "parent_id": "n017",
+  "context_sha256": "9cfcdbd9e467a869aab41a7feeded560e409b10317c8be6b0c4798a29bae57eb",
+  "protocol_sha256": "45c52e3add360d1f80e93b073c2588943517cf5477ec8b906a4b8da82c5a3824",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n017-d000",
+      "hypothesis": "A 2-harmonic Fourier seasonal curve (4 parameters + intercept) captures the dominant influenza seasonality far more robustly than 52 discrete indices or a full ETS state-space model, because it matches the single-peak-per-year structure with minimal degrees of freedom. Blending the seasonally-adjusted value with persistence using a gap-size-dependent weight prevents degradation on origins with small gaps. Expected MAE below 6332.",
+      "implementation_instructions": "1. Load history.csv and task.json. Parse dates. Extract target_end_date, last_observed_date, and last_value.\n2. Compute gap_weeks = round((target_end_date - last_observed_date).days / 7). If gap_weeks <= 2, return max(0, last_value) directly (persistence for small gaps).\n3. Assign each observation a continuous week index: w_i = (date_i - first_date).days / 7.0. This gives a smooth time axis in weeks.\n4. Build design matrix X with columns: intercept, cos(2*pi*w/52), sin(2*pi*w/52), cos(4*pi*w/52), sin(4*pi*w/52). Use numpy.\n5. Fit OLS: beta = lstsq(X, log(values + 1)). The +1 avoids log(0). Store fitted seasonal component: s(w) = exp(X @ beta) - 1 is not needed; instead compute the multiplicative seasonal factor as exp of the non-intercept part: seasonal(w) = exp(sum of Fourier terms at w, excluding intercept).\n6. Compute s_target = seasonal(w at target_end_date) and s_last = seasonal(w at last_observed_date). The ratio r = s_target / s_last.\n7. Compute alpha = min(1.0, gap_weeks / 10.0). This ramps from 0 (pure persistence at gap=0) to 1 (full seasonal adjustment at gap>=10 weeks).\n8. prediction = last_value * (1 - alpha) + last_value * r * alpha = last_value * (1 + alpha * (r - 1)).\n9. Clip prediction to max(0.0, prediction). Write to working/prediction.json.\n10. If len(values) < 30 or any exception occurs, fall back to max(0, last_value).",
+      "rationale": "The parent ETS model (n017) ties persistence exactly at 6332.71, indicating its seasonal adjustment is net-zero across origins. The 52-index approach (n003, MAE 7971) overfits with only 83-138 observations. The seasonal naive (n001, MAE 9299) shows that raw 52-week lookback is unreliable. A 2-harmonic Fourier curve uses only 5 parameters, is smooth, and directly encodes the known single-annual-peak structure of influenza. The gap-adaptive blend ensures small-gap origins (where persistence already works) are unaffected while large-gap origins (up to 29 weeks) receive meaningful seasonal correction.",
+      "title": "Fourier harmonic seasonal adjustment with gap-adaptive blending"
+    },
+    {
+      "direction_id": "n017-d001",
+      "hypothesis": "Taking the direct ratio of the observed value nearest to (target_end - 52 weeks) divided by the observed value nearest to (last_observed_date - 52 weeks), then applying it multiplicatively to last_value, captures the seasonal shift using actual data from the prior year without any parametric model. Clipping the ratio to [0.25, 4.0] prevents extreme adjustments from noisy or anomalous single-week observations. Expected to reduce MAE on large-gap origins where the seasonal shift is substantial.",
+      "implementation_instructions": "1. Load history.csv and task.json. Parse dates into a DatetimeIndex. Extract target_end_date, last_observed_date = dates[-1], last_value = values[-1].\n2. Compute gap_weeks = round((target_end_date - last_observed_date).days / 7). If gap_weeks <= 2, return max(0, last_value).\n3. Compute target_last_year = target_end_date - 364 days (52 weeks). Compute last_last_year = last_observed_date - 364 days.\n4. Find the observation in history whose date is closest to target_last_year. Call its value y_t. If no observation exists within 21 days of target_last_year, fall back to persistence: return max(0, last_value).\n5. Find the observation in history whose date is closest to last_last_year. Call its value y_l. If no observation exists within 21 days of last_last_year, fall back to persistence.\n6. If y_l < 50, fall back to persistence (ratio would be unstable with a near-zero denominator).\n7. Compute ratio = y_t / y_l. Clip ratio to [0.25, 4.0].\n8. Compute alpha = min(1.0, gap_weeks / 8.0) to blend gradually. prediction = last_value * (1 + alpha * (ratio - 1)).\n9. Clip prediction to max(0.0, prediction). Write to working/prediction.json.\n10. If len(values) < 60 or any exception occurs, fall back to max(0, last_value).",
+      "rationale": "Influenza admissions show strong year-over-year similarity in timing and shape. The ratio y(target-52w)/y(last-52w) directly measures how the seasonal level changed between the last-observed week and the target week in the previous year. This is a nonparametric, data-driven seasonal adjustment that requires no model fitting. Unlike n001 (which used the absolute value 52 weeks back and scored 9299), this approach preserves the current level information from last_value while only transferring the relative seasonal change. Unlike n003 (which used smoothed indices and scored 7971), this uses the actual prior-year values which may better reflect the specific seasonal intensity. The clipping handles cases where one of the reference values is very small.",
+      "title": "Empirical year-over-year ratio with robustness clipping"
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "response_format": {
+        "type": "json_object"
+      },
+      "prompt_sha256": "9cfcdbd9e467a869aab41a7feeded560e409b10317c8be6b0c4798a29bae57eb",
+      "response_sha256": "595f99ad1f20ccf101b61be09c4b140a3e562d47f4193f5397b2b1758bb4b305",
+      "result_sha256": "26151a99fafc34f48c69f41b77da89af139a51e31bb95b92c8c87b659e999bda"
+    }
+  ]
+}

@@ -1,0 +1,36 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "routerai",
+  "reasoning_api": "object",
+  "model": "qwen/qwen3.8-27b",
+  "response_model": "qwen/qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 139.62395723100053,
+  "input_tokens": 2799,
+  "output_tokens": 6553,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n021",
+  "data_overview_sha256": "7c58631da98cad3d82d77e790f187ddc4044973fcf137eb9562d55affefd1da0",
+  "plan": "Linear trend with seasonal residual averaging. Fits OLS linear trend to capture level drift, then adds a seasonally-weighted average of residuals from observations near the target week-of-year. This directly models the two dominant components (level and seasonal position) without the parent's backtest-weighting misalignment that dilutes signal when the forecast horizon is long.",
+  "prompt_sha256": "66002a2b2e85da61b431bed24c53a1aee0389bf092442885dcf41d131e5f10c2",
+  "response_sha256": "6fb35c433547158b740b4b5d927e725ea4d6731c358adf3a333d29f167c403bd",
+  "code_sha256": "1e1442e6567ce637d777547d7eac627e7cefd7b6027fc0f311dc7773a44aa57e",
+  "direction": {
+    "direction_id": "n010-d000",
+    "hypothesis": "Fitting a linear trend to capture the level drift and then adding a seasonally-averaged residual will outperform the parent because it directly models the two dominant components (level and seasonal position) without the misaligned 1-step backtest weighting that dilutes the signal.",
+    "implementation_instructions": "1. Load history.csv and task.json as in the parent. Parse dates and values.\n2. Assign a time index t_i = (date_i - date_0).days / 7.0 for each observation.\n3. Fit OLS linear regression: y = a + b*t using numpy polyfit or np.linalg.lstsq on all n points. Obtain a (intercept) and b (slope per week).\n4. Compute residuals r_i = y_i - (a + b*t_i) for all i.\n5. Compute t_target = (target_end_date - date_0).days / 7.0.\n6. Determine the target week-of-year: woy_target = target_end_date.isocalendar().week (integer 1-53).\n7. For each observation i, compute its week-of-year woy_i = date_i.isocalendar().week. Define proximity d_i = min(|woy_i - woy_target|, 52 - |woy_i - woy_target|).\n8. Select observations with d_i <= 3 (within 3 weeks of target week-of-year). If fewer than 2 such observations exist, expand to d_i <= 6.\n9. Compute the weighted average residual: avg_r = mean of r_i for selected observations. Weight by exp(-d_i/3) to favor closer weeks.\n10. Forecast = (a + b * t_target) + avg_r. Clip to max(0, forecast).\n11. If n < 6, fall back to the last observed value (persistence).\n12. Write prediction to working/prediction.json as before.",
+    "rationale": "Persistence alone achieves MAE 6332, the best in the ancestor path, indicating the recent level is the strongest signal. The Fourier model (n004, MAE 7357) is also better than the parent (8909), suggesting a parametric seasonal+trend approach is viable. The parent's backtest-weighting evaluates 1-step-ahead errors but the actual forecast horizon can be up to 29 weeks, making the weights poorly calibrated. A direct trend+seasonal-residual model avoids this misalignment and uses all data efficiently.",
+    "title": "Linear trend with seasonal residual averaging"
+  },
+  "direction_sha256": "37399ed07bf3ccb2dca682540d0d9feee0c0ebd206a52b2de01d9cf4f7cb12a9",
+  "planning_parent_id": "n010",
+  "planning_sha256": "6b9ddb71a07a8f4931e3527e09465a5e0c251de729b23faf0a22c46ff9014e6f"
+}

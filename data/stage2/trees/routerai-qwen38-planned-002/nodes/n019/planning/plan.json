@@ -1,0 +1,33 @@
+{
+  "parent_id": "n019",
+  "context_sha256": "af14d58d84f63df72c690094876bdb11ee8b06f8b51ac3f1973b12d5524a5b42",
+  "protocol_sha256": "45c52e3add360d1f80e93b073c2588943517cf5477ec8b906a4b8da82c5a3824",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n019-d000",
+      "hypothesis": "Pure persistence is optimal when the last observation is within 2 weeks of the target. For larger gaps, a 3-harmonic Fourier model fitted to all available data provides a seasonally-informed estimate that outperforms a stale observation. Switching strategies at a gap threshold should reduce overall MAE below 6333.",
+      "implementation_instructions": "1. Load input/history.csv (parse date column) and input/task.json. Extract target_end_date as a Timestamp. 2. Build a DatetimeIndex from the date column and a float array of admissions. 3. Compute gap = (target_end_date - dates[-1]).days. 4. If gap <= 14: return max(0, last_observation). 5. If gap > 14: (a) Compute t = (dates - dates[0]).days / 364.4 for each row. (b) Build a 6-column feature matrix: sin(2*pi*k*t) and cos(2*pi*k*t) for k=1,2,3. (c) Add a column of ones for the intercept (7 columns total). (d) Solve the least-squares problem using numpy.linalg.lstsq to get coefficients. (e) Build the feature row for t_target = (target_end_date - dates[0]).days / 364.4 using the same sin/cos terms. (f) Compute fourier_pred = feature_row @ coefficients. (g) If gap <= 42: prediction = 0.5 * fourier_pred + 0.5 * last_observation. If gap > 42: prediction = fourier_pred. 6. Clip prediction to [0, max(admissions) * 1.5]. 7. If prediction is not finite, return 0. 8. Write {\"prediction\": prediction} to working/prediction.json.",
+      "rationale": "Persistence (n000, MAE 6333) outperforms all seasonal approaches, confirming that for most of the 35 origins the last observation is a strong predictor. The Fourier model (n004, MAE 7357) is second best, showing it captures useful seasonal structure. The parent (n019, MAE 8971) degrades performance by replacing the last value with a median and adding a fixed 15% seasonal blend, proving recency matters more than robustness here. A gap-based switch preserves persistence where it excels and only invokes the Fourier model when the last observation is too stale to be reliable.",
+      "title": "Gap-thresholded persistence with Fourier seasonal fallback"
+    },
+    {
+      "direction_id": "n019-d001",
+      "hypothesis": "When observations exist near both 52 and 104 weeks before the target, the ratio of these two values captures the year-over-year intensity trend. Applying this ratio (clipped to 0.5-2.0) to the 52-week-ago value extrapolates the trend one more year, yielding a better seasonal prediction than either value alone. Falling back to persistence when data is insufficient preserves the strong baseline.",
+      "implementation_instructions": "1. Load input/history.csv (parse date column) and input/task.json. Extract target_end_date as a Timestamp. 2. Build a DatetimeIndex and float array of admissions. 3. Compute gap = (target_end_date - dates[-1]).days. 4. If gap <= 14: return max(0, last_observation). 5. Find the observation whose date is closest to target_end_date - 364 days. Let its index be i52 and its day-difference be d52. If d52 > 14, return max(0, last_observation). 6. Find the observation whose date is closest to target_end_date - 728 days. Let its index be i104 and its day-difference be d104. 7. If d104 > 14 or values[i104] < 50: prediction = values[i52] (pure seasonal naive). 8. Otherwise: ratio = values[i52] / values[i104]. Clip ratio to [0.5, 2.0]. prediction = values[i52] * ratio. 9. Clip prediction to [0, max(admissions) * 2.0]. 10. If prediction is not finite, return 0. 11. Write {\"prediction\": prediction} to working/prediction.json.",
+      "rationale": "The multiplicative seasonal ratio (n009) failed catastrophically (MAE 23737) because unclipped ratios exploded when the 104-week-ago denominator was near zero. However, the underlying idea of trend extrapolation is sound. Persistence (n000, MAE 6333) confirms that recent values are strong predictors, so we should only use the ratio when we have at least 104 weeks of history and the relevant observations are close to their ideal dates. Clipping the ratio to [0.5, 2.0] prevents the extreme predictions that caused n009's failure while still allowing meaningful trend adjustment.",
+      "title": "Clipped year-over-year seasonal ratio with persistence fallback"
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "response_format": {
+        "type": "json_object"
+      },
+      "prompt_sha256": "af14d58d84f63df72c690094876bdb11ee8b06f8b51ac3f1973b12d5524a5b42",
+      "response_sha256": "5f1e2b95a0439ea27f113a31422693c45502ff0a0979f7e8b31d4282bdc3f720",
+      "result_sha256": "eebb2791b2e69798a6e47c5bac111538b7d3390d3f5d7d6556545c7ab8bcad88"
+    }
+  ]
+}

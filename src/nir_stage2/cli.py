@@ -21,6 +21,7 @@ def _parser() -> argparse.ArgumentParser:
     generate.add_argument("--env-file", default="../.env")
     generate.add_argument("--config", default="config/stage2.toml")
     generate.add_argument("--tree-id", required=True)
+    generate.add_argument("--retry-planner", metavar="PARENT_ID")
     generate.add_argument(
         "--artifact-root", type=Path, default=ROOT / "artifacts/stage2/runs"
     )
@@ -48,6 +49,7 @@ def main() -> None:
             config,
             tree_id=args.tree_id,
             artifact_root=args.artifact_root,
+            retry_planner=args.retry_planner,
         )
         print(
             json.dumps(

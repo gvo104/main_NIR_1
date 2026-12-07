@@ -1,0 +1,36 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "routerai",
+  "reasoning_api": "object",
+  "model": "qwen/qwen3.8-27b",
+  "response_model": "qwen/qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 57.235126079998736,
+  "input_tokens": 2443,
+  "output_tokens": 3242,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n016",
+  "data_overview_sha256": "7c58631da98cad3d82d77e790f187ddc4044973fcf137eb9562d55affefd1da0",
+  "plan": "Log-linear trend extrapolation on deseasonalized data.\nFits a linear trend to log-deseasonalized values and extrapolates to the\ntarget date, capturing systematic drift in the underlying admission level.\nThe circular-kernel smoothed seasonal indices from the parent are retained\nfor the seasonal adjustment. This improves forecasts at origins with large\ngaps where the level may have shifted relative to the last observation.",
+  "prompt_sha256": "d3cf60ee4f83b2bc4f1c63662b13256b7ba17d18f690020d98e7857c7edb9514",
+  "response_sha256": "6731ea598cd1f019ff99d377b84e62b0ecb0d59131b48a13f85066227328b02b",
+  "code_sha256": "cfd19bb58e6e9e371b9b674affe152feab91c9ea9f1b7932255911bb806ee884",
+  "direction": {
+    "direction_id": "n007-d001",
+    "hypothesis": "Fitting a linear trend to log-deseasonalized values and extrapolating to the target date will capture systematic drift in the underlying admission level, improving forecasts especially at origins with large gaps where the level may have shifted relative to the last observation.",
+    "implementation_instructions": "1. Keep the parent's circular-kernel smoothed seasonal index computation unchanged.\n2. Deseasonalize every observation: deseasonalized[i] = values[i] / smoothed_idx[week_i]. If smoothed_idx[week_i] is zero or NaN, use 1.0.\n3. Compute log_deseasonalized = np.log(deseasonalized + 1.0) to handle any near-zero values safely.\n4. Create a time index t = np.arange(n) where n is the number of observations. Compute t_target as the number of weeks from the first observation to target_end_date: t_target = (target_end - dates[0]).days / 7.0.\n5. Fit a simple linear regression using numpy: slope, intercept = np.polyfit(t, log_deseasonalized, 1). If n < 4, skip the trend and use the mean of log_deseasonalized as the level (intercept = mean, slope = 0).\n6. Compute log_level_at_target = intercept + slope * t_target.\n7. Compute the forecast: prediction = np.exp(log_level_at_target - 1.0) * smoothed_idx[target_week]. The -1.0 inside exp accounts for the +1.0 added in step 3.\n8. If smoothed_idx[target_week] is NaN, use 1.0.\n9. Clamp the result to a minimum of 0.0.\n10. Write the prediction to ./working/prediction.json as before.\n\nKey difference from parent: the parent uses a static level (last observation deseasonalized). This direction models the level as a linear function of time and extrapolates, which is advantageous when there is drift in the underlying admission rate over the observation window.",
+    "rationale": "The parent assumes a constant level (implicitly using the last observation's deseasonalized value as the entire level). If admissions exhibit a gradual upward or downward trend over the observation window, this assumption is violated and the error grows with the gap between the last observation and the target. A two-parameter linear fit on 83-138 log-deseasonalized points is well within the data budget and adds minimal variance while capturing any systematic drift. This is a fundamentally different mechanism from the parent: it models how the level changes over time rather than estimating a static level.",
+    "title": "Log-linear trend extrapolation on deseasonalized data"
+  },
+  "direction_sha256": "e56192c6de63acb29881f9f4f0ce279413c09cf844ca584413c7daf8f094e140",
+  "planning_parent_id": "n007",
+  "planning_sha256": "04c6a19833f345e5dc0d4a67f3944d480ad54cbfa09c076978c9c246669d4d4e"
+}

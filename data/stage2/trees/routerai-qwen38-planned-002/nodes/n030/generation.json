@@ -1,0 +1,36 @@
+{
+  "status": "PASS",
+  "operator": "debug",
+  "provider": "routerai",
+  "reasoning_api": "object",
+  "model": "qwen/qwen3.8-27b",
+  "response_model": "qwen/qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 43.43863463100206,
+  "input_tokens": 2769,
+  "output_tokens": 2123,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n030",
+  "data_overview_sha256": "7c58631da98cad3d82d77e790f187ddc4044973fcf137eb9562d55affefd1da0",
+  "plan": "Epoch-based integer day arithmetic for influenza hospital admissions forecasting.\nFixes the parent's AttributeError on Timestamp.days by converting all timestamps to\nint64 nanoseconds since Unix epoch and dividing by NS_PER_DAY to obtain integer day\noffsets. The model uses a 52-week seasonal anchor (target_day - 364) with a\ngap-dependent persistence blend: as the gap between the last observation and the\ntarget date grows, the forecast shifts from the most recent value toward the\nsame-week-last-year value. A simple trend adjustment is applied when recent\nmomentum is significant. All date comparisons use integer day offsets, avoiding\nany Timedelta or .days attribute access.",
+  "prompt_sha256": "60afa4b9f3c817d45453c16c4a744a99a5520071eb00458ee6d16c541feefbe1",
+  "response_sha256": "c4f25512a2e9c0ae219de2d43c5df9d8f5d34afb4f39af096c013136ff110c2d",
+  "code_sha256": "704ac07b9cc21b570b153887f83143fac0f364a444cd1577a782cab5069603cc",
+  "direction": {
+    "direction_id": "n014-d001",
+    "hypothesis": "Converting all timestamps to int64 nanoseconds since the Unix epoch and dividing by 86400000000000 (nanoseconds per day) yields correct integer day offsets without relying on any .toordinal() or .days attribute, fixing the crash while preserving the same seasonal-blend model.",
+    "implementation_instructions": "1. Read input/history.csv with parse_dates=['date'] and input/task.json as before.\n2. Define NS_PER_DAY = 86400000000000.\n3. Compute target_day = int(pd.Timestamp(task['target_end_date']).value) // NS_PER_DAY. The .value property returns int64 nanoseconds since epoch.\n4. For the history, compute history['day'] = history['date'].values.astype(np.int64) // NS_PER_DAY. This gives integer days since epoch for each row.\n5. Keep all downstream logic identical: last_obs_day = int(history['day'].iloc[-1]), last_obs_val, gap_days = target_day - last_obs_day, anchor_day = target_day - 364, find closest row via (history['day'] - anchor_day).abs().idxmin(), seasonal_forecast based on 28-day threshold, blend weight w = min(1.0, gap_days/28.0), forecast_val = (1-w)*last_obs_val + w*seasonal_forecast, optional trend adjustment, clamp to nonnegative.\n6. Write prediction to working/prediction.json with the standard finite nonnegative guard.",
+    "rationale": "The parent's crash stems from using .days on a Timestamp. An alternative repair that avoids both .days and .toordinal() is to cast timestamps to their underlying int64 representation (nanoseconds since 1970-01-01) and perform all arithmetic in that integer domain. This is a distinct technical mechanism from .toordinal() because it uses a different reference epoch and a different conversion path (astype vs. method call), and it is robust against any future pandas API changes to the .dt accessor. The modeling logic remains the same 52-week anchor with gap-dependent persistence blend.",
+    "title": "Fix ordinal bug using epoch-based integer nanosecond arithmetic"
+  },
+  "direction_sha256": "7d481b6d06109043995285c035f11e1865cebd5d6724b58908b9cc04609c04a8",
+  "planning_parent_id": "n014",
+  "planning_sha256": "c946d941ef020a4e60cf5b619bda1101d2737562ad03290780d3a35ce6c196f4"
+}

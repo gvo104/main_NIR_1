@@ -1,0 +1,42 @@
+{
+  "parent_id": "n022",
+  "context_sha256": "cc315890f3d86a3c73f2096c75e1692680ccac2d58fd5a9f3bd54b4b84fa5ce5",
+  "protocol_sha256": "45c52e3add360d1f80e93b073c2588943517cf5477ec8b906a4b8da82c5a3824",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n022-d000",
+      "hypothesis": "Estimating a full seasonal profile (one index per week-of-year) from all available years and applying it to the recent level will reduce MAE versus the parent's single-point seasonal reference because it averages out year-to-year noise in the seasonal pattern while preserving the current magnitude.",
+      "implementation_instructions": "1. Load history.csv and task.json. Parse dates and values. Compute h = (target_end_date - last_date).days / 7.0. 2. Compute ISO week number (1-53) for each observation date. 3. For each ISO week w, collect all observed values. Compute the seasonal index for week w as the median of those values divided by the overall median of all values. Use median for robustness to outliers. 4. Smooth the seasonal index array (length 53) using a centered 5-week moving average (circular) to reduce noise. 5. Estimate current level as the median of the last min(13, n) observations. 6. Compute raw seasonal forecast: level * seasonal_index[iso_week(target_end)] / seasonal_index[iso_week(last_date)]. 7. Compute persistence forecast: last observation value. 8. Blend: conf_p = exp(-h/6.0), conf_s = exp(-h/15.0). If h <= 1.5, return persistence. If conf_p + conf_s < 1e-6, return persistence. forecast = (conf_p * persistence + conf_s * seasonal_ratio_pred) / (conf_p + conf_s). 9. Clamp to nonnegative. Write to prediction.json.",
+      "rationale": "The parent uses top-3 observations near 52 weeks back as its seasonal estimate, which is a noisy point estimate. The ancestor n001 (pure seasonal naive) scored 9298 MAE, far worse than persistence (6332), showing the single-point seasonal signal is unreliable. The parent improved to 5760 by blending with persistence via horizon confidence, but the seasonal component remains a weak link. A smoothed seasonal profile estimated from all available years (up to ~2.7 years of data) should be more stable. The multiplicative ratio approach also naturally separates level from seasonal shape, avoiding the bias that occurs when the 52-weeks-back level differs from the current level.",
+      "title": "Multiplicative seasonal ratio model with smoothed seasonal profile"
+    },
+    {
+      "direction_id": "n022-d001",
+      "hypothesis": "Adjusting the 52-weeks-back seasonal reference by the estimated recent trend (on the log scale) will reduce MAE when the overall admission level has shifted between the reference period and the current period, because the raw seasonal naive is biased when there is a secular level change.",
+      "implementation_instructions": "1. Load history.csv and task.json. Parse dates and values. Compute h = (target_end_date - last_date).days / 7.0. 2. Compute the seasonal reference: find the observation nearest to 52 weeks (364 days) before target_end_date. Use the same top-3 weighted average as the parent (weight = exp(-distance_days/14)). Call this S. 3. Estimate trend: take the last min(13, n) observations. Fit an OLS linear regression of log(value) on time_index (0, 1, ..., k-1). Extract the slope beta. If the fit is degenerate (all values equal or R-squared < 0), set beta = 0. 4. Compute trend-adjusted seasonal: S_adj = S * exp(beta * h). This extrapolates the recent trend forward by h weeks and applies it to the seasonal reference. 5. Compute persistence: last observation value. 6. Blend using the same confidence weights as the parent: conf_p = exp(-h/6.0), conf_s = exp(-dist_s/14.0) * exp(-h/20.0). Apply the same edge cases: if h <= 1.5, return persistence; if h > 20 and dist_s > 60, return persistence. 7. forecast = (conf_p * persistence + conf_s * S_adj) / (conf_p + conf_s). Clamp to nonnegative. Write to prediction.json.",
+      "rationale": "The parent's seasonal predictor uses the raw observation nearest to 52 weeks back without any level correction. If admissions have been trending upward or downward over the 52 weeks between the reference and target, the seasonal naive will be systematically biased. The ancestor n004 (Fourier model) achieved 7357 by capturing a smooth seasonal curve, suggesting that level information beyond the single seasonal point is useful. The parent's horizon-aware blending (5760) is the best so far, but it still uses the unadjusted seasonal point. A log-linear trend fit on the last 13 observations gives a simple, robust estimate of the level drift that can be applied multiplicatively to the seasonal reference, correcting for level shifts without requiring a full seasonal decomposition.",
+      "title": "Trend-corrected seasonal naive with multiplicative level adjustment"
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "response_format": {
+        "type": "json_object"
+      },
+      "prompt_sha256": "cc315890f3d86a3c73f2096c75e1692680ccac2d58fd5a9f3bd54b4b84fa5ce5",
+      "response_sha256": "978ca0b96beaaab5337d970f98681fbd23bb79ff360c69ec7040ceed26b9e308",
+      "result_sha256": "36957925e88b955c99c11bb6138f6d675f217d5c856526f73598003aa80262dd"
+    },
+    {
+      "directory": "attempts/0002",
+      "response_format": {
+        "type": "json_object"
+      },
+      "prompt_sha256": "cc315890f3d86a3c73f2096c75e1692680ccac2d58fd5a9f3bd54b4b84fa5ce5",
+      "response_sha256": "bf0499fbab62e810d9acff0aa7bcee860269a08e8823a2edfe156e66bc7eaba6",
+      "result_sha256": "190a70595140baa9bc6d8302e711462d61dd07286223a8d98d658fc909521aab"
+    }
+  ]
+}

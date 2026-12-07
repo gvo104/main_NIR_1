@@ -1,0 +1,36 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "routerai",
+  "reasoning_api": "object",
+  "model": "qwen/qwen3.8-27b",
+  "response_model": "qwen/qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 125.87178563100315,
+  "input_tokens": 2942,
+  "output_tokens": 9303,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n058",
+  "data_overview_sha256": "7c58631da98cad3d82d77e790f187ddc4044973fcf137eb9562d55affefd1da0",
+  "plan": "LightGBM with calendar, lag, and trend features trained on rolling forecast origins.\nEach historical week (index >= 52) serves as a pseudo-origin predicting the next week.\nFeatures encode seasonal position (ISO week sin/cos), year-over-year value with gap,\nrecent lags, slope, and range. The model learns nonlinear interactions between the\nseasonal anchor and local context. Final prediction blends LightGBM with the parent\nseasonal-anchor forecast, reducing LightGBM weight for large prediction gaps where\nthe model's training distribution (gap=7) is least representative.",
+  "prompt_sha256": "26bcb012886654875182877b1cfd7f6d751cbe81fc11181bbe12051e7401afc6",
+  "response_sha256": "4e6b4b23df826610d9ed95e2b31fdd2a3083473609088cdee3ec7ad2a7eb1924",
+  "code_sha256": "e9897827a12a557adbfa845da0ea85427f06d6389d09ef2bed874a026dd983fe",
+  "direction": {
+    "direction_id": "n028-d001",
+    "hypothesis": "A gradient-boosted tree model trained on in-sample rolling forecast origins (each historical week used as a pseudo-origin predicting the next week) will reduce MAE by learning nonlinear interactions between seasonal position, recent trend, and year-over-year intensity that the linear blend in the parent cannot capture. Trees can condition on features like 'value at same time last year' and 'recent 4-week slope' in a way that adapts the seasonal anchor's contribution based on context.",
+    "implementation_instructions": "1. Load history.csv and task.json. Sort by date. Parse target_end. 2. Build a feature matrix for every row i (from index 52 onward to ensure a same-time-last-year observation exists): features include: (a) iso_week = date.isocalendar().week, (b) iso_week_sin = sin(2*pi*iso_week/52), (c) iso_week_cos = cos(2*pi*iso_week/52), (d) month = date.month, (e) yoy_value = admissions at the observation closest to date minus 52 weeks (NaN if none within 28 days, fill with 0), (f) yoy_gap_days = abs(days between that observation and date-52w), (g) lag1 = admissions at i-1, (h) lag4_mean = mean of admissions at i-4..i-1, (i) slope4 = mean(last 4) - mean(prior 4), (j) max12 = max of last 12 admissions, (k) min12 = min of last 12, (l) gap_to_next = always 7 (since we predict next week in training). 3. Target for training row i is admissions at i+1 (the next week's value). 4. Train LightGBM (n_estimators=200, learning_rate=0.05, max_depth=3, min_child_samples=10, subsample=0.8, colsample_bytree=0.8, reg_alpha=1.0, reg_lambda=1.0, deterministic=True, seed=42). Use early stopping with the last 20% of training rows as validation (split by time order, not random). 5. For the actual prediction: construct the feature vector for a pseudo-row at target_end using the same feature definitions (yoy_value from the observation closest to target_end-52w, lag features from the last available observations, gap_to_next = actual gap_days). 6. Get model prediction. 7. Compute parent_forecast (same as parent's seasonal-anchor-blend logic) as a fallback/blend. 8. Final prediction = 0.6 * lgbm_pred + 0.4 * parent_pred. If lgbm_pred is non-finite or negative, use parent_pred alone. 9. Clamp to max(0, final). Write to prediction.json.",
+    "rationale": "The parent's MAE (4599.3) equals n013's MAE exactly, meaning the ETS component added no value. The remaining error likely comes from cases where the simple linear blend of persistence and seasonal anchor is miscalibrated. A tree model can learn when to trust the seasonal anchor more or less based on the local context (e.g., if recent trend is sharply rising, the model can upweight the seasonal component; if the last year's value at that time was an outlier, it can downweight it). With 83-138 rows, we get roughly 70-120 training samples per origin, which is sufficient for a shallow LightGBM model with regularization.",
+    "title": "LightGBM with calendar, lag, and trend features trained on rolling origins"
+  },
+  "direction_sha256": "4ad0ad3832b854cc27a2a41d7757b04595ce091011b8b0e6651536a9f6ff5857",
+  "planning_parent_id": "n028",
+  "planning_sha256": "e6d7becdc134a70ca1163d383a635438bbcfb1128a3f0b927762912818e8d8d4"
+}

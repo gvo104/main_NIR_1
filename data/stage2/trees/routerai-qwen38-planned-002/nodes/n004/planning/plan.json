@@ -1,0 +1,33 @@
+{
+  "parent_id": "n004",
+  "context_sha256": "baec7939550bbbfe21959596794431885f84002224002efd34fabe7b987ead11",
+  "protocol_sha256": "45c52e3add360d1f80e93b073c2588943517cf5477ec8b906a4b8da82c5a3824",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n004-d000",
+      "hypothesis": "A multiplicative seasonal index computed from the ratio of the 52-week-ago value to the 104-week-ago value, applied to a short exponential moving average of recent observations, will outperform the parent because it preserves the dominant recent-level signal (persistence achieves MAE 6333 vs parent 7357) while adding a local, data-driven seasonal correction that adapts to the actual seasonal shift rather than imposing a global Fourier shape.",
+      "implementation_instructions": "1. Load history.csv and task.json as in the parent. 2. Parse dates and extract admissions as float array. 3. Compute the base level: exponential weighted mean of the last min(8, len) observations with span=4 (alpha=2/5). This captures the current magnitude. 4. Compute the seasonal reference: find the observation whose date is closest to (target_end_date - 364 days). Call its value v52. 5. Compute the secondary reference: find the observation whose date is closest to (target_end_date - 728 days). Call its value v104. 6. If v104 exists and v104 > 0: compute seasonal_ratio = v52 / v104, clipped to [0.4, 2.5]. Otherwise set seasonal_ratio = 1.0. 7. Final prediction = base_level * seasonal_ratio. 8. Clamp to max(0, prediction). 9. Write to working/prediction.json as before. 10. Edge cases: if fewer than 2 observations exist, return the single observation value. If v52 is not found within 21 days of the 364-day target, set seasonal_ratio = 1.0.",
+      "rationale": "The persistence baseline (n000, MAE 6333) outperforms both the seasonal naive (n001, MAE 9299) and the parent Fourier blend (n004, MAE 7357). This indicates the recent level is the strongest single signal and that global parametric seasonal models add noise. The multiplicative ratio approach uses only two anchor points to estimate the seasonal shift, making it far more robust than fitting a 7-parameter Fourier curve to 83-138 noisy observations. It naturally reduces to persistence when the seasonal ratio is near 1.0 or when the 104-week reference is unavailable.",
+      "title": "Multiplicative seasonal ratio on recent exponential level"
+    },
+    {
+      "direction_id": "n004-d001",
+      "hypothesis": "An ensemble that backtests multiple simple level-based predictors (persistence, short means, seasonal naive) on the most recent available observations and weights them inversely by their backtest MAE will outperform the parent because it adapts the forecast strategy to the local regime of the series at each origin, automatically down-weighting predictors that are currently performing poorly.",
+      "implementation_instructions": "1. Load history.csv and task.json. Parse dates and admissions. 2. Define candidate predictors as functions of the history array: (a) persistence: last value; (b) mean_4: mean of last min(4, n) values; (c) mean_8: mean of last min(8, n) values; (d) median_13: median of last min(13, n) values; (e) seasonal_naive: value nearest to 52 weeks before target_end_date (same logic as parent); (f) ema_4: exponential weighted mean of last 8 values with span=4. 3. Backtest: for each of the last K=min(6, n-1) historical points, treat it as a pseudo-target and compute each predictor's value using only data before that point. Record the absolute error for each predictor across these K backtest points. 4. Compute backtest MAE for each predictor. 5. Assign weights: w_i = 1 / (mae_i + 1.0) for each predictor i, then normalize so weights sum to 1. 6. Compute the final prediction as the weighted average of each predictor's value at the actual origin (using all available data up to the last observation, predicting for target_end_date). 7. For seasonal_naive in the ensemble, use the same 52-week lookup as the parent. 8. Clamp final prediction to max(0, value). 9. Write to working/prediction.json. 10. If n < 4, fall back to persistence only. Ensure all computations are deterministic with no randomness.",
+      "rationale": "The parent uses a fixed 0.6/0.4 blend of Fourier and seasonal naive, but the persistence baseline (MAE 6333) already beats this fixed blend (MAE 7357). This suggests the optimal weights vary across origins depending on how recent the data is and how strong the seasonal signal is locally. A backtest-weighted ensemble can discover these local optima without any parametric assumptions about the seasonal shape. The backtest uses only already-available data (no lookahead), making it valid at each origin.",
+      "title": "Backtest-weighted ensemble of local level predictors"
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "response_format": {
+        "type": "json_object"
+      },
+      "prompt_sha256": "baec7939550bbbfe21959596794431885f84002224002efd34fabe7b987ead11",
+      "response_sha256": "e0ff26339ef39d3e55583bdbcb34a6436f2159fce9b7b40308b077120f521179",
+      "result_sha256": "7fb6de97b084ec33453396471374cbb74e30d471ac0c4f80e188a5243e0189cd"
+    }
+  ]
+}

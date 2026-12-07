@@ -1,0 +1,33 @@
+{
+  "parent_id": "n012",
+  "context_sha256": "72bc434c89cc078640c6635cae802e2516bddb2bd7e83d8228ea59b9bc4febba",
+  "protocol_sha256": "45c52e3add360d1f80e93b073c2588943517cf5477ec8b906a4b8da82c5a3824",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n012-d000",
+      "hypothesis": "For origins with large publication gaps, the last observation is from a different seasonal context. Blending with the median of the last 52 observations (a robust typical level) will reduce error for large-gap origins while preserving the persistence advantage for small-gap origins, yielding lower overall MAE than pure persistence.",
+      "implementation_instructions": "1. Read input/history.csv with parse_dates on date column; read input/task.json for target_end_date. 2. Compute gap_weeks = (target_end_date - last_obs_date).days / 7.0, clamped to [0, 52]. 3. Extract admissions array x; compute last_obs = x[-1]. 4. Compute recent_median = np.median(x[-min(52, len(x)):]). 5. Compute blend weight w: if gap_weeks <= 2 then w = 1.0; elif gap_weeks >= 20 then w = 0.3; else w = 1.0 - 0.7 * (gap_weeks - 2.0) / 18.0. 6. prediction = w * last_obs + (1.0 - w) * recent_median. 7. Clamp: prediction = max(0.0, prediction). 8. Verify prediction is finite; if not, set to 0.0. 9. Write {\"prediction\": prediction} to working/prediction.json.",
+      "rationale": "The persistence baseline (MAE 6332) is the best performer across all ancestors, indicating the current level is the dominant signal. However, for large gaps (up to 203 days), the last observation may be from a completely different seasonal phase (e.g., peak flu in March vs target in October). A 52-week median provides a stable typical level less sensitive to the exact timing of the last observation. The linear gap-dependent blend ensures small-gap origins remain at pure persistence where it is already near-optimal, while large-gap origins receive a conservative correction toward a more representative level.",
+      "title": "Gap-adaptive blend of persistence and 52-week robust median"
+    },
+    {
+      "direction_id": "n012-d001",
+      "hypothesis": "The seasonal ratio approach (n005, MAE 9182) captures real seasonal structure but is too aggressive with limited data. Applying the ratio as a small capped multiplicative adjustment (max 20%) to the persistence forecast extracts a fraction of the seasonal signal while remaining anchored to the proven persistence baseline, reducing MAE below pure persistence.",
+      "implementation_instructions": "1. Read input/history.csv with parse_dates on date column; read input/task.json for target_end_date. 2. Compute gap_weeks = (target_end_date - last_obs_date).days / 7.0, clamped to [0, 52]. 3. Extract admissions array x; compute last_obs = x[-1]. 4. Compute ISO week numbers for all dates using .isocalendar().week. 5. Let target_week = ISO week of target_end_date; let last_week = ISO week of last_obs_date. 6. ref_last = admissions values where ISO week == last_week, excluding the last observation itself. ref_target = admissions values where ISO week == target_week. 7. If len(ref_last) >= 1 and len(ref_target) >= 1: compute seasonal_ref_last = np.median(ref_last), seasonal_ref_target = np.median(ref_target). Compute ratio = seasonal_ref_target / seasonal_ref_last. Clamp ratio to [0.8, 1.2]. Set alpha = 0.2 if gap_weeks <= 8 else 0.1. prediction = last_obs * (1.0 + alpha * (ratio - 1.0)). 8. Else: prediction = last_obs (fallback to pure persistence). 9. Clamp: prediction = max(0.0, prediction). 10. Verify prediction is finite; if not, set to 0.0. 11. Write {\"prediction\": prediction} to working/prediction.json.",
+      "rationale": "n005 achieved MAE 9182, the second-best result, confirming the seasonal ratio contains useful signal. However, it is still worse than persistence (6332), indicating the ratio is noisy with only 1-3 prior-year observations per ISO week. By scaling the adjustment to 10-20% of the seasonal effect and capping the ratio to [0.8, 1.2], we extract a small amount of directional seasonal information without the variance that made n005 worse than persistence. The multiplicative form preserves the scale of the persistence forecast and the cap prevents extreme adjustments.",
+      "title": "Persistence with conservative capped multiplicative seasonal ratio"
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "response_format": {
+        "type": "json_object"
+      },
+      "prompt_sha256": "72bc434c89cc078640c6635cae802e2516bddb2bd7e83d8228ea59b9bc4febba",
+      "response_sha256": "5d288f7d1de029f2727a1d69be92e139236c09412def6219ba78b0d967b187ba",
+      "result_sha256": "2cb6ad975e997e057ff8a0c3f90a20553091f68c6087c6e8c7044e9b39512e85"
+    }
+  ]
+}

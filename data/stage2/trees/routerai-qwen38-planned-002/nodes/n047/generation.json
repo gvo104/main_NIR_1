@@ -1,0 +1,36 @@
+{
+  "status": "PASS",
+  "operator": "debug",
+  "provider": "routerai",
+  "reasoning_api": "object",
+  "model": "qwen/qwen3.8-27b",
+  "response_model": "qwen/qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 13.610229996000271,
+  "input_tokens": 2953,
+  "output_tokens": 780,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n047",
+  "data_overview_sha256": "7c58631da98cad3d82d77e790f187ddc4044973fcf137eb9562d55affefd1da0",
+  "plan": "Gap-adaptive additive blend of persistence and recency-weighted seasonal forecast.\nWhen the last observation is close to the target (small gap), persistence dominates.\nWhen the gap is large (different season), the recency-weighted seasonal level takes over.\nFix: use TimedeltaIndex.days directly instead of the invalid .dt.days accessor.",
+  "prompt_sha256": "257fc841ed4aa76cc346c37f86fd76dde68473172d1ef6fdc4c0b5b3dbefb1e8",
+  "response_sha256": "d33c4e0734e140743437f423e329ff2180ff636a46e97c5e3e579c07e15fafaf",
+  "code_sha256": "c5cc1a8e0bc8b8ef44f03f80aa28e17150761fa530fcd746488a73cf3d24524a",
+  "direction": {
+    "direction_id": "n023-d000",
+    "hypothesis": "Replacing the invalid .dt.days call with the correct .days property on TimedeltaIndex will resolve the AttributeError and allow the gap-adaptive blend logic to execute, restoring the modelling approach that was designed to reduce MAE by adapting persistence weight to calendar gap size.",
+    "implementation_instructions": "1. Read input/history.csv with parse_dates=['date'] and input/task.json as in the parent.\n2. In the forecast function, compute target_end, target_iso_week, persistence, last_date, iso week arrays, and admissions array exactly as in the parent.\n3. Find same_week_indices where hist_iso_week == target_iso_week.\n4. If same_week_indices is non-empty, compute dist_days using: (target_end - pd.DatetimeIndex(dates[same_week_indices])).days — note this calls .days directly on the TimedeltaIndex, NOT .dt.days. Wrap with np.abs() and convert to float array. Then compute dist_weeks = dist_days / 7.0, weights = np.power(0.5, dist_weeks / 52.0), and seasonal_forecast as the weighted mean of admissions[same_week_indices].\n5. If same_week_indices is empty, use the circular-distance fallback to find the closest ISO week observation.\n6. Compute gap_weeks = max(0.0, (target_end - last_date).days / 7.0).\n7. Compute w = 1.0 / (1.0 + gap_weeks / 8.0).\n8. forecast_val = w * persistence + (1.0 - w) * seasonal_forecast.\n9. Return max(0.0, float(forecast_val)).\n10. In main(), write the prediction to working/prediction.json with the same safety checks (finite, nonnegative).",
+    "rationale": "The parent n023 failed on all 35 origins with a single AttributeError: subtracting a Timestamp from a DatetimeIndex yields a TimedeltaIndex, which has no .dt accessor. The .days property exists directly on TimedeltaIndex and returns a numpy array of integer days. This is a one-line fix that preserves the entire modelling logic (recency-weighted seasonal forecast blended with persistence via gap-adaptive weight). The ancestor n011 (damped seasonal nudge, MAE 5663) shows that persistence-anchored approaches with seasonal adjustment are competitive, and n023's design extends that by adapting the blend weight to gap size.",
+    "title": "Minimal fix: use TimedeltaIndex.days directly instead of .dt accessor"
+  },
+  "direction_sha256": "af14d2f29e4cacbb52eaff98ad6ada58cb8a41639e573153d907b2bc68cec73e",
+  "planning_parent_id": "n023",
+  "planning_sha256": "da290a3f24d5ee42c9afb87d5c7e9627ce11a91126b8b2af11bb4b6ad05df84c"
+}

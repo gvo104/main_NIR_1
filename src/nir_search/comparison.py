@@ -33,7 +33,11 @@ def code_provenance() -> dict:
 
     source_files = {
         str(path.relative_to(ROOT)): hashlib.sha256(path.read_bytes()).hexdigest()
-        for path in sorted(Path(__file__).parent.rglob("*.py"))
+        for path in sorted(
+            path
+            for package in (Path(__file__).parent, ROOT / "src/nir_stage2")
+            for path in package.rglob("*.py")
+        )
     }
     return {
         "git_revision": git("rev-parse", "HEAD"),

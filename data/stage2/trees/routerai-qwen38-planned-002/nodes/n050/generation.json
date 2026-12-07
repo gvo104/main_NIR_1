@@ -1,0 +1,36 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "routerai",
+  "reasoning_api": "object",
+  "model": "qwen/qwen3.8-27b",
+  "response_model": "qwen/qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 79.92640100299832,
+  "input_tokens": 2609,
+  "output_tokens": 3242,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n050",
+  "data_overview_sha256": "7c58631da98cad3d82d77e790f187ddc4044973fcf137eb9562d55affefd1da0",
+  "plan": "Epidemic-intensity ratio projected onto seasonal curve with persistence blend.\nComputes current epidemic intensity as recent_level / seasonal_at_last, projects it\nonto the target week's seasonal expectation, and blends with persistence using a\ngap-dependent weight. This directly maps the epidemic trajectory onto the seasonal\nshape rather than applying a small correction to a single point, improving over the\nparent's trend-extrapolation + mild seasonal nudge approach.",
+  "prompt_sha256": "1637c9b20c73e9a00b1a9b45a117c6b333169c75285d442ec6ff0d843a3196cc",
+  "response_sha256": "c0e870d08cb68e8766d678e3a0e80eb3019b6bd3f3933ecd2f0e4b0cd1da5bba",
+  "code_sha256": "0a1e14ca78644fbf02be36ba5eb2d22117ef1217acde0c705302113dfce054b1",
+  "direction": {
+    "direction_id": "n024-d001",
+    "hypothesis": "Computing the current epidemic intensity as the ratio of recent level to its seasonal expectation, then projecting that intensity onto the target date's seasonal expectation, will reduce MAE because it directly maps the current epidemic trajectory onto the seasonal shape rather than applying a small correction to a single point.",
+    "implementation_instructions": "1. Read history.csv and task.json. Parse target_end_date, compute target_iso_week.\n2. Compute last_obs = admissions.iloc[-1], last_date = date.iloc[-1], gap_weeks = (target_end - last_date).days / 7.0 (clip to 0).\n3. Compute ISO year/week for all rows. Compute year_means for each ISO year present.\n4. Compute seasonal_expectation for each row: for row i, find all rows with the same ISO week (any year), take the median of their admissions values. If no same-week match, use the median of the 3 nearest weeks (circular). This gives a 'seasonal curve' value per row.\n5. Compute recent_level = mean of the last min(6, len(history)) admissions values.\n6. Compute seasonal_at_last = the seasonal_expectation value corresponding to the ISO week of last_date (use median of same-week historical values; if none, use nearest week).\n7. If seasonal_at_last > 1: intensity = recent_level / seasonal_at_last. Else: intensity = 1.0.\n8. Compute seasonal_at_target = seasonal_expectation for target_iso_week (median of same-week historical values; if none, nearest week).\n9. seasonal_forecast = intensity * seasonal_at_target. Clip to max(0, seasonal_forecast).\n10. Blend with persistence: weight = 1.0 / (1.0 + gap_weeks / 6.0). forecast = weight * seasonal_forecast + (1.0 - weight) * last_obs.\n11. If gap_weeks < 2, increase trust in seasonal_forecast: weight = min(1.0, weight * 1.5).\n12. Clip forecast to max(0, forecast). Write prediction.json.",
+    "rationale": "The parent's approach treats the seasonal adjustment as a small multiplicative nudge on the last observation, which works when the last observation is near the target date but becomes less meaningful with large gaps. n005 (MAE 9182) used a multiplicative seasonal ratio but anchored to year means rather than recent level, making it too sensitive to year-to-year intensity shifts. n011 (MAE 5663) showed that anchoring to the recent level is critical. A ratio-projection approach that computes intensity = recent_level / seasonal_at_last_week and then forecasts intensity * seasonal_at_target_week captures both the current epidemic state and the seasonal shape in one coherent mechanism, and blending with persistence handles large gaps.",
+    "title": "Epidemic-intensity ratio projected onto seasonal curve with persistence blend"
+  },
+  "direction_sha256": "3661d84e4c9bf53aefbdc922a93c8bf6843258287a431e75da8bad2a744950d1",
+  "planning_parent_id": "n024",
+  "planning_sha256": "499a3fb9f93b4a31bf09057aad822c4d5e92c7fbb9a81394253f99f12b8986e0"
+}

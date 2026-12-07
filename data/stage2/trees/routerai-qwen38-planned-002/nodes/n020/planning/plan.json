@@ -1,0 +1,33 @@
+{
+  "parent_id": "n020",
+  "context_sha256": "d06c86dbd26d01c6da50e4fc428db7a0d6983c11488ea1bdf83dfe04437e7ada",
+  "protocol_sha256": "45c52e3add360d1f80e93b073c2588943517cf5477ec8b906a4b8da82c5a3824",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n020-d000",
+      "hypothesis": "Averaging up to 3 observations within +/-7 days of the 52-week mark reduces noise in the seasonal signal, and an exponential weight with cap 0.85 (decay constant 6 weeks) shifts more aggressively toward the seasonal estimate at moderate gaps (4-16 weeks), where the parent's linear weight (gap/20, cap 0.65) under-weights the seasonal component. Expected MAE reduction of 10-20% over the parent.",
+      "implementation_instructions": "1. Load history.csv and task.json as in the parent. 2. Compute persistence as the last observation. 3. Compute gap_weeks = (target_end_date - last_date).days / 7.0, clipped to 0. 4. Compute target_52 = target_end_date - 364 days. 5. Find all observations with |date - target_52| <= 7 days. If none exist within 7 days, expand to 14 days. If still none, fall back to pure persistence. 6. Set seasonal = mean of the selected observations (1-3 values). 7. Compute seasonal_weight = 0.85 * (1 - exp(-gap_weeks / 6.0)). 8. forecast = (1 - seasonal_weight) * persistence + seasonal_weight * seasonal. 9. Clip forecast to max(0, forecast). 10. Write to working/prediction.json as before.",
+      "rationale": "The parent (MAE 5751) uses a single nearest observation for the seasonal signal and a linear weight capped at 0.65. Pure seasonal naive (n001, MAE 9299) is much worse than persistence (n000, MAE 6333), suggesting the single-point seasonal signal is noisy. However, the parent's 9% improvement over persistence shows the seasonal signal has value when properly weighted. The linear weight gap/20 gives only 0.25 at 5-week gap and 0.50 at 10-week gap, which may be too conservative when the last observation is clearly from a different season. An exponential weight with faster initial rise and higher cap should capture more of the seasonal signal's benefit at moderate gaps while still respecting persistence at small gaps.",
+      "title": "Multi-point seasonal estimate with aggressive exponential gap weighting"
+    },
+    {
+      "direction_id": "n020-d001",
+      "hypothesis": "Scaling the seasonal estimate by the ratio of the recent 4-week mean to the same-period-last-year 4-week mean captures inter-annual magnitude shifts (e.g., a stronger or weaker flu season), reducing systematic bias when the current season differs in intensity from the previous year. Clipping the ratio to [0.5, 2.0] prevents extreme values. Expected MAE reduction of 5-15% over the parent, particularly at origins where the current season is notably stronger or weaker than last year.",
+      "implementation_instructions": "1. Load history.csv and task.json as in the parent. 2. Compute persistence as the last observation. 3. Compute gap_weeks = (target_end_date - last_date).days / 7.0, clipped to 0. 4. Compute target_52 = target_end_date - 364 days. 5. Find all observations with |date - target_52| <= 10 days. If none, expand to 20 days. If still none, fall back to pure persistence. 6. Set seasonal = mean of selected observations. 7. Compute recent_level = mean of last min(4, n) observations. 8. Compute ref_date = last_date - 364 days. Find all observations with |date - ref_date| <= 10 days. If found, set same_period = mean of those; otherwise set ratio = 1.0. 9. If same_period > 0: ratio = clip(recent_level / same_period, 0.5, 2.0). Otherwise ratio = 1.0. 10. adjusted_seasonal = seasonal * ratio. 11. Compute seasonal_weight = min(0.80, gap_weeks / 18.0). 12. forecast = (1 - seasonal_weight) * persistence + seasonal_weight * adjusted_seasonal. 13. Clip forecast to max(0, forecast). 14. Write to working/prediction.json as before.",
+      "rationale": "The parent blends persistence and a raw seasonal point, but neither signal accounts for year-over-year changes in flu severity. If this year's flu season is 30% stronger than last year, the raw seasonal naive will underpredict by that margin. The ratio adjustment corrects for this. Unlike n009 (MAE 23737) which used a 52/104-week ratio requiring 2 years of data and was unstable, this approach uses recent/same-period-last-year, which is more stable because both numerator and denominator are in similar seasonal contexts. The parent's gap-adaptive weight structure is preserved, so the mechanism is distinct: it modifies the seasonal signal itself rather than the blending weights.",
+      "title": "Ratio-adjusted seasonal naive with gap-adaptive blending"
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "response_format": {
+        "type": "json_object"
+      },
+      "prompt_sha256": "d06c86dbd26d01c6da50e4fc428db7a0d6983c11488ea1bdf83dfe04437e7ada",
+      "response_sha256": "f683ad23c64fd09eb2c2b6b0b35f3d22804928db1838a8b95236254cf73cf002",
+      "result_sha256": "8870c3c8b90919489206c03c5c26e0598830f9cd6d7553c966a887b3c25fdabc"
+    }
+  ]
+}

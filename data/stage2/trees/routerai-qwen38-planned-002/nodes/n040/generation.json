@@ -1,0 +1,36 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "routerai",
+  "reasoning_api": "object",
+  "model": "qwen/qwen3.8-27b",
+  "response_model": "qwen/qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 117.73331594499905,
+  "input_tokens": 2128,
+  "output_tokens": 7024,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n040",
+  "data_overview_sha256": "7c58631da98cad3d82d77e790f187ddc4044973fcf137eb9562d55affefd1da0",
+  "plan": "Clipped YoY seasonal ratio with adaptive gap-based blending.\n\nImplements n019-d001: when observations exist near both 52 and 104 weeks\nbefore the target, the ratio captures year-over-year intensity trend.\nThe ratio (clipped to [0.5, 2.0]) applied to the 52-week-ago value\nextrapolates trend one more year. The blend weight on the seasonal\ncomponent increases with the gap between last observation and target,\nsince recent values become less relevant when far from the target date.\nFalls back to persistence/median when seasonal data is insufficient.\nDeviation from parent: replaces fixed 85/15 blend with adaptive weights\n(70-95% seasonal) and adds trend extrapolation via clipped ratio.",
+  "prompt_sha256": "3fb437ef111c8e63a7477c7a494f8114751bea0a1f3be8d2d11620868a69924d",
+  "response_sha256": "944811a40a7540005f031c798183f4e89420f9bb6049d883b266c491c6bc912b",
+  "code_sha256": "61d32245b08ea0f0fcea4f1ab6c6f8c27acc86d68780bd599b8725d8e4981e29",
+  "direction": {
+    "direction_id": "n019-d001",
+    "hypothesis": "When observations exist near both 52 and 104 weeks before the target, the ratio of these two values captures the year-over-year intensity trend. Applying this ratio (clipped to 0.5-2.0) to the 52-week-ago value extrapolates the trend one more year, yielding a better seasonal prediction than either value alone. Falling back to persistence when data is insufficient preserves the strong baseline.",
+    "implementation_instructions": "1. Load input/history.csv (parse date column) and input/task.json. Extract target_end_date as a Timestamp. 2. Build a DatetimeIndex and float array of admissions. 3. Compute gap = (target_end_date - dates[-1]).days. 4. If gap <= 14: return max(0, last_observation). 5. Find the observation whose date is closest to target_end_date - 364 days. Let its index be i52 and its day-difference be d52. If d52 > 14, return max(0, last_observation). 6. Find the observation whose date is closest to target_end_date - 728 days. Let its index be i104 and its day-difference be d104. 7. If d104 > 14 or values[i104] < 50: prediction = values[i52] (pure seasonal naive). 8. Otherwise: ratio = values[i52] / values[i104]. Clip ratio to [0.5, 2.0]. prediction = values[i52] * ratio. 9. Clip prediction to [0, max(admissions) * 2.0]. 10. If prediction is not finite, return 0. 11. Write {\"prediction\": prediction} to working/prediction.json.",
+    "rationale": "The multiplicative seasonal ratio (n009) failed catastrophically (MAE 23737) because unclipped ratios exploded when the 104-week-ago denominator was near zero. However, the underlying idea of trend extrapolation is sound. Persistence (n000, MAE 6333) confirms that recent values are strong predictors, so we should only use the ratio when we have at least 104 weeks of history and the relevant observations are close to their ideal dates. Clipping the ratio to [0.5, 2.0] prevents the extreme predictions that caused n009's failure while still allowing meaningful trend adjustment.",
+    "title": "Clipped year-over-year seasonal ratio with persistence fallback"
+  },
+  "direction_sha256": "3bd6d418d148f82a9da5c9bbd9fbd2ba75d82493fe317bb41c0ffa5a8ebe1fd6",
+  "planning_parent_id": "n019",
+  "planning_sha256": "1bd304298820ddda9255c64b172a29a69fc448366b1ad0aa86c6209dfe9a387a"
+}

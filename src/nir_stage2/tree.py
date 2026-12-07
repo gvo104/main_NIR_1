@@ -13,8 +13,10 @@ from typing import Any
 
 from dotenv import dotenv_values
 
+from .config import PROMPT_REVISIONS
+
 SCHEMA_VERSION = 3
-SUPPORTED_SCHEMA_VERSIONS = {1, 2, 3}
+SUPPORTED_SCHEMA_VERSIONS = {1, 2, 3, 4}
 REQUIRED_NODE_FILES = (
     "prompt.md",
     "response.md",
@@ -194,8 +196,13 @@ def validate_tree(tree_dir: str | Path, *, repo_root: str | Path | None = None) 
     _reject_test_metrics(tree, tree_path)
     if schema_version >= 2:
         prompt = tree.get("prompt", {})
-        if prompt.get("profile") != "era-v2":
-            raise TreeValidationError("schema v2+ requires era-v2 prompt profile")
+        expected_profile = "era-v3-planned" if schema_version == 4 else "era-v2"
+        if "revision" in prompt and (
+            schema_version != 4 or prompt["revision"] not in PROMPT_REVISIONS
+        ):
+            raise TreeValidationError("invalid prompt revision")
+        if prompt.get("profile") != expected_profile:
+            raise TreeValidationError("schema prompt profile mismatch")
         for relative_key, checksum_key in (
             ("template_path", "template_sha256"),
             ("data_overview_path", "data_overview_sha256"),
@@ -252,7 +259,7 @@ def validate_tree(tree_dir: str | Path, *, repo_root: str | Path | None = None) 
             expected_sample = None if node_id == "n000" else node_id
             if node.get("sample_id") != expected_sample:
                 raise TreeValidationError(f"invalid sample_id for {node_id}")
-            if generation.get("prompt_profile") != "era-v2":
+            if generation.get("prompt_profile") != expected_profile:
                 raise TreeValidationError(f"invalid prompt profile for {node_id}")
             if generation.get("sample_id") != expected_sample:
                 raise TreeValidationError(
@@ -381,6 +388,13 @@ def validate_tree(tree_dir: str | Path, *, repo_root: str | Path | None = None) 
         }
         if readiness != expected_readiness:
             raise TreeValidationError("tree readiness summary is inconsistent")
+    if schema_version == 4:
+        from .planning import validate_planning_tree
+
+        try:
+            validate_planning_tree(directory, tree)
+        except (ValueError, KeyError, TypeError, OSError) as exc:
+            raise TreeValidationError(f"invalid planning artifacts: {exc}") from exc
     _scan_secrets(directory, _sensitive_values(root))
     manifest_path = directory / "manifest.json"
     if tree.get("frozen"):

@@ -1,0 +1,36 @@
+{
+  "status": "PASS",
+  "operator": "debug",
+  "provider": "routerai",
+  "reasoning_api": "object",
+  "model": "qwen/qwen3.8-27b",
+  "response_model": "qwen/qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 19.397405009000067,
+  "input_tokens": 3006,
+  "output_tokens": 1097,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n048",
+  "data_overview_sha256": "7c58631da98cad3d82d77e790f187ddc4044973fcf137eb9562d55affefd1da0",
+  "plan": "Gap-adaptive blend of persistence and recency-weighted seasonal forecast using numpy datetime64 integer arithmetic.\nReplaces pandas TimedeltaIndex subtraction with raw int64 nanosecond differences to avoid pandas version-specific\naccessor issues. When the last observation is close to the target, persistence dominates; when the gap is large\n(different season), the recency-weighted seasonal level takes over.",
+  "prompt_sha256": "d34db9017545188dc31c17853f113e49dbb211f3cdc715b170763bbda92bd417",
+  "response_sha256": "af9a05647a662e289c3c33e7d32fce08b87cccb38d52ca8ffc13db162dc08b3b",
+  "code_sha256": "49027c128edb0132fb51be4b68bd2e1aa9889af449dc909041dcd41d191b7561",
+  "direction": {
+    "direction_id": "n023-d001",
+    "hypothesis": "Computing day distances using raw numpy datetime64 integer arithmetic (converting dates to int64 nanoseconds and dividing by 86400e9) eliminates the pandas TimedeltaIndex type entirely, producing the same gap-adaptive blend result while being immune to pandas version-specific accessor changes.",
+    "implementation_instructions": "1. Read input/history.csv with parse_dates=['date'] and input/task.json.\n2. In the forecast function, extract target_end as pd.Timestamp(task['target_end_date']) and convert to numpy: target_ns = target_end.to_datetime64().astype('int64').\n3. Convert all history dates to numpy datetime64: dates_ns = history['date'].values.astype('datetime64[ns]').astype('int64').\n4. Compute target_iso_week from target_end.isocalendar().week.\n5. Compute hist_iso_week from history['date'].dt.isocalendar()['week'].astype(int).values.\n6. Find same_week_indices = np.where(hist_iso_week == target_iso_week)[0].\n7. If same_week_indices is non-empty: compute dist_ns = np.abs(dates_ns[same_week_indices] - target_ns); dist_days = (dist_ns / 86400e9).astype(float); dist_weeks = dist_days / 7.0; weights = np.power(0.5, dist_weeks / 52.0); seasonal_forecast = float(np.sum(weights * admissions[same_week_indices]) / np.sum(weights)).\n8. If empty: use circular ISO-week distance fallback (same as parent).\n9. Compute gap_weeks = max(0.0, (target_ns - dates_ns[-1]) / 86400e9 / 7.0).\n10. Compute w = 1.0 / (1.0 + gap_weeks / 8.0); forecast_val = w * persistence + (1.0 - w) * seasonal_forecast; return max(0.0, float(forecast_val)).\n11. In main(), write prediction to working/prediction.json with finite/nonnegative checks.",
+    "rationale": "The parent's failure stems from a pandas API subtlety: TimedeltaIndex does not expose a .dt accessor. While the minimal fix is a one-character change, a more robust repair avoids the pandas datetime subtraction path altogether. Using numpy's native datetime64[ns] representation and integer division to extract days is deterministic, version-stable, and avoids any intermediate pandas object. The modelling logic (gap-adaptive blend) is identical to the parent, so this direction tests whether the approach itself is sound once the execution bug is resolved via a structurally different code path.",
+    "title": "Repair via numpy datetime64 arithmetic to avoid pandas TimedeltaIndex entirely"
+  },
+  "direction_sha256": "94dae03b5e3f4cb60f650e5ae5311d4686f3285dbbf924e249814063db67d27c",
+  "planning_parent_id": "n023",
+  "planning_sha256": "da290a3f24d5ee42c9afb87d5c7e9627ce11a91126b8b2af11bb4b6ad05df84c"
+}

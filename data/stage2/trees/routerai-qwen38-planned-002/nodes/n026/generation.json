@@ -1,0 +1,36 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "routerai",
+  "reasoning_api": "object",
+  "model": "qwen/qwen3.8-27b",
+  "response_model": "qwen/qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 115.25971664399913,
+  "input_tokens": 2205,
+  "output_tokens": 6274,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n026",
+  "data_overview_sha256": "7c58631da98cad3d82d77e790f187ddc4044973fcf137eb9562d55affefd1da0",
+  "plan": "Persistence with conservative capped multiplicative seasonal ratio.\nBase forecast is the last observed value (persistence, MAE 6332). A small\nmultiplicative adjustment (alpha 0.1-0.2) is applied using the ratio of\nmedian prior-year values in the target ISO week to median prior-year values\nin the last observation's ISO week. The ratio is clamped to [0.8, 1.2],\nlimiting the maximum adjustment to ~4% of the base. This extracts a fraction\nof the seasonal signal (full ratio gave MAE 9182) while staying anchored to\nthe strong persistence baseline, avoiding the overfitting of the EW trend\nmodel (MAE 11744).",
+  "prompt_sha256": "6ab87bd82225329cd3be3267c76bbdaf79f528c812f50a7c2d0820a1ca2edbac",
+  "response_sha256": "4790c92490a2e9384b74761888a66ab3ddf9dc8f83a127488831f4ba24718311",
+  "code_sha256": "c041bb5b4fbe138ad8ab7faf71bd0e9460f2bea0788404f0d79bb7b97942ffb3",
+  "direction": {
+    "direction_id": "n012-d001",
+    "hypothesis": "The seasonal ratio approach (n005, MAE 9182) captures real seasonal structure but is too aggressive with limited data. Applying the ratio as a small capped multiplicative adjustment (max 20%) to the persistence forecast extracts a fraction of the seasonal signal while remaining anchored to the proven persistence baseline, reducing MAE below pure persistence.",
+    "implementation_instructions": "1. Read input/history.csv with parse_dates on date column; read input/task.json for target_end_date. 2. Compute gap_weeks = (target_end_date - last_obs_date).days / 7.0, clamped to [0, 52]. 3. Extract admissions array x; compute last_obs = x[-1]. 4. Compute ISO week numbers for all dates using .isocalendar().week. 5. Let target_week = ISO week of target_end_date; let last_week = ISO week of last_obs_date. 6. ref_last = admissions values where ISO week == last_week, excluding the last observation itself. ref_target = admissions values where ISO week == target_week. 7. If len(ref_last) >= 1 and len(ref_target) >= 1: compute seasonal_ref_last = np.median(ref_last), seasonal_ref_target = np.median(ref_target). Compute ratio = seasonal_ref_target / seasonal_ref_last. Clamp ratio to [0.8, 1.2]. Set alpha = 0.2 if gap_weeks <= 8 else 0.1. prediction = last_obs * (1.0 + alpha * (ratio - 1.0)). 8. Else: prediction = last_obs (fallback to pure persistence). 9. Clamp: prediction = max(0.0, prediction). 10. Verify prediction is finite; if not, set to 0.0. 11. Write {\"prediction\": prediction} to working/prediction.json.",
+    "rationale": "n005 achieved MAE 9182, the second-best result, confirming the seasonal ratio contains useful signal. However, it is still worse than persistence (6332), indicating the ratio is noisy with only 1-3 prior-year observations per ISO week. By scaling the adjustment to 10-20% of the seasonal effect and capping the ratio to [0.8, 1.2], we extract a small amount of directional seasonal information without the variance that made n005 worse than persistence. The multiplicative form preserves the scale of the persistence forecast and the cap prevents extreme adjustments.",
+    "title": "Persistence with conservative capped multiplicative seasonal ratio"
+  },
+  "direction_sha256": "d27e7924bb02f6a258cd46443d3da8c766fbaf5cbe3a019f1189fae97fad0a4f",
+  "planning_parent_id": "n012",
+  "planning_sha256": "d27d263c046d8e907d33c013240088f0206dc15554fedc9794ba3a15f335dd4c"
+}

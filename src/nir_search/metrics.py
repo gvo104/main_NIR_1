@@ -40,6 +40,11 @@ def budget_metrics(
         "max_depth_reached": max(event["revealed_node"]["depth"] for event in events),
         "best_depth": final["best_depth"],
         **pressure,
+        **{
+            f"{group}_{name}": value
+            for group, usage in final.get("resources", {}).items()
+            for name, value in usage.items()
+        },
     }
 
 
@@ -54,6 +59,20 @@ SUMMARY_MEANS = (
     "best_depth",
     "depth_pressure_mean",
     "width_pressure_mean",
+) + tuple(
+    f"{group}_{name}"
+    for group in ("planning", "generation", "total")
+    for name in (
+        "requests",
+        "known_input_tokens",
+        "known_output_tokens",
+        "known_reasoning_tokens",
+        "known_request_seconds",
+        "input_tokens_coverage",
+        "output_tokens_coverage",
+        "reasoning_tokens_coverage",
+        "request_seconds_coverage",
+    )
 )
 
 

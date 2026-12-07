@@ -1,0 +1,33 @@
+{
+  "parent_id": "n011",
+  "context_sha256": "7313d60131662d626d47cbeb2c4e1102fc5d3d392d9ed0ede9a014aeae18ea25",
+  "protocol_sha256": "45c52e3add360d1f80e93b073c2588943517cf5477ec8b906a4b8da82c5a3824",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n011-d000",
+      "hypothesis": "Blending a persistence forecast with a recency-weighted seasonal forecast using weights that increase seasonal influence as the calendar gap grows will reduce MAE because it explicitly corrects the large errors that occur when the last observation is from a different season than the target.",
+      "implementation_instructions": "1. Read history.csv and task.json. Parse target_end_date from task.json.\n2. Compute persistence = last row's admissions value.\n3. Compute the target ISO week number from target_end_date.\n4. For all history rows, compute ISO year and ISO week. For rows matching the target ISO week number, compute a recency-weighted average of their admissions values. Use exponential weights with a half-life of 1 year (52 weeks) based on the calendar distance from target_end_date. This gives the seasonal_forecast.\n5. If no rows match the target ISO week, use the closest ISO week (circular distance mod 52) as fallback.\n6. Compute gap_weeks = (target_end_date - last_observation_date).days / 7.0.\n7. Compute the persistence weight w using a smooth function: w = 1.0 / (1.0 + gap_weeks / 8.0). This gives w≈0.94 at gap=1 week, w≈0.5 at gap=8 weeks, w≈0.29 at gap=20 weeks, w≈0.22 at gap=29 weeks.\n8. Compute forecast = w * persistence + (1.0 - w) * seasonal_forecast.\n9. Clip forecast to max(0, forecast).\n10. Write to working/prediction.json as {\"prediction\": forecast}.",
+      "rationale": "The parent (MAE 5663) improves over pure persistence (6332) by a small multiplicative nudge, but the fixed 20% damping treats all gaps equally. When the last observation lags target_end_date by 203 days (~29 weeks), it likely comes from a completely different season, making persistence unreliable. Pure seasonal approaches fail badly (MAE 9182-11372) because the seasonal signal is noisy. An additive blend with gap-dependent weights lets the model lean heavily on persistence when the gap is small (where it works well) and lean more on the seasonal pattern when the gap is large (where persistence is unreliable), without the instability of full seasonal projection.",
+      "title": "Gap-adaptive additive blend of persistence and recency-weighted seasonal forecast"
+    },
+    {
+      "direction_id": "n011-d001",
+      "hypothesis": "Estimating the short-term epidemic trend from recent observations and projecting it forward to the target date will reduce MAE because influenza admissions often change rapidly (rising or falling) over a few weeks, and the parent's use of a single last observation ignores this trajectory.",
+      "implementation_instructions": "1. Read history.csv and task.json. Parse target_end_date from task.json.\n2. Extract the last N observations where N = min(len(history), 8). Convert dates to numeric (days since first observation in this window).\n3. Fit a simple linear regression (numpy polyfit degree 1) on these N points to estimate slope (per week) and intercept. The slope represents the weekly trend.\n4. Compute target_offset_weeks = (target_end_date - last_observation_date).days / 7.0. If target_offset_weeks is negative (target before last obs, which should not happen), set it to 0.\n5. Compute trend_forecast = intercept + slope * (N - 1 + target_offset_weeks). This projects the linear trend from the last observation to the target date.\n6. If the trend_forecast is negative, clip it to the last observation value (do not extrapolate below zero aggressively).\n7. Compute the seasonal ratio for the target ISO week: for each ISO year in the history, compute the annual mean admissions. For each observation, compute ratio = admissions / annual_mean. Take the median of ratios for observations matching the target ISO week number (fallback to closest circular week if none match).\n8. Apply a mild seasonal correction: forecast = trend_forecast * (1.0 + 0.25 * (seasonal_ratio - 1.0)).\n9. Clip forecast to max(0, forecast).\n10. Write to working/prediction.json as {\"prediction\": forecast}.",
+      "rationale": "The parent uses only the last observation as its base, which implicitly assumes a flat trajectory. During epidemic onset or decline, admissions change substantially week-over-week. When the last observation is from 2-6 weeks before the target, a rising epidemic means the last observation underestimates the target, and a falling epidemic means it overestimates. The ancestor path shows that pure seasonal approaches fail (MAE 9182-11372), but the parent's persistence anchor works well (5663 vs 6332). Adding trend information to the base level should capture the epidemic trajectory without the instability of full seasonal projection, while a mild seasonal ratio correction handles the seasonal position.",
+      "title": "Trend-extrapolated base with mild seasonal ratio correction"
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "response_format": {
+        "type": "json_object"
+      },
+      "prompt_sha256": "7313d60131662d626d47cbeb2c4e1102fc5d3d392d9ed0ede9a014aeae18ea25",
+      "response_sha256": "f16b2b9a870531004df23939758a6517797479f94265a15c8fcad5f2d69c391e",
+      "result_sha256": "a3dbe938cba792aa8d796993bdc92722f06f29b355d1345ebd338d77f37aa7b7"
+    }
+  ]
+}

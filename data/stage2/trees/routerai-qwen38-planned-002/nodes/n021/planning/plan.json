@@ -1,0 +1,33 @@
+{
+  "parent_id": "n021",
+  "context_sha256": "77d714648a78e932f499ea86757307f0554c251d4a6a6574325ed74d0c48c612",
+  "protocol_sha256": "45c52e3add360d1f80e93b073c2588943517cf5477ec8b906a4b8da82c5a3824",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n021-d000",
+      "hypothesis": "Multiplying the last observation by a damped seasonal ratio (target-seasonal-anchor divided by the last observation's own seasonal counterpart) will outperform pure persistence by correcting for seasonal position, while avoiding the global-trend bias that caused the parent to fail.",
+      "implementation_instructions": "1. Parse history.csv and task.json as in the parent. Extract dates and values arrays.\n2. If n < 4, return max(0, last value).\n3. Compute target_end_date from task.json.\n4. Find the index of the observation nearest to 52 weeks before target_end_date (target_seasonal_anchor). Use circular week-of-year distance as tiebreaker; prefer the most recent match.\n5. Find the index of the observation nearest to 52 weeks before the date of the last observation (last_seasonal_counterpart). Same circular matching.\n6. If last_seasonal_counterpart is not found (insufficient history), return max(0, last_value) as pure persistence.\n7. Compute raw_ratio = target_seasonal_anchor_value / max(last_seasonal_counterpart_value, 1.0).\n8. Dampen the ratio toward 1.0: damped_ratio = 1.0 + 0.6 * (raw_ratio - 1.0). This prevents extreme ratios from causing large errors.\n9. Optionally, if raw_ratio > 4 or raw_ratio < 0.25, use a stronger damping factor of 0.3 instead of 0.6.\n10. Forecast = last_value * damped_ratio.\n11. Clip to max(0.0, forecast).\n12. Write to ./working/prediction.json as {\"prediction\": value}.",
+      "rationale": "Persistence (n000) achieved the best MAE of 6332, showing the last observation is a strong level estimator. The parent (n021) fit a global linear trend over 83 weeks of strongly seasonal data, biasing the slope toward seasonal movement and amplifying error over the up-to-29-week extrapolation gap. A multiplicative ratio avoids both problems: it needs no trend fit, scales naturally with level, and the ratio is computed between two seasonal anchors that are close in calendar time (both roughly one year apart from their reference points), making it stable.",
+      "title": "Multiplicative seasonal ratio anchored to last observation"
+    },
+    {
+      "direction_id": "n021-d001",
+      "hypothesis": "A short-span EWMA (span 3) captures the current admission level more robustly than a single last observation or a global linear trend, and adding a seasonally-weighted average of residuals from the prior year's same period corrects for seasonal position without extrapolating a biased trend over the gap.",
+      "implementation_instructions": "1. Parse history.csv and task.json. Extract dates (DatetimeIndex) and values (float array).\n2. If n < 6, return max(0, last value).\n3. Compute target_end_date from task.json.\n4. Compute a short EWMA of the full series with span=3 (alpha = 2/(3+1) = 0.5). This gives a smoothed level series of length n.\n5. Current level = EWMA value at the last index (EWMA[-1]).\n6. Compute ISO week-of-year for target_end_date (woy_target).\n7. For each observation, compute circular week-of-year distance to woy_target (distance on 1-52 scale, min(d, 52-d)).\n8. Select observations with distance <= 4 weeks. If fewer than 2, expand to distance <= 8. If still fewer than 2, expand to <= 12.\n9. For each selected observation at index i, compute its local residual: residual_i = values[i] - EWMA[i]. This measures how much the observation deviates from its own local level (i.e., the seasonal component relative to the trend at that time).\n10. Compute weights for selected observations: w_i = exp(-distance_i / 3.0).\n11. Seasonal offset = weighted average of residuals using w_i.\n12. Forecast = current_level + seasonal_offset.\n13. If no seasonal matches were found (should not happen with n>=6 and expanded window), fall back to current_level.\n14. Clip to max(0.0, forecast).\n15. Write to ./working/prediction.json as {\"prediction\": value}.",
+      "rationale": "The parent's global OLS trend over 83 weeks of seasonal data produced a slope dominated by seasonal swing, then extrapolated that biased slope over up to 29 weeks, yielding the worst MAE (10836). The Fourier model (n004, MAE 7357) showed that capturing seasonal shape helps, but its global level estimate was weaker than persistence's last-observation level (6332). A short EWMA provides a robust local level that adapts to recent changes, and the seasonal offset is computed as residuals relative to local levels at each seasonal-matched point, avoiding the global-trend confound entirely.",
+      "title": "Short-span EWMA level with seasonally-weighted additive offset"
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "response_format": {
+        "type": "json_object"
+      },
+      "prompt_sha256": "77d714648a78e932f499ea86757307f0554c251d4a6a6574325ed74d0c48c612",
+      "response_sha256": "db06794038f87269b4ec346741632c5e8e3fa72c2fe389b1c271400f1e578a12",
+      "result_sha256": "648eef8782f4ee61fe2850813fc35d8e590f8161d0e36c309ef862f78dfb9ff6"
+    }
+  ]
+}
