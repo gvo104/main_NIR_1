@@ -77,6 +77,12 @@ class Stage2Config:
     tree: TreeSettings
     settings_path: Path
     planner: PlannerSettings | None = None
+    llm_workers: int = 1
+    docker_workers: int = 1
+
+    def __post_init__(self):
+        _positive_int(self.llm_workers, "runtime.llm_workers")
+        _positive_int(self.docker_workers, "runtime.docker_workers")
 
 
 def validate_tree_id(tree_id: str) -> str:
@@ -160,6 +166,7 @@ def load_stage2_config(
             raise ConfigError("invalid planner settings") from exc
     elif "planner" in settings:
         raise ConfigError("[planner] requires era-v3-planned")
+    runtime = settings.get("runtime", {})
     return Stage2Config(
         llm=load_llm_config(
             env_file,
@@ -170,4 +177,6 @@ def load_stage2_config(
         tree=load_tree_settings(settings_path),
         settings_path=settings_path,
         planner=planner,
+        llm_workers=runtime.get("llm_workers", 1),
+        docker_workers=runtime.get("docker_workers", 1),
     )

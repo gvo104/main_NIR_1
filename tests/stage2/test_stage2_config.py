@@ -10,7 +10,9 @@ from nir_stage2.config import load_stage2_config, load_tree_settings, validate_t
 ROOT = Path(__file__).resolve().parents[2]
 
 
-def _settings(path: Path, *, branch_factor: int = 3, max_depth: int = 2) -> None:
+def _settings(
+    path: Path, *, branch_factor: int = 3, max_depth: int = 2, workers: str = ""
+) -> None:
     path.write_text(f"""[llm]
 model = "qwen3.8-27b"
 smoke_max_tokens = 4096
@@ -21,6 +23,7 @@ reasoning_effort = "low"
 [runtime]
 request_timeout = 300
 executor_image = "fixture"
+{workers}
 
 [prompt]
 profile = "era-v2"
@@ -48,14 +51,44 @@ def test_loads_stage2_settings_and_secrets_separately(tmp_path):
     assert config.llm.aide_max_tokens == 32768
     assert config.prompt.profile == "era-v2"
     assert config.tree.maximum_nodes == 13
+    assert (config.llm_workers, config.docker_workers) == (1, 1)
     assert "secret" not in repr(config.llm)
+
+
+@pytest.mark.parametrize(
+    ("workers", "expected"),
+    [
+        ("llm_workers = 3", (3, 1)),
+        ("docker_workers = 2", (1, 2)),
+        ("llm_workers = 2\ndocker_workers = 3", (2, 3)),
+    ],
+)
+def test_loads_independent_runtime_worker_limits(tmp_path, workers, expected):
+    settings = tmp_path / "stage2.toml"
+    env = tmp_path / ".env"
+    _settings(settings, workers=workers)
+    env.write_text("lite_llm_token=secret\nserver_address=https://llm.example/v1\n")
+    config = load_stage2_config(
+        env_file=env, settings_file=settings, repo_root=tmp_path
+    )
+    assert (config.llm_workers, config.docker_workers) == expected
+
+
+@pytest.mark.parametrize("key", ["llm_workers", "docker_workers"])
+@pytest.mark.parametrize("value", ["0", "-1", "1.5", "true", '"2"'])
+def test_rejects_invalid_worker_limit(tmp_path, key, value):
+    settings = tmp_path / "stage2.toml"
+    env = tmp_path / ".env"
+    _settings(settings, workers=f"{key} = {value}")
+    env.write_text("lite_llm_token=secret\nserver_address=https://llm.example/v1\n")
+    with pytest.raises(ConfigError, match=rf"runtime\.{key}"):
+        load_stage2_config(env_file=env, settings_file=settings, repo_root=tmp_path)
 
 
 def test_loads_main_tree_profile(tmp_path):
     env = tmp_path / ".env"
     env.write_text(
-        "router_ai_token=secret\n"
-        "router_ai_adress=https://routerai.ru/api/v1\n"
+        "router_ai_token=secret\n" "router_ai_adress=https://routerai.ru/api/v1\n"
     )
 
     config = load_stage2_config(

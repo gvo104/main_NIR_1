@@ -168,6 +168,31 @@ def test_retries_only_transport_errors(monkeypatch):
     assert delays == [1.0, 5.0]
 
 
+def test_recovered_rate_limit_is_logged_without_request_details(caplog):
+    request = httpx.Request("POST", "https://private-server.example/v1")
+    response = httpx.Response(429, request=request)
+    calls = 0
+
+    class Completions:
+        def create(self, **kwargs):
+            nonlocal calls
+            calls += 1
+            if calls == 1:
+                raise openai.RateLimitError(
+                    "secret diagnostic", response=response, body=None
+                )
+            return _response("recovered")
+
+    client = SimpleNamespace(chat=SimpleNamespace(completions=Completions()))
+    result = request_generation(
+        client, _config(), "prompt", attempts=2, sleep=lambda _: None
+    )
+    assert result.response == "recovered"
+    assert "HTTP 429 on attempt 1/2" in caplog.text
+    assert "secret diagnostic" not in caplog.text
+    assert "private-server" not in caplog.text
+
+
 def test_classifies_non_transient_api_error_without_exposing_message():
     request = httpx.Request("POST", "https://private-server.example/v1")
     response = httpx.Response(401, request=request)
