@@ -10,7 +10,7 @@ from pathlib import Path
 
 from .config import PlannerSettings
 from .planner_prompts import (
-    PLANNER_INSTRUCTION,
+    PLANNER_INSTRUCTIONS,
     SUPPORTED_PLANNER_INSTRUCTIONS,
     build_planner_prompt,
 )
@@ -106,6 +106,20 @@ def parse_directions(content: str | None, *, count: int, parent_id: str) -> list
     return directions
 
 
+def planner_instruction(revision: str) -> str:
+    return PLANNER_INSTRUCTIONS[revision]
+
+
+def check_planner_instruction(instruction: str, revision: str) -> None:
+    supported = (
+        {planner_instruction(revision)}
+        if revision != "current"
+        else SUPPORTED_PLANNER_INSTRUCTIONS
+    )
+    if instruction not in supported:
+        raise ValueError("planner template does not match prompt revision")
+
+
 def planner_protocol(config) -> dict:
     if config.planner is None:
         raise PlanningError("planned profile requires planner settings")
@@ -117,7 +131,9 @@ def planner_protocol(config) -> dict:
         "reasoning_api": config.llm.reasoning_api,
         "transport_attempts": config.tree.transport_attempts,
         "template_path": "planner_template.md",
-        "template_sha256": sha256_bytes(PLANNER_INSTRUCTION.encode()),
+        "template_sha256": sha256_bytes(
+            planner_instruction(config.prompt.revision).encode()
+        ),
     }
 
 
@@ -538,6 +554,10 @@ def validate_planning_tree(directory: Path, tree: dict):
         directory / "planner_template.md"
     ) != metadata.get("template_sha256"):
         raise ValueError("planner template checksum mismatch")
+    revision = tree["prompt"].get("revision", "current")
+    check_planner_instruction(
+        (directory / "planner_template.md").read_text(encoding="utf-8"), revision
+    )
     packets = {}
     for node in tree["nodes"]:
         if node["children"]:
@@ -575,6 +595,7 @@ def validate_planning_tree(directory: Path, tree: dict):
             response_contract=response_contract_for_template(
                 (directory / "prompt_template.md").read_text(encoding="utf-8"),
                 profile=PROFILE,
+                revision=revision,
                 data_overview=read_json(directory / "data_overview.json"),
             ),
         )

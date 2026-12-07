@@ -12,6 +12,7 @@ from nir_stage0.config import ConfigError, LLMConfig, load_llm_config
 
 TREE_ID_PATTERN = re.compile(r"^[a-z0-9][a-z0-9-]*$")
 PROMPT_PROFILES = {"era-v2", "era-v3-planned"}
+PROMPT_REVISIONS = ("current", "revised", "revised-v2")
 
 
 @dataclass(frozen=True)
@@ -30,6 +31,15 @@ class TreeSettings:
 @dataclass(frozen=True)
 class PromptSettings:
     profile: str
+    revision: str = "current"
+
+    def __post_init__(self):
+        if self.revision not in PROMPT_REVISIONS:
+            raise ConfigError(
+                f"prompt.revision must be one of: {', '.join(PROMPT_REVISIONS)}"
+            )
+        if self.revision != "current" and self.profile != "era-v3-planned":
+            raise ConfigError("revised prompts require era-v3-planned")
 
 
 @dataclass(frozen=True)
@@ -123,7 +133,7 @@ def load_prompt_settings(path: str | Path) -> PromptSettings:
     if profile not in PROMPT_PROFILES:
         allowed = ", ".join(sorted(PROMPT_PROFILES))
         raise ConfigError(f"prompt.profile must be one of: {allowed}")
-    return PromptSettings(profile=profile)
+    return PromptSettings(profile=profile, revision=prompt.get("revision", "current"))
 
 
 def load_stage2_config(

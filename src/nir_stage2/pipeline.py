@@ -23,6 +23,7 @@ from .generator import (
 from .prompts import (
     build_data_overview,
     build_prompt,
+    RESPONSE_CONTRACTS,
     prompt_template,
     response_contract_for_template,
 )
@@ -159,6 +160,14 @@ def _load_or_initialize(
     if tree.get("frozen"):
         raise BuildInfrastructureError("a frozen tree cannot be resumed")
     expected = _initial_tree(config, tree_id, schedule, prompt_metadata)
+    if config.planner is not None and "revision" not in tree.get("prompt", {}):
+        if config.prompt.revision != "current":
+            raise BuildInfrastructureError(
+                "existing checkpoint has a different prompt revision"
+            )
+        expected["prompt"] = {
+            k: v for k, v in expected["prompt"].items() if k != "revision"
+        }
     if config.planner is not None:
         # A known older prompt remains pinned for the entire existing run.
         # The file is checked before loading; its hash must still match metadata.
@@ -553,6 +562,7 @@ def build_tree(
     template = prompt_template(
         profile=config.prompt.profile,
         data_overview=data_overview,
+        response_contract=RESPONSE_CONTRACTS[config.prompt.revision],
     )
     if template_path.exists():
         template = template_path.read_text(encoding="utf-8")
@@ -560,7 +570,10 @@ def build_tree(
         _write_text(template_path, template)
     try:
         response_contract = response_contract_for_template(
-            template, profile=config.prompt.profile, data_overview=data_overview
+            template,
+            profile=config.prompt.profile,
+            data_overview=data_overview,
+            revision=config.prompt.revision,
         )
     except ValueError as exc:
         raise BuildInfrastructureError(str(exc)) from exc
@@ -573,14 +586,18 @@ def build_tree(
     }
     if config.planner is not None:
         planner_template = run_dir / "planner_template.md"
+        prompt_metadata["revision"] = config.prompt.revision
         if planner_template.exists():
-            if (
-                planner_template.read_text(encoding="utf-8")
-                not in planning.SUPPORTED_PLANNER_INSTRUCTIONS
-            ):
-                raise BuildInfrastructureError("checkpoint planner template changed")
+            try:
+                planning.check_planner_instruction(
+                    planner_template.read_text(encoding="utf-8"), config.prompt.revision
+                )
+            except ValueError as exc:
+                raise BuildInfrastructureError(str(exc)) from exc
         else:
-            planning.write_text(planner_template, planning.PLANNER_INSTRUCTION)
+            planning.write_text(
+                planner_template, planning.planner_instruction(config.prompt.revision)
+            )
     tree = _load_or_initialize(
         run_dir,
         config,

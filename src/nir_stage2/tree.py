@@ -13,6 +13,8 @@ from typing import Any
 
 from dotenv import dotenv_values
 
+from .config import PROMPT_REVISIONS
+
 SCHEMA_VERSION = 3
 SUPPORTED_SCHEMA_VERSIONS = {1, 2, 3, 4}
 REQUIRED_NODE_FILES = (
@@ -195,6 +197,10 @@ def validate_tree(tree_dir: str | Path, *, repo_root: str | Path | None = None) 
     if schema_version >= 2:
         prompt = tree.get("prompt", {})
         expected_profile = "era-v3-planned" if schema_version == 4 else "era-v2"
+        if "revision" in prompt and (
+            schema_version != 4 or prompt["revision"] not in PROMPT_REVISIONS
+        ):
+            raise TreeValidationError("invalid prompt revision")
         if prompt.get("profile") != expected_profile:
             raise TreeValidationError("schema prompt profile mismatch")
         for relative_key, checksum_key in (

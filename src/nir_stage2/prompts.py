@@ -11,6 +11,11 @@ from .prompt_files import load_prompt
 
 TASK_CONTRACT = load_prompt("task.md")
 RESPONSE_CONTRACT = load_prompt("generator.md")
+RESPONSE_CONTRACTS = {
+    "current": RESPONSE_CONTRACT,
+    "revised": load_prompt("generator_revised.md"),
+    "revised-v2": load_prompt("generator_revised_v2.md"),
+}
 LEGACY_RESPONSE_CONTRACT = load_prompt("legacy/generator.md")
 
 
@@ -110,10 +115,19 @@ def prompt_template(
 
 
 def response_contract_for_template(
-    template: str, *, profile: str, data_overview: Mapping[str, Any]
+    template: str,
+    *,
+    profile: str,
+    data_overview: Mapping[str, Any],
+    revision: str = "current",
 ) -> str:
     """Resume a known prompt version without rewriting the existing run."""
-    for contract in (RESPONSE_CONTRACT, LEGACY_RESPONSE_CONTRACT):
+    contracts = (
+        (RESPONSE_CONTRACTS[revision],)
+        if revision != "current"
+        else (RESPONSE_CONTRACT, LEGACY_RESPONSE_CONTRACT)
+    )
+    for contract in contracts:
         if template == prompt_template(
             profile=profile, data_overview=data_overview, response_contract=contract
         ):

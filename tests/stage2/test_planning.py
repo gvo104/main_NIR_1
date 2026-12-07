@@ -329,13 +329,15 @@ def test_legacy_prompt_checkpoint_recovers_long_complete_response_without_api_re
     raw["directions"][1]["implementation_instructions"] = "y" * 1631
     client.planner_response = "\n\n```json\n" + json.dumps(raw) + "\n```"
     parser = planning.parse_directions
-    current_template = planning.PLANNER_INSTRUCTION
+    current_template = planning.planner_instruction("current")
 
     def old_parser(content, **kwargs):
         json.loads(content)
         return parser(content, **kwargs)
 
-    monkeypatch.setattr(planning, "PLANNER_INSTRUCTION", LEGACY_PLANNER_INSTRUCTION)
+    monkeypatch.setitem(
+        planning.PLANNER_INSTRUCTIONS, "current", LEGACY_PLANNER_INSTRUCTION
+    )
     monkeypatch.setattr(planning, "parse_directions", old_parser)
     with pytest.raises(BuildInfrastructureError, match="invalid planner"):
         build(tmp_path, client=client, evaluator=evaluator)
@@ -343,7 +345,7 @@ def test_legacy_prompt_checkpoint_recovers_long_complete_response_without_api_re
     original_response = (
         root / "nodes/n000/planning/attempts/0001/response.md"
     ).read_bytes()
-    monkeypatch.setattr(planning, "PLANNER_INSTRUCTION", current_template)
+    monkeypatch.setitem(planning.PLANNER_INSTRUCTIONS, "current", current_template)
     monkeypatch.setattr(planning, "parse_directions", parser)
     tree, directory = build(tmp_path, client=client, evaluator=evaluator)
     assert len(client.plans) == 1
@@ -377,8 +379,12 @@ def test_old_prompt_tree_resumes_without_mixing_new_examples(tmp_path, monkeypat
         return create(**kwargs)
 
     with monkeypatch.context() as patch:
-        patch.setattr(prompts, "RESPONSE_CONTRACT", prompts.LEGACY_RESPONSE_CONTRACT)
-        patch.setattr(planning, "PLANNER_INSTRUCTION", LEGACY_PLANNER_INSTRUCTION)
+        patch.setitem(
+            prompts.RESPONSE_CONTRACTS, "current", prompts.LEGACY_RESPONSE_CONTRACT
+        )
+        patch.setitem(
+            planning.PLANNER_INSTRUCTIONS, "current", LEGACY_PLANNER_INSTRUCTION
+        )
         patch.setattr(client, "create", interrupt_second_packet)
         with pytest.raises(RuntimeError, match="simulated process interruption"):
             build(tmp_path, cfg=cfg, client=client, evaluator=evaluator)

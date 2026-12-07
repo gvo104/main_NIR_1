@@ -7,6 +7,11 @@ from .prompts import TASK_CONTRACT, _fenced_block, render_data_overview
 from .prompt_files import load_prompt
 
 PLANNER_INSTRUCTION = load_prompt("planner.md")
+PLANNER_INSTRUCTIONS = {
+    "current": PLANNER_INSTRUCTION,
+    "revised": load_prompt("planner_revised.md"),
+    "revised-v2": load_prompt("planner_revised_v2.md"),
+}
 LEGACY_PLANNER_INSTRUCTION = load_prompt("legacy/planner_1600.md")
 SUPPORTED_PLANNER_INSTRUCTIONS = {
     PLANNER_INSTRUCTION,
