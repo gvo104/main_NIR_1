@@ -277,12 +277,13 @@ def test_existing_fenced_failure_is_reparsed_without_another_planner_call(
         json.loads(content)  # Simulate the original parser rejecting the fence.
         return parser(content, **kwargs)
 
-    monkeypatch.setattr(planning, "parse_directions", strict_parser)
-    with pytest.raises(BuildInfrastructureError, match="invalid planner"):
-        build(tmp_path, client=client, evaluator=evaluator)
+    with monkeypatch.context() as legacy:
+        legacy.setattr(planning, "parse_directions", strict_parser)
+        legacy.setattr(planning, "_automatic_retry_reason", lambda result: None)
+        with pytest.raises(BuildInfrastructureError, match="invalid planner"):
+            build(tmp_path, client=client, evaluator=evaluator)
     root = tmp_path / "runs/mock-planned/nodes/n000/planning"
     response_before = (root / "attempts/0001/response.md").read_bytes()
-    monkeypatch.setattr(planning, "parse_directions", parser)
     tree, directory = build(tmp_path, client=client, evaluator=evaluator)
     assert len(client.plans) == 1
     assert (root / "attempts/0001/response.md").read_bytes() == response_before
@@ -329,24 +330,23 @@ def test_legacy_prompt_checkpoint_recovers_long_complete_response_without_api_re
     raw["directions"][1]["implementation_instructions"] = "y" * 1631
     client.planner_response = "\n\n```json\n" + json.dumps(raw) + "\n```"
     parser = planning.parse_directions
-    current_template = planning.planner_instruction("current")
 
     def old_parser(content, **kwargs):
         json.loads(content)
         return parser(content, **kwargs)
 
-    monkeypatch.setitem(
-        planning.PLANNER_INSTRUCTIONS, "current", LEGACY_PLANNER_INSTRUCTION
-    )
-    monkeypatch.setattr(planning, "parse_directions", old_parser)
-    with pytest.raises(BuildInfrastructureError, match="invalid planner"):
-        build(tmp_path, client=client, evaluator=evaluator)
+    with monkeypatch.context() as legacy:
+        legacy.setitem(
+            planning.PLANNER_INSTRUCTIONS, "current", LEGACY_PLANNER_INSTRUCTION
+        )
+        legacy.setattr(planning, "parse_directions", old_parser)
+        legacy.setattr(planning, "_automatic_retry_reason", lambda result: None)
+        with pytest.raises(BuildInfrastructureError, match="invalid planner"):
+            build(tmp_path, client=client, evaluator=evaluator)
     root = tmp_path / "runs/mock-planned"
     original_response = (
         root / "nodes/n000/planning/attempts/0001/response.md"
     ).read_bytes()
-    monkeypatch.setitem(planning.PLANNER_INSTRUCTIONS, "current", current_template)
-    monkeypatch.setattr(planning, "parse_directions", parser)
     tree, directory = build(tmp_path, client=client, evaluator=evaluator)
     assert len(client.plans) == 1
     assert evaluator.calls == ["n000", "n001", "n002"]
@@ -479,17 +479,19 @@ def test_bad_plan_is_durable_and_explicit_retry_keeps_old_attempt(
     client.planner_response = bad_response
     with pytest.raises(BuildInfrastructureError, match="invalid planner"):
         build(tmp_path, client=client, evaluator=evaluator)
-    assert len(client.calls) == 1 and evaluator.calls == ["n000"]
+    assert len(client.calls) == 2 and evaluator.calls == ["n000"]
     assert not (tmp_path / "runs/mock-planned/nodes/n001").exists()
     with pytest.raises(BuildInfrastructureError, match="retry-planner"):
         build(tmp_path, client=client, evaluator=evaluator)
-    assert len(client.calls) == 1
+    assert len(client.calls) == 2
     client.planner_response = "valid"
     tree, directory = build(tmp_path, client=client, evaluator=evaluator, retry="n000")
     packet = read_json(directory / "nodes/n000/planning/plan.json")
-    assert len(packet["attempts"]) == 2
-    assert tree["resources"]["planning"]["requests"] == 2
-    assert tree["resources"]["planning"]["input_tokens"] == 20
+    assert len(packet["attempts"]) == 3
+    assert packet["attempts"][1]["retry_reason"] == "response_format"
+    assert "retry_reason" not in packet["attempts"][2]
+    assert tree["resources"]["planning"]["requests"] == 3
+    assert tree["resources"]["planning"]["input_tokens"] == 30
     assert all(
         a["response_format"] == {"type": "json_object"} for a in packet["attempts"]
     )
@@ -504,8 +506,8 @@ def test_bad_plan_is_durable_and_explicit_retry_keeps_old_attempt(
     )
     source = load_tree(frozen)
     t = simulate(source, make_policy("greedy"), budget=2, rng=Random())
-    assert t["events"][1]["resources"]["planning"]["requests"] == 2
-    assert t["events"][2]["resources"]["planning"]["requests"] == 2
+    assert t["events"][1]["resources"]["planning"]["requests"] == 3
+    assert t["events"][2]["resources"]["planning"]["requests"] == 3
     with pytest.raises(BuildInfrastructureError, match="erroneous"):
         build(tmp_path, client=client, evaluator=evaluator, retry="n000")
 
@@ -750,20 +752,30 @@ def test_planner_incomplete_finish_is_rejected_even_with_complete_json(
 
 
 @pytest.mark.parametrize("interrupt_after_first_attempt", [False, True])
-def test_truncated_plan_is_retried_once_and_both_attempts_count(
-    tmp_path, monkeypatch, interrupt_after_first_attempt
+@pytest.mark.parametrize(
+    ("finish_reason", "retry_reason"),
+    [("length", "output_truncated"), ("stop", "response_format")],
+)
+def test_invalid_plan_is_retried_once_and_both_attempts_count(
+    tmp_path, monkeypatch, interrupt_after_first_attempt, finish_reason, retry_reason
 ):
     client, evaluator = Client(), Evaluator()
     create = client.create
+    directions = json.loads(packet())["directions"]
+    first_content = (
+        '{"directions": ['
+        if finish_reason == "length"
+        else json.dumps({"directions": directions[:1], **directions[1]})
+    )
 
-    def truncate_first_request(**kwargs):
+    def fail_first_request(**kwargs):
         response = create(**kwargs)
         if len(client.calls) == 1:
-            response.choices[0].finish_reason = "length"
-            response.choices[0].message.content = '{"directions": ['
+            response.choices[0].finish_reason = finish_reason
+            response.choices[0].message.content = first_content
         return response
 
-    monkeypatch.setattr(client, "create", truncate_first_request)
+    monkeypatch.setattr(client, "create", fail_first_request)
     if interrupt_after_first_attempt:
         run_attempt = planning._run_planner_attempt
 
@@ -785,8 +797,8 @@ def test_truncated_plan_is_retried_once_and_both_attempts_count(
     plan_dir = directory / "nodes/n000/planning"
     saved = read_json(plan_dir / "plan.json")
     assert saved["status"] == "PASS"
-    assert saved["attempts"][1]["retry_reason"] == "output_truncated"
-    assert (plan_dir / "attempts/0001/response.md").read_text() == '{"directions": ['
+    assert saved["attempts"][1]["retry_reason"] == retry_reason
+    assert (plan_dir / "attempts/0001/response.md").read_text() == first_content
     assert tree["resources"]["planning"]["requests"] == 2
     assert tree["resources"]["planning"]["output_tokens"] == 40
     assert validate_tree(directory, repo_root=tmp_path)

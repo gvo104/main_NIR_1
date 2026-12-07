@@ -228,15 +228,15 @@ def ensure_plan(
     if packet["status"] == "PASS":
         validate_packet(directory, tree, parent_id)
         return packet
-    automatic_retry = False
+    retry_reason = None
     if packet["status"] == "ERROR" and not retry:
         if reparse_saved_plan(plan_path, packet, count=config.tree.branch_factor):
             validate_packet(directory, tree, parent_id)
             return packet
         if len(packet["attempts"]) == 1:
             _, result = _read_saved_attempt(plan_path, packet)
-            automatic_retry = _truncation_retry_available(packet, result)
-        if not automatic_retry:
+            retry_reason = _automatic_retry_reason(result)
+        if retry_reason is None:
             raise PlanningError(
                 f"planner failed for {parent_id}; use --retry-planner {parent_id}"
             )
@@ -247,18 +247,20 @@ def ensure_plan(
                 "directory": f"attempts/{len(packet['attempts']) + 1:04d}",
                 "response_format": {"type": "json_object"},
             }
-            if automatic_retry:
+            if retry_reason is not None:
                 entry["response_format"] = packet["attempts"][-1].get("response_format")
-                entry["retry_reason"] = "output_truncated"
+                entry["retry_reason"] = retry_reason
             packet["attempts"].append(entry)
-        if automatic_retry:
-            progress(f"[{parent_id}] planner output truncated; retrying once")
+        if retry_reason is not None:
+            progress(f"[{parent_id}] planner {retry_reason}, retrying once")
 
         result = _run_planner_attempt(plan_path, packet, prompt, config, client)
         if packet["status"] == "PASS":
             return packet
-        automatic_retry = _truncation_retry_available(packet, result)
-        if not automatic_retry:
+        retry_reason = (
+            _automatic_retry_reason(result) if len(packet["attempts"]) == 1 else None
+        )
+        if retry_reason is None:
             raise PlanningError(
                 f"invalid planner response for {parent_id} "
                 f"({result['error_category']}: {result['message']}); "
@@ -266,12 +268,17 @@ def ensure_plan(
             )
 
 
-def _truncation_retry_available(packet: dict, result: dict) -> bool:
-    return (
-        len(packet["attempts"]) == 1
-        and result.get("status") == "ERROR"
-        and result.get("finish_reason") == "length"
-    )
+def _automatic_retry_reason(result: dict) -> str | None:
+    if result.get("status") != "ERROR":
+        return None
+    if result.get("finish_reason") == "length":
+        return "output_truncated"
+    if (
+        result.get("finish_reason") in (None, "stop")
+        and result.get("error_category") == "response_format"
+    ):
+        return "response_format"
+    return None
 
 
 def _run_planner_attempt(
@@ -416,7 +423,7 @@ def reparse_saved_plan(plan_path: Path, packet: dict, *, count: int) -> bool:
     """Recover a format-only failure locally, retaining the original validation.
 
     No response is replaced, no model request is made and no new paid attempt
-    is added. Truly malformed answers still require explicit --retry-planner.
+    is added. Unrecoverable answers are handled by the normal retry policy.
     """
     if not packet.get("attempts"):
         return False
@@ -476,9 +483,8 @@ def validate_packet(directory: Path, tree: dict, parent_id: str) -> dict:
     for index, entry in enumerate(attempts, 1):
         if "retry_reason" in entry and (
             index != 2
-            or entry["retry_reason"] != "output_truncated"
-            or final.get("status") != "ERROR"
-            or final.get("finish_reason") != "length"
+            or entry["retry_reason"] not in {"output_truncated", "response_format"}
+            or entry["retry_reason"] != _automatic_retry_reason(final)
             or entry.get("response_format") != attempts[0].get("response_format")
         ):
             raise ValueError("invalid automatic planner retry provenance")
