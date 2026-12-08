@@ -15,6 +15,7 @@ from nir_stage0.config import ConfigError, LLMConfig
 from nir_stage2.config import (
     CONTROL_CASE_REVISION,
     ROOT_ANALYSIS_REVISION,
+    ExpertPlannerSettings,
     PlannerSettings,
     PromptSettings,
     Stage2Config,
@@ -25,6 +26,7 @@ from nir_stage2.pipeline import BASELINE_MAE, BuildInfrastructureError, build_tr
 from nir_stage2.prompts import CONTROL_CASES
 from nir_stage2 import planning
 from nir_stage2.planning import PlanningError, parse_directions
+from nir_stage2.planner_expert import stagnation_context
 from nir_stage2.resources import RequestUsage, resource_groups
 from nir_stage2.tree import (
     TreeValidationError,
@@ -684,6 +686,300 @@ def test_root_analysis_starts_models_without_baseline_and_resumes(tmp_path):
     calls = len(client.calls)
     build(tmp_path, cfg=cfg, client=client, evaluator=evaluator)
     assert len(client.calls) == calls
+
+
+EXPERT = ExpertPlannerSettings("deepseek/deepseek-v4.1-flash-1017", "pareto-inference")
+
+
+def expert_config(tmp_path, depth=1):
+    cfg = config(tmp_path, depth)
+    return replace(
+        cfg,
+        prompt=replace(cfg.prompt, revision=ROOT_ANALYSIS_REVISION),
+        planner_expert=EXPERT,
+    )
+
+
+class ExpertClient(Client):
+    def __init__(self, fail):
+        super().__init__()
+        self.fail = fail
+
+    def create(self, **kwargs):
+        result = super().create(**kwargs)
+        prompt = kwargs["messages"][0]["content"]
+        if not prompt.startswith("# Planning contract"):
+            return result
+        result.usage.cost = 0.25
+        choice = result.choices[0]
+        failure = self.fail(len(self.plans), kwargs)
+        if failure is not None:
+            choice.finish_reason, choice.message.content = failure
+            return result
+        payload = json.loads(packet())
+        if "Complete released history for short_lag" in prompt:
+            payload["data_analysis"] = "Analyze the available history."
+        for direction in payload["directions"]:
+            direction["check"] = {
+                "case_id": "short_lag",
+                "observation_dates": ["2024-11-09"],
+                "expected": "Use the latest row.",
+            }
+        choice.message.content = json.dumps(payload)
+        return result
+
+
+@pytest.mark.parametrize(
+    ("failures", "triggers"),
+    [
+        ([], ["initial"]),
+        ([("stop", "")], ["initial", "planning_failure"]),
+        (
+            [("length", "short"), ("stop", "{}")],
+            ["initial", "primary_retry", "planning_failure"],
+        ),
+        (
+            [("stop", "{}"), ("stop", "{}")],
+            ["initial", "primary_retry", "planning_failure"],
+        ),
+    ],
+)
+def test_expert_uses_saved_failure_reason_and_cost(tmp_path, failures, triggers):
+    client = ExpertClient(
+        lambda index, _: failures[index - 1] if index <= len(failures) else None
+    )
+    cfg = expert_config(tmp_path)
+    tree, directory = build(tmp_path, cfg=cfg, client=client)
+    folder = directory / "nodes/n000/planning"
+    saved = read_json(folder / "plan.json")
+    assert [entry["trigger"] for entry in saved["attempts"]] == triggers
+    expected_model = EXPERT.routed_model if failures else cfg.llm.llm_model
+    assert client.plans[-1]["model"] == expected_model
+    assert client.plans[-1]["max_tokens"] == (16384 if failures else 8192)
+    assert all(
+        call["model"] == cfg.llm.llm_model
+        for call in client.calls
+        if call not in client.plans
+    )
+    last = saved["attempts"][-1]
+    attempt = folder / last["directory"]
+    result = read_json(attempt / "result.json")
+    assert result["request"] == last["request"]
+    assert result["cost_rub"] == 0.25
+    assert validate_tree(directory) == tree
+    frozen = freeze_tree(directory, destination_root=tmp_path / "frozen")
+    assert load_tree(frozen)
+    if failures:
+        saved["attempts"][-1]["request"]["model"] = "replaced"
+        atomic_write_json(folder / "plan.json", saved)
+        with pytest.raises(
+            TreeValidationError, match="expert-planner attempt provenance"
+        ):
+            validate_tree(directory)
+
+
+def corrective_config(tmp_path, depth=1):
+    cfg = expert_config(tmp_path, depth)
+    return replace(
+        cfg,
+        planner_expert=replace(
+            EXPERT,
+            reasoning_effort="medium",
+            retry_invalid_packet=True,
+            retry_max_tokens=24576,
+            send_temperature=False,
+        ),
+    )
+
+
+@pytest.mark.parametrize(
+    ("failure", "reason", "limit", "diagnostic_detail"),
+    [
+        ("length", "output_truncated", 24576, None),
+        ("syntax", "invalid_json", 16384, ("line", 1)),
+        ("empty", "empty_response", 16384, None),
+        ("analysis", "response_format", 16384, ("actual_characters", 1054)),
+        (
+            "dates",
+            "response_format",
+            16384,
+            ("field", "directions[0].check.observation_dates"),
+        ),
+    ],
+)
+def test_expert_corrective_retry_with_precise_diagnostics(
+    tmp_path, failure, reason, limit, diagnostic_detail
+):
+    class CorrectiveClient(ExpertClient):
+        def create(self, **kwargs):
+            result = super().create(**kwargs)
+            prompt = kwargs["messages"][0]["content"]
+            if prompt.startswith("# Planning contract") and len(self.plans) == 2:
+                choice = result.choices[0]
+                payload = json.loads(choice.message.content)
+                if failure == "analysis":
+                    payload["data_analysis"] = "Long context." * 81 + "x"
+                    assert len(payload["data_analysis"]) == 1054
+                    choice.message.content = json.dumps(payload)
+                elif failure == "dates":
+                    payload["directions"][0]["check"]["observation_dates"] = [
+                        "2024-11-16"
+                    ]
+                    choice.message.content = json.dumps(payload)
+                elif failure == "empty":
+                    choice.message.content = ""
+                else:
+                    choice.message.content = '{"directions":'
+                    if failure == "length":
+                        choice.finish_reason = "length"
+            return result
+
+    client = CorrectiveClient(lambda number, _: ("stop", "") if number == 1 else None)
+    cfg = corrective_config(tmp_path)
+    _, directory = build(tmp_path, cfg=cfg, client=client)
+    folder = directory / "nodes/n000/planning"
+    saved = read_json(folder / "plan.json")
+    first, expert, retry = saved["attempts"]
+    assert first["role"] == "primary"
+    assert (
+        expert["trigger"] == "planning_failure" and retry["trigger"] == "expert_retry"
+    )
+    assert client.plans[1]["max_tokens"] == 16384
+    assert client.plans[2]["max_tokens"] == limit
+    assert retry["diagnostic"]["reason"] == reason
+    if diagnostic_detail:
+        key, value = diagnostic_detail
+        assert retry["diagnostic"][key] == value
+    if failure == "dates":
+        assert "2024-11-09" in retry["diagnostic"]["allowed_dates"]
+        assert "2024-11-16" not in retry["diagnostic"]["allowed_dates"]
+    retry_prompt = client.plans[2]["messages"][0]["content"]
+    assert "# Corrective planning attempt" in retry_prompt
+    assert ("previous visible response" in retry_prompt) == (
+        reason == "response_format"
+    )
+    assert all("temperature" not in request for request in client.plans[1:])
+    assert all(
+        request["model"] == cfg.llm.llm_model and "temperature" in request
+        for request in client.calls
+        if request not in client.plans
+    )
+    assert validate_tree(directory)
+    assert load_tree(freeze_tree(directory, destination_root=tmp_path / "frozen"))
+
+
+@pytest.mark.parametrize("corrective", [False, True])
+def test_expert_resume_reuses_raw_response(tmp_path, monkeypatch, corrective):
+    cfg = corrective_config(tmp_path) if corrective else expert_config(tmp_path)
+    accepted_attempt = 3 if corrective else 2
+    client = ExpertClient(
+        lambda number, _: ("stop", "") if number < accepted_attempt else None
+    )
+    parse = planning._parse_plan_fields
+
+    def interrupted(*args, **kwargs):
+        if len(client.plans) == accepted_attempt:
+            raise RuntimeError("interrupted after checkpoint")
+        return parse(*args, **kwargs)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(planning, "_parse_plan_fields", interrupted)
+        with pytest.raises(RuntimeError, match="interrupted after checkpoint"):
+            build(tmp_path, cfg=cfg, client=client)
+    _, directory = build(tmp_path, cfg=cfg, client=client)
+    assert len(client.plans) == accepted_attempt
+    assert validate_tree(directory)
+
+
+@pytest.mark.parametrize("corrective", [False, True])
+def test_failed_expert_supports_explicit_primary_recovery(tmp_path, corrective):
+    cfg = corrective_config(tmp_path) if corrective else expert_config(tmp_path)
+    failed_attempts = 3 if corrective else 2
+    client = ExpertClient(
+        lambda count, _: (
+            ("stop", "")
+            if count == 1
+            else ("stop", "{}") if count <= failed_attempts else None
+        )
+    )
+    with pytest.raises(BuildInfrastructureError, match="use --retry-planner n000"):
+        build(tmp_path, cfg=cfg, client=client)
+    with pytest.raises(BuildInfrastructureError, match="use --retry-planner n000"):
+        build(tmp_path, cfg=cfg, client=client)
+    assert len(client.plans) == failed_attempts
+    _, directory = build(tmp_path, cfg=cfg, client=client, retry="n000")
+    saved = read_json(directory / "nodes/n000/planning/plan.json")
+    expected = ["initial", "planning_failure"]
+    if corrective:
+        expected.append("expert_retry")
+    assert [entry["trigger"] for entry in saved["attempts"]] == [*expected, "manual"]
+    assert client.plans[-1]["model"] == cfg.llm.llm_model
+    assert validate_tree(directory)
+
+
+@pytest.mark.parametrize("corrective", [False, True])
+def test_stagnating_branch_uses_expert_then_returns_to_primary(tmp_path, corrective):
+    class DuplicateEvaluator(Evaluator):
+        def __call__(self, program, *args, **kwargs):
+            report, path = super().__call__(program, *args, **kwargs)
+            if program.parent.name == "n001":
+                report["mae"] = BASELINE_MAE
+                for fold in report["folds"]:
+                    fold["prediction"] = 0.0
+            return report, path
+
+    cfg = (
+        corrective_config(tmp_path, depth=2)
+        if corrective
+        else expert_config(tmp_path, depth=2)
+    )
+    client = ExpertClient(
+        lambda _, request: (
+            ("stop", "{}") if request["model"] == EXPERT.routed_model else None
+        )
+    )
+    _, directory = build(
+        tmp_path, cfg=cfg, client=client, evaluator=DuplicateEvaluator()
+    )
+    packet = read_json(directory / "nodes/n001/planning/plan.json")
+    expected = ["stagnation", "expert_retry"] if corrective else ["stagnation"]
+    assert [entry["trigger"] for entry in packet["attempts"]] == [
+        *expected,
+        "after_expert",
+    ]
+    assert packet["attempts"][0]["diagnostic"] == {
+        "reason": "repeated_predictions",
+        "ancestor_id": "n000",
+    }
+    ordinary = read_json(directory / "nodes/n002/planning/plan.json")
+    assert [entry["trigger"] for entry in ordinary["attempts"]] == ["initial"]
+    assert validate_tree(directory)
+
+
+def test_stagnation_requires_two_adjacent_non_improving_successes(tmp_path):
+    nodes = []
+    for index, (status, mae) in enumerate(
+        (("PASS", 100), ("PASS", 110), ("PASS", 110))
+    ):
+        node_id = f"n{index:03d}"
+        nodes.append(
+            {
+                "node_id": node_id,
+                "parent_id": f"n{index - 1:03d}" if index else None,
+                "status": status,
+            }
+        )
+        atomic_write_json(
+            tmp_path / "nodes" / node_id / "validation.json",
+            {"status": status, "mae": mae, "prediction_vector_sha256": str(index)},
+        )
+    tree = {"nodes": nodes}
+    assert stagnation_context(tmp_path, tree, "n001") is None
+    assert stagnation_context(tmp_path, tree, "n002")["reason"] == "mae_stagnation"
+    path = tmp_path / "nodes/n001/validation.json"
+    result = read_json(path)
+    atomic_write_json(path, {**result, "status": "ERROR", "mae": None})
+    assert stagnation_context(tmp_path, tree, "n002") is None
 
 
 def test_generation_error_parent_retains_direction_in_planning_history(tmp_path):

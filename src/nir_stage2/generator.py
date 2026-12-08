@@ -6,7 +6,8 @@ import ast
 import logging
 import re
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+import math
 from typing import Any, Callable
 
 import openai
@@ -52,6 +53,7 @@ class RawGeneration:
     finish_reason: str | None
     reasoning_content: str | None
     reasoning_tokens: int | None
+    cost_rub: float | None = field(default=None, kw_only=True)
 
 
 @dataclass(frozen=True)
@@ -102,6 +104,7 @@ def request_generation(
     attempts: int,
     sleep: Callable[[float], None] = time.sleep,
     response_format: dict[str, Any] | None = None,
+    send_temperature: bool = True,
 ) -> RawGeneration:
     if attempts <= 0:
         raise ValueError("attempts must be positive")
@@ -114,6 +117,8 @@ def request_generation(
     )
     if response_format is not None:
         request["response_format"] = response_format
+    if not send_temperature:
+        request.pop("temperature")
     for attempt in range(attempts):
         try:
             response = client.chat.completions.create(**request)
@@ -134,6 +139,9 @@ def request_generation(
     choice = response.choices[0]
     content = choice.message.content
     usage = getattr(response, "usage", None)
+    cost = getattr(usage, "cost", None) if config.provider == "routerai" else None
+    if type(cost) not in (int, float) or not math.isfinite(cost) or cost < 0:
+        cost = None
     return RawGeneration(
         response=content,
         request_seconds=time.monotonic() - started,
@@ -143,6 +151,7 @@ def request_generation(
         finish_reason=getattr(choice, "finish_reason", None),
         reasoning_content=extract_reasoning_content(choice.message),
         reasoning_tokens=extract_reasoning_tokens(usage),
+        cost_rub=cost,
     )
 
 

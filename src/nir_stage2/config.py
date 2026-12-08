@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 import math
 import tomllib
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from pathlib import Path
 
 from nir_stage0.config import ConfigError, LLMConfig, load_llm_config
@@ -82,6 +82,67 @@ class PlannerSettings:
 
 
 @dataclass(frozen=True)
+class ExpertPlannerSettings:
+    model: str
+    endpoint: str
+    max_tokens: int = 16384
+    temperature: float = 1.0
+    reasoning_effort: str = "high"
+    retry_invalid_packet: bool = False
+    retry_max_tokens: int | None = None
+    send_temperature: bool = True
+
+    def __post_init__(self):
+        PlannerSettings(
+            max_tokens=self.max_tokens,
+            temperature=self.temperature,
+            reasoning_effort=self.reasoning_effort,
+        )
+        for field, pattern in (
+            ("model", r"[\w.-]+/[\w.-]+"),
+            ("endpoint", r"[\w.-]+(?:/[\w.-]+)?"),
+        ):
+            value = getattr(self, field)
+            if not isinstance(value, str) or not re.fullmatch(pattern, value, re.ASCII):
+                raise ConfigError(f"invalid planner_expert.{field}")
+        for field in ("retry_invalid_packet", "send_temperature"):
+            if not isinstance(getattr(self, field), bool):
+                raise ConfigError(f"planner_expert.{field} must be a boolean")
+        if self.retry_max_tokens is not None:
+            limit = _positive_int(
+                self.retry_max_tokens, "planner_expert.retry_max_tokens"
+            )
+            if not self.retry_invalid_packet or limit < self.max_tokens:
+                raise ConfigError(
+                    "planner_expert.retry_max_tokens requires retries "
+                    "and must be at least planner_expert.max_tokens"
+                )
+
+    def protocol_fields(self) -> dict:
+        settings = asdict(self)
+        if not self.retry_invalid_packet:
+            settings.pop("retry_invalid_packet")
+        if self.retry_max_tokens is None:
+            settings.pop("retry_max_tokens")
+        if self.send_temperature:
+            settings.pop("send_temperature")
+        return settings
+
+    def token_limit(self, diagnostic: dict | None = None) -> int:
+        if (
+            self.retry_max_tokens is not None
+            and diagnostic
+            and diagnostic["reason"] == "output_truncated"
+        ):
+            return self.retry_max_tokens
+        return self.max_tokens
+
+    @property
+    def routed_model(self) -> str:
+        return f"{self.model}@provider={self.endpoint}&allow_fallbacks=false"
+
+
+@dataclass(frozen=True)
 class Stage2Config:
     llm: LLMConfig
     prompt: PromptSettings
@@ -90,10 +151,17 @@ class Stage2Config:
     planner: PlannerSettings | None = None
     llm_workers: int = 1
     docker_workers: int = 1
+    planner_expert: ExpertPlannerSettings | None = None
 
     def __post_init__(self):
         _positive_int(self.llm_workers, "runtime.llm_workers")
         _positive_int(self.docker_workers, "runtime.docker_workers")
+        if self.planner_expert is not None and (
+            self.planner is None
+            or self.prompt.revision != ROOT_ANALYSIS_REVISION
+            or self.llm.provider != "routerai"
+        ):
+            raise ConfigError("[planner_expert] requires root-analysis on RouterAI")
 
 
 def validate_tree_id(tree_id: str) -> str:
@@ -177,6 +245,12 @@ def load_stage2_config(
             raise ConfigError("invalid planner settings") from exc
     elif "planner" in settings:
         raise ConfigError("[planner] requires era-v3-planned")
+    expert = None
+    if "planner_expert" in settings:
+        try:
+            expert = ExpertPlannerSettings(**settings["planner_expert"])
+        except TypeError as exc:
+            raise ConfigError("invalid planner_expert settings") from exc
     runtime = settings.get("runtime", {})
     return Stage2Config(
         llm=load_llm_config(
@@ -190,4 +264,5 @@ def load_stage2_config(
         planner=planner,
         llm_workers=runtime.get("llm_workers", 1),
         docker_workers=runtime.get("docker_workers", 1),
+        planner_expert=expert,
     )
