@@ -709,11 +709,11 @@ def _run_planner_attempt(
                 "input_tokens": None,
                 "output_tokens": None,
                 "reasoning_tokens": None,
+                "cost_rub": None,
                 "response_format": entry.get("response_format"),
             }
             if request is not None:
                 failure["request"] = request
-                failure["cost_rub"] = None
             atomic_write_json(attempt_dir / "result.json", failure)
             packet["status"] = (
                 "TRANSPORT_ERROR"
@@ -736,11 +736,12 @@ def _run_planner_attempt(
             "request_seconds",
             "finish_reason",
             "response_model",
+            "cost_rub",
         )
     }
     result["response_format"] = entry.get("response_format")
     if request is not None:
-        result.update(request=request, cost_rub=raw.cost_rub)
+        result["request"] = request
     try:
         if raw.finish_reason not in (None, "stop"):
             raise ValueError("planner response did not finish normally")
@@ -1056,7 +1057,18 @@ def validate_planning_tree(directory: Path, tree: dict):
             encoding="utf-8"
         ) != prompt:
             raise ValueError("candidate prompt does not match assigned direction")
-    if tree.get("resources") != tree_resources(directory, tree):
+    saved_resources = tree.get("resources")
+    resources = tree_resources(directory, tree)
+    if (
+        isinstance(saved_resources, dict)
+        and isinstance(saved_resources.get("total"), dict)
+        and "cost_rub" not in saved_resources["total"]
+    ):
+        # Older frozen trees summarized tokens and time without ruble totals.
+        for group in resources.values():
+            for key in ("known_cost_rub", "cost_rub_coverage", "cost_rub"):
+                group.pop(key)
+    if saved_resources != resources:
         raise ValueError("tree resource totals mismatch")
 
 

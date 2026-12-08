@@ -1013,11 +1013,16 @@ def test_unknown_usage_keeps_candidate_valid_and_does_not_double_count_reasoning
     assert usage["requests"] == 3 and usage["input_tokens"] is None
     assert usage["known_input_tokens"] == 0 and usage["input_tokens_coverage"] == 0
     assert usage["cost_usd"] is None
+    assert usage["cost_rub"] is None and usage["cost_rub_coverage"] == 0
     totals = resource_groups(
-        [RequestUsage(10, 20, 15, 1)], [RequestUsage(None, 30, None, 2)]
+        [RequestUsage(10, 20, 15, 1, cost_rub=0.25)],
+        [RequestUsage(None, 30, None, 2)],
     )
     assert totals["total"]["output_tokens"] == 50
     assert totals["total"]["total_tokens"] is None
+    assert totals["total"]["known_cost_rub"] == 0.25
+    assert totals["total"]["cost_rub_coverage"] == 1
+    assert totals["total"]["cost_rub"] is None
 
 
 @pytest.mark.parametrize("target", ["packet", "direction", "template", "resources"])
