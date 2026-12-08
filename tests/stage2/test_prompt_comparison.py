@@ -9,7 +9,7 @@ import pytest
 from nir_stage1.prepare import load_verified_dataset
 from nir_stage2 import planning, prompt_comparison as comparison
 from nir_stage2.config import (
-    CONTROL_CASE_REVISION,
+    CONTROL_CASE_REVISIONS,
     PROMPT_REVISIONS,
     load_prompt_settings,
 )
@@ -25,7 +25,7 @@ from nir_stage2.tree import atomic_write_json, read_json, validate_tree
 from test_planning import Client, Evaluator, config, packet
 
 MINI_REVISIONS = tuple(
-    revision for revision in PROMPT_REVISIONS if revision != CONTROL_CASE_REVISION
+    revision for revision in PROMPT_REVISIONS if revision not in CONTROL_CASE_REVISIONS
 )
 
 

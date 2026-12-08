@@ -8,15 +8,20 @@ from datetime import date, timedelta
 from typing import Any
 import json
 
-from .config import CONTROL_CASE_REVISION
+from .config import (
+    CONTROL_CASE_REVISION,
+    CONTROL_CASE_REVISIONS,
+    ROOT_ANALYSIS_REVISION,
+)
 from .prompt_files import load_prompt
 
 TASK_CONTRACT = load_prompt("task.md")
 RESPONSE_CONTRACT = load_prompt("generator.md")
 FLEXIBLE_RESPONSE_CONTRACT = load_prompt("generator_flexible.md")
 TARGET_LAG_COUNTS = "validation_target_lag_counts"
-LAG_AWARE_REVISIONS = ("flexible-v2", "flexible-v3", CONTROL_CASE_REVISION)
+LAG_AWARE_REVISIONS = ("flexible-v2", "flexible-v3", *CONTROL_CASE_REVISIONS)
 CONTROL_CASES = "forecast_check_cases"
+ROOT_ANALYSIS_HISTORIES = "root_analysis_histories"
 RESPONSE_CONTRACTS = {
     "current": RESPONSE_CONTRACT,
     "revised": load_prompt("generator_revised.md"),
@@ -25,6 +30,7 @@ RESPONSE_CONTRACTS = {
     "flexible-v2": FLEXIBLE_RESPONSE_CONTRACT,
     "flexible-v3": FLEXIBLE_RESPONSE_CONTRACT,
     CONTROL_CASE_REVISION: FLEXIBLE_RESPONSE_CONTRACT,
+    ROOT_ANALYSIS_REVISION: load_prompt("generator_root_analysis.md"),
 }
 LEGACY_RESPONSE_CONTRACT = load_prompt("legacy/generator.md")
 
@@ -34,6 +40,7 @@ def build_data_overview(
     *,
     include_lag_counts: bool = False,
     include_control_cases: bool = False,
+    include_root_analysis: bool = False,
 ) -> dict[str, Any]:
     """Build a deterministic preview from released inputs without validation truth."""
 
@@ -79,6 +86,7 @@ def build_data_overview(
         ]
     if include_control_cases:
         cases = {}
+        histories = {}
         for case_id, lag in (
             ("short_lag", min(target_lags)),
             ("long_lag", max(target_lags)),
@@ -100,7 +108,13 @@ def build_data_overview(
                     row((d, rows[d])) for d in dict.fromkeys(anchor_dates) if d in rows
                 ],
             }
+            if include_root_analysis:
+                histories[case_id] = "date,admissions\n" + "\n".join(
+                    f"{d.isoformat()},{value}" for d, value in fold.history
+                )
         overview[CONTROL_CASES] = cases
+        if include_root_analysis:
+            overview[ROOT_ANALYSIS_HISTORIES] = histories
     return overview
 
 
@@ -135,6 +149,7 @@ def prompt_template(
     profile: str,
     data_overview: Mapping[str, Any],
     response_contract: str | None = None,
+    revision: str = "current",
 ) -> str:
     if profile not in {"era-v2", "era-v3-planned"}:
         raise ValueError("unsupported prompt profile")
@@ -145,11 +160,19 @@ def prompt_template(
                 TASK_CONTRACT,
                 "# Released data overview",
                 render_data_overview(data_overview),
-                "# Selected parent",
+                (
+                    "# Candidate context"
+                    if revision == ROOT_ANALYSIS_REVISION
+                    else "# Selected parent"
+                ),
                 (
                     "The concrete request supplies one parent program and its aggregate validation MAE."
                     if profile == "era-v2"
-                    else "The concrete request supplies one parent, its result and exactly one frozen planner direction. Follow that direction independently; do not request sibling results."
+                    else (
+                        "The concrete request supplies one frozen direction. Initial directions use a shared analysis of the released data. Later directions use the selected parent's program and result."
+                        if revision == ROOT_ANALYSIS_REVISION
+                        else "The concrete request supplies one parent, its result and exactly one frozen planner direction. Follow that direction independently; do not request sibling results."
+                    )
                 ),
                 "# Response format",
                 RESPONSE_CONTRACT if response_contract is None else response_contract,
@@ -174,7 +197,10 @@ def response_contract_for_template(
     )
     for contract in contracts:
         if template == prompt_template(
-            profile=profile, data_overview=data_overview, response_contract=contract
+            profile=profile,
+            data_overview=data_overview,
+            response_contract=contract,
+            revision=revision,
         ):
             return contract
     raise ValueError("checkpoint prompt template changed")
@@ -192,33 +218,52 @@ def build_prompt(
     error_messages: Sequence[str] = (),
     direction: Mapping[str, Any] | None = None,
     response_contract: str | None = None,
+    root_analysis: str | None = None,
 ) -> str:
     if profile not in {"era-v2", "era-v3-planned"}:
         raise ValueError("unsupported prompt profile")
     if (profile == "era-v3-planned") != (direction is not None):
         raise ValueError("planned profile requires exactly one direction")
-    if operator not in {"improve", "debug"}:
-        raise ValueError("operator must be improve or debug")
+    if operator not in {"draft", "improve", "debug"}:
+        raise ValueError("operator must be draft, improve or debug")
+    if (operator == "draft") != (root_analysis is not None) or (
+        operator == "draft" and direction is None
+    ):
+        raise ValueError("a draft requires an initial direction and the root analysis")
     if not sample_id:
         raise ValueError("sample_id must be non-empty")
 
+    if operator == "draft":
+        sample = (
+            f"sample_id: {sample_id}. Implement the selected planner direction "
+            "as a standalone initial model."
+        )
+    elif direction is not None:
+        sample = (
+            f"sample_id: {sample_id}. Implement the selected planner direction from the supplied parent. "
+            "Your module docstring must explain the actual implementation and any necessary deviation."
+        )
+    else:
+        sample = (
+            f"sample_id: {sample_id}. This identifier only prevents response caching; "
+            "it does not prescribe a modelling direction. Independently choose the most "
+            "promising improvement to the selected parent."
+        )
     sections = [
         "# Problem and execution contract",
         TASK_CONTRACT,
         "# Released data overview",
         render_data_overview(data_overview),
         "# Independent sample",
-        (
-            (
-                f"sample_id: {sample_id}. Implement the selected planner direction from the supplied parent. "
-                "Your module docstring must explain the actual implementation and any necessary deviation."
-                if direction is not None
-                else f"sample_id: {sample_id}. This identifier only prevents response caching; "
-                "it does not prescribe a modelling direction. Independently choose the most "
-                "promising improvement to the selected parent."
-            )
-        ),
+        sample,
     ]
+    if root_analysis is not None:
+        sections.extend(
+            [
+                "# Shared analysis of the released data",
+                _fenced_block(root_analysis, "text"),
+            ]
+        )
     if direction is not None:
         sections.extend(
             [
@@ -227,13 +272,31 @@ def build_prompt(
             ]
         )
         if CONTROL_CASES in data_overview:
-            case = data_overview[CONTROL_CASES][direction["check"]["case_id"]]
+            case_id = direction["check"]["case_id"]
+            case = data_overview[CONTROL_CASES][case_id]
             sections.extend(
                 (
                     "# Selected forecast check input",
                     _fenced_block(json.dumps(case, ensure_ascii=False), "json"),
                 )
             )
+            if operator == "draft":
+                sections.extend(
+                    (
+                        "# Complete released history for the selected check",
+                        _fenced_block(
+                            data_overview[ROOT_ANALYSIS_HISTORIES][case_id], "csv"
+                        ),
+                    )
+                )
+    if operator == "draft":
+        sections.extend(
+            (
+                "# Response format",
+                RESPONSE_CONTRACT if response_contract is None else response_contract,
+            )
+        )
+        return "\n\n".join(sections).strip() + "\n"
     if operator == "improve":
         mae = parent_validation.get("mae")
         successes = parent_validation.get("successful_weeks")

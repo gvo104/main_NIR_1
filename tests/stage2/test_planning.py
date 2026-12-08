@@ -14,6 +14,7 @@ import pytest
 from nir_stage0.config import ConfigError, LLMConfig
 from nir_stage2.config import (
     CONTROL_CASE_REVISION,
+    ROOT_ANALYSIS_REVISION,
     PlannerSettings,
     PromptSettings,
     Stage2Config,
@@ -627,6 +628,64 @@ def test_root_check_cases_reject_unreleased_dates_before_generation(tmp_path):
     assert len(client.calls) == 4
 
 
+def test_root_analysis_starts_models_without_baseline_and_resumes(tmp_path):
+    summary = "A short observation lag supports recent dynamics."
+
+    class CaseClient(Client):
+        def create(self, **kwargs):
+            result = super().create(**kwargs)
+            prompt = kwargs["messages"][0]["content"]
+            if not prompt.startswith("# Planning contract"):
+                return result
+            data = json.loads(packet())
+            for direction in data["directions"]:
+                direction["check"] = {
+                    "case_id": "short_lag",
+                    "observation_dates": ["2024-11-09"],
+                    "expected": "Use the most recently released row.",
+                }
+            if "# Complete released history for short_lag" in prompt:
+                # The first response has the descendant schema and must be retried.
+                if len(self.plans) > 1:
+                    data["data_analysis"] = summary
+            result.choices[0].message.content = json.dumps(data)
+            return result
+
+    cfg = config(tmp_path, depth=2)
+    cfg = replace(cfg, prompt=replace(cfg.prompt, revision=ROOT_ANALYSIS_REVISION))
+    client, evaluator = CaseClient(), Evaluator(fail_nodes=("n001",))
+    tree, directory = build(tmp_path, cfg=cfg, client=client, evaluator=evaluator)
+    root = directory / "nodes/n000"
+    initial_plan = read_json(root / "planning/plan.json")
+    assert initial_plan["data_analysis"] == summary
+    assert initial_plan["attempts"][1]["retry_reason"] == "response_format"
+    initial_prompt = (root / "planning/attempts/0002/prompt.md").read_text()
+    assert "2024-11-09,2516" in initial_prompt
+    assert "Complete released history for long_lag" in initial_prompt
+    assert "Selected parent" not in initial_prompt
+    assert str(BASELINE_MAE) not in initial_prompt
+    assert evaluator.calls[0] == "n000"
+    for node in tree["nodes"][1:3]:
+        assert node["operator"] == "draft"
+        prompt = (directory / node["artifacts"]["prompt"]).read_text()
+        assert summary in prompt and "2024-11-09,2516" in prompt
+        assert "Selected parent" not in prompt
+        assert str(BASELINE_MAE) not in prompt
+    later_prompt = (
+        directory / "nodes/n001/planning/attempts/0001/prompt.md"
+    ).read_text()
+    assert "repair this bug" in later_prompt
+    assert "Selected parent source" in later_prompt
+    assert tree["nodes"][3]["operator"] == "debug"
+    assert tree["nodes"][5]["operator"] == "improve"
+    assert validate_tree(directory)
+    frozen = freeze_tree(directory, destination_root=tmp_path / "frozen")
+    assert load_tree(frozen)
+    calls = len(client.calls)
+    build(tmp_path, cfg=cfg, client=client, evaluator=evaluator)
+    assert len(client.calls) == calls
+
+
 def test_generation_error_parent_retains_direction_in_planning_history(tmp_path):
     client = Client()
     client.invalid_candidate = True
@@ -849,8 +908,8 @@ def test_invalid_plan_is_retried_once_and_both_attempts_count(
     if interrupt_after_first_attempt:
         run_attempt = planning._run_planner_attempt
 
-        def stop_after_checkpoint(*args):
-            run_attempt(*args)
+        def stop_after_checkpoint(*args, **kwargs):
+            run_attempt(*args, **kwargs)
             raise RuntimeError("interrupted after saving the attempt")
 
         with monkeypatch.context() as patch:

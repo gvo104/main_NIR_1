@@ -15,7 +15,12 @@ from nir_stage0.llm_client import ReasoningBudgetExhaustedError, create_openai_c
 from nir_stage1.evaluate import evaluate_validation
 from nir_stage1.prepare import DATA_PATH, ROOT, load_verified_dataset
 
-from .config import CONTROL_CASE_REVISION, Stage2Config, validate_tree_id
+from .config import (
+    CONTROL_CASE_REVISIONS,
+    ROOT_ANALYSIS_REVISION,
+    Stage2Config,
+    validate_tree_id,
+)
 from .generator import (
     APIRequestError,
     GenerationFormatError,
@@ -331,17 +336,22 @@ def _generate_node(
     client: Any,
     direction: dict[str, Any] | None,
     response_contract: str,
+    operator: str,
+    root_analysis: str | None,
 ) -> dict[str, Any]:
     node_id = specification["node_id"]
     parent_id = parent["node_id"]
-    operator = "improve" if parent["status"] == "PASS" else "debug"
     parent_dir = run_dir / "nodes" / parent_id
-    parent_validation = read_json(parent_dir / "validation.json")
+    parent_validation = (
+        {} if operator == "draft" else read_json(parent_dir / "validation.json")
+    )
     node_dir = run_dir / "nodes" / node_id
     node_dir.mkdir(parents=True, exist_ok=True)
-    parent_code = (parent_dir / "candidate.py").read_text(encoding="utf-8")
-    if parent["status"] == "GENERATION_ERROR":
-        parent_code = ""
+    parent_code = (
+        (parent_dir / "candidate.py").read_text(encoding="utf-8")
+        if operator != "draft" and parent["status"] != "GENERATION_ERROR"
+        else ""
+    )
     sample_id = node_id
     prompt = build_prompt(
         profile=config.prompt.profile,
@@ -349,11 +359,16 @@ def _generate_node(
         parent_code=parent_code,
         sample_id=sample_id,
         data_overview=data_overview,
-        parent_response=(parent_dir / "response.md").read_text(encoding="utf-8"),
+        parent_response=(
+            ""
+            if operator == "draft"
+            else (parent_dir / "response.md").read_text(encoding="utf-8")
+        ),
         parent_validation=parent_validation,
         error_messages=parent_validation.get("error_messages", []),
         direction=direction,
         response_contract=response_contract,
+        root_analysis=root_analysis,
     )
     prompt_path = node_dir / "prompt.md"
     if prompt_path.exists() and prompt_path.read_text(encoding="utf-8") != prompt:
@@ -576,10 +591,12 @@ def _build_tree(
         raise BuildInfrastructureError("a frozen tree cannot be resumed")
     run_dir.mkdir(parents=True, exist_ok=True)
     dataset = load_verified_dataset(DATA_PATH)
+    starts_with_analysis = config.prompt.revision == ROOT_ANALYSIS_REVISION
     data_overview = build_data_overview(
         dataset,
         include_lag_counts=config.prompt.revision in LAG_AWARE_REVISIONS,
-        include_control_cases=config.prompt.revision == CONTROL_CASE_REVISION,
+        include_control_cases=config.prompt.revision in CONTROL_CASE_REVISIONS,
+        include_root_analysis=starts_with_analysis,
     )
     data_overview_path = run_dir / "data_overview.json"
     if data_overview_path.exists():
@@ -592,6 +609,7 @@ def _build_tree(
         profile=config.prompt.profile,
         data_overview=data_overview,
         response_contract=RESPONSE_CONTRACTS[config.prompt.revision],
+        revision=config.prompt.revision,
     )
     if template_path.exists():
         template = template_path.read_text(encoding="utf-8")
@@ -627,6 +645,17 @@ def _build_tree(
             planning.write_text(
                 planner_template, planning.planner_instruction(config.prompt.revision)
             )
+        if starts_with_analysis:
+            root_template = run_dir / planning.ROOT_PLANNER_TEMPLATE
+            if not root_template.exists():
+                planning.write_text(root_template, planning.ROOT_PLANNER_INSTRUCTION)
+            elif (
+                root_template.read_text(encoding="utf-8")
+                != planning.ROOT_PLANNER_INSTRUCTION
+            ):
+                raise BuildInfrastructureError(
+                    "checkpoint root planner template changed"
+                )
     tree = _load_or_initialize(
         run_dir,
         config,
@@ -709,7 +738,12 @@ def _build_tree(
             raise BuildInfrastructureError(str(exc)) from exc
 
     def generate(specification, parent, packet):
-        operator = "improve" if parent["status"] == "PASS" else "debug"
+        root_analysis = packet.get("data_analysis") if packet is not None else None
+        operator = (
+            "draft"
+            if root_analysis is not None
+            else "improve" if parent["status"] == "PASS" else "debug"
+        )
         progress(
             f"[{specification['node_id']}] generating {operator} child of {parent['node_id']}"
         )
@@ -728,6 +762,8 @@ def _build_tree(
             resolved_client,
             direction,
             response_contract,
+            operator,
+            root_analysis,
         )
 
     def evaluate(specification, generation):

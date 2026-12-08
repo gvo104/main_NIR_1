@@ -13,6 +13,8 @@ from nir_stage0.config import ConfigError, LLMConfig, load_llm_config
 TREE_ID_PATTERN = re.compile(r"^[a-z0-9][a-z0-9-]*$")
 PROMPT_PROFILES = {"era-v2", "era-v3-planned"}
 CONTROL_CASE_REVISION = "flexible-cases"
+ROOT_ANALYSIS_REVISION = "root-analysis"
+CONTROL_CASE_REVISIONS = (CONTROL_CASE_REVISION, ROOT_ANALYSIS_REVISION)
 PROMPT_REVISIONS = (
     "current",
     "revised",
@@ -20,7 +22,7 @@ PROMPT_REVISIONS = (
     "flexible",
     "flexible-v2",
     "flexible-v3",
-    CONTROL_CASE_REVISION,
+    *CONTROL_CASE_REVISIONS,
 )
 
 

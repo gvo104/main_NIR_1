@@ -8,11 +8,13 @@ import time
 from dataclasses import asdict, replace
 from pathlib import Path
 
-from .config import CONTROL_CASE_REVISION, PlannerSettings
+from .config import CONTROL_CASE_REVISIONS, ROOT_ANALYSIS_REVISION, PlannerSettings
 from .planner_prompts import (
     PLANNER_INSTRUCTIONS,
+    ROOT_PLANNER_INSTRUCTION,
     SUPPORTED_PLANNER_INSTRUCTIONS,
     build_planner_prompt,
+    build_root_planner_prompt,
 )
 from .prompts import CONTROL_CASES
 from .resources import RequestUsage, resource_groups
@@ -25,6 +27,7 @@ from .tree import (
 )
 
 PROFILE = "era-v3-planned"
+ROOT_PLANNER_TEMPLATE = "root_planner_template.md"
 FIELDS = {"title", "hypothesis", "rationale", "implementation_instructions"}
 
 
@@ -82,6 +85,12 @@ def _validate_control_check(check, cases):
 def parse_directions(
     content: str | None, *, count: int, parent_id: str, cases: dict | None = None
 ) -> list[dict]:
+    return _parse_plan_response(content, count=count, parent_id=parent_id, cases=cases)[
+        "directions"
+    ]
+
+
+def _parse_plan_response(content, *, count, parent_id, cases, root_analysis=False):
     if not content or not content.strip():
         raise ValueError(
             "reasoning_budget_exhausted: planner returned no final content"
@@ -105,8 +114,19 @@ def parse_directions(
         return result
 
     payload = json.loads(content, object_pairs_hook=unique_object)
-    if not isinstance(payload, dict) or set(payload) != {"directions"}:
+    expected_fields = (
+        {"data_analysis", "directions"} if root_analysis else {"directions"}
+    )
+    if not isinstance(payload, dict) or set(payload) != expected_fields:
+        if root_analysis:
+            raise ValueError("initial planner must return data_analysis and directions")
         raise ValueError("planner must return a directions object")
+    parsed = {}
+    if root_analysis:
+        summary = payload["data_analysis"]
+        if not isinstance(summary, str) or not summary.strip() or len(summary) > 1000:
+            raise ValueError("invalid initial data analysis")
+        parsed["data_analysis"] = summary.strip()
     items = payload["directions"]
     if not isinstance(items, list) or len(items) != count:
         raise ValueError(f"planner must return exactly {count} directions")
@@ -138,7 +158,15 @@ def parse_directions(
             _validate_control_check(item["check"], cases)
             direction["check"] = item["check"]
         directions.append(direction)
-    return directions
+    parsed["directions"] = directions
+    return parsed
+
+
+def _parse_plan_fields(content, *, count, parent_id, cases, root_analysis):
+    kwargs = {"count": count, "parent_id": parent_id, "cases": cases}
+    if root_analysis:
+        return _parse_plan_response(content, root_analysis=True, **kwargs)
+    return {"directions": parse_directions(content, **kwargs)}
 
 
 def planner_instruction(revision: str) -> str:
@@ -158,7 +186,7 @@ def check_planner_instruction(instruction: str, revision: str) -> None:
 def planner_protocol(config) -> dict:
     if config.planner is None:
         raise PlanningError("planned profile requires planner settings")
-    return {
+    protocol = {
         "profile": PROFILE,
         "settings": asdict(config.planner),
         "provider": config.llm.provider,
@@ -170,6 +198,18 @@ def planner_protocol(config) -> dict:
             planner_instruction(config.prompt.revision).encode()
         ),
     }
+    if config.prompt.revision == ROOT_ANALYSIS_REVISION:
+        protocol["root_template_sha256"] = sha256_bytes(
+            ROOT_PLANNER_INSTRUCTION.encode()
+        )
+    return protocol
+
+
+def _uses_root_analysis(tree, parent_id):
+    return (
+        tree.get("prompt", {}).get("revision") == ROOT_ANALYSIS_REVISION
+        and parent_id == tree["root_id"]
+    )
 
 
 def history_for_parent(directory: Path, tree: dict, parent_id: str) -> list[dict]:
@@ -211,10 +251,18 @@ def history_for_parent(directory: Path, tree: dict, parent_id: str) -> list[dict
 
 
 def planner_prompt(directory: Path, tree: dict, parent_id: str) -> str:
+    overview = read_json(directory / "data_overview.json")
+    count = tree["limits"]["branch_factor"]
+    if _uses_root_analysis(tree, parent_id):
+        return build_root_planner_prompt(
+            overview=overview,
+            count=count,
+            instruction=(directory / ROOT_PLANNER_TEMPLATE).read_text(encoding="utf-8"),
+        )
     node_dir = directory / "nodes" / parent_id
     node = next(n for n in tree["nodes"] if n["node_id"] == parent_id)
     return build_planner_prompt(
-        overview=read_json(directory / "data_overview.json"),
+        overview=overview,
         parent_code=(
             (node_dir / "candidate.py").read_text(encoding="utf-8")
             if node["status"] != "GENERATION_ERROR"
@@ -223,13 +271,13 @@ def planner_prompt(directory: Path, tree: dict, parent_id: str) -> str:
         parent_response=(node_dir / "response.md").read_text(encoding="utf-8"),
         validation=read_json(node_dir / "validation.json"),
         history=history_for_parent(directory, tree, parent_id),
-        count=tree["limits"]["branch_factor"],
+        count=count,
         instruction=(directory / "planner_template.md").read_text(encoding="utf-8"),
     )
 
 
 def _check_cases(directory, tree):
-    if tree.get("prompt", {}).get("revision") == CONTROL_CASE_REVISION:
+    if tree.get("prompt", {}).get("revision") in CONTROL_CASE_REVISIONS:
         return read_json(directory / "data_overview.json")[CONTROL_CASES]
     return None
 
@@ -248,6 +296,7 @@ def ensure_plan(
     plan_path = plan_dir / "plan.json"
     prompt = planner_prompt(directory, tree, parent_id)
     check_cases = _check_cases(directory, tree)
+    root_analysis = _uses_root_analysis(tree, parent_id)
     context_hash = sha256_bytes(prompt.encode())
     protocol_hash = canonical_hash(tree["planning"])
     packet = (
@@ -273,7 +322,11 @@ def ensure_plan(
     retry_reason = None
     if packet["status"] == "ERROR" and not retry:
         if reparse_saved_plan(
-            plan_path, packet, count=config.tree.branch_factor, cases=check_cases
+            plan_path,
+            packet,
+            count=config.tree.branch_factor,
+            cases=check_cases,
+            root_analysis=root_analysis,
         ):
             validate_packet(directory, tree, parent_id)
             return packet
@@ -299,7 +352,13 @@ def ensure_plan(
             progress(f"[{parent_id}] planner {retry_reason}, retrying once")
 
         result = _run_planner_attempt(
-            plan_path, packet, prompt, config, client, check_cases
+            plan_path,
+            packet,
+            prompt,
+            config,
+            client,
+            check_cases,
+            root_analysis=root_analysis,
         )
         if packet["status"] == "PASS":
             return packet
@@ -328,7 +387,14 @@ def _automatic_retry_reason(result: dict) -> str | None:
 
 
 def _run_planner_attempt(
-    plan_path: Path, packet: dict, prompt: str, config, client, check_cases=None
+    plan_path: Path,
+    packet: dict,
+    prompt: str,
+    config,
+    client,
+    check_cases=None,
+    *,
+    root_analysis=False,
 ) -> dict:
     from .generator import (
         APIRequestError,
@@ -409,11 +475,12 @@ def _run_planner_attempt(
     try:
         if raw.finish_reason not in (None, "stop"):
             raise ValueError("planner response did not finish normally")
-        directions = parse_directions(
+        fields = _parse_plan_fields(
             raw.response,
             count=config.tree.branch_factor,
             parent_id=parent_id,
             cases=check_cases,
+            root_analysis=root_analysis,
         )
     except ValueError as exc:
         if not raw.response or not raw.response.strip():
@@ -433,7 +500,7 @@ def _run_planner_attempt(
         packet.update(status="ERROR", directions=[])
     else:
         result["status"] = "PASS"
-        packet.update(status="PASS", directions=directions)
+        packet.update(status="PASS", **fields)
     atomic_write_json(attempt_dir / "result.json", result)
     _save_attempt(plan_path, packet, attempt_dir)
     return result
@@ -469,7 +536,12 @@ def _read_saved_attempt(plan_path: Path, packet: dict) -> tuple[Path, dict]:
 
 
 def reparse_saved_plan(
-    plan_path: Path, packet: dict, *, count: int, cases: dict | None = None
+    plan_path: Path,
+    packet: dict,
+    *,
+    count: int,
+    cases: dict | None = None,
+    root_analysis: bool = False,
 ) -> bool:
     """Recover a format-only failure locally, retaining the original validation.
 
@@ -484,11 +556,12 @@ def reparse_saved_plan(
     ) not in (None, "stop"):
         return False
     try:
-        directions = parse_directions(
+        fields = _parse_plan_fields(
             (attempt / "response.md").read_text(encoding="utf-8"),
             count=count,
             parent_id=packet["parent_id"],
             cases=cases,
+            root_analysis=root_analysis,
         )
     except ValueError:
         return False
@@ -502,7 +575,7 @@ def reparse_saved_plan(
     for key in ("error_type", "error_category", "message"):
         result.pop(key, None)
     atomic_write_json(attempt / "result.json", result)
-    packet.update(status="PASS", directions=directions)
+    packet.update(status="PASS", **fields)
     _save_attempt(plan_path, packet, attempt)
     return True
 
@@ -569,14 +642,17 @@ def validate_packet(directory: Path, tree: dict, parent_id: str) -> dict:
         raise ValueError("last planning attempt is not successful")
     if final.get("finish_reason") not in (None, "stop"):
         raise ValueError("last planning response is incomplete")
-    directions = parse_directions(
+    fields = _parse_plan_fields(
         (attempt / "response.md").read_text(encoding="utf-8"),
         count=tree["limits"]["branch_factor"],
         parent_id=parent_id,
         cases=_check_cases(directory, tree),
+        root_analysis=_uses_root_analysis(tree, parent_id),
     )
-    if directions != packet.get("directions"):
+    if fields["directions"] != packet.get("directions"):
         raise ValueError("directions do not match saved planner response")
+    if fields.get("data_analysis") != packet.get("data_analysis"):
+        raise ValueError("data analysis does not match saved planner response")
     return packet
 
 
@@ -617,6 +693,13 @@ def validate_planning_tree(directory: Path, tree: dict):
     check_planner_instruction(
         (directory / "planner_template.md").read_text(encoding="utf-8"), revision
     )
+    if revision == ROOT_ANALYSIS_REVISION and (
+        metadata.get("root_template_sha256")
+        != sha256_file(directory / ROOT_PLANNER_TEMPLATE)
+        or metadata["root_template_sha256"]
+        != sha256_bytes(ROOT_PLANNER_INSTRUCTION.encode())
+    ):
+        raise ValueError("root planner template checksum mismatch")
     packets = {}
     for node in tree["nodes"]:
         if node["children"]:
@@ -637,9 +720,19 @@ def validate_planning_tree(directory: Path, tree: dict):
 
         parent_dir = directory / "nodes" / parent_id
         validation = read_json(parent_dir / "validation.json")
+        root_analysis = packets[parent_id].get("data_analysis")
+        operator = (
+            "draft"
+            if root_analysis is not None
+            else ("improve" if parent["status"] == "PASS" else "debug")
+        )
+        if revision == ROOT_ANALYSIS_REVISION and (
+            generation.get("operator") != operator or node.get("operator") != operator
+        ):
+            raise ValueError(f"invalid candidate operator for {node['node_id']}")
         prompt = build_prompt(
             profile=PROFILE,
-            operator="improve" if parent["status"] == "PASS" else "debug",
+            operator=operator,
             parent_code=(
                 (parent_dir / "candidate.py").read_text(encoding="utf-8")
                 if parent["status"] != "GENERATION_ERROR"
@@ -651,6 +744,7 @@ def validate_planning_tree(directory: Path, tree: dict):
             parent_validation=validation,
             error_messages=validation.get("error_messages", []),
             direction=direction,
+            root_analysis=root_analysis,
             response_contract=response_contract_for_template(
                 (directory / "prompt_template.md").read_text(encoding="utf-8"),
                 profile=PROFILE,
