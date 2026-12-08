@@ -15,6 +15,7 @@ RESPONSE_CONTRACTS = {
     "current": RESPONSE_CONTRACT,
     "revised": load_prompt("generator_revised.md"),
     "revised-v2": load_prompt("generator_revised_v2.md"),
+    "flexible": load_prompt("generator_flexible.md"),
 }
 LEGACY_RESPONSE_CONTRACT = load_prompt("legacy/generator.md")
 

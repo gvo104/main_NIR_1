@@ -527,11 +527,15 @@ def test_saved_raw_plan_survives_interrupted_parse(tmp_path, monkeypatch):
     assert len(client.plans) == 1
 
 
-def test_debug_context_uses_only_own_history_and_fixed_sibling_packet(tmp_path):
+@pytest.mark.parametrize("revision", ["current", "flexible"])
+def test_debug_context_uses_only_own_history_and_fixed_sibling_packet(
+    tmp_path, revision
+):
     client = Client()
+    cfg = config(tmp_path, depth=2)
     tree, directory = build(
         tmp_path,
-        cfg=config(tmp_path, depth=2),
+        cfg=replace(cfg, prompt=replace(cfg.prompt, revision=revision)),
         client=client,
         evaluator=Evaluator(fail_nodes=("n001",)),
     )
@@ -548,6 +552,8 @@ def test_debug_context_uses_only_own_history_and_fixed_sibling_packet(tmp_path):
         directory / "nodes/n001/planning/attempts/0001/prompt.md"
     ).read_text()
     assert "repair this bug" in n001_prompt and "EXECUTION_ERROR" in n001_prompt
+    if revision == "flexible":
+        assert "For a failed parent, propose repairs" in n001_prompt
     history = planning.history_for_parent(directory, tree, "n001")
     assert [n["node_id"] for n in history] == ["n000", "n001"]
     assert "n002" not in n001_prompt

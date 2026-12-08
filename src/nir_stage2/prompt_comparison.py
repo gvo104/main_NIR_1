@@ -42,7 +42,13 @@ OUTPUT = ROOT / "artifacts/stage2/prompt-comparison"
 RUNS = ROOT / "artifacts/stage2/runs"
 REVISIONS = ("current", "revised")
 FOLLOWUP_REVISIONS = ("revised", "revised-v2")
+FLEXIBLE_REVISIONS = ("revised", "flexible")
 FOLLOWUP_OUTPUT = OUTPUT.with_name("prompt-comparison-v2")
+REPORT_OUTPUTS = {
+    REVISIONS: OUTPUT,
+    FOLLOWUP_REVISIONS: FOLLOWUP_OUTPUT,
+    FLEXIBLE_REVISIONS: OUTPUT.with_name("prompt-comparison-flexible"),
+}
 PLANNER_CASES = ("n022", "n025", "n023")
 GENERATOR_CASES = ("n017", "n036", "n048")
 
@@ -366,7 +372,7 @@ def _followup(revisions):
 
 
 def mini_directory(runs, revision, revisions=REVISIONS):
-    suffix = "002" if _followup(revisions) else "001"
+    suffix = "002" if revisions == FOLLOWUP_REVISIONS else "001"
     return runs / f"routerai-qwen38-prompt-{revision}-mini-{suffix}"
 
 
@@ -456,15 +462,19 @@ def _table_row(values):
     return "| " + " | ".join(values) + " |"
 
 
-def write_report(output=OUTPUT, runs=RUNS, revisions=REVISIONS):
-    followup = _followup(revisions)
+def write_report(output=None, runs=RUNS, revisions=REVISIONS):
+    if revisions not in REPORT_OUTPUTS:
+        raise ValueError("unsupported report revision pair")
+    output = output or REPORT_OUTPUTS[revisions]
+    flexible = revisions == FLEXIBLE_REVISIONS
+    followup = revisions == FOLLOWUP_REVISIONS
     manifest_path = output / "fixed/manifest.json"
     if manifest_path.exists() and set(read_json(manifest_path)["revisions"]) != set(
         revisions
     ):
         raise ValueError("saved comparison has a different revision pair")
     output.mkdir(parents=True, exist_ok=True)
-    fixed = _fixed_rows(output, revisions)
+    fixed = [] if flexible else _fixed_rows(output, revisions)
     minis = {
         revision: _mini_summary(mini_directory(runs, revision, revisions), revision)
         for revision in revisions
@@ -478,42 +488,50 @@ def write_report(output=OUTPUT, runs=RUNS, revisions=REVISIONS):
         raise ValueError("mini-tree conditions differ beyond prompt revision")
     reviews = _review_rows(output, runs, fixed, minis, revisions)
     header = _table_row(["Метрика", *revisions])
-    lines = ["# Сравнение промптов", "", "## Фиксированные примеры"]
+    lines = ["# Сравнение промптов"]
     fixed_resources = []
-    for kind, title in (("planner", "Планировщик"), ("generator", "Генератор")):
-        headers = ["Узел", "Редакция", "Статус", "Завершение"]
-        if kind == "generator":
-            headers.extend(("MAE", "Как baseline"))
-        headers.append("Оценка")
-        lines.extend(
-            (
-                "",
-                f"### {title}",
-                "",
-                _table_row(headers),
-                _table_row(["---"] * len(headers)),
-            )
-        )
-        for row in fixed:
-            if row["kind"] != kind:
-                continue
-            attempts = row.get("attempts", [row] if "finish_reason" in row else [])
-            usage = resource_groups([], list(map(RequestUsage.from_record, attempts)))[
-                "generation"
-            ]
-            finish = ", ".join(
-                str(entry.get("finish_reason") or "—") for entry in attempts
-            )
-            revision, node = row["revision"], row["node"]
-            cells = [node, revision, row["status"], finish or "—"]
+    if flexible:
+        lines += [
+            "",
+            "Контроль — сохранённое дерево revised-mini-001. "
+            "Для этого сравнения генерируется одно новое дерево.",
+        ]
+    else:
+        lines += ["", "## Фиксированные примеры"]
+        for kind, title in (("planner", "Планировщик"), ("generator", "Генератор")):
+            headers = ["Узел", "Редакция", "Статус", "Завершение"]
             if kind == "generator":
-                baseline = {True: "Да", False: "Нет"}.get(
-                    row.get("matches_baseline"), "—"
+                headers.extend(("MAE", "Как baseline"))
+            headers.append("Оценка")
+            lines.extend(
+                (
+                    "",
+                    f"### {title}",
+                    "",
+                    _table_row(headers),
+                    _table_row(["---"] * len(headers)),
                 )
-                cells.extend((_fmt(row.get("validation", {}).get("mae")), baseline))
-            cells.append(reviews.get(("fixed", revision, kind, node)) or "—")
-            lines.append(_table_row(cells))
-            fixed_resources.append((node, revision, usage))
+            )
+            for row in fixed:
+                if row["kind"] != kind:
+                    continue
+                attempts = row.get("attempts", [row] if "finish_reason" in row else [])
+                usage = resource_groups(
+                    [], list(map(RequestUsage.from_record, attempts))
+                )["generation"]
+                finish = ", ".join(
+                    str(entry.get("finish_reason") or "—") for entry in attempts
+                )
+                revision, node = row["revision"], row["node"]
+                cells = [node, revision, row["status"], finish or "—"]
+                if kind == "generator":
+                    baseline = {True: "Да", False: "Нет"}.get(
+                        row.get("matches_baseline"), "—"
+                    )
+                    cells.extend((_fmt(row.get("validation", {}).get("mae")), baseline))
+                cells.append(reviews.get(("fixed", revision, kind, node)) or "—")
+                lines.append(_table_row(cells))
+                fixed_resources.append((node, revision, usage))
     if followup:
         lines += [
             "",
@@ -602,22 +620,25 @@ def write_report(output=OUTPUT, runs=RUNS, revisions=REVISIONS):
         "",
         "Вход, выход и reasoning указаны в токенах. Reasoning входит в выходные "
         "токены. При неполных данных в скобках указано покрытие запросов.",
-        "",
-        "### Фиксированные примеры",
-        "",
-        _table_row(["Узел", "Редакция", *(label for label, _ in resource_fields)]),
-        _table_row(["---", "---", "---:", "---:", "---:", "---:"]),
     ]
-    for node, revision, usage in fixed_resources:
-        lines.append(
-            _table_row(
-                [
-                    node,
-                    revision,
-                    *(_usage_value(usage, name) for _, name in resource_fields),
-                ]
+    if fixed:
+        lines += [
+            "",
+            "### Фиксированные примеры",
+            "",
+            _table_row(["Узел", "Редакция", *(label for label, _ in resource_fields)]),
+            _table_row(["---", "---", "---:", "---:", "---:", "---:"]),
+        ]
+        for node, revision, usage in fixed_resources:
+            lines.append(
+                _table_row(
+                    [
+                        node,
+                        revision,
+                        *(_usage_value(usage, name) for _, name in resource_fields),
+                    ]
+                )
             )
-        )
     for group, title in (("planning", "Планирование"), ("generation", "Генерация")):
         lines += [
             "",
@@ -626,6 +647,23 @@ def write_report(output=OUTPUT, runs=RUNS, revisions=REVISIONS):
             header,
             "|---|---:|---:|",
         ]
+        if flexible:
+            lines.append(
+                _table_row(
+                    [
+                        "Учтённые запросы",
+                        *(
+                            _fmt(
+                                minis[r]
+                                .get("resources", {})
+                                .get(group, {})
+                                .get("requests")
+                            )
+                            for r in revisions
+                        ),
+                    ]
+                )
+            )
         for label, name in resource_fields:
             lines.append(
                 _table_row(
@@ -648,6 +686,14 @@ def write_report(output=OUTPUT, runs=RUNS, revisions=REVISIONS):
         "Одна пара мини-деревьев даёт предварительный результат.",
         "",
     ]
+    if flexible:
+        lines += [
+            "В notes для пакета укажите механизм каждого направления и его связь "
+            "с родителем (развитие, смена подхода или ремонт). Для кандидата "
+            "укажите механизм, реализованный в коде, и вход, на котором он "
+            "действительно участвует в прогнозе.",
+            "",
+        ]
     path = output / "report.md"
     planning.write_text(path, "\n".join(lines))
     atomic_write_json(output / "summary.json", {"fixed": fixed, "mini": minis})
@@ -669,11 +715,14 @@ def main():
         )
     args = parser.parse_args()
     revisions = tuple(args.revisions)
-    try:
-        followup = _followup(revisions)
-    except ValueError as exc:
-        parser.error(str(exc))
-    output = args.output or (FOLLOWUP_OUTPUT if followup else OUTPUT)
+    if args.command == "replay":
+        try:
+            _followup(revisions)
+        except ValueError as exc:
+            parser.error(str(exc))
+    if revisions not in REPORT_OUTPUTS:
+        parser.error("choose current revised, revised revised-v2 or revised flexible")
+    output = args.output or REPORT_OUTPUTS[revisions]
     if args.command == "replay":
         config = load_stage2_config(
             env_file=args.env_file, settings_file=args.config, repo_root=ROOT
