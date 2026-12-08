@@ -13,6 +13,8 @@ import pytest
 
 from nir_stage0.config import ConfigError, LLMConfig
 from nir_stage2.config import (
+    CONTROL_CASE_REVISION,
+    ROOT_ANALYSIS_REVISION,
     PlannerSettings,
     PromptSettings,
     Stage2Config,
@@ -20,12 +22,14 @@ from nir_stage2.config import (
     load_stage2_config,
 )
 from nir_stage2.pipeline import BASELINE_MAE, BuildInfrastructureError, build_tree
+from nir_stage2.prompts import CONTROL_CASES
 from nir_stage2 import planning
 from nir_stage2.planning import PlanningError, parse_directions
 from nir_stage2.resources import RequestUsage, resource_groups
 from nir_stage2.tree import (
     TreeValidationError,
     atomic_write_json,
+    compact_validation,
     freeze_tree,
     read_json,
     validate_tree,
@@ -527,11 +531,17 @@ def test_saved_raw_plan_survives_interrupted_parse(tmp_path, monkeypatch):
     assert len(client.plans) == 1
 
 
-def test_debug_context_uses_only_own_history_and_fixed_sibling_packet(tmp_path):
+@pytest.mark.parametrize(
+    "revision", ["current", "flexible", "flexible-v2", "flexible-v3"]
+)
+def test_debug_context_uses_only_own_history_and_fixed_sibling_packet(
+    tmp_path, revision
+):
     client = Client()
+    cfg = config(tmp_path, depth=2)
     tree, directory = build(
         tmp_path,
-        cfg=config(tmp_path, depth=2),
+        cfg=replace(cfg, prompt=replace(cfg.prompt, revision=revision)),
         client=client,
         evaluator=Evaluator(fail_nodes=("n001",)),
     )
@@ -548,6 +558,14 @@ def test_debug_context_uses_only_own_history_and_fixed_sibling_packet(tmp_path):
         directory / "nodes/n001/planning/attempts/0001/prompt.md"
     ).read_text()
     assert "repair this bug" in n001_prompt and "EXECUTION_ERROR" in n001_prompt
+    if revision == "flexible":
+        assert "For a failed parent, propose repairs" in n001_prompt
+    if revision == "flexible-v2":
+        assert "For a failed parent, diagnose the failing operation" in n001_prompt
+    if revision == "flexible-v3":
+        assert (
+            "For a failed parent, first identify the failing operation" in n001_prompt
+        )
     history = planning.history_for_parent(directory, tree, "n001")
     assert [n["node_id"] for n in history] == ["n000", "n001"]
     assert "n002" not in n001_prompt
@@ -555,6 +573,117 @@ def test_debug_context_uses_only_own_history_and_fixed_sibling_packet(tmp_path):
     for entry in history:
         assert len(entry["summary"]) <= 400
     assert validate_tree(directory, repo_root=tmp_path)
+
+
+def test_root_check_cases_reject_unreleased_dates_before_generation(tmp_path):
+    class CaseClient(Client):
+        def create(self, **kwargs):
+            result = super().create(**kwargs)
+            prompt = kwargs["messages"][0]["content"]
+            if not prompt.startswith("# Planning contract"):
+                assert "# Selected forecast check input" in prompt
+                return result
+            data = json.loads(packet())
+            for direction in data["directions"]:
+                direction["check"] = {
+                    "case_id": "short_lag",
+                    "observation_dates": [
+                        "2024-11-16" if len(self.plans) == 1 else "2024-11-09"
+                    ],
+                    "expected": "Use the most recent released row.",
+                }
+            result.choices[0].message.content = json.dumps(data)
+            return result
+
+    client = CaseClient()
+    evaluator = Evaluator()
+    cfg = config(tmp_path)
+    cfg = replace(cfg, prompt=replace(cfg.prompt, revision=CONTROL_CASE_REVISION))
+    run_dir = tmp_path / "runs/mock-planned"
+    (run_dir / "nodes/n000").mkdir(parents=True)
+    baseline, _ = Evaluator()(
+        run_dir / "nodes/n000/candidate.py",
+        None,
+        image="fixture",
+        artifact_root=run_dir,
+    )
+    atomic_write_json(
+        run_dir / "nodes/n000/validation.json",
+        compact_validation(baseline),
+    )
+    tree, directory = build(tmp_path, cfg=cfg, client=client, evaluator=evaluator)
+    assert tree["summary"]["successful_candidates"] == 2
+    cases = read_json(directory / "data_overview.json")[CONTROL_CASES]
+    assert {name: case["target_lag_days"] for name, case in cases.items()} == {
+        "short_lag": 14,
+        "long_lag": 203,
+    }
+    plan = read_json(directory / "nodes/n000/planning/plan.json")
+    assert plan["attempts"][1]["retry_reason"] == "response_format"
+    assert plan["directions"][0]["check"]["observation_dates"] == ["2024-11-09"]
+    assert evaluator.calls == ["n001", "n002"]
+    assert len(client.plans) == 2 and len(client.calls) == 4
+    assert validate_tree(directory)["pilot_status"] == "PASS"
+    build(tmp_path, cfg=cfg, client=client, evaluator=evaluator)
+    assert len(client.calls) == 4
+
+
+def test_root_analysis_starts_models_without_baseline_and_resumes(tmp_path):
+    summary = "A short observation lag supports recent dynamics."
+
+    class CaseClient(Client):
+        def create(self, **kwargs):
+            result = super().create(**kwargs)
+            prompt = kwargs["messages"][0]["content"]
+            if not prompt.startswith("# Planning contract"):
+                return result
+            data = json.loads(packet())
+            for direction in data["directions"]:
+                direction["check"] = {
+                    "case_id": "short_lag",
+                    "observation_dates": ["2024-11-09"],
+                    "expected": "Use the most recently released row.",
+                }
+            if "# Complete released history for short_lag" in prompt:
+                # The first response has the descendant schema and must be retried.
+                if len(self.plans) > 1:
+                    data["data_analysis"] = summary
+            result.choices[0].message.content = json.dumps(data)
+            return result
+
+    cfg = config(tmp_path, depth=2)
+    cfg = replace(cfg, prompt=replace(cfg.prompt, revision=ROOT_ANALYSIS_REVISION))
+    client, evaluator = CaseClient(), Evaluator(fail_nodes=("n001",))
+    tree, directory = build(tmp_path, cfg=cfg, client=client, evaluator=evaluator)
+    root = directory / "nodes/n000"
+    initial_plan = read_json(root / "planning/plan.json")
+    assert initial_plan["data_analysis"] == summary
+    assert initial_plan["attempts"][1]["retry_reason"] == "response_format"
+    initial_prompt = (root / "planning/attempts/0002/prompt.md").read_text()
+    assert "2024-11-09,2516" in initial_prompt
+    assert "Complete released history for long_lag" in initial_prompt
+    assert "Selected parent" not in initial_prompt
+    assert str(BASELINE_MAE) not in initial_prompt
+    assert evaluator.calls[0] == "n000"
+    for node in tree["nodes"][1:3]:
+        assert node["operator"] == "draft"
+        prompt = (directory / node["artifacts"]["prompt"]).read_text()
+        assert summary in prompt and "2024-11-09,2516" in prompt
+        assert "Selected parent" not in prompt
+        assert str(BASELINE_MAE) not in prompt
+    later_prompt = (
+        directory / "nodes/n001/planning/attempts/0001/prompt.md"
+    ).read_text()
+    assert "repair this bug" in later_prompt
+    assert "Selected parent source" in later_prompt
+    assert tree["nodes"][3]["operator"] == "debug"
+    assert tree["nodes"][5]["operator"] == "improve"
+    assert validate_tree(directory)
+    frozen = freeze_tree(directory, destination_root=tmp_path / "frozen")
+    assert load_tree(frozen)
+    calls = len(client.calls)
+    build(tmp_path, cfg=cfg, client=client, evaluator=evaluator)
+    assert len(client.calls) == calls
 
 
 def test_generation_error_parent_retains_direction_in_planning_history(tmp_path):
@@ -779,8 +908,8 @@ def test_invalid_plan_is_retried_once_and_both_attempts_count(
     if interrupt_after_first_attempt:
         run_attempt = planning._run_planner_attempt
 
-        def stop_after_checkpoint(*args):
-            run_attempt(*args)
+        def stop_after_checkpoint(*args, **kwargs):
+            run_attempt(*args, **kwargs)
             raise RuntimeError("interrupted after saving the attempt")
 
         with monkeypatch.context() as patch:
