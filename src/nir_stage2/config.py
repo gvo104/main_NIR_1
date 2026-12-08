@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 import math
 import tomllib
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from pathlib import Path
 
 from nir_stage0.config import ConfigError, LLMConfig, load_llm_config
@@ -88,6 +88,9 @@ class ExpertPlannerSettings:
     max_tokens: int = 16384
     temperature: float = 1.0
     reasoning_effort: str = "high"
+    retry_invalid_packet: bool = False
+    retry_max_tokens: int | None = None
+    send_temperature: bool = True
 
     def __post_init__(self):
         PlannerSettings(
@@ -102,6 +105,37 @@ class ExpertPlannerSettings:
             value = getattr(self, field)
             if not isinstance(value, str) or not re.fullmatch(pattern, value, re.ASCII):
                 raise ConfigError(f"invalid planner_expert.{field}")
+        for field in ("retry_invalid_packet", "send_temperature"):
+            if not isinstance(getattr(self, field), bool):
+                raise ConfigError(f"planner_expert.{field} must be a boolean")
+        if self.retry_max_tokens is not None:
+            limit = _positive_int(
+                self.retry_max_tokens, "planner_expert.retry_max_tokens"
+            )
+            if not self.retry_invalid_packet or limit < self.max_tokens:
+                raise ConfigError(
+                    "planner_expert.retry_max_tokens requires retries "
+                    "and must be at least planner_expert.max_tokens"
+                )
+
+    def protocol_fields(self) -> dict:
+        settings = asdict(self)
+        if not self.retry_invalid_packet:
+            settings.pop("retry_invalid_packet")
+        if self.retry_max_tokens is None:
+            settings.pop("retry_max_tokens")
+        if self.send_temperature:
+            settings.pop("send_temperature")
+        return settings
+
+    def token_limit(self, diagnostic: dict | None = None) -> int:
+        if (
+            self.retry_max_tokens is not None
+            and diagnostic
+            and diagnostic["reason"] == "output_truncated"
+        ):
+            return self.retry_max_tokens
+        return self.max_tokens
 
     @property
     def routed_model(self) -> str:

@@ -101,7 +101,9 @@ def _case_prompt(overview, directory, tree, node_id, technical, context):
     return diagnostic_prompt(prompt, diagnostic)
 
 
-def _request(directory, client, llm, prompt, *, response_format=None):
+def _request(
+    directory, client, llm, prompt, *, response_format=None, send_temperature=True
+):
     directory.mkdir(parents=True, exist_ok=True)
     saved_prompt = directory / "prompt.md"
     saved_reply = directory / "raw_generation.json"
@@ -119,7 +121,12 @@ def _request(directory, client, llm, prompt, *, response_format=None):
     try:
         # A failed live request occupies its slot in the bounded pilot.
         raw = request_generation(
-            client, llm, prompt, attempts=1, response_format=response_format
+            client,
+            llm,
+            prompt,
+            attempts=1,
+            response_format=response_format,
+            send_temperature=send_temperature,
         )
     except (APIRequestError, TransportExhaustedError) as exc:
         atomic_write_json(error_path, {"message": str(exc)})

@@ -104,6 +104,7 @@ def request_generation(
     attempts: int,
     sleep: Callable[[float], None] = time.sleep,
     response_format: dict[str, Any] | None = None,
+    send_temperature: bool = True,
 ) -> RawGeneration:
     if attempts <= 0:
         raise ValueError("attempts must be positive")
@@ -116,6 +117,8 @@ def request_generation(
     )
     if response_format is not None:
         request["response_format"] = response_format
+    if not send_temperature:
+        request.pop("temperature")
     for attempt in range(attempts):
         try:
             response = client.chat.completions.create(**request)

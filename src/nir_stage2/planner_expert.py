@@ -5,6 +5,54 @@ import json
 from .tree import read_json
 
 
+class PacketFormatError(ValueError):
+    """A rejected planning field with details suitable for a corrective request."""
+
+    def __init__(self, message, *, field, **details):
+        super().__init__(message)
+        self.details = {"field": field, **details}
+
+
+def repair_diagnostic(response, finish_reason, error):
+    if finish_reason == "length":
+        return {"reason": "output_truncated"}
+    if finish_reason not in (None, "stop"):
+        return None
+    if not response or not response.strip():
+        return {"reason": "empty_response"}
+    if isinstance(error, json.JSONDecodeError):
+        return {
+            "reason": "invalid_json",
+            "message": error.msg,
+            "line": error.lineno,
+            "column": error.colno,
+        }
+    return {
+        "reason": "response_format",
+        "message": str(error),
+        **getattr(error, "details", {}),
+    }
+
+
+def repair_prompt(prompt, diagnostic, previous_response):
+    sections = [
+        prompt,
+        "# Corrective planning attempt",
+        json.dumps(diagnostic, sort_keys=True, ensure_ascii=False),
+    ]
+    if diagnostic["reason"] == "response_format":
+        sections.extend(
+            [
+                "The previous visible response is supplied as a JSON string.",
+                json.dumps(previous_response, ensure_ascii=False),
+                "Correct the rejected fields. Preserve the existing modelling "
+                "mechanisms and unaffected fields.",
+            ]
+        )
+    sections.append("Return the full packet as one JSON object from the beginning.")
+    return "\n\n".join(sections) + "\n"
+
+
 def stagnation_context(directory, tree, parent_id):
     nodes = {node["node_id"]: node for node in tree["nodes"]}
     node = nodes[parent_id]

@@ -15,7 +15,13 @@ from .config import (
     ExpertPlannerSettings,
     PlannerSettings,
 )
-from .planner_expert import diagnostic_prompt, stagnation_context
+from .planner_expert import (
+    PacketFormatError,
+    diagnostic_prompt,
+    repair_diagnostic,
+    repair_prompt,
+    stagnation_context,
+)
 from .planner_prompts import (
     PLANNER_INSTRUCTIONS,
     ROOT_PLANNER_INSTRUCTION,
@@ -61,32 +67,51 @@ def write_text(path: Path, text: str):
     temporary.replace(path)
 
 
-def _validate_control_check(check, cases):
+def _validate_control_check(check, cases, field):
     if not isinstance(check, dict) or set(check) != {
         "case_id",
         "observation_dates",
         "expected",
     }:
-        raise ValueError("invalid direction check fields")
+        raise PacketFormatError(
+            "invalid direction check fields",
+            field=field,
+            expected_fields=["case_id", "observation_dates", "expected"],
+        )
     case_id = check["case_id"]
     if not isinstance(case_id, str) or case_id not in cases:
-        raise ValueError("unknown forecast check case")
+        raise PacketFormatError(
+            "unknown forecast check case",
+            field=f"{field}.case_id",
+            allowed_cases=sorted(cases),
+        )
     dates = check["observation_dates"]
+    case = cases[case_id]
+    available = {row["date"] for row in case["recent_rows"] + case["calendar_rows"]}
+    date_field = f"{field}.observation_dates"
     if (
         not isinstance(dates, list)
         or not 1 <= len(dates) <= 3
         or any(not isinstance(d, str) for d in dates)
     ):
-        raise ValueError("check requires one to three observation dates")
-    case = cases[case_id]
-    available = {row["date"] for row in case["recent_rows"] + case["calendar_rows"]}
+        raise PacketFormatError(
+            "check requires one to three observation dates",
+            field=date_field,
+            case_id=case_id,
+            allowed_dates=sorted(available),
+        )
     if len(set(dates)) != len(dates) or not set(dates) <= available:
-        raise ValueError(
-            "check must reference distinct observation dates shown in the released case"
+        raise PacketFormatError(
+            "check must reference distinct observation dates shown in the released case",
+            field=date_field,
+            case_id=case_id,
+            allowed_dates=sorted(available),
         )
     expected = check["expected"]
     if not isinstance(expected, str) or not expected.strip() or len(expected) > 400:
-        raise ValueError("invalid check expectation")
+        raise PacketFormatError(
+            "invalid check expectation", field=f"{field}.expected", max_characters=400
+        )
 
 
 def parse_directions(
@@ -116,7 +141,7 @@ def _parse_plan_response(content, *, count, parent_id, cases, root_analysis=Fals
         result = {}
         for key, value in pairs:
             if key in result:
-                raise ValueError("duplicate JSON key")
+                raise PacketFormatError("duplicate JSON key", field=key)
             result[key] = value
         return result
 
@@ -126,43 +151,65 @@ def _parse_plan_response(content, *, count, parent_id, cases, root_analysis=Fals
     )
     if not isinstance(payload, dict) or set(payload) != expected_fields:
         if root_analysis:
-            raise ValueError("initial planner must return data_analysis and directions")
-        raise ValueError("planner must return a directions object")
+            message = "initial planner must return data_analysis and directions"
+        else:
+            message = "planner must return a directions object"
+        raise PacketFormatError(
+            message, field="$", expected_fields=sorted(expected_fields)
+        )
     parsed = {}
     if root_analysis:
         summary = payload["data_analysis"]
         if not isinstance(summary, str) or not summary.strip() or len(summary) > 1000:
-            raise ValueError("invalid initial data analysis")
+            raise PacketFormatError(
+                "invalid initial data analysis",
+                field="data_analysis",
+                max_characters=1000,
+                actual_characters=len(summary) if isinstance(summary, str) else None,
+                instruction="Write a nonempty analysis of roughly 600 to 800 characters.",
+            )
         parsed["data_analysis"] = summary.strip()
     items = payload["directions"]
     if not isinstance(items, list) or len(items) != count:
-        raise ValueError(f"planner must return exactly {count} directions")
+        raise PacketFormatError(
+            f"planner must return exactly {count} directions",
+            field="directions",
+            expected_count=count,
+        )
     directions, seen = [], set()
     fields = FIELDS | {"check"} if cases is not None else FIELDS
     for index, item in enumerate(items):
+        field = f"directions[{index}]"
         if not isinstance(item, dict) or set(item) != fields:
-            raise ValueError("invalid direction fields")
-        for key in FIELDS:
+            raise PacketFormatError(
+                "invalid direction fields", field=field, expected_fields=sorted(fields)
+            )
+        for key in sorted(FIELDS):
             value = item[key]
+            max_characters = 120 if key == "title" else 3000
             if (
                 not isinstance(value, str)
                 or not value.strip()
-                or len(value) > (120 if key == "title" else 3000)
+                or len(value) > max_characters
             ):
-                raise ValueError(f"invalid direction {key}")
+                raise PacketFormatError(
+                    f"invalid direction {key}",
+                    field=f"{field}.{key}",
+                    max_characters=max_characters,
+                )
         normalized = tuple(
             " ".join(item[k].casefold().split())
             for k in ("hypothesis", "implementation_instructions")
         )
         if normalized in seen:
-            raise ValueError("duplicate planner directions")
+            raise PacketFormatError("duplicate planner directions", field=field)
         seen.add(normalized)
         direction = {
             "direction_id": f"{parent_id}-d{index:03d}",
             **{key: item[key].strip() for key in sorted(FIELDS)},
         }
         if cases is not None:
-            _validate_control_check(item["check"], cases)
+            _validate_control_check(item["check"], cases, f"{field}.check")
             direction["check"] = item["check"]
         directions.append(direction)
     parsed["directions"] = directions
@@ -210,7 +257,7 @@ def planner_protocol(config) -> dict:
             ROOT_PLANNER_INSTRUCTION.encode()
         )
     if config.planner_expert is not None:
-        protocol["expert"] = asdict(config.planner_expert)
+        protocol["expert"] = config.planner_expert.protocol_fields()
     return protocol
 
 
@@ -410,7 +457,7 @@ def _automatic_retry_reason(result: dict) -> str | None:
     return None
 
 
-def _expert_route(stagnation, history, *, manual=False):
+def _expert_route(stagnation, history, *, retry_invalid_packet=False, manual=False):
     """Choose one logical attempt from the saved model outcomes."""
     if not history:
         if stagnation:
@@ -433,7 +480,11 @@ def _expert_route(stagnation, history, *, manual=False):
             return "primary", "transport_retry", None
         return None
     if entry["role"] == "expert":
-        if entry["trigger"] == "stagnation":
+        if retry_invalid_packet and entry["trigger"] != "expert_retry":
+            diagnostic = result.get("repair_diagnostic")
+            if diagnostic is not None:
+                return "expert", "expert_retry", diagnostic
+        if any(saved["trigger"] == "stagnation" for saved, _ in history):
             return "primary", "after_expert", None
         return None
     if any(saved["trigger"] == "manual" for saved, _ in history):
@@ -460,15 +511,26 @@ def _expert_route(stagnation, history, *, manual=False):
 
 
 def _expert_entry(protocol, stagnation, history, *, manual=False):
-    route = _expert_route(stagnation, history, manual=manual)
+    expert = ExpertPlannerSettings(**protocol["expert"])
+    route = _expert_route(
+        stagnation,
+        history,
+        retry_invalid_packet=expert.retry_invalid_packet,
+        manual=manual,
+    )
     if route is None:
         return None
     role, trigger, diagnostic = route
     settings = protocol["settings"]
     model = protocol["model"]
     if role == "expert":
-        expert = ExpertPlannerSettings(**protocol["expert"])
-        settings = asdict(expert)
+        settings = {
+            "max_tokens": expert.token_limit(
+                diagnostic if trigger == "expert_retry" else None
+            ),
+            "temperature": expert.temperature if expert.send_temperature else None,
+            "reasoning_effort": expert.reasoning_effort,
+        }
         model = expert.routed_model
     entry = {
         "directory": f"attempts/{len(history) + 1:04d}",
@@ -490,10 +552,15 @@ def _expert_entry(protocol, stagnation, history, *, manual=False):
     return entry
 
 
-def _check_expert_entry(entry, expected, prompt):
+def _check_expert_entry(entry, expected, prompt, plan_path, history):
     saved = {k: v for k, v in entry.items() if not k.endswith("_sha256")}
     if saved != expected:
         raise ValueError("invalid expert-planner attempt provenance")
+    if entry["trigger"] == "expert_retry":
+        previous = plan_path.parent / history[-1][0]["directory"] / "response.md"
+        return repair_prompt(
+            prompt, entry["diagnostic"], previous.read_text(encoding="utf-8")
+        )
     if entry["role"] == "expert":
         return diagnostic_prompt(prompt, entry["diagnostic"])
     return prompt
@@ -534,7 +601,7 @@ def _ensure_expert_plan(
             protocol, stagnation, history, manual=entry.get("trigger") == "manual"
         )
         if (attempt / "prompt.md").read_text(encoding="utf-8") != _check_expert_entry(
-            entry, expected, prompt
+            entry, expected, prompt, plan_path, history
         ):
             raise PlanningError("expert-planner checkpoint prompt changed")
         _check_expert_result(entry, result)
@@ -550,7 +617,7 @@ def _ensure_expert_plan(
                 f"use --retry-planner {parent_id}"
             )
         entry = pending if pending else expected
-        actual_prompt = _check_expert_entry(entry, expected, prompt)
+        actual_prompt = _check_expert_entry(entry, expected, prompt, plan_path, history)
         if pending is None:
             attempts.append(entry)
         detail = entry.get("diagnostic", {}).get("reason", entry["trigger"])
@@ -604,12 +671,16 @@ def _run_planner_attempt(
         request_timeout=config.planner.request_timeout,
     )
     request = entry.get("request")
+    request_options = {}
     if request is not None:
+        temperature = request["temperature"]
+        if temperature is None:
+            request_options["send_temperature"] = False
         llm = replace(
             llm,
             llm_model=request["model"],
             aide_max_tokens=request["max_tokens"],
-            temperature=request["temperature"],
+            temperature=llm.temperature if temperature is None else temperature,
             reasoning_effort=request["reasoning_effort"],
         )
     if raw_path.exists():
@@ -623,6 +694,7 @@ def _run_planner_attempt(
                 prompt,
                 attempts=config.tree.transport_attempts,
                 response_format=entry.get("response_format"),
+                **request_options,
             )
         except (TransportExhaustedError, APIRequestError) as exc:
             # HTTP attempts without a model response have no reliable token usage.
@@ -690,10 +762,18 @@ def _run_planner_attempt(
             category = "response_format"
         result.update(
             status="ERROR",
-            error_type=type(exc).__name__,
+            error_type=(
+                "ValueError"
+                if isinstance(exc, PacketFormatError)
+                else type(exc).__name__
+            ),
             error_category=category,
             message=str(exc),
         )
+        if entry.get("role") == "expert" and config.planner_expert.retry_invalid_packet:
+            diagnostic = repair_diagnostic(raw.response, raw.finish_reason, exc)
+            if diagnostic is not None:
+                result["repair_diagnostic"] = diagnostic
         packet.update(status="ERROR", directions=[])
     else:
         result["status"] = "PASS"
@@ -816,7 +896,9 @@ def validate_packet(directory: Path, tree: dict, parent_id: str) -> dict:
             expected = _expert_entry(
                 protocol, stagnation, history, manual=entry.get("trigger") == "manual"
             )
-            attempt_prompt = _check_expert_entry(entry, expected, expected_prompt)
+            attempt_prompt = _check_expert_entry(
+                entry, expected, expected_prompt, plan_dir / "plan.json", history
+            )
         if "retry_reason" in entry and (
             index != 2
             or entry["retry_reason"] not in {"output_truncated", "response_format"}
