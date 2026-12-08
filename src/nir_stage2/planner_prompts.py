@@ -2,9 +2,17 @@
 
 import json
 
-from .prompts import TASK_CONTRACT, _fenced_block, render_data_overview
+from .prompts import (
+    CONTROL_CASES,
+    LAG_AWARE_REVISIONS,
+    TARGET_LAG_COUNTS,
+    TASK_CONTRACT,
+    _fenced_block,
+    render_data_overview,
+)
 
 from .prompt_files import load_prompt
+from .config import CONTROL_CASE_REVISION
 
 PLANNER_INSTRUCTION = load_prompt("planner.md")
 PLANNER_INSTRUCTIONS = {
@@ -12,6 +20,9 @@ PLANNER_INSTRUCTIONS = {
     "revised": load_prompt("planner_revised.md"),
     "revised-v2": load_prompt("planner_revised_v2.md"),
     "flexible": load_prompt("planner_flexible.md"),
+    "flexible-v2": load_prompt("planner_flexible_v2.md"),
+    "flexible-v3": load_prompt("planner_flexible_v3.md"),
+    CONTROL_CASE_REVISION: load_prompt("planner_flexible_cases.md"),
 }
 LEGACY_PLANNER_INSTRUCTION = load_prompt("legacy/planner_1600.md")
 SUPPORTED_PLANNER_INSTRUCTIONS = {
@@ -45,6 +56,23 @@ def build_planner_prompt(
         str(x)[:2000] for x in validation.get("error_messages", [])[:3]
     ]
     source = parent_code or parent_response or "No valid program was returned."
+    released_inputs = render_data_overview(overview)
+    if any(
+        instruction == PLANNER_INSTRUCTIONS[revision]
+        for revision in LAG_AWARE_REVISIONS
+    ):
+        counts = ", ".join(
+            f"{item['days']} days ({item['weeks']} origins)"
+            for item in overview[TARGET_LAG_COUNTS]
+        )
+        released_inputs += (
+            "\n\nValidation origins by lag from the latest released observation "
+            f"to target_end_date: {counts}."
+        )
+    if instruction == PLANNER_INSTRUCTIONS[CONTROL_CASE_REVISION]:
+        released_inputs += "\n\n# Fixed forecast inputs\n" + _fenced_block(
+            json.dumps(overview[CONTROL_CASES], ensure_ascii=False), "json"
+        )
     return (
         "\n\n".join(
             (
@@ -54,7 +82,7 @@ def build_planner_prompt(
                 "# Task",
                 TASK_CONTRACT,
                 "# Released inputs",
-                render_data_overview(overview),
+                released_inputs,
                 "# Ancestor path ending at the selected parent",
                 _fenced_block(json.dumps(history, ensure_ascii=False), "json"),
                 "# Selected parent result",

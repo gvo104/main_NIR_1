@@ -6,13 +6,14 @@ import argparse
 import csv
 import shutil
 import subprocess
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict, replace
 from pathlib import Path
 from statistics import median
 
 from nir_stage0.llm_client import ReasoningBudgetExhaustedError, create_openai_client
 from nir_stage1.evaluate import evaluate_validation
-from nir_stage1.prepare import ROOT
+from nir_stage1.prepare import DATA_PATH, ROOT, load_verified_dataset
 
 from . import planning
 from .config import load_stage2_config
@@ -26,7 +27,13 @@ from .generator import (
 )
 from .pipeline import _evaluate
 from .prompt_checks import CHECK_CASES, TREND_CASE, check_candidate
-from .prompts import RESPONSE_CONTRACTS, build_prompt
+from .prompts import (
+    LAG_AWARE_REVISIONS,
+    RESPONSE_CONTRACTS,
+    TARGET_LAG_COUNTS,
+    build_data_overview,
+    build_prompt,
+)
 from .resources import RequestUsage, resource_groups
 from .tree import (
     _scan_secrets,
@@ -43,13 +50,20 @@ RUNS = ROOT / "artifacts/stage2/runs"
 REVISIONS = ("current", "revised")
 FOLLOWUP_REVISIONS = ("revised", "revised-v2")
 FLEXIBLE_REVISIONS = ("revised", "flexible")
+FLEXIBLE_V2_REVISIONS = ("flexible", "flexible-v2")
+FLEXIBLE_V3_REVISIONS = ("flexible-v2", "flexible-v3")
+PLANNER_ONLY_PAIRS = (FLEXIBLE_V2_REVISIONS, FLEXIBLE_V3_REVISIONS)
 FOLLOWUP_OUTPUT = OUTPUT.with_name("prompt-comparison-v2")
 REPORT_OUTPUTS = {
     REVISIONS: OUTPUT,
     FOLLOWUP_REVISIONS: FOLLOWUP_OUTPUT,
     FLEXIBLE_REVISIONS: OUTPUT.with_name("prompt-comparison-flexible"),
+    FLEXIBLE_V2_REVISIONS: OUTPUT.with_name("prompt-comparison-flexible-v2"),
+    FLEXIBLE_V3_REVISIONS: OUTPUT.with_name("prompt-comparison-flexible-v3"),
 }
 PLANNER_CASES = ("n022", "n025", "n023")
+FLEXIBLE_MINI_CASES = ("n000", "n001", "n002")
+FLEXIBLE_REPAIR_CASE = "n023"
 GENERATOR_CASES = ("n017", "n036", "n048")
 
 
@@ -66,6 +80,172 @@ def _copy_planner_context(source, directory, tree, parent_id):
             "candidate.py",
         ):
             shutil.copyfile(source / relative / name, directory / relative / name)
+
+
+def _save_replay_manifest(output, manifest):
+    output.mkdir(parents=True, exist_ok=True)
+    path = output / "manifest.json"
+    if path.exists() and read_json(path) != manifest:
+        raise ValueError("fixed comparison checkpoint has different inputs or settings")
+    atomic_write_json(path, manifest)
+
+
+def _replay_planner_case(source, directory, tree, parent_id, config, client):
+    print(f"[{config.prompt.revision}] planner {parent_id}", flush=True)
+    _copy_planner_context(source, directory, tree, parent_id)
+    failure = None
+    path = directory / "nodes" / parent_id / "planning"
+    try:
+        planning.ensure_plan(directory, tree, config, parent_id, client)
+    except planning.PlanningError as exc:
+        if not (path / "plan.json").is_file():
+            raise
+        packet = read_json(path / "plan.json")
+        if (
+            packet["status"] not in {"ERROR", "TRANSPORT_ERROR"}
+            or packet["context_sha256"]
+            != sha256_bytes(
+                planning.planner_prompt(directory, tree, parent_id).encode()
+            )
+            or packet["protocol_sha256"] != planning.canonical_hash(tree["planning"])
+        ):
+            raise
+        failure = str(exc)
+    packet = read_json(path / "plan.json")
+    attempts = [
+        read_json(path / entry["directory"] / "result.json")
+        for entry in packet["attempts"]
+    ]
+    atomic_write_json(
+        path / "comparison.json",
+        {
+            "status": packet["status"],
+            "attempts": attempts,
+            "error": failure,
+            "directions": packet["directions"],
+        },
+    )
+    return bool(attempts and attempts[-1]["status"] == "TRANSPORT_ERROR")
+
+
+def _replay_flexible_planners(config, source, output, client, runs, revisions):
+    mini = mini_directory(runs, "flexible")
+    mini_tree = validate_tree(mini, repo_root=ROOT)
+    repair_tree = validate_tree(source, repo_root=ROOT)
+    mini_statuses = {node["node_id"]: node["status"] for node in mini_tree["nodes"]}
+    repair_statuses = {node["node_id"]: node["status"] for node in repair_tree["nodes"]}
+    if (
+        mini_tree["tree_id"] != mini.name
+        or mini_tree["prompt"].get("revision") != "flexible"
+        or mini_tree["limits"]
+        != {"branch_factor": 2, "max_depth": 2, "maximum_nodes": 7}
+        or any(mini_statuses.get(node) != "PASS" for node in FLEXIBLE_MINI_CASES)
+        or repair_tree["tree_id"] != source.name
+        or not repair_tree["frozen"]
+        or repair_tree["limits"]["branch_factor"] != 2
+        or repair_statuses.get(FLEXIBLE_REPAIR_CASE) != "EXECUTION_ERROR"
+        or mini_tree["task"] != repair_tree["task"]
+    ):
+        raise ValueError(
+            "planner comparison requires the flexible mini-tree and the frozen repair case"
+        )
+    if mini_tree["task"]["dataset_sha256"] != sha256_file(DATA_PATH):
+        raise ValueError("planner comparison source dataset changed")
+
+    overview = build_data_overview(
+        load_verified_dataset(DATA_PATH), include_lag_counts=True
+    )
+    control_overview = {
+        key: value for key, value in overview.items() if key != TARGET_LAG_COUNTS
+    }
+    if any(
+        read_json(path / "data_overview.json") != control_overview
+        for path in (mini, source)
+    ):
+        raise ValueError("planner comparison released inputs differ from saved sources")
+    cases = {node: (mini, mini_tree) for node in FLEXIBLE_MINI_CASES}
+    cases[FLEXIBLE_REPAIR_CASE] = (source, repair_tree)
+    configs = {
+        revision: replace(config, prompt=replace(config.prompt, revision=revision))
+        for revision in revisions
+    }
+    protocols = {
+        revision: planning.planner_protocol(cfg) for revision, cfg in configs.items()
+    }
+    manifest = {
+        "mode": "planner",
+        "revisions": protocols,
+        "lag_counts": overview[TARGET_LAG_COUNTS],
+        "cases": {node: tree["tree_id"] for node, (_, tree) in cases.items()},
+        "source_sha256": {
+            mini_tree["tree_id"]: sha256_file(mini / "tree.json"),
+            repair_tree["tree_id"]: sha256_file(source / "manifest.json"),
+        },
+    }
+    control_root = None
+    if revisions == FLEXIBLE_V3_REVISIONS:
+        control, _ = revisions
+        prior = REPORT_OUTPUTS[FLEXIBLE_V2_REVISIONS] / "fixed"
+        prior_manifest = read_json(prior / "manifest.json")
+        if prior_manifest.get("revisions", {}).get(control) != protocols[
+            control
+        ] or any(
+            prior_manifest.get(key) != manifest[key]
+            for key in ("mode", "lag_counts", "cases", "source_sha256")
+        ):
+            raise ValueError(
+                "saved flexible-v2 control has different inputs or settings"
+            )
+        control_root = prior / control
+        control_hashes = {}
+        for parent_id, (_, tree) in cases.items():
+            directory = control_root / parent_id
+            planning.validate_packet(
+                directory, {**tree, "planning": protocols[control]}, parent_id
+            )
+            control_hashes[parent_id] = sha256_file(
+                directory / "nodes" / parent_id / "planning/plan.json"
+            )
+        manifest["control_plan_sha256"] = control_hashes
+    _save_replay_manifest(output, manifest)
+    plan_client = client or create_openai_client(
+        config.llm, timeout=config.planner.request_timeout
+    )
+
+    def run_case(revision, parent_id):
+        case_source, tree = cases[parent_id]
+        directory = output / revision / parent_id
+        directory.mkdir(parents=True, exist_ok=True)
+        planning.write_text(
+            directory / "planner_template.md", planning.planner_instruction(revision)
+        )
+        atomic_write_json(
+            directory / "data_overview.json",
+            overview if revision in LAG_AWARE_REVISIONS else control_overview,
+        )
+        case_tree = {**tree, "planning": protocols[revision]}
+        if control_root is not None and revision == revisions[0]:
+            relative = Path("nodes") / parent_id / "planning"
+            shutil.copytree(
+                control_root / parent_id / relative,
+                directory / relative,
+                dirs_exist_ok=True,
+            )
+        return _replay_planner_case(
+            case_source, directory, case_tree, parent_id, configs[revision], plan_client
+        )
+
+    if control_root is not None:
+        for parent_id in cases:
+            run_case(revisions[0], parent_id)
+        with ThreadPoolExecutor(max_workers=config.llm_workers) as pool:
+            failures = list(pool.map(lambda node: run_case(revisions[1], node), cases))
+    else:
+        failures = [
+            run_case(revision, node) for revision in revisions for node in cases
+        ]
+    _scan_secrets(output, [config.llm.api_token, config.llm.base_url])
+    return not any(failures)
 
 
 def _replay_generator(
@@ -155,17 +335,22 @@ def replay(
     runs=RUNS,
     probe=check_candidate,
 ):
-    followup = _followup(revisions)
-    tree = validate_tree(source, repo_root=ROOT)
-    if not tree["frozen"]:
-        raise ValueError("fixed comparison requires a frozen source tree")
-    nodes = {node["node_id"]: node for node in tree["nodes"]}
     if (
         config.prompt.profile != planning.PROFILE
         or config.planner is None
         or config.tree.branch_factor != 2
     ):
         raise ValueError("fixed comparison requires a planned profile with branching 2")
+    if revisions in PLANNER_ONLY_PAIRS:
+        return _replay_flexible_planners(
+            config, source, output, client, runs, revisions
+        )
+
+    followup = _followup(revisions)
+    tree = validate_tree(source, repo_root=ROOT)
+    if not tree["frozen"]:
+        raise ValueError("fixed comparison requires a frozen source tree")
+    nodes = {node["node_id"]: node for node in tree["nodes"]}
     if client is None:
         subprocess.run(
             ["docker", "image", "inspect", config.llm.executor_image],
@@ -211,11 +396,7 @@ def replay(
     }
     if followup:
         manifest["trend_source_sha256"] = sha256_file(trend_source / "tree.json")
-    output.mkdir(parents=True, exist_ok=True)
-    manifest_path = output / "manifest.json"
-    if manifest_path.exists() and read_json(manifest_path) != manifest:
-        raise ValueError("fixed comparison checkpoint has different inputs or settings")
-    atomic_write_json(manifest_path, manifest)
+    _save_replay_manifest(output, manifest)
     code_client = client or create_openai_client(config.llm)
     plan_client = client or create_openai_client(
         config.llm, timeout=config.planner.request_timeout
@@ -231,30 +412,8 @@ def replay(
         shutil.copyfile(source / "data_overview.json", directory / "data_overview.json")
         case_tree = {**tree, "planning": manifest["revisions"][revision]["planner"]}
         for parent_id in PLANNER_CASES:
-            print(f"[{revision}] planner {parent_id}", flush=True)
-            _copy_planner_context(source, directory, case_tree, parent_id)
-            failure = None
-            try:
-                planning.ensure_plan(directory, case_tree, cfg, parent_id, plan_client)
-            except planning.PlanningError as exc:
-                failure = str(exc)
-            path = directory / "nodes" / parent_id / "planning"
-            packet = read_json(path / "plan.json")
-            attempts = [
-                read_json(path / entry["directory"] / "result.json")
-                for entry in packet["attempts"]
-            ]
-            infrastructure_failed |= bool(
-                attempts and attempts[-1]["status"] == "TRANSPORT_ERROR"
-            )
-            atomic_write_json(
-                path / "comparison.json",
-                {
-                    "status": packet["status"],
-                    "attempts": attempts,
-                    "error": failure,
-                    "directions": packet["directions"],
-                },
+            infrastructure_failed |= _replay_planner_case(
+                source, directory, case_tree, parent_id, cfg, plan_client
             )
         for node_id, (case_source, node) in generator_cases.items():
             print(f"[{revision}] generator {node_id}", flush=True)
@@ -278,7 +437,7 @@ def replay(
     return not infrastructure_failed
 
 
-def _mini_summary(directory, revision):
+def _mini_summary(directory, revision, *, planner_only=False):
     if not (directory / "tree.json").exists():
         return {"status": "NOT_RUN", "expected_nodes": 7, "nodes": 0}
     tree = read_json(directory / "tree.json")
@@ -336,16 +495,22 @@ def _mini_summary(directory, revision):
         if path.parent.name not in complete_ids:
             generation_usage.append(RequestUsage.from_record(read_json(path)))
     maes = [entry["mae"] for entry in candidates if entry["status"] == "PASS"]
+    condition = {
+        "task": tree["task"],
+        "generator": tree["generator"],
+        "planner": tree["planning"]["settings"],
+        "data_overview_sha256": tree["prompt"]["data_overview_sha256"],
+    }
+    if planner_only:
+        overview = read_json(directory / tree["prompt"]["data_overview_path"])
+        overview.pop(TARGET_LAG_COUNTS, None)
+        condition["data_overview_sha256"] = planning.canonical_hash(overview)
+        condition["generator_template_sha256"] = tree["prompt"]["template_sha256"]
     return {
         "status": tree["pilot_status"],
         "expected_nodes": 7,
         "nodes": len(tree["nodes"]),
-        "condition": {
-            "task": tree["task"],
-            "generator": tree["generator"],
-            "planner": tree["planning"]["settings"],
-            "data_overview_sha256": tree["prompt"]["data_overview_sha256"],
-        },
+        "condition": condition,
         "first_pass_plans": sum(plan["first_pass"] for plan in plans),
         "completed_plans": sum(plan["status"] == "PASS" for plan in plans),
         "plans": plans,
@@ -378,11 +543,20 @@ def mini_directory(runs, revision, revisions=REVISIONS):
 
 def _fixed_rows(output, revisions):
     rows = []
-    generator_cases = GENERATOR_CASES + ((TREND_CASE,) if _followup(revisions) else ())
-    for kind, cases in (("planner", PLANNER_CASES), ("generator", generator_cases)):
+    planner_only = revisions in PLANNER_ONLY_PAIRS
+    if planner_only:
+        groups = (("planner", (*FLEXIBLE_MINI_CASES, FLEXIBLE_REPAIR_CASE)),)
+    else:
+        generator_cases = GENERATOR_CASES + (
+            (TREND_CASE,) if _followup(revisions) else ()
+        )
+        groups = (("planner", PLANNER_CASES), ("generator", generator_cases))
+    for kind, cases in groups:
         for node in cases:
             for revision in revisions:
                 case = output / "fixed" / revision
+                if planner_only:
+                    case /= node
                 relative = (
                     f"nodes/{node}/planning"
                     if kind == "planner"
@@ -467,6 +641,7 @@ def write_report(output=None, runs=RUNS, revisions=REVISIONS):
         raise ValueError("unsupported report revision pair")
     output = output or REPORT_OUTPUTS[revisions]
     flexible = revisions == FLEXIBLE_REVISIONS
+    planner_only = revisions in PLANNER_ONLY_PAIRS
     followup = revisions == FOLLOWUP_REVISIONS
     manifest_path = output / "fixed/manifest.json"
     if manifest_path.exists() and set(read_json(manifest_path)["revisions"]) != set(
@@ -476,7 +651,11 @@ def write_report(output=None, runs=RUNS, revisions=REVISIONS):
     output.mkdir(parents=True, exist_ok=True)
     fixed = [] if flexible else _fixed_rows(output, revisions)
     minis = {
-        revision: _mini_summary(mini_directory(runs, revision, revisions), revision)
+        revision: _mini_summary(
+            mini_directory(runs, revision, revisions),
+            revision,
+            planner_only=planner_only,
+        )
         for revision in revisions
     }
     first, second = minis.values()
@@ -497,9 +676,24 @@ def write_report(output=None, runs=RUNS, revisions=REVISIONS):
             "Для этого сравнения генерируется одно новое дерево.",
         ]
     else:
+        if planner_only:
+            conditions = (
+                "Для обеих редакций используется одна сводка лагов. Ответы flexible-v2 взяты из предыдущего прогона."
+                if revisions == FLEXIBLE_V3_REVISIONS
+                else "Редакция flexible-v2 также получает сводку лагов. Контроль для мини-дерева — сохранённое дерево flexible-mini-001."
+            )
+            lines += [
+                "",
+                "Фиксированные случаи сравнивают два промпта планировщика на одних и тех же родителях. "
+                + conditions,
+            ]
         lines += ["", "## Фиксированные примеры"]
         for kind, title in (("planner", "Планировщик"), ("generator", "Генератор")):
+            if planner_only and kind == "generator":
+                continue
             headers = ["Узел", "Редакция", "Статус", "Завершение"]
+            if planner_only:
+                headers.append("Попытки")
             if kind == "generator":
                 headers.extend(("MAE", "Как baseline"))
             headers.append("Оценка")
@@ -524,6 +718,8 @@ def write_report(output=None, runs=RUNS, revisions=REVISIONS):
                 )
                 revision, node = row["revision"], row["node"]
                 cells = [node, revision, row["status"], finish or "—"]
+                if planner_only:
+                    cells.append(str(len(attempts)))
                 if kind == "generator":
                     baseline = {True: "Да", False: "Нет"}.get(
                         row.get("matches_baseline"), "—"
@@ -532,6 +728,30 @@ def write_report(output=None, runs=RUNS, revisions=REVISIONS):
                 cells.append(reviews.get(("fixed", revision, kind, node)) or "—")
                 lines.append(_table_row(cells))
                 fixed_resources.append((node, revision, usage))
+    if planner_only:
+        treatment_revision = revisions[1]
+        treatment = [row for row in fixed if row["revision"] == treatment_revision]
+        if any(row["status"] not in {"PASS", "NOT_RUN"} for row in treatment):
+            readiness = "Требуется доработка или завершение повторного запуска"
+        elif any(row["status"] == "NOT_RUN" for row in treatment):
+            readiness = "Ожидает прогона фиксированных случаев"
+        else:
+            verdicts = [
+                reviews[("fixed", treatment_revision, "planner", row["node"])]
+                for row in treatment
+            ]
+            if "fail" in verdicts:
+                readiness = "Ручная проверка не пройдена"
+            elif all(verdict == "pass" for verdict in verdicts):
+                readiness = "Готово к ручному запуску"
+            else:
+                readiness = "Ожидает ручной проверки"
+        lines += [
+            "",
+            f"**Готовность к мини-дереву.** {readiness}.",
+            "Для `n000` проверьте различие поведения двух направлений на допустимых входах. "
+            "Для `n023` проверьте устранение причины ошибки с сохранением задуманного метода.",
+        ]
     if followup:
         lines += [
             "",
@@ -647,7 +867,7 @@ def write_report(output=None, runs=RUNS, revisions=REVISIONS):
             header,
             "|---|---:|---:|",
         ]
-        if flexible:
+        if flexible or planner_only:
             lines.append(
                 _table_row(
                     [
@@ -686,7 +906,7 @@ def write_report(output=None, runs=RUNS, revisions=REVISIONS):
         "Одна пара мини-деревьев даёт предварительный результат.",
         "",
     ]
-    if flexible:
+    if flexible or planner_only:
         lines += [
             "В notes для пакета укажите механизм каждого направления и его связь "
             "с родителем (развитие, смена подхода или ремонт). Для кандидата "
@@ -715,13 +935,12 @@ def main():
         )
     args = parser.parse_args()
     revisions = tuple(args.revisions)
-    if args.command == "replay":
-        try:
-            _followup(revisions)
-        except ValueError as exc:
-            parser.error(str(exc))
     if revisions not in REPORT_OUTPUTS:
-        parser.error("choose current revised, revised revised-v2 or revised flexible")
+        parser.error(
+            "choose one of: " + ", ".join(" ".join(pair) for pair in REPORT_OUTPUTS)
+        )
+    if args.command == "replay" and revisions == FLEXIBLE_REVISIONS:
+        parser.error("revised flexible is available only in the report command")
     output = args.output or REPORT_OUTPUTS[revisions]
     if args.command == "replay":
         config = load_stage2_config(

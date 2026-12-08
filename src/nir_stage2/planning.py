@@ -8,12 +8,13 @@ import time
 from dataclasses import asdict, replace
 from pathlib import Path
 
-from .config import PlannerSettings
+from .config import CONTROL_CASE_REVISION, PlannerSettings
 from .planner_prompts import (
     PLANNER_INSTRUCTIONS,
     SUPPORTED_PLANNER_INSTRUCTIONS,
     build_planner_prompt,
 )
+from .prompts import CONTROL_CASES
 from .resources import RequestUsage, resource_groups
 from .tree import (
     atomic_write_json,
@@ -50,7 +51,37 @@ def write_text(path: Path, text: str):
     temporary.replace(path)
 
 
-def parse_directions(content: str | None, *, count: int, parent_id: str) -> list[dict]:
+def _validate_control_check(check, cases):
+    if not isinstance(check, dict) or set(check) != {
+        "case_id",
+        "observation_dates",
+        "expected",
+    }:
+        raise ValueError("invalid direction check fields")
+    case_id = check["case_id"]
+    if not isinstance(case_id, str) or case_id not in cases:
+        raise ValueError("unknown forecast check case")
+    dates = check["observation_dates"]
+    if (
+        not isinstance(dates, list)
+        or not 1 <= len(dates) <= 3
+        or any(not isinstance(d, str) for d in dates)
+    ):
+        raise ValueError("check requires one to three observation dates")
+    case = cases[case_id]
+    available = {row["date"] for row in case["recent_rows"] + case["calendar_rows"]}
+    if len(set(dates)) != len(dates) or not set(dates) <= available:
+        raise ValueError(
+            "check must reference distinct observation dates shown in the released case"
+        )
+    expected = check["expected"]
+    if not isinstance(expected, str) or not expected.strip() or len(expected) > 400:
+        raise ValueError("invalid check expectation")
+
+
+def parse_directions(
+    content: str | None, *, count: int, parent_id: str, cases: dict | None = None
+) -> list[dict]:
     if not content or not content.strip():
         raise ValueError(
             "reasoning_budget_exhausted: planner returned no final content"
@@ -80,10 +111,12 @@ def parse_directions(content: str | None, *, count: int, parent_id: str) -> list
     if not isinstance(items, list) or len(items) != count:
         raise ValueError(f"planner must return exactly {count} directions")
     directions, seen = [], set()
+    fields = FIELDS | {"check"} if cases is not None else FIELDS
     for index, item in enumerate(items):
-        if not isinstance(item, dict) or set(item) != FIELDS:
+        if not isinstance(item, dict) or set(item) != fields:
             raise ValueError("invalid direction fields")
-        for key, value in item.items():
+        for key in FIELDS:
+            value = item[key]
             if (
                 not isinstance(value, str)
                 or not value.strip()
@@ -97,12 +130,14 @@ def parse_directions(content: str | None, *, count: int, parent_id: str) -> list
         if normalized in seen:
             raise ValueError("duplicate planner directions")
         seen.add(normalized)
-        directions.append(
-            {
-                "direction_id": f"{parent_id}-d{index:03d}",
-                **{key: item[key].strip() for key in sorted(FIELDS)},
-            }
-        )
+        direction = {
+            "direction_id": f"{parent_id}-d{index:03d}",
+            **{key: item[key].strip() for key in sorted(FIELDS)},
+        }
+        if cases is not None:
+            _validate_control_check(item["check"], cases)
+            direction["check"] = item["check"]
+        directions.append(direction)
     return directions
 
 
@@ -193,6 +228,12 @@ def planner_prompt(directory: Path, tree: dict, parent_id: str) -> str:
     )
 
 
+def _check_cases(directory, tree):
+    if tree.get("prompt", {}).get("revision") == CONTROL_CASE_REVISION:
+        return read_json(directory / "data_overview.json")[CONTROL_CASES]
+    return None
+
+
 def ensure_plan(
     directory: Path,
     tree: dict,
@@ -206,6 +247,7 @@ def ensure_plan(
     plan_dir = directory / "nodes" / parent_id / "planning"
     plan_path = plan_dir / "plan.json"
     prompt = planner_prompt(directory, tree, parent_id)
+    check_cases = _check_cases(directory, tree)
     context_hash = sha256_bytes(prompt.encode())
     protocol_hash = canonical_hash(tree["planning"])
     packet = (
@@ -230,7 +272,9 @@ def ensure_plan(
         return packet
     retry_reason = None
     if packet["status"] == "ERROR" and not retry:
-        if reparse_saved_plan(plan_path, packet, count=config.tree.branch_factor):
+        if reparse_saved_plan(
+            plan_path, packet, count=config.tree.branch_factor, cases=check_cases
+        ):
             validate_packet(directory, tree, parent_id)
             return packet
         if len(packet["attempts"]) == 1:
@@ -254,7 +298,9 @@ def ensure_plan(
         if retry_reason is not None:
             progress(f"[{parent_id}] planner {retry_reason}, retrying once")
 
-        result = _run_planner_attempt(plan_path, packet, prompt, config, client)
+        result = _run_planner_attempt(
+            plan_path, packet, prompt, config, client, check_cases
+        )
         if packet["status"] == "PASS":
             return packet
         retry_reason = (
@@ -282,7 +328,7 @@ def _automatic_retry_reason(result: dict) -> str | None:
 
 
 def _run_planner_attempt(
-    plan_path: Path, packet: dict, prompt: str, config, client
+    plan_path: Path, packet: dict, prompt: str, config, client, check_cases=None
 ) -> dict:
     from .generator import (
         APIRequestError,
@@ -364,7 +410,10 @@ def _run_planner_attempt(
         if raw.finish_reason not in (None, "stop"):
             raise ValueError("planner response did not finish normally")
         directions = parse_directions(
-            raw.response, count=config.tree.branch_factor, parent_id=parent_id
+            raw.response,
+            count=config.tree.branch_factor,
+            parent_id=parent_id,
+            cases=check_cases,
         )
     except ValueError as exc:
         if not raw.response or not raw.response.strip():
@@ -419,7 +468,9 @@ def _read_saved_attempt(plan_path: Path, packet: dict) -> tuple[Path, dict]:
     return attempt, read_json(attempt / "result.json")
 
 
-def reparse_saved_plan(plan_path: Path, packet: dict, *, count: int) -> bool:
+def reparse_saved_plan(
+    plan_path: Path, packet: dict, *, count: int, cases: dict | None = None
+) -> bool:
     """Recover a format-only failure locally, retaining the original validation.
 
     No response is replaced, no model request is made and no new paid attempt
@@ -437,6 +488,7 @@ def reparse_saved_plan(plan_path: Path, packet: dict, *, count: int) -> bool:
             (attempt / "response.md").read_text(encoding="utf-8"),
             count=count,
             parent_id=packet["parent_id"],
+            cases=cases,
         )
     except ValueError:
         return False
@@ -521,6 +573,7 @@ def validate_packet(directory: Path, tree: dict, parent_id: str) -> dict:
         (attempt / "response.md").read_text(encoding="utf-8"),
         count=tree["limits"]["branch_factor"],
         parent_id=parent_id,
+        cases=_check_cases(directory, tree),
     )
     if directions != packet.get("directions"):
         raise ValueError("directions do not match saved planner response")

@@ -13,6 +13,7 @@ import pytest
 
 from nir_stage0.config import ConfigError, LLMConfig
 from nir_stage2.config import (
+    CONTROL_CASE_REVISION,
     PlannerSettings,
     PromptSettings,
     Stage2Config,
@@ -20,12 +21,14 @@ from nir_stage2.config import (
     load_stage2_config,
 )
 from nir_stage2.pipeline import BASELINE_MAE, BuildInfrastructureError, build_tree
+from nir_stage2.prompts import CONTROL_CASES
 from nir_stage2 import planning
 from nir_stage2.planning import PlanningError, parse_directions
 from nir_stage2.resources import RequestUsage, resource_groups
 from nir_stage2.tree import (
     TreeValidationError,
     atomic_write_json,
+    compact_validation,
     freeze_tree,
     read_json,
     validate_tree,
@@ -527,7 +530,9 @@ def test_saved_raw_plan_survives_interrupted_parse(tmp_path, monkeypatch):
     assert len(client.plans) == 1
 
 
-@pytest.mark.parametrize("revision", ["current", "flexible"])
+@pytest.mark.parametrize(
+    "revision", ["current", "flexible", "flexible-v2", "flexible-v3"]
+)
 def test_debug_context_uses_only_own_history_and_fixed_sibling_packet(
     tmp_path, revision
 ):
@@ -554,6 +559,12 @@ def test_debug_context_uses_only_own_history_and_fixed_sibling_packet(
     assert "repair this bug" in n001_prompt and "EXECUTION_ERROR" in n001_prompt
     if revision == "flexible":
         assert "For a failed parent, propose repairs" in n001_prompt
+    if revision == "flexible-v2":
+        assert "For a failed parent, diagnose the failing operation" in n001_prompt
+    if revision == "flexible-v3":
+        assert (
+            "For a failed parent, first identify the failing operation" in n001_prompt
+        )
     history = planning.history_for_parent(directory, tree, "n001")
     assert [n["node_id"] for n in history] == ["n000", "n001"]
     assert "n002" not in n001_prompt
@@ -561,6 +572,59 @@ def test_debug_context_uses_only_own_history_and_fixed_sibling_packet(
     for entry in history:
         assert len(entry["summary"]) <= 400
     assert validate_tree(directory, repo_root=tmp_path)
+
+
+def test_root_check_cases_reject_unreleased_dates_before_generation(tmp_path):
+    class CaseClient(Client):
+        def create(self, **kwargs):
+            result = super().create(**kwargs)
+            prompt = kwargs["messages"][0]["content"]
+            if not prompt.startswith("# Planning contract"):
+                assert "# Selected forecast check input" in prompt
+                return result
+            data = json.loads(packet())
+            for direction in data["directions"]:
+                direction["check"] = {
+                    "case_id": "short_lag",
+                    "observation_dates": [
+                        "2024-11-16" if len(self.plans) == 1 else "2024-11-09"
+                    ],
+                    "expected": "Use the most recent released row.",
+                }
+            result.choices[0].message.content = json.dumps(data)
+            return result
+
+    client = CaseClient()
+    evaluator = Evaluator()
+    cfg = config(tmp_path)
+    cfg = replace(cfg, prompt=replace(cfg.prompt, revision=CONTROL_CASE_REVISION))
+    run_dir = tmp_path / "runs/mock-planned"
+    (run_dir / "nodes/n000").mkdir(parents=True)
+    baseline, _ = Evaluator()(
+        run_dir / "nodes/n000/candidate.py",
+        None,
+        image="fixture",
+        artifact_root=run_dir,
+    )
+    atomic_write_json(
+        run_dir / "nodes/n000/validation.json",
+        compact_validation(baseline),
+    )
+    tree, directory = build(tmp_path, cfg=cfg, client=client, evaluator=evaluator)
+    assert tree["summary"]["successful_candidates"] == 2
+    cases = read_json(directory / "data_overview.json")[CONTROL_CASES]
+    assert {name: case["target_lag_days"] for name, case in cases.items()} == {
+        "short_lag": 14,
+        "long_lag": 203,
+    }
+    plan = read_json(directory / "nodes/n000/planning/plan.json")
+    assert plan["attempts"][1]["retry_reason"] == "response_format"
+    assert plan["directions"][0]["check"]["observation_dates"] == ["2024-11-09"]
+    assert evaluator.calls == ["n001", "n002"]
+    assert len(client.plans) == 2 and len(client.calls) == 4
+    assert validate_tree(directory)["pilot_status"] == "PASS"
+    build(tmp_path, cfg=cfg, client=client, evaluator=evaluator)
+    assert len(client.calls) == 4
 
 
 def test_generation_error_parent_retains_direction_in_planning_history(tmp_path):

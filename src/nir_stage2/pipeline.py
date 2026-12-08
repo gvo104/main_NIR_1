@@ -15,7 +15,7 @@ from nir_stage0.llm_client import ReasoningBudgetExhaustedError, create_openai_c
 from nir_stage1.evaluate import evaluate_validation
 from nir_stage1.prepare import DATA_PATH, ROOT, load_verified_dataset
 
-from .config import Stage2Config, validate_tree_id
+from .config import CONTROL_CASE_REVISION, Stage2Config, validate_tree_id
 from .generator import (
     APIRequestError,
     GenerationFormatError,
@@ -26,6 +26,7 @@ from .generator import (
 )
 from .parallel import process_level
 from .prompts import (
+    LAG_AWARE_REVISIONS,
     build_data_overview,
     build_prompt,
     RESPONSE_CONTRACTS,
@@ -575,7 +576,11 @@ def _build_tree(
         raise BuildInfrastructureError("a frozen tree cannot be resumed")
     run_dir.mkdir(parents=True, exist_ok=True)
     dataset = load_verified_dataset(DATA_PATH)
-    data_overview = build_data_overview(dataset)
+    data_overview = build_data_overview(
+        dataset,
+        include_lag_counts=config.prompt.revision in LAG_AWARE_REVISIONS,
+        include_control_cases=config.prompt.revision == CONTROL_CASE_REVISION,
+    )
     data_overview_path = run_dir / "data_overview.json"
     if data_overview_path.exists():
         if read_json(data_overview_path) != data_overview:

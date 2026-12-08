@@ -2,25 +2,39 @@
 
 from __future__ import annotations
 
+from collections import Counter
 from collections.abc import Mapping, Sequence
-from datetime import date
+from datetime import date, timedelta
 from typing import Any
 import json
 
+from .config import CONTROL_CASE_REVISION
 from .prompt_files import load_prompt
 
 TASK_CONTRACT = load_prompt("task.md")
 RESPONSE_CONTRACT = load_prompt("generator.md")
+FLEXIBLE_RESPONSE_CONTRACT = load_prompt("generator_flexible.md")
+TARGET_LAG_COUNTS = "validation_target_lag_counts"
+LAG_AWARE_REVISIONS = ("flexible-v2", "flexible-v3", CONTROL_CASE_REVISION)
+CONTROL_CASES = "forecast_check_cases"
 RESPONSE_CONTRACTS = {
     "current": RESPONSE_CONTRACT,
     "revised": load_prompt("generator_revised.md"),
     "revised-v2": load_prompt("generator_revised_v2.md"),
-    "flexible": load_prompt("generator_flexible.md"),
+    "flexible": FLEXIBLE_RESPONSE_CONTRACT,
+    "flexible-v2": FLEXIBLE_RESPONSE_CONTRACT,
+    "flexible-v3": FLEXIBLE_RESPONSE_CONTRACT,
+    CONTROL_CASE_REVISION: FLEXIBLE_RESPONSE_CONTRACT,
 }
 LEGACY_RESPONSE_CONTRACT = load_prompt("legacy/generator.md")
 
 
-def build_data_overview(dataset: Any) -> dict[str, Any]:
+def build_data_overview(
+    dataset: Any,
+    *,
+    include_lag_counts: bool = False,
+    include_control_cases: bool = False,
+) -> dict[str, Any]:
     """Build a deterministic preview from released inputs without validation truth."""
 
     folds = dataset.folds("validation")
@@ -40,7 +54,7 @@ def build_data_overview(dataset: Any) -> dict[str, Any]:
     def row(value: tuple[date, int]) -> dict[str, str | int]:
         return {"date": value[0].isoformat(), "admissions": value[1]}
 
-    return {
+    overview = {
         "source": "first validation origin; released history only",
         "columns": {"date": "Saturday date", "admissions": "nonnegative integer"},
         "first_origin": {
@@ -58,6 +72,36 @@ def build_data_overview(dataset: Any) -> dict[str, Any]:
         "validation_history_rows_max": max(len(fold.history) for fold in folds),
         "maximum_target_to_last_observation_lag_days": max(target_lags),
     }
+    if include_lag_counts:
+        overview[TARGET_LAG_COUNTS] = [
+            {"days": days, "weeks": weeks}
+            for days, weeks in sorted(Counter(target_lags).items())
+        ]
+    if include_control_cases:
+        cases = {}
+        for case_id, lag in (
+            ("short_lag", min(target_lags)),
+            ("long_lag", max(target_lags)),
+        ):
+            fold = folds[target_lags.index(lag)]
+            last_date = fold.history[-1][0]
+            rows = dict(fold.history)
+            anchor_dates = (
+                fold.target_end_date - timedelta(weeks=52),
+                last_date - timedelta(weeks=52),
+            )
+            cases[case_id] = {
+                "issue_date": fold.issue_date.isoformat(),
+                "target_end_date": fold.target_end_date.isoformat(),
+                "target_lag_days": lag,
+                "history_rows": len(rows),
+                "recent_rows": [row(value) for value in fold.history[-6:]],
+                "calendar_rows": [
+                    row((d, rows[d])) for d in dict.fromkeys(anchor_dates) if d in rows
+                ],
+            }
+        overview[CONTROL_CASES] = cases
+    return overview
 
 
 def render_data_overview(overview: Mapping[str, Any]) -> str:
@@ -182,6 +226,14 @@ def build_prompt(
                 _fenced_block(json.dumps(dict(direction), ensure_ascii=False), "json"),
             ]
         )
+        if CONTROL_CASES in data_overview:
+            case = data_overview[CONTROL_CASES][direction["check"]["case_id"]]
+            sections.extend(
+                (
+                    "# Selected forecast check input",
+                    _fenced_block(json.dumps(case, ensure_ascii=False), "json"),
+                )
+            )
     if operator == "improve":
         mae = parent_validation.get("mae")
         successes = parent_validation.get("successful_weeks")
