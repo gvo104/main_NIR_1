@@ -145,8 +145,9 @@ class Evaluator:
         if nid != "n000":
             tree_dir = program.parents[2]
             tree = read_json(tree_dir / "tree.json")
-            order = tree["node_order"].index(nid)
-            parent_id = f"n{(order-1)//2:03d}"
+            parent_id = next(
+                node["node_id"] for node in tree["nodes"] if nid in node["children"]
+            )
             assert (
                 read_json(tree_dir / "nodes" / parent_id / "planning/plan.json")[
                     "status"
@@ -716,7 +717,7 @@ class ExpertClient(Client):
         if failure is not None:
             choice.finish_reason, choice.message.content = failure
             return result
-        payload = json.loads(packet())
+        payload = json.loads(packet(int(re.search(r"K = (\d+)", prompt)[1])))
         if "Complete released history for short_lag" in prompt:
             payload["data_analysis"] = "Analyze the available history."
         for direction in payload["directions"]:
@@ -727,6 +728,52 @@ class ExpertClient(Client):
             }
         choice.message.content = json.dumps(payload)
         return result
+
+
+def test_full_root_analysis_profile_replays_wide_root_with_recorded_costs(tmp_path):
+    class CostClient(ExpertClient):
+        def create(self, **kwargs):
+            result = super().create(**kwargs)
+            prompt = kwargs["messages"][0]["content"]
+            if not prompt.startswith("# Planning contract"):
+                result.usage.cost = 0.125
+            return result
+
+    env = tmp_path / ".env"
+    env.write_text(
+        "router_ai_token=fixture-private-key\nrouter_ai_adress=https://fixture.invalid/api/v1\n"
+    )
+    cfg = load_stage2_config(
+        env_file=env,
+        settings_file=ROOT / "config/stage2/prompt-root-analysis-full.toml",
+        repo_root=tmp_path,
+    )
+    client = CostClient(
+        lambda number, _: ("length", '{"directions":') if number <= 2 else None
+    )
+    tree, directory = build(tmp_path, cfg=cfg, client=client)
+    assert cfg.tree.maximum_nodes == len(tree["nodes"]) == 94
+    assert tree["nodes"][0]["children"] == ["n001", "n002", "n003"]
+    assert tree["nodes"][1]["children"] == ["n004", "n005"]
+    root = read_json(directory / "nodes/n000/planning/plan.json")
+    assert [attempt["trigger"] for attempt in root["attempts"]] == [
+        "initial",
+        "primary_retry",
+        "planning_failure",
+    ]
+    assert len(root["directions"]) == 3
+    assert tree["resources"]["planning"]["requests"] == 48
+    assert tree["resources"]["planning"]["cost_rub"] == 48 * 0.25
+    assert tree["resources"]["generation"]["cost_rub"] == 93 * 0.125
+    assert tree["resources"]["total"]["cost_rub_coverage"] == len(client.calls) == 141
+    assert validate_tree(directory) == tree
+    build(tmp_path, cfg=cfg, client=client)
+    assert len(client.calls) == 141
+    source = load_tree(freeze_tree(directory, destination_root=tmp_path / "frozen"))
+    assert source.root_branch_factor == 3
+    trajectory = simulate(source, make_policy("greedy"), budget=93, rng=Random(1))
+    assert trajectory["actual_budget"] == 93
+    assert trajectory["events"][-1]["resources"] == tree["resources"]
 
 
 @pytest.mark.parametrize(

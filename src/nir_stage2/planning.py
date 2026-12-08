@@ -306,9 +306,16 @@ def history_for_parent(directory: Path, tree: dict, parent_id: str) -> list[dict
     return list(reversed(history))
 
 
+def _direction_count(tree, parent_id):
+    limits = tree["limits"]
+    if parent_id == tree["root_id"] and "root_branch_factor" in limits:
+        return limits["root_branch_factor"]
+    return limits["branch_factor"]
+
+
 def planner_prompt(directory: Path, tree: dict, parent_id: str) -> str:
     overview = read_json(directory / "data_overview.json")
-    count = tree["limits"]["branch_factor"]
+    count = _direction_count(tree, parent_id)
     if _uses_root_analysis(tree, parent_id):
         return build_root_planner_prompt(
             overview=overview,
@@ -395,7 +402,7 @@ def ensure_plan(
         if reparse_saved_plan(
             plan_path,
             packet,
-            count=config.tree.branch_factor,
+            count=_direction_count(tree, parent_id),
             cases=check_cases,
             root_analysis=root_analysis,
         ):
@@ -429,6 +436,7 @@ def ensure_plan(
             config,
             client,
             check_cases,
+            count=_direction_count(tree, parent_id),
             root_analysis=root_analysis,
         )
         if packet["status"] == "PASS":
@@ -629,6 +637,7 @@ def _ensure_expert_plan(
             config,
             client,
             check_cases,
+            count=_direction_count(tree, parent_id),
             root_analysis=root_analysis,
         )
         if packet["status"] == "PASS":
@@ -647,6 +656,7 @@ def _run_planner_attempt(
     client,
     check_cases=None,
     *,
+    count,
     root_analysis=False,
 ) -> dict:
     from .generator import (
@@ -747,7 +757,7 @@ def _run_planner_attempt(
             raise ValueError("planner response did not finish normally")
         fields = _parse_plan_fields(
             raw.response,
-            count=config.tree.branch_factor,
+            count=count,
             parent_id=parent_id,
             cases=check_cases,
             root_analysis=root_analysis,
@@ -941,7 +951,7 @@ def validate_packet(directory: Path, tree: dict, parent_id: str) -> dict:
         raise ValueError("last planning response is incomplete")
     fields = _parse_plan_fields(
         (attempt / "response.md").read_text(encoding="utf-8"),
-        count=tree["limits"]["branch_factor"],
+        count=_direction_count(tree, parent_id),
         parent_id=parent_id,
         cases=_check_cases(directory, tree),
         root_analysis=_uses_root_analysis(tree, parent_id),

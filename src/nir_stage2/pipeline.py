@@ -150,6 +150,8 @@ def _initial_tree(
         "node_order": [item["node_id"] for item in schedule],
         "nodes": [],
     }
+    if config.tree.root_branch_factor is not None:
+        result["limits"]["root_branch_factor"] = config.tree.root_branch_factor
     if config.planner is not None:
         result["planning"] = planning.planner_protocol(config)
     return result
@@ -586,7 +588,11 @@ def _build_tree(
         raise BuildInfrastructureError("a frozen tree cannot be resumed")
     if not DATA_PATH.is_file() or not BASELINE_PATH.is_file():
         raise BuildInfrastructureError("stage 1 data or baseline is missing")
-    schedule = expected_schedule(config.tree.branch_factor, config.tree.max_depth)
+    schedule = expected_schedule(
+        config.tree.branch_factor,
+        config.tree.max_depth,
+        root_branch_factor=config.tree.root_branch_factor,
+    )
     if (run_dir / "tree.json").exists() and read_json(run_dir / "tree.json").get(
         "frozen"
     ):
@@ -897,8 +903,8 @@ def _build_tree(
     ]
     best_candidate_mae = min(candidate_maes, default=None)
     ready = (
-        len(first_level_vector_hashes) == config.tree.branch_factor
-        and len(vector_hashes) >= config.tree.branch_factor
+        len(first_level_vector_hashes) == config.tree.root_width
+        and len(vector_hashes) >= config.tree.root_width
         and best_candidate_mae is not None
         and best_candidate_mae < BASELINE_MAE
     )

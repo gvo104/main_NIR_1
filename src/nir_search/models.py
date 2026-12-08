@@ -23,6 +23,12 @@ class SearchState:
     nodes: tuple[ObservedNode, ...]
     branch_factor: int
     max_depth: int
+    root_branch_factor: int | None = None
+
+    def child_limit(self, node: ObservedNode) -> int:
+        if node.depth == 0 and self.root_branch_factor is not None:
+            return self.root_branch_factor
+        return self.branch_factor
 
     @property
     def eligible(self) -> tuple[ObservedNode, ...]:
@@ -30,5 +36,5 @@ class SearchState:
             node
             for node in self.nodes
             if node.depth < self.max_depth
-            and node.revealed_children < self.branch_factor
+            and node.revealed_children < self.child_limit(node)
         )

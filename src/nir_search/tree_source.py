@@ -38,6 +38,7 @@ class TreeSource:
     generation_usage: Mapping[str, tuple[RequestUsage, ...]] = field(
         default_factory=dict
     )
+    root_branch_factor: int | None = None
 
     def observation(self, node_id: str, discovery_index: int) -> ObservedNode:
         node = self.nodes[node_id]
@@ -139,6 +140,7 @@ def load_tree(path: str | Path) -> TreeSource:
         provenance,
         MappingProxyType(planning_usage),
         MappingProxyType(generation_usage),
+        root_branch_factor=tree["limits"].get("root_branch_factor"),
     )
 
 
