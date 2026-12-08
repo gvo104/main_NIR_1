@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "routerai",
+  "reasoning_api": "object",
+  "model": "qwen/qwen3.8-27b",
+  "response_model": "qwen/qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 53.184526430000915,
+  "input_tokens": 3280,
+  "output_tokens": 5603,
+  "reasoning_tokens": 4096,
+  "finish_reason": "stop",
+  "cost_rub": 1.697150648479,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n035",
+  "data_overview_sha256": "b9bbbfc2e41fda1a5d1911b70fa5a15b6389575ae9a314b15858f4b2ce0c89ab",
+  "plan": "YoY ratio trend extrapolation for weekly US influenza hospital admissions.\n\nMechanism:\n- Computes the seasonal reference S_target for the target week (target_end_date - 364 days).\n- For short-lag origins (h <= 4 weeks): computes the year-over-year ratio for each of\n  the last min(6, len(df)) observations. Each ratio is paired with its temporal distance\n  from the target (weeks_before_target). A linear trend is fitted via OLS (numpy polyfit)\n  to these (t, ratio) pairs and projected to t=0 (the target date). This captures the\n  momentum of the YoY ratio during the autumn rise phase, where the ratio itself is\n  trending upward as the current season accelerates relative to last year.\n- For long-lag origins (h > 4 weeks): falls back to pure seasonal naive (S_target).\n\nApplicability:\n- Best for origins where the last observation is within ~4 weeks of the target\n  and at least 3 observations have valid 52-week-prior references in the history.\n- During the rise phase (Oct-Nov), the linear trend extrapolation should outperform\n  a static ratio by capturing the acceleration.\n\nFallback hierarchy:\n1. If S_target not found within ±14 days, try ±28 days.\n2. If still not found, use mean of observations in the same month ± 1 month.\n3. If that subset is empty, use overall mean of all observations.\n4. If fewer than 3 valid (t, ratio) pairs, use the single most recent ratio (clipped).\n5. If 0 ratios available, fall back to pure S_target.\n\nDeviation from direction: None. Implemented as specified.",
+  "prompt_sha256": "398872eae27b324062dc3997cceaf36563eaf5c66ba75922496f51990593da1c",
+  "response_sha256": "2109d97cd84ca33ee4b84bd99118e98f97afa0e7bf59feb9353878ef03c855aa",
+  "code_sha256": "758e4971707deb9df281bceb7d1ca64a9092c906c93859e635b0b2f7c4ad22fd",
+  "direction": {
+    "direction_id": "n016-d001",
+    "hypothesis": "During the autumn rise phase, the YoY ratio itself trends upward as the current season accelerates relative to last year. A static ratio (single or averaged) underestimates the target because it does not account for the ratio's own momentum. Fitting a linear trend to the last 4–6 available YoY ratios and projecting h weeks forward captures this acceleration, improving forecasts during the rise phase (October–November origins).",
+    "implementation_instructions": "Read history.csv and task.json. Compute target_end_date and h = (target_end_date - last_obs_date).days / 7.0. Find S_target as nearest observation to (target_end_date - 364 days) within ±14 days (expand to ±28). For short-lag (h ≤ 4): iterate over the last min(6, len(df)) observations in reverse. For each, compute its 52-week-prior reference (obs_date - 364 days) via nearest-value search (±14 days). If found and ref > 0, record (weeks_before_target, ratio) where weeks_before_target = (target_end_date - obs_date).days / 7.0. If at least 3 valid (t, ratio) pairs exist, fit OLS linear regression ratio = a + b*t using NumPy polyfit. Project ratio_target = a + b * h (h is weeks from last obs to target, so t_target = h relative to last obs; equivalently use t values measured as weeks before target and project to t=0). Clip ratio_target to [0.3, 3.0]. prediction = S_target * ratio_target. If fewer than 3 valid pairs, fall back to the single most recent ratio (clipped to [0.3, 3.0]). For long-lag (h > 4): use S_target directly. Fallbacks: if S_target not found, use month-based mean then overall mean. Ensure prediction is finite and nonnegative.",
+    "rationale": "The parent uses a static ratio (mean of last 3) that assumes the current-year-to-last-year relationship is constant over the forecast horizon. In the short_lag case, recent admissions are rising sharply (287→261→548→1070→1440→2516 over 6 weeks), suggesting the ratio to last year is also increasing, so a static ratio at the last observation underestimates the target 2 weeks out.",
+    "title": "YoY ratio trend extrapolation",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2024-11-02",
+        "2024-10-26"
+      ],
+      "expected": "At least 3 valid YoY ratio pairs are available from recent observations (e.g., 2024-11-09/2023-11-11 ≈ 0.906, 2024-11-02 and 2024-10-26 with their respective references). A linear trend is fitted and projected 2 weeks forward to target_end_date 2024-11-23, yielding a ratio that reflects the upward trend in the rise phase, multiplied by S_target = 4387."
+    }
+  },
+  "direction_sha256": "e1e0dbc25548f7dc0fa026ac42024568243aa1c2d97c99f924c23c234623517a",
+  "planning_parent_id": "n016",
+  "planning_sha256": "1fa32f8e3a032c3694af6d974ea4ca11acb476a7b7b8a96b0db76584f0c9df20"
+}

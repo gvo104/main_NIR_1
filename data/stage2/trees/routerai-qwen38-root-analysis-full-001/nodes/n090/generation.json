@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "routerai",
+  "reasoning_api": "object",
+  "model": "qwen/qwen3.8-27b",
+  "response_model": "qwen/qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 45.28228390699951,
+  "input_tokens": 2924,
+  "output_tokens": 5214,
+  "reasoning_tokens": 3732,
+  "finish_reason": "stop",
+  "cost_rub": 1.573422119984,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n090",
+  "data_overview_sha256": "b9bbbfc2e41fda1a5d1911b70fa5a15b6389575ae9a314b15858f4b2ce0c89ab",
+  "plan": "Seasonal ratio with level scaling for short-lag origins, seasonal-naive for long-lag.\n\nMechanism:\n  1. Read task.json and history.csv. Parse dates and admissions.\n  2. Filter to rows with finite admissions and date <= min(issue_date, target_end_date).\n  3. Sort by date. If no rows remain, write 0.0.\n  4. Compute lag_days = (target_end_date - last_date).days.\n  5. If lag_days <= 120 (short-lag):\n     a. Find the observation in history closest to (target_end_date - 364 days) within\n        a 14-day window; call it prior_target.\n     b. For the last up-to-4 observations, find each one's prior-year counterpart\n        (date - 364d within 14 days). Compute the ratio current/prior for each pair\n        where prior > 0.\n     c. If prior_target is found AND at least one valid ratio exists:\n        scale_factor = mean(valid ratios); pred = prior_target * scale_factor.\n     d. Fallback: if no prior_target found or no valid ratios, use damped momentum:\n        last + 0.5*(last - prev).\n  6. If lag_days > 120: use seasonal-naive (nearest to target-364d within 14 days,\n     else last_val).\n  7. Clamp to >= 0, ensure finite, write round(pred, 2).\n\nRationale:\n  The weekly seasonal shape is stable across years but the level varies. For short-lag\n  origins, anchoring to the prior-year target-week value and scaling by the average of\n  recent year-over-year ratios captures year-to-year intensity changes while preserving\n  the seasonal level. This reduces error when pure momentum over- or under-shoots the\n  expected seasonal value during rapid seasonal transitions (autumn build-up, spring decline).\n\nDeviation from parent: The parent uses damped momentum for all short-lag origins.\nThis replaces that with a seasonal-ratio approach that anchors to the prior-year\ntarget-week value and scales by the mean of recent year-over-year ratios, falling back\nto damped momentum only when the seasonal anchor or ratios are unavailable.",
+  "prompt_sha256": "14bb8a338024af765a1e5ea4d37ebd833a0ab3a2ad767d1e14dadba7c2248448",
+  "response_sha256": "48b03793c1b37d3c1d5645f9df4522838d257f7f64b1c6aaeb535b7d9e6c014c",
+  "code_sha256": "3edcfca1e51926e28311f407be718c73faf3ac9de7d35e24ccc32b071f8b41cd",
+  "direction": {
+    "direction_id": "n044-d000",
+    "hypothesis": "The weekly seasonal shape is stable across years but the level varies. For short-lag origins, anchoring to the prior-year target value and scaling by the recent-to-prior-year ratio captures year-to-year intensity changes while preserving the seasonal level, reducing error when momentum over- or under-shoots the expected seasonal value.",
+    "implementation_instructions": "1. Read task.json and history.csv. Parse dates and admissions. Filter to date <= min(issue_date, target_end_date), finite values, sort by date. 2. Compute lag_days = (target_end_date - last_date).days. 3. If lag_days <= 120 (short-lag): (a) Find the observation in history closest to (target_end_date - 364 days) within a 14-day window; call it prior_target. (b) For the last up-to-4 observations, find each one's prior-year counterpart (date - 364d within 14 days). Compute the ratio current/prior for each pair where prior > 0. (c) If at least one valid ratio exists, scale_factor = mean(valid ratios); pred = prior_target * scale_factor. (d) Fallback: if no prior_target found or no valid ratios, use parent's momentum: last + 0.5*(last - prev). 4. If lag_days > 120: use parent's seasonal-naive (nearest to target-364d within 14 days, else last_val). 5. Clamp to >= 0, ensure finite, write round(pred, 2).",
+    "rationale": "In the short_lag case, recent rows show a rapid autumn rise (287→2516 over 6 weeks) while calendar_rows show the prior-year target-week value (2023-11-25: 4387). The parent's momentum predicts ~3054, but the prior-year anchor at 4387 scaled by the recent ratio (~0.91) gives ~3975, closer to the expected seasonal level during the peak build-up phase.",
+    "title": "Seasonal ratio with level scaling for short-lag",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2023-11-25",
+        "2023-11-11"
+      ],
+      "expected": "Prior-year target found at 2023-11-25 (4387); at least one valid ratio computed (e.g., 2516/2776); prediction is positive and differs from pure momentum (3054) by entering the seasonal-ratio branch."
+    }
+  },
+  "direction_sha256": "0b1b263d716e801bebfe5f3313853af6fb839b93b95f954d123ed52db244aeb3",
+  "planning_parent_id": "n044",
+  "planning_sha256": "056068342cdfd0f9b827de82988012f2e937ca234df748272c3a22a45e8f66a4"
+}

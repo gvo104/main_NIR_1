@@ -1,0 +1,26 @@
+{
+  "directions": [
+    {
+      "title": "Damped linear trend for short-lag origins",
+      "hypothesis": "During the rising phase of flu season (common among the 28 short-lag validation origins), pure persistence under-predicts because it discards the upward momentum visible in recent observations. A damped linear trend projected one week ahead captures this momentum while the damping factor (0.7) prevents over-extrapolation during peak or declining phases where the trend would overshoot. Expected effect: reduce MAE on short-lag origins that fall in the Oct-Feb rising window by 5-15% relative to persistence, with minimal harm on flat/declining origins where the trend component is small or negative.",
+      "rationale": "The short_lag fixed input shows recent values 287, 261, 548, 1070, 1440, 2516 — a clear exponential-like rise where persistence (2516) likely under-predicts the target at 2024-11-23, while the calendar row 2023-11-25=4387 suggests the seasonal level is substantially higher. The parent discards the trend signal entirely in the short-lag branch.",
+      "implementation_instructions": "Steps: (1) Read history.csv and task.json as in parent. (2) Compute lag_days = (target_end_date - last_obs_date).days. (3) If lag_days <= 28 (short-lag branch): let n = min(6, len(df)). Extract the last n (date, admissions) pairs. If n >= 3: fit OLS linear regression y = a + b*t where t = 0, 1, ..., n-1. Compute trend_forecast = y_last + 0.7 * b (damped one-step projection). Compute persistence = y_last. Final prediction = max(0, 0.6 * persistence + 0.4 * trend_forecast). If n < 3: fall back to persistence (last observed value). (4) If lag_days > 28 (long-lag branch): keep the parent's seasonal naive + intensity scaling logic unchanged. (5) Ensure prediction is finite and nonnegative; write to ./working/prediction.json. Required inputs: ./input/history.csv, ./input/task.json. Fallback: if fewer than 3 observations exist, use the single last value. If the linear slope is NaN or infinite, use persistence.",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": ["2024-11-09", "2024-11-02", "2024-10-26"],
+        "expected": "Short-lag branch activates (lag_days=14<=28). With n=6, OLS slope b>0 (values rising), so trend_forecast > persistence=2516. Prediction = 0.6*2516 + 0.4*trend_forecast > 2516, confirming the momentum adjustment increases the forecast above pure persistence."
+      }
+    },
+    {
+      "title": "Multi-year seasonal average with intensity scaling for long-lag",
+      "hypothesis": "The parent's seasonal naive uses a single year's value (52-week prior) as the base for long-lag forecasts, which is noisy because flu seasons vary in timing and shape. Averaging the seasonal anchor across all available years (2022 and 2023 for the 83-row histories) reduces variance in the base estimate. Combined with the existing peak-to-peak intensity ratio, this should improve long-lag accuracy by providing a more stable seasonal level. Expected effect: reduce MAE on the 7 long-lag origins by 5-10% when the single-year anchor is an outlier relative to the multi-year average.",
+      "rationale": "The long_lag fixed input has 83 rows spanning 2022-10-01 to 2024-04-27, giving two full prior seasons. The calendar row 2023-11-18=3422 is the single-year anchor, but the 2022-11-19 value (available in history) provides a second reference. The parent discards this additional year of seasonal information.",
+      "implementation_instructions": "Steps: (1) Read history.csv and task.json. (2) Compute lag_days. (3) If lag_days > 28 (long-lag branch): (a) Compute seasonal_date = target_end_date - 364 days. (b) Find all observations within ±21 days of seasonal_date (call this set S_52). (c) Find all observations within ±21 days of seasonal_date - 364 days (i.e., 104 weeks prior; call this set S_104). (d) seasonal_base = mean of all admissions in S_52 ∪ S_104. If the union is empty, fall back to the parent's ±28-day search, then month-mean, then overall mean. (e) Compute current_peak = max admissions among observations with date > seasonal_date. Compute prior_peak = max admissions among observations with date in (seasonal_date - 364, seasonal_date]. (f) If both peaks exist and prior_peak > 0: intensity_ratio = clip(current_peak / prior_peak, 0.5, 2.0); prediction = seasonal_base * intensity_ratio. Else: prediction = seasonal_base. (4) If lag_days <= 28: use persistence (unchanged from parent). (5) Ensure finite nonnegative; write to ./working/prediction.json. Required inputs: ./input/history.csv, ./input/task.json. Fallback for zero denominators: if prior_peak == 0 or either peak window is empty, skip intensity scaling and use seasonal_base directly. If seasonal_base is 0, prediction = 0.",
+      "check": {
+        "case_id": "long_lag",
+        "observation_dates": ["2023-11-18", "2023-04-29", "2024-04-27"],
+        "expected": "Long-lag branch activates (lag_days=203>28). seasonal_date=2023-11-18; S_52 contains 2023-11-18 (3422). S_104 targets 2022-11-20±21d; if a 2022 Nov observation exists in the 83-row history, seasonal_base = mean(3422, val_2022) ≠ 3422, confirming multi-year averaging differs from the parent's single-year anchor."
+      }
+    }
+  ]
+}

@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "debug",
+  "provider": "routerai",
+  "reasoning_api": "object",
+  "model": "qwen/qwen3.8-27b",
+  "response_model": "qwen/qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 37.746374737000224,
+  "input_tokens": 3496,
+  "output_tokens": 4965,
+  "reasoning_tokens": 3514,
+  "finish_reason": "stop",
+  "cost_rub": 1.531014051853,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n055",
+  "data_overview_sha256": "b9bbbfc2e41fda1a5d1911b70fa5a15b6389575ae9a314b15858f4b2ce0c89ab",
+  "plan": "Ratio-scaled annual analogue for short-lag origins, with damped Holt fallback.\n\nMechanism:\n- For short-lag origins (target_lag_days <= 14 and n_rows >= 6):\n  1. Find A = observation closest to (target_end_date - 364 days) using np.searchsorted\n  2. Find B = observation closest to (last_date - 364 days) using np.searchsorted\n  3. ratio = last_observed_value / B (capped at 3.0)\n  4. prediction = ratio * A\n\n  Fallbacks:\n  - If B < 1 or A/B not found within 21 days: fall back to damped Holt\n  - If n_rows < 2: use last_value\n\n- For long-lag origins (target_lag_days > 14):\n  - If n_rows < 55: median of all values\n  - Else: annual analogue at target - 364 days (searchsorted), or median if not found\n\nDeviation from parent: Replaced pandas idxmin-based date search with numpy searchsorted\nto eliminate the pandas indexing edge case that caused the execution crash.",
+  "prompt_sha256": "75116dbd2dd20ecfdd7e50393f1393e7f93ffe821626ac183ae98c684b56e303",
+  "response_sha256": "8d0d40637b0a163aff9412cbaf97b17be2ae686c5f1e1e98d0972c731eff012b",
+  "code_sha256": "077f9c26e265204c062a8769d1414fa5766468937af35c5ac8146700beeddc21",
+  "direction": {
+    "direction_id": "n026-d001",
+    "hypothesis": "Replacing the idxmin-based date search with numpy searchsorted eliminates the pandas indexing edge case that likely caused the crash. The ratio-scaled annual analogue should outperform the parent n012 (MAE 6278) because it captures year-over-year level shifts that damped Holt cannot, especially during the 2024 season ramp-up where admissions are rising steeply.",
+    "implementation_instructions": "1. Read task.json and history.csv. Parse dates with pd.to_datetime. Sort by date.\n2. Compute: last_date, last_value, target_lag_days = (target_end_date - last_date).days, n_rows.\n3. Define helper get_closest_value(dates_array, target_ts, max_days=21):\n   - Use np.searchsorted(dates_array, target_ts) to get insertion point\n   - Check positions i-1 and i (if valid) for closest distance\n   - If min distance > max_days, return None\n   - Otherwise return the admissions value at that index\n4. For target_lag_days <= 14 and n_rows >= 6:\n   a. dates = df['date'].values (numpy datetime64 array)\n   b. vals = df['admissions'].values.astype(float)\n   c. A = get_closest_value(dates, target_end_date - pd.Timedelta(days=364), 21)\n   d. B = get_closest_value(dates, last_date - pd.Timedelta(days=364), 21)\n   e. If A is not None and B is not None and B >= 1:\n      ratio = min(last_value / B, 3.0)\n      prediction = ratio * A\n   f. Else (fallback): damped Holt on last min(10, n_rows) values, H = max(1, round(target_lag_days/7)). If n_rows < 2, use last_value.\n5. For target_lag_days > 14:\n   a. If n_rows < 55: prediction = median of vals\n   b. Else: prediction = get_closest_value(dates, target_end_date - pd.Timedelta(days=364), 21); if None, use median\n6. Final: prediction = max(0.0, float(prediction)); if not np.isfinite, use last_value.\n7. Write {\"prediction\": prediction} to ./working/prediction.json.\n\nFallback: zero denominator (B<1) triggers damped Holt. Missing analogue triggers damped Holt or median. n_rows<2 triggers last_value.",
+    "rationale": "The parent n012 (damped Holt, MAE 6278) is the best successful ancestor. The ratio-scaled analogue (n026) was intended to improve on this by scaling last year's value by the current/last-year ratio, but crashed. The short_lag case shows a clear upward trend (287→2516 over 6 weeks) where a simple level ratio against last year's comparable period should provide a better signal than trend extrapolation alone.",
+    "title": "Simplified short-lag: ratio-scaled analogue with vectorised date matching",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2024-11-02",
+        "2023-11-25"
+      ],
+      "expected": "searchsorted finds A at 2023-11-25 (4387, within 21 days of 2023-11-24) and B at 2023-11-11 (2776, within 21 days of 2023-11-10). Ratio = 2516/2776 ≈ 0.906 < 3.0. Prediction ≈ 3976. Program exits 0 with finite output."
+    }
+  },
+  "direction_sha256": "d42d9ddf0a60e4f747b1f4178ad88f89f97ad2fede8566d3b41c046286fbd00e",
+  "planning_parent_id": "n026",
+  "planning_sha256": "1a6c6678962bd2dde593b2f30b0d3729158d0934ff8f4a1a3bb955dfd3f982ac"
+}

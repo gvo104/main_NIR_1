@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "routerai",
+  "reasoning_api": "object",
+  "model": "qwen/qwen3.8-27b",
+  "response_model": "qwen/qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 42.466921256000205,
+  "input_tokens": 2755,
+  "output_tokens": 4807,
+  "reasoning_tokens": 3586,
+  "finish_reason": "stop",
+  "cost_rub": 1.4533272545935,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n007",
+  "data_overview_sha256": "b9bbbfc2e41fda1a5d1911b70fa5a15b6389575ae9a314b15858f4b2ce0c89ab",
+  "plan": "Seasonal Ratio with Recency Adjustment for weekly US influenza hospital admissions.\n\nMechanism:\n- Computes the seasonal reference for the target week (target_end_date - 364 days).\n- For short-lag origins (h <= 4 weeks): computes a ratio of the last observation\n  to its own 52-week-prior seasonal reference, clamps it to [0.5, 2.0], and\n  multiplies it by the target's seasonal reference. This captures whether the\n  current flu season is running stronger or weaker than last year at the same\n  point in the season.\n- For long-lag origins (h > 4 weeks): falls back to pure seasonal naive (S_target),\n  since the last observation is likely in a different season and the ratio is\n  uninformative.\n\nApplicability:\n- Best for origins where the last observation is within ~4 weeks of the target\n  and both the target and last observation have valid 52-week-prior references\n  in the history.\n- Handles seasonal gaps by searching ±14 days for the nearest observation to\n  the computed seasonal reference date.\n\nFallback hierarchy:\n1. If S_target not found within ±14 days, try ±28 days.\n2. If still not found, use mean of observations in the same month ± 1 month\n   as target_end_date.\n3. If that subset is empty, use overall mean of all observations.\n\nDeviation from direction: None. Implemented as specified.",
+  "prompt_sha256": "ed8d030de02698434237a34faf1e0caee018809778fad77702ed9cabbdb18c0b",
+  "response_sha256": "8173d0a3fc403292ccfd077dc192e0449feae4a6715ff7c908ec2917945907b8",
+  "code_sha256": "1ee30b0d762e7f4d60b4f57e1317127304fb047fbff8ce789282a80f3aa9eb75",
+  "direction": {
+    "direction_id": "n002-d001",
+    "hypothesis": "The ratio of recent admissions to their own 52-week-prior seasonal reference captures whether the current flu season is running stronger or weaker than last year. Multiplying the target's seasonal reference by this ratio (capped at [0.5, 2.0]) adjusts for inter-annual variation. For short-lag origins where the recent period is in the same season, this refines the pure seasonal naive. For long-lag origins where the recent period is in a different season, the ratio is unreliable, so fall back to pure seasonal naive. Expected benefit: captures the signal that the 2024-25 season is tracking ~91% of the 2023-24 season at the same point in the season.",
+    "implementation_instructions": "1. Read inputs, parse target_end_date. 2. Compute seasonal_target_date = target_end_date - 364 days. Find its value in history (search ±14 days if exact date missing). Call it S_target. 3. Get last_obs_date and last_obs_value from history. 4. Compute h = (target_end_date - last_obs_date).days / 7.0. 5. If h <= 4 (short-lag): compute seasonal_recent_date = last_obs_date - 364 days. Find its value in history (±14 days). Call it S_recent. If S_recent > 0: ratio = last_obs_value / S_recent; clamp ratio to [0.5, 2.0]; prediction = S_target * ratio. If S_recent is 0 or not found: prediction = S_target. 6. If h > 4 (long-lag): prediction = S_target (pure seasonal naive, since the recent period is in a different season and the ratio is uninformative). 7. Fallback: if S_target cannot be found (no observation within ±28 days of seasonal_target_date), use the mean of all observations in the same month ± 1 month as target_end_date. If that is empty, use overall mean. 8. Ensure finite and nonnegative. Write to ./working/prediction.json.",
+    "rationale": "In the short_lag case, the last observation (2516 on 2024-11-09) is 91% of its 52-week-prior reference (2776 on 2023-11-11), suggesting the current season is slightly weaker than last year at this point. The target's seasonal reference (4387 on 2023-11-25) adjusted by this ratio gives ~3975, a more nuanced prediction than either pure seasonal (4387) or persistence (2516). The parent's log-linear fit would extrapolate the rapid recent rise and overshoot significantly.",
+    "title": "Seasonal Ratio with Recency Adjustment",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2023-11-25",
+        "2023-11-11"
+      ],
+      "expected": "prediction is approximately 4387 * (2516/2776) ≈ 3975, within the range [3500, 4500]; the branch taken is short-lag ratio adjustment (h=2 ≤ 4)"
+    }
+  },
+  "direction_sha256": "944b80dcd5481bd4bf2fa84c8f470dc8ea127ae16036eb220ba3b9b7d40377e2",
+  "planning_parent_id": "n002",
+  "planning_sha256": "82da89d94486ea8e86f2e989f16eb02c4ce6fbf1d4053dc57f0a17e6c673f9a7"
+}

@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "routerai",
+  "reasoning_api": "object",
+  "model": "qwen/qwen3.8-27b",
+  "response_model": "qwen/qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 59.06710347800072,
+  "input_tokens": 3559,
+  "output_tokens": 6279,
+  "reasoning_tokens": 4096,
+  "finish_reason": "stop",
+  "cost_rub": 1.8965421618715,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n067",
+  "data_overview_sha256": "b9bbbfc2e41fda1a5d1911b70fa5a15b6389575ae9a314b15858f4b2ce0c89ab",
+  "plan": "Peak-ratio seasonal scaling for long-lag origins.\n\nMechanism:\n- For short-lag origins (lag_days <= 28):\n  Ratio-scaled seasonal reference: compute ratio = last_obs / mean(year-ago counterpart),\n  then forecast = ratio * mean(target's year-ago seasonal observations).\n  Fallback to persistence if no valid counterpart or target seasonal ref.\n\n- For long-lag origins (lag_days > 28):\n  1. Identify peak_recent: the most recent local maximum in admissions followed by\n     at least 4 consecutive weeks of strictly decreasing values.\n  2. Identify peak_prior: the most recent local maximum preceding peak_recent's date\n     by at least 100 days.\n  3. If both found and peak_prior > 0: season_ratio = peak_recent / peak_prior,\n     clipped to [0.5, 2.0].\n  4. Compute seasonal_ref: mean within ±14 days of (target_end_date - 364d),\n     widen to ±28, then same-month ±1, then overall mean.\n  5. forecast = seasonal_ref * season_ratio.\n  Fallback: if either peak is not identifiable (history too short, no local max\n  with sustained decline, no prior peak), use the unscaled seasonal reference.\n\nRationale: When the last observation is from the prior spring (long lag of 161-203 days),\nthe seasonal reference from a year ago may not reflect the current season's intensity.\nIf the most recent season's peak was significantly higher (or lower) than the prior\nseason's peak, the upcoming season is likely to follow that intensity trend. Scaling\nby the peak ratio captures this inter-season drift.\n\nApplicability: Best for long-lag origins where history spans at least two flu seasons\nwith clear peak-and-decline structure. For the control input (target_end_date=2024-11-16,\nlag=203), peak_recent is identified at 2024-03-23 (5911) with 5 consecutive declines,\npeak_prior is the 2022-23 season peak, and the forecast is seasonal_ref(≈3422) × ratio.",
+  "prompt_sha256": "283426fa04f5711250033f7842d520fd32cea59de90524627c3aaf5de2423cfc",
+  "response_sha256": "f40c0622ee530edce878453e0c3a0931f32b2a7d0ebb44b3dd32963fb0c3ed77",
+  "code_sha256": "884a75b20f9e64fc650d00a40351bad01d077331cf209dacb21da06ddcad5e61",
+  "direction": {
+    "direction_id": "n032-d001",
+    "hypothesis": "For long-lag origins (161–203 days), the last observation is from the prior spring. The parent uses an unscaled seasonal naive. If one season's peak is systematically higher than the previous season's peak, the next season is likely to follow that intensity trend. Scaling the seasonal reference by the ratio of the most recent complete season's peak to the prior season's peak captures this inter-season drift and should reduce MAE on the 7 long-lag origins.",
+    "implementation_instructions": "For long-lag origins (lag_days > 28):\n1. Identify the most recent complete flu season in the history: scan for the local maximum in admissions that is followed by a sustained decline (at least 4 consecutive weeks of decreasing values). Call this peak_recent and its date.\n2. Identify the prior season's peak: the local maximum in admissions preceding peak_recent's date by at least 100 days. Call this peak_prior.\n3. If both peaks found and peak_prior > 0: season_ratio = peak_recent / peak_prior. Clip season_ratio to [0.5, 2.0] to avoid extreme scaling.\n4. Compute seasonal reference as in parent: mean of observations within ±14 days of (target_end_date - 364d), widen to ±28, then same-month±1, then overall mean.\n5. forecast = seasonal_ref * season_ratio. If not finite or negative, use seasonal_ref unmodified.\nFallback: if either peak is not identifiable (e.g., history too short, no clear local max), use the parent's unscaled seasonal reference directly.\nFor short-lag origins: retain the multi-point weighted ratio approach from direction 1 (or parent's single-point ratio if direction 1 is not implemented).",
+    "rationale": "In the long_lag fixed input, the most recent season (2023-24) peaked well above 3422 (the seasonal reference at 2023-11-18), with values reaching 5911 in March 2024. The prior season (2022-23) peak is available in the 83-row history. If the 2023-24 peak exceeds the 2022-23 peak, the ratio > 1 suggests the 2024-25 season may also be elevated relative to the 2023-24 seasonal reference, justifying an upward adjustment to the naive seasonal forecast.",
+    "title": "Peak-ratio seasonal scaling for long-lag origins",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-03-23",
+        "2023-11-18",
+        "2024-04-27"
+      ],
+      "expected": "Peak_recent is identified near 2024-03-23 (value 5911 or higher in that region); peak_prior is identified in the 2022-23 season from history; season_ratio is in [0.5, 2.0]; forecast = seasonal_ref (≈3422 from 2023-11-18) × season_ratio, expected in range [1700, 6800]."
+    }
+  },
+  "direction_sha256": "66be9c9070f9f5465f499501924a5d9711863957d782e85444039987806e5a69",
+  "planning_parent_id": "n032",
+  "planning_sha256": "da136d40e441d18f984f2653e474b97e7c33777a4406c0a7439bf47ee4552b21"
+}

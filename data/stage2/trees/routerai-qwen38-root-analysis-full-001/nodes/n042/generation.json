@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "routerai",
+  "reasoning_api": "object",
+  "model": "qwen/qwen3.8-27b",
+  "response_model": "qwen/qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 35.34933381200062,
+  "input_tokens": 3427,
+  "output_tokens": 4333,
+  "reasoning_tokens": 2463,
+  "finish_reason": "stop",
+  "cost_rub": 1.3534245170875,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n042",
+  "data_overview_sha256": "b9bbbfc2e41fda1a5d1911b70fa5a15b6389575ae9a314b15858f4b2ce0c89ab",
+  "plan": "Multi-week window seasonal ratio for weekly US influenza hospital admissions.\n\nMechanism:\n  1. Read task.json and history.csv. Filter to rows with finite admissions\n     and date <= min(issue_date, target_end_date). Sort by date.\n  2. If no valid rows, write 0.0.\n  3. Compute lag_days = (target_end_date - last_date).days.\n  4. Helper nearest_value(d): find the observation closest in calendar date\n     to d, returning its value only if within 14 days, else None.\n  5. Helper window_mean(dates, values, center_date, window=2, max_gap_days=14):\n     find the `window` observations closest to center_date (within max_gap_days),\n     return their mean; if fewer than 1 found, return None.\n  6. If lag_days <= 28 (short-lag branch):\n     a. target_prior = target_end_date - 364d; ref_prior = last_date - 364d.\n     b. tp = nearest_value(dates, values, target_prior, 14).\n     c. cur_mean = window_mean(dates, values, last_date, window=2).\n     d. ref_mean = window_mean(dates, values, ref_prior, window=2).\n     e. If tp, cur_mean, ref_mean all valid and ref_mean > 0:\n        scale = clip(cur_mean / ref_mean, 0.25, 4.0); pred = tp * scale.\n     f. Else: fall back to parent's single-point ratio (last_val / rp),\n        or tp alone if rp unavailable, or last_val if tp unavailable.\n  7. If lag_days > 28 (long-lag branch):\n     pred = nearest_value(target_end_date - 364d, 14) or last_val.\n  8. Clamp >= 0, ensure finite, write round(pred, 2).\n\nRationale: Averaging over 2 weeks for both the current level and the\nprior-year reference level smooths single-week noise in the scale factor,\nyielding a more stable ratio and lower MAE on short-lag origins where one\nanomalous week can distort the single-point ratio.\n\nDeviation from parent: Replaces the single-point last_val/rp ratio with a\n2-week window mean ratio in the short-lag branch. The parent used\nlast_val / rp directly; this version uses mean(last 2 weeks) / mean(2 weeks\naround ref_prior) to reduce variance in the scale estimate.",
+  "prompt_sha256": "aa83a0d46c2f52dde186afd7195b93fea741bb8e17c22fd41ccdfe6a45264baa",
+  "response_sha256": "d3c8d136f13c7aa8bdc4da86f286033d2c578ad88e90b9b90b444a328957f9e7",
+  "code_sha256": "4c895ce8d6f18daa37617160e1b541a1ae6a138310ec70b94f8f0272e6246345",
+  "direction": {
+    "direction_id": "n020-d000",
+    "hypothesis": "Using the mean of the last 2 weeks as the current level and the mean of the 2 nearest prior-year weeks as the reference level reduces single-week noise in the scale factor, yielding a more stable ratio and lower MAE on the 28 short-lag origins where one anomalous week can distort the single-point ratio.",
+    "implementation_instructions": "1. Read task.json and history.csv as in the parent. Filter to date <= min(issue_date, target_end_date). Sort by date. 2. If no valid rows, write 0.0. 3. Compute lag_days = (target_end_date - last_date).days. 4. Helper nearest_value(dates, values, target_date, max_gap_days=14) as in parent. 5. Helper window_mean(dates, values, center_date, window=2, max_gap_days=14): find the `window` observations closest to center_date (within max_gap_days), return their mean; if fewer than 1 found return None. 6. If lag_days <= 28 (short-lag branch): a. target_prior = target_end_date - 364d; ref_prior = last_date - 364d. b. tp = nearest_value(dates, values, target_prior, 14). c. cur_mean = window_mean(dates, values, last_date, window=2). d. ref_mean = window_mean(dates, values, ref_prior, window=2). e. If tp is not None, cur_mean is not None, ref_mean is not None, ref_mean > 0: scale = clip(cur_mean / ref_mean, 0.25, 4.0); pred = tp * scale. f. Else: pred = tp if tp is not None else last_val. 7. If lag_days > 28 (long-lag branch): pred = nearest_value(dates, values, target_end_date - 364d, 14) or last_val. 8. Clamp >= 0, ensure finite, write round(pred, 2). Fallback: if window_mean returns None for either window, fall back to the parent's single-point ratio.",
+    "rationale": "In the short_lag case, the last two weeks are 1440 and 2516 (mean 1978) versus the single last value 2516. The prior-year reference 2023-11-11 is 2776; the preceding week (~2023-11-04) is in the 111-row history. Averaging over 2 weeks smooths the ratio from 2516/2776=0.906 toward a value less sensitive to one week's spike or dip.",
+    "title": "Multi-week window seasonal ratio",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2024-11-02",
+        "2023-11-25"
+      ],
+      "expected": "Prediction enters the short-lag branch (lag_days=14<=28), uses 2-week mean ratio, and yields a value in [3000, 5000]."
+    }
+  },
+  "direction_sha256": "42ed30633e3076d2e9ad6dbfcb0d046f30015791ae15afd631cc59a4c1f1415e",
+  "planning_parent_id": "n020",
+  "planning_sha256": "44e06848b92be18ce900e005ffdb0191288a7385317e2aa861a79cee382cb87f"
+}

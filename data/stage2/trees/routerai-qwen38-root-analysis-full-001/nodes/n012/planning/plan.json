@@ -1,0 +1,62 @@
+{
+  "parent_id": "n012",
+  "context_sha256": "d791b1a7c64c805a67bdc81de9e2488f76be42226436a19297b0f9001c1e0f9a",
+  "protocol_sha256": "f1d92ff700737caf8ba2cb995df7ddcaa297e6bdda38b096b72758216f744b4c",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n012-d000",
+      "hypothesis": "During flu season, the target value is better predicted by last year's value at the same calendar position scaled by the year-over-year level ratio (current/last-year at the last observed date) than by extrapolating the recent trend. This captures the known seasonal shape while accounting for seasons that are stronger or weaker than the prior year. Expected to reduce MAE on the 28 short-lag origins where the seasonal position is well-defined and the damped Holt trend extrapolation may overshoot or undershoot the seasonal peak.",
+      "implementation_instructions": "Read task.json and history.csv as in the parent. Compute target_lag_days = (target_end_date - last_date).days. For short-lag (target_lag_days <= 14 and n_rows >= 6): (1) Find the annual analogue for the target: the observation whose date is closest to target_end_date - 364 days. Call its value A. (2) Find the annual analogue for the last observed date: the observation whose date is closest to last_date - 364 days. Call its value B. (3) Compute ratio = last_observed_value / B. If B < 1, fall back to the parent's damped Holt. (4) prediction = ratio * A. (5) Clip to [0, infinity). For long-lag (target_lag_days > 14): retain the parent's logic (annual analogue at target - 364, or median if n_rows < 55). Fallbacks: if the annual-analogue search finds no observation within 21 days of the target date, fall back to damped Holt (parent's method). If B is zero or the ratio exceeds 3.0, cap the ratio at 3.0 to avoid extreme scaling from a near-zero denominator.",
+      "rationale": "The parent's damped Holt extrapolates the recent linear trend on 10 points. In the short_lag case, the last 6 values are 287, 261, 548, 1070, 1440, 2516 — a rapidly accelerating sequence. A damped Holt with H=2 will extrapolate this acceleration forward, but the actual seasonal peak (per the 2023-11-25 value of 4387) constrains how high the target can go. The ratio 2516/2776 ≈ 0.91 applied to 4387 gives ≈ 3976, which anchors to the known seasonal shape rather than an unbounded trend.",
+      "title": "Ratio-scaled annual analogue for short-lag origins",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2023-11-25",
+          "2023-11-11",
+          "2024-11-09"
+        ],
+        "expected": "The method retrieves A=4387 (2023-11-25) and B=2776 (2023-11-11) from history, computes ratio=2516/2776≈0.906, and outputs prediction≈3976. This branch is taken because target_lag_days=14 and n_rows=111>=6."
+      }
+    },
+    {
+      "direction_id": "n012-d001",
+      "hypothesis": "For long-lag origins (161-203 days ahead, targeting the next flu season), the plain annual analogue captures the seasonal position but not the year-over-year intensity shift. Scaling the annual analogue by the ratio of the current season's recent 4-week average to last year's 4-week average at the same calendar positions accounts for seasons that are materially stronger or weaker than the prior year. Expected to reduce MAE on the 7 long-lag origins where the current season's trajectory provides information about next year's intensity.",
+      "implementation_instructions": "Read task.json and history.csv as in the parent. Compute target_lag_days. For long-lag (target_lag_days > 14 and n_rows >= 55): (1) Find the annual analogue for the target: observation closest to target_end_date - 364 days. Call its value A. (2) Take the last 4 observations from history. For each, compute the corresponding date last year (date - 364 days) and find the closest observation in history. Compute the mean of these 4 last-year values; call it LY_avg. (3) Compute current_avg = mean of the last 4 observed values. (4) ratio = current_avg / LY_avg. If LY_avg < 50, fall back to the plain annual analogue A (no scaling). (5) prediction = ratio * A. (6) Clip ratio to [0.3, 3.0] to prevent extreme scaling. (7) Clip prediction to [0, infinity). For short-lag (target_lag_days <= 14): retain the parent's damped Holt logic unchanged. Fallbacks: if fewer than 4 of the last 4 observations have a matching last-year observation within 21 days, fall back to plain annual analogue A. If n_rows < 55, use median as in the parent.",
+      "rationale": "In the long_lag case, the last 6 observations (2024-03-23 through 2024-04-27) show a declining tail of the current flu season with values 5911, 5445, 4951, 3957, 2860, 2337. The calendar row 2023-04-29 shows only 909 admissions at the same calendar position last year, indicating the current season's tail is roughly 2.5x stronger than last year's. The plain annual analogue gives 3422 (2023-11-18), but if the current season is ~2.5x stronger, the next season's peak may also be elevated. A ratio adjustment would scale the analogue upward, potentially reducing error if the intensity shift persists.",
+      "title": "Seasonal-ratio adjusted annual analogue for long-lag origins",
+      "check": {
+        "case_id": "long_lag",
+        "observation_dates": [
+          "2023-04-29",
+          "2023-11-18",
+          "2024-04-27"
+        ],
+        "expected": "The method retrieves A=3422 (2023-11-18) as the annual analogue. For the last 4 observations (2024-04-06 through 2024-04-27), it finds corresponding last-year values including 2023-04-29=909 in history. The ratio current_avg/LY_avg is computed (expected > 1.0 given the strong current season), and the prediction is ratio * 3422, which exceeds the plain analogue of 3422."
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen/qwen3.8-27b",
+        "provider": "routerai",
+        "max_tokens": 8192,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "object",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "d791b1a7c64c805a67bdc81de9e2488f76be42226436a19297b0f9001c1e0f9a",
+      "response_sha256": "0a7792a340d210f2ac68535388f157c122cd399396f4cb3f69db3252b48e4086",
+      "result_sha256": "1118c7cf27089ec0f508aa35e97655db20dc6076e40aeefc62a73fcf375d97c0"
+    }
+  ]
+}

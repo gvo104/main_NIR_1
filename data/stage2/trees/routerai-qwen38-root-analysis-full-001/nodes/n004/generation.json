@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "routerai",
+  "reasoning_api": "object",
+  "model": "qwen/qwen3.8-27b",
+  "response_model": "qwen/qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 35.53469221699925,
+  "input_tokens": 2297,
+  "output_tokens": 1859,
+  "reasoning_tokens": 1201,
+  "finish_reason": "stop",
+  "cost_rub": 0.6186886382105,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n004",
+  "data_overview_sha256": "b9bbbfc2e41fda1a5d1911b70fa5a15b6389575ae9a314b15858f4b2ce0c89ab",
+  "plan": "Regime-switch forecasting for weekly US influenza hospital admissions.\n\nMechanism:\n- Short-lag regime (target_lag_days <= 14): Use persistence (last observed value).\n  Rationale: When the target is within 2 weeks of the last observation, the\n  seasonal state has not shifted significantly, making the most recent value\n  a stronger predictor than the annual analogue.\n- Long-lag regime (target_lag_days > 14): Use annual analogue (value closest\n  to target_end_date - 364 days). Rationale: When the target is far from the\n  last observation, the recent value belongs to a different season, and the\n  same-period-last-year value better captures the seasonal level.\n\nFallback: If history has fewer than 55 rows in the long-lag regime, use the\nmedian of all observations. If history has 0 rows, predict 0.0. If 1 row,\nuse that value regardless of lag.\n\nExpected MAE improvement over parent (pure annual analogue): concentrated on\nthe 28 short-lag origins where persistence should outperform a stale seasonal\nreference.",
+  "prompt_sha256": "fa2f96d7e2eab5a431eecb2a8177a90659536fdd7c71a283198feb3dbb8cc4c6",
+  "response_sha256": "5a091690dde212d9678ad04f23d7aa3a4771538c65ad2e2d1ec6f646e47293c4",
+  "code_sha256": "2450110a7776f9a127b469a5d3f3f2f91d7087b7819369a6707ef374ca54646f",
+  "direction": {
+    "direction_id": "n001-d000",
+    "hypothesis": "When target_lag_days ≤ 14 (28 of 35 origins), the most recent observation is a stronger predictor than the annual analogue because only 2 weeks separate them and the seasonal state has not shifted. When target_lag_days > 14 (7 origins), the annual analogue is preferred because the recent value belongs to a different season. Expected MAE reduction concentrated on the 28 short-lag origins with minimal change on the 7 long-lag origins.",
+    "implementation_instructions": "1. Read ./input/task.json to obtain target_end_date. Read ./input/history.csv, parse dates, sort by date. 2. Compute target_lag_days = (target_end_date - last_observed_date).days. 3. If target_lag_days <= 14: set prediction = float(last_row['admissions']). 4. Else (long-lag): if len(df) >= 55, compute target_minus_52 = target_end_date - pd.Timedelta(days=364), find the row with date closest to target_minus_52, set prediction = that row's admissions. If len(df) < 55, set prediction = float(df['admissions'].median()). 5. Clamp: prediction = max(0.0, prediction). 6. Write {'prediction': prediction} to ./working/prediction.json. Fallback: if history has 0 rows, write 0.0. If 1 row, use that row's value regardless of lag.",
+    "rationale": "The persistence baseline (n000) achieved MAE 6332.71 versus the parent's 9213.83, indicating the annual analogue is systematically hurt in the short-lag regime where the last observation is only 2 weeks before the target and the seasonal reference from 364 days prior is stale.",
+    "title": "Regime switch: persistence for short-lag, annual analogue for long-lag",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2024-11-02",
+        "2024-10-26"
+      ],
+      "expected": "prediction equals 2516.0 (the admissions value at the last available observation 2024-11-09, since target_lag_days=14 triggers the persistence branch)"
+    }
+  },
+  "direction_sha256": "137b9f6738084eb37dff9e5e55e1fb7fb6bb9caef525c1753e81fca9b48e933d",
+  "planning_parent_id": "n001",
+  "planning_sha256": "f426ea5ffd58f8a84fda6604a2028eb33370ce4f2d144018aaa4d3d2e79018f6"
+}

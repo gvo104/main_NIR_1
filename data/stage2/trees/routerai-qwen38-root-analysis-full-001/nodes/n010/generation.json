@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "routerai",
+  "reasoning_api": "object",
+  "model": "qwen/qwen3.8-27b",
+  "response_model": "qwen/qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 48.60348443899966,
+  "input_tokens": 2506,
+  "output_tokens": 4238,
+  "reasoning_tokens": 3252,
+  "finish_reason": "stop",
+  "cost_rub": 1.284844875457,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n010",
+  "data_overview_sha256": "b9bbbfc2e41fda1a5d1911b70fa5a15b6389575ae9a314b15858f4b2ce0c89ab",
+  "plan": "Trend-extrapolated short-lag forecast for weekly US influenza hospital admissions.\n\nMechanism:\n- Short-lag regime (target_lag_days <= 14): Fit a linear regression on the last\n  4 observations (or all if fewer, minimum 3) using week index (0,1,2,3) as the\n  predictor. Extrapolate to the target week index = (n_use - 1) + target_lag_days/7.\n  If the absolute slope is less than 50 admissions/week (weak trend), fall back\n  to persistence (last value). If the predicted value is negative, clip to 0.\n  Rationale: During seasonal transitions (ramp-up or decline), pure persistence\n  is biased because it ignores the recent slope. Linear extrapolation captures\n  momentum and should reduce MAE on short-lag origins with consistent trends.\n\n- Long-lag regime (target_lag_days > 14): Use annual analogue (value closest\n  to target_end_date - 364 days). If history has fewer than 55 rows, use the\n  median of all observations.\n\nFallbacks:\n- 0 rows: predict 0.0\n- 1 row: predict that value\n- Fewer than 3 rows in short-lag: use persistence\n\nExpected MAE improvement over parent: concentrated on the short-lag origins\nwhere the trend is strong (slope >= 50/week), particularly during seasonal\nramp-up or decline phases.",
+  "prompt_sha256": "0ccad8cf25301bfc403327a5b7f0fa5de6083f51240e8b04ff294da824c6e2d1",
+  "response_sha256": "7e49b77a7da5744b0cc51da4820ab6090e1bd410ca46f92c42077dbcef54cd57",
+  "code_sha256": "db044aab62ab697ee192b2183da158c9ec45b234aaa296a160ffadc813d83f6b",
+  "direction": {
+    "direction_id": "n004-d000",
+    "hypothesis": "During seasonal transitions (ramp-up or decline), pure persistence is biased because it ignores the recent slope. A linear extrapolation of the last 4 observations to target_end_date captures momentum and should reduce MAE on the 28 short-lag origins where the trend is consistent. Expected benefit: 30-80 MAE reduction on short-lag origins with strong trends.",
+    "implementation_instructions": "Read history.csv and task.json. Compute target_lag_days = (target_end_date - last_observed_date).days. If target_lag_days <= 14 (short-lag): take the last 4 observations (or all if fewer). Fit a simple linear regression of admissions vs. week_index (0,1,2,3) using numpy.polyfit. Extrapolate to the week index corresponding to target_end_date (i.e., index = 3 + target_lag_days/7). If the predicted value is negative, clip to 0. If the absolute slope is less than 50 admissions/week (weak trend), fall back to persistence (last value). If fewer than 3 rows, use persistence. If target_lag_days > 14 (long-lag): use the same annual analogue logic as the parent (value closest to target_end_date - 364 days, fallback to median if < 55 rows). Fallback for zero rows: predict 0.0. Fallback for one row: predict that value. Ensure output is finite and nonnegative.",
+    "rationale": "The short_lag case shows recent values 287, 261, 548, 1070, 1440, 2516 with a clear accelerating upward trend. Persistence gives 2516, but the linear slope over the last 4 points is approximately (2516-548)/3 ≈ 656/week, so 2 weeks ahead the extrapolation gives ~3828, which is closer to the annual analogue (4387) and likely closer to the true November peak value.",
+    "title": "Trend-extrapolated short-lag forecast",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-10-26",
+        "2024-11-02",
+        "2024-11-09"
+      ],
+      "expected": "Forecast exceeds 2516 (persistence) because the linear slope over the last 4 points is strongly positive (~656/week), yielding a value in the range 3500-4500."
+    }
+  },
+  "direction_sha256": "dd3b51fd50c0f9d05f118408040cf73d5627116bb05f13d15cc0e58ae6799005",
+  "planning_parent_id": "n004",
+  "planning_sha256": "48a4f4cfe5c2a370510adf979aa17844990ad2c4bdbadcd8af9efdabb4d7a860"
+}

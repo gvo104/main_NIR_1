@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "routerai",
+  "reasoning_api": "object",
+  "model": "qwen/qwen3.8-27b",
+  "response_model": "qwen/qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 15.748260772998037,
+  "input_tokens": 3125,
+  "output_tokens": 1722,
+  "reasoning_tokens": 485,
+  "finish_reason": "stop",
+  "cost_rub": 0.6189646126234999,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n093",
+  "data_overview_sha256": "b9bbbfc2e41fda1a5d1911b70fa5a15b6389575ae9a314b15858f4b2ce0c89ab",
+  "plan": "Heavier seasonal-anchor weight for long-lag origins in weekly US influenza\nhospital admissions forecasting.\n\nMechanism:\n  1. Read task.json and history.csv. Parse dates and admissions.\n  2. Filter to rows with finite admissions and date <= min(issue_date, target_end_date).\n  3. Sort by date. If no rows remain, write 0.0.\n  4. Compute lag_days = (target_end_date - last_date).days.\n  5. If lag_days <= 120: use persistence (pred = last_val).\n  6. If lag_days > 120: compute target_52w_ago = target_end_date - 364 days.\n     Find the observation nearest to target_52w_ago within a 14-day window.\n     If found, blend: pred = 0.75 * seasonal_anchor + 0.25 * last_val.\n     If not found, fall back to persistence (pred = last_val).\n  7. Clamp to >= 0, ensure finite, write round(pred, 2).\n\nRationale:\n  For short lags (<= 120 days), the last observation is fresh and persistence\n  is appropriate. For long lags (> 120 days), the last observation is from a\n  completely different season (e.g., April data predicting November). The\n  prior-year same-period value is the more relevant level indicator because it\n  directly captures the seasonal level for the target period. The last\n  observation, while carrying some information about overall magnitude, is a\n  noisy proxy for the target season's level. By weighting the seasonal anchor\n  at 75% and the last observation at 25%, we better reflect that the prior-year\n  same-period value is the stronger signal, reducing MAE on the 7 long-lag\n  origins (gaps 161-203 days).\n\nDeviation from parent: The parent uses a 50/50 blend of seasonal anchor and\nlast observation for long-lag origins. This implementation raises the seasonal\nanchor weight to 75% and reduces the last-observation weight to 25%, following\nplanner direction n045-d001.",
+  "prompt_sha256": "7f94af3b2476b1deb1025b252680090023d89d719fa2fcd37469721591b4bb9a",
+  "response_sha256": "bce35c5bfc33d2ccf1ad545a44465df560965de78c8197e22be31a3938af0a87",
+  "code_sha256": "d0db87393fdd61ff11a41ba8b39ac880c495b3c1fc288476ec5e0a9f5e4d6a90",
+  "direction": {
+    "direction_id": "n045-d001",
+    "hypothesis": "For the 7 long-lag origins (161-203 day gap), the last observation is from a completely different season (e.g., April data predicting November). The parent's 50/50 blend gives equal weight to this out-of-season value, diluting the seasonal anchor. Raising the seasonal-anchor weight to 75% and reducing the last-observation weight to 25% better reflects that the prior-year same-period value is the more relevant level indicator, reducing MAE on long-lag origins.",
+    "implementation_instructions": "1. Read task.json and history.csv as in parent. Filter to date <= min(issue_date, target_end_date), finite admissions, sort by date. 2. Compute lag_days = (target_end_date - last_date).days. 3. If lag_days <= 120 (short-lag branch): use persistence (pred = last_val), same as parent. 4. If lag_days > 120 (long-lag branch): compute target_52w_ago = target_end_date - 364 days. Find the observation nearest to target_52w_ago within a 14-day window (same as parent). If found, pred = 0.75 * seasonal_anchor + 0.25 * last_val. If not found, fall back to persistence (pred = last_val). 5. Fallback: if any value is non-finite or negative, use last_val clamped to 0. Write round(pred, 2) to prediction.json.",
+    "rationale": "In the long_lag fixed input, the last observation is 2337 (2024-04-27, late spring) while the seasonal anchor is 3422 (2023-11-18, same November period as target). The parent blends these 50/50 to get 2879.5. The April value is a noisy proxy for November level; the November value from last year is directly comparable. The ancestor n021 (MAE 6235.57) outperformed the parent (6276.29), suggesting the 50/50 blend introduced error on long-lag origins.",
+    "title": "Heavier seasonal-anchor weight for long-lag origins",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2023-11-18",
+        "2024-04-20"
+      ],
+      "expected": "Prediction strictly greater than 2879.5 (the parent's 50/50 blend of 3422 and 2337) because the 75/25 weighting shifts the estimate toward the seasonal anchor 3422, yielding 0.75*3422 + 0.25*2337 = 3150.75."
+    }
+  },
+  "direction_sha256": "b690286cad50f7c4e296ce39af2029ac6dac31934e860e693511c5473613fc6d",
+  "planning_parent_id": "n045",
+  "planning_sha256": "57022a094383b7ccc9789407bfe21973c50be451cf73ebefe3b1238e30cb3f94"
+}

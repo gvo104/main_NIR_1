@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "routerai",
+  "reasoning_api": "object",
+  "model": "qwen/qwen3.8-27b",
+  "response_model": "qwen/qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 44.0640767090008,
+  "input_tokens": 3711,
+  "output_tokens": 5416,
+  "reasoning_tokens": 3475,
+  "finish_reason": "stop",
+  "cost_rub": 1.6653675952485,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n068",
+  "data_overview_sha256": "b9bbbfc2e41fda1a5d1911b70fa5a15b6389575ae9a314b15858f4b2ce0c89ab",
+  "plan": "Seasonal ratio with YoY intensity adjustment.\n\nMechanism:\n- For short-lag origins (lag_days <= 28):\n  1. Compute seasonal_date = target_end_date - 364 days.\n  2. Find target_seasonal_ref: mean of admissions within ±14 days of seasonal_date;\n     if none, ±28 days; if none, None.\n  3. Compute YoY ratios: for the last K=min(4, len(df)) observations, find the\n     observation closest in date to (obs_date - 364 days) within ±7 days.\n     If found and its value > 0, ratio_i = obs_value / seasonal_value.\n     Collect all valid ratios.\n  4. If at least 2 valid ratios exist: avg_ratio = mean(ratios).\n     If target_seasonal_ref is not None: prediction = target_seasonal_ref * avg_ratio.\n     Else: prediction = last_obs * avg_ratio.\n  5. If fewer than 2 valid ratios: fall back to target_seasonal_ref if available,\n     else last_obs.\n  6. Clamp prediction to [0, max(target_seasonal_ref * 2.5, last_obs * 3.0)]\n     if target_seasonal_ref exists, else [0, last_obs * 3.0].\n\n- For long-lag origins (lag_days > 28): retains parent's smoothed seasonal\n  reference logic (±14 days mean, ±28 days fallback, same-month ±1 month fallback,\n  overall mean fallback).\n\nFallbacks:\n- If history is empty, prediction=0.\n- If any computation yields NaN or non-finite, use last_obs.\n- Ensure prediction is finite and nonnegative before writing.\n\nRationale: The ratio of recent observations to their 52-week-prior counterparts\ncaptures the year-over-year intensity of the current flu season relative to last\nyear. Multiplying the target's smoothed seasonal reference by this ratio adjusts\nthe seasonal level for a stronger or weaker season. This is bounded by observed\ndata rather than an extrapolated slope, making it more robust when the season's\ntrajectory is non-exponential (e.g., decelerating rise or early peak).\n\nControl check (n068):\n- target_end_date=2024-11-23, last_obs=2024-11-09, lag_days=14 (short-lag).\n- seasonal_date=2023-11-24. Within ±14 days: 2023-11-25(4387), 2023-11-11(2776).\n  target_seasonal_ref = 3581.5.\n- K=4, last 4 obs: 2024-10-19(548), 2024-10-26(1070), 2024-11-02(1440), 2024-11-09(2516).\n- For 2024-11-09: seasonal_target=2023-11-09, closest within ±7 is 2023-11-11(2776).\n  ratio=2516/2776≈0.906.\n- With ≥2 valid ratios, prediction = 3581.5 * avg_ratio, expected in [2500, 4500]. ✓",
+  "prompt_sha256": "92ddecd4a7905ffde80c93108b862215f26c75ac5fd301bfebc7b579b09551d3",
+  "response_sha256": "469accd81903c587d316653ee204bf9674b8829be985e44966d596df77833395",
+  "code_sha256": "2baa156fbe66b405d65b77906f85bca2f68b6ed495a2d18fe8876f0af1881ca2",
+  "direction": {
+    "direction_id": "n033-d000",
+    "hypothesis": "The ratio of recent observations to their 52-week-prior counterparts captures the year-over-year intensity of the current flu season relative to last year. Multiplying the target's smoothed seasonal reference by this ratio adjusts the seasonal level for a stronger or weaker season. Expected to outperform the parent's log-linear trend when the season's trajectory is non-exponential (e.g., decelerating rise or early peak), because the ratio is bounded by observed data rather than an extrapolated slope.",
+    "implementation_instructions": "Read history.csv and task.json. Compute lag_days = (target_end_date - last_obs_date).days.\n\nFor short-lag (lag_days <= 28):\n1. Compute seasonal_date = target_end_date - 364 days.\n2. Find target_seasonal_ref: mean of admissions within ±14 days of seasonal_date; if none, ±28 days; if none, None.\n3. Compute YoY ratios: for the last K=min(4, len(df)) observations, find the observation closest in date to (obs_date - 364 days) within ±7 days. If found and its value > 0, ratio_i = obs_value / seasonal_value. Collect all valid ratios.\n4. If at least 2 valid ratios exist: avg_ratio = mean(ratios). If target_seasonal_ref is not None: prediction = target_seasonal_ref * avg_ratio. Else: prediction = last_obs * avg_ratio.\n5. If fewer than 2 valid ratios: fall back to target_seasonal_ref if available, else last_obs.\n6. Clamp prediction to [0, max(target_seasonal_ref * 2.5, last_obs * 3.0)] if target_seasonal_ref exists, else [0, last_obs * 3.0].\n\nFor long-lag (lag_days > 28): retain parent's smoothed seasonal reference logic unchanged (±14 days mean, ±28 days fallback, same-month ±1 month fallback, overall mean fallback).\n\nFallbacks: if history is empty, prediction=0. If any computation yields NaN or non-finite, use last_obs. Ensure prediction is finite and nonnegative before writing.",
+    "rationale": "The parent's bounded log-linear trend (MAE 6286.51) slightly underperforms pure smoothed seasonal persistence (n015, MAE 6260.6), suggesting the trend extrapolation adds noise. The seasonal ratio uses the same seasonal reference but adjusts it with empirically observed YoY change rather than a fitted slope, providing a different and more robust signal.",
+    "title": "Seasonal ratio with YoY intensity adjustment",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2024-11-02",
+        "2024-10-26"
+      ],
+      "expected": "The seasonal reference is mean(4387, 2776)=3581.5 (from 2023-11-25 and 2023-11-11). The ratio for 2024-11-09 vs 2023-11-11 is 2516/2776≈0.906. With at least 2 valid ratios, the forecast equals target_seasonal_ref × avg_ratio, which should fall between 2500 and 4500 (between last_obs and seasonal_ref×1.25)."
+    }
+  },
+  "direction_sha256": "f74fbdc86a022e9d3ed89a3cc35288531c6b95a7e574b865712cd6c2f628f618",
+  "planning_parent_id": "n033",
+  "planning_sha256": "6f0dcee44d2d9a3d49aba0677007ed466411d15b9180e88c8df16495b8e31edc"
+}

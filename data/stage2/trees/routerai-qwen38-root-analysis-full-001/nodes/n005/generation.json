@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "routerai",
+  "reasoning_api": "object",
+  "model": "qwen/qwen3.8-27b",
+  "response_model": "qwen/qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 36.805550251998284,
+  "input_tokens": 2348,
+  "output_tokens": 3517,
+  "reasoning_tokens": 2681,
+  "finish_reason": "stop",
+  "cost_rub": 1.078599997475,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n005",
+  "data_overview_sha256": "b9bbbfc2e41fda1a5d1911b70fa5a15b6389575ae9a314b15858f4b2ce0c89ab",
+  "plan": "Short-term linear trend extrapolation for short-lag origins, with annual analogue\nfallback for long-lag origins.\n\nMechanism:\n- For short-lag origins (target_lag_days <= 14 and len(df) >= 4): Fit an OLS\n  linear trend to the last min(6, len(df)) observations and extrapolate to the\n  target date. This captures accelerating momentum during flu season ramp-up.\n- For long-lag origins (target_lag_days > 14): Use the annual analogue (closest\n  observation to target_end_date - 364 days).\n- Fallbacks: If len(df) < 4, use last observed value. If fitted slope is negative,\n  fall back to last observed value (avoid extrapolating a decrease into an\n  uncertain future).\n\nApplicability: The linear trend is most useful during the rising phase of flu\nseason where weekly admissions show clear positive momentum. The annual analogue\nserves as a robust fallback when recent data is stale.\n\nDeviation from plan: None material. The implementation follows the plan exactly.",
+  "prompt_sha256": "61e35edb190f6405358419f3a0347db2778c9bc1ebccb01ada56e2223519f641",
+  "response_sha256": "d1c32c0152edfdac4fbfe2bd7f322de942c4526212c2d7cba1b359069ad1195e",
+  "code_sha256": "86e51a9ca9a19be87bbd8c04831aa184bf2484fade4d2411a1c041f26be41f14",
+  "direction": {
+    "direction_id": "n001-d001",
+    "hypothesis": "During the flu season ramp-up, weekly admissions follow an accelerating upward trend. Fitting an ordinary least-squares linear trend to the last 4–6 observations and extrapolating to the target date captures this momentum, producing a forecast above the last observed value. This should reduce MAE on short-lag origins in the rising phase of the season compared to both pure persistence and the annual analogue, because it uses the trajectory shape that both discard.",
+    "implementation_instructions": "1. Read ./input/task.json and ./input/history.csv; sort by date. 2. Compute target_lag_days = (target_end_date - last_date).days. 3. If target_lag_days <= 14 and len(df) >= 4: take the last min(6, len(df)) rows. Let x = 0,1,...,n-1 (integer week indices) and y = corresponding admissions. Fit y = a + b*x via numpy.polyfit(x, y, 1). Compute x_target = n-1 + round(target_lag_days / 7). prediction = a + b * x_target. If prediction < 0, set prediction = 0.0. 4. If target_lag_days > 14: use the parent's annual-analogue logic (closest date to target_end_date - 364; fallback to median if fewer than 55 rows). 5. Fallback: if len(df) < 4, use the last observed value. If the fitted slope b < 0 (declining trend), fall back to the last observed value to avoid extrapolating a decrease into a potentially still-declining future. 6. Write {'prediction': prediction} to ./working/prediction.json.",
+    "rationale": "In the short_lag fixed input, the last six observations (287, 261, 548, 1070, 1440, 2516) show a clear positive and accelerating trend, indicating the system is in a growth phase where the next value is expected to exceed the last observed value of 2516.",
+    "title": "Short-term linear trend extrapolation for short-lag origins",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-10-26",
+        "2024-11-02",
+        "2024-11-09"
+      ],
+      "expected": "prediction is strictly greater than 2516.0 because the OLS slope over the last 6 observations is positive (~434/week) and extrapolation 2 weeks forward yields approximately 2975"
+    }
+  },
+  "direction_sha256": "781f29558799c72a03cc16717ed5b6f967b6e74864ec770c28902778cbfaa5e7",
+  "planning_parent_id": "n001",
+  "planning_sha256": "f426ea5ffd58f8a84fda6604a2028eb33370ce4f2d144018aaa4d3d2e79018f6"
+}

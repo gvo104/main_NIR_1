@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "routerai",
+  "reasoning_api": "object",
+  "model": "qwen/qwen3.8-27b",
+  "response_model": "qwen/qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 42.74735148000036,
+  "input_tokens": 3218,
+  "output_tokens": 5722,
+  "reasoning_tokens": 4096,
+  "finish_reason": "stop",
+  "cost_rub": 1.727139868025,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n053",
+  "data_overview_sha256": "b9bbbfc2e41fda1a5d1911b70fa5a15b6389575ae9a314b15858f4b2ce0c89ab",
+  "plan": "Long-lag shrink-clipped peak ratio for weekly US influenza hospital admissions.\n\nMechanism:\n- Short-lag regime (target_lag_days <= 14): Use persistence (last observed value).\n- Long-lag regime (target_lag_days > 14):\n  1. Find the target's annual analogue: row closest to target_end_date - 364 days\n     within 7 days -> A. If no such row, use median fallback (last 52 if n>=52, else all).\n  2. Define last_season window: A_date <= date <= min(last_date, A_date + 210 days).\n  3. Define prev_season window: A_date - 364d <= date <= min(last_date - 364d, A_date - 1d).\n  4. peak_last = max admissions in last_season; peak_prev = max admissions in prev_season.\n  5. If peak_last > 0 and peak_prev > 0 and A > 0:\n     R = clip(peak_last / peak_prev, 0.5, 2.0)\n     prediction = A * (0.5 + 0.5 * R)\n     The 0.5+0.5*R shrinkage pulls the prediction toward the annual analogue A,\n     reducing over-scaling from noisy low-denominator peak ratios.\n  6. If A <= 0 or A missing: median of last 52 values if n_rows >= 52 else median of all.\n  7. If peak prerequisites fail (either peak <= 0): prediction = A if A > 0 else median fallback.\n- For n_rows < 55 in long-lag: use A if found and > 0, else median of all values.\n- Zero rows: 0.0. One row: that value.\n\nDeviation from parent: Replaces the full-season median-of-ratios approach with a\nshrink-clipped peak ratio (peak_last/peak_prev clipped to [0.5, 2.0]), combined\nwith a (0.5 + 0.5*R) shrinkage factor toward the annual analogue A. This provides\na more stable intensity signal than the parent's median of all weekly ratios,\nremoving over-scaling and low-denominator ratio noise on the seven long-lag origins\nwhile preserving the annual analogue anchor.",
+  "prompt_sha256": "221cc78cb2e2119bb0216d67077511803877d90b2434af68283162112e52209f",
+  "response_sha256": "4b05a3acd17e2f402e83b04eca2545969dba1fdf1ee8e053ea56c4a53f266252",
+  "code_sha256": "9fead2d8a1e2ddbc76f3865efcbffd3b912f4a2643ff7bb3136ac1f854400208",
+  "direction": {
+    "direction_id": "n025-d001",
+    "hypothesis": "For target_lag_days>14, the last observed season is finished and its peak amplitude relative to the previous season is a more stable intensity signal than the parent's median of all weekly ratios. Applying a shrink-clipped peak ratio to the target's annual analogue should reduce MAE on the seven long-lag origins by removing over-scaling and low-denominator ratio noise, while the annual analogue anchor preserves the intended interface.",
+    "implementation_instructions": "Read task.json and history.csv; sort by date. If no rows output 0.0; if one row output its admissions. Compute target_lag_days. For target_lag_days<=14 keep parent persistence. For target_lag_days>14 and n_rows>=55: A is admissions at the row closest to target_end_date-364 days and within 7 days; if no such row, use median fallback. A_date is its date. last_season rows: A_date <= date <= min(last_date, A_date+210d). prev_season rows: A_date-364d <= date <= min(last_date-364d, A_date-1d). peak_last and peak_prev are maxima. If peak_last>0 and peak_prev>0 and A>0: R=clip(peak_last/peak_prev,0.5,2.0); prediction=A*(0.5+0.5*R). If A<=0 or A missing, prediction=median of last 52 values if n_rows>=52 else median of all. If peak prerequisites fail, prediction=A if A>0 else the same median. For n_rows<55 use A if A>0 else median all as in parent. Force finite nonnegative output.",
+    "rationale": "The parent's full-season ratio raised MAE to 6621.54 from 6235.57, with only seven target_lag_days>14 origins available, and the long_lag case contains target analogue 2023-11-18=3422 plus high completed-season values such as 2024-03-23=5911, supporting a peak-amplitude scale rather than a full-season median.",
+    "title": "Long-lag shrink-clipped peak ratio",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2023-11-18",
+        "2024-03-23",
+        "2024-04-27"
+      ],
+      "expected": "long_lag branch: A=3422 from 2023-11-18; last-season window 2023-11-18..2024-04-27 contains 2024-03-23=5911; if previous-season peak>0, prediction=3422*(0.5+0.5*clip(peak_last/peak_prev,0.5,2.0)), else 3422."
+    }
+  },
+  "direction_sha256": "dbc703c5064ed10640f1cc27263eb7fdcc60aea414542573d3bc67bdb74f9f04",
+  "planning_parent_id": "n025",
+  "planning_sha256": "dd39487b08160a7646f7b89ff78ff844b59d5b5b0dc62f0126b87e0bc57ed5c5"
+}

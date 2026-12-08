@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "routerai",
+  "reasoning_api": "object",
+  "model": "qwen/qwen3.8-27b",
+  "response_model": "qwen/qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 48.556591919999846,
+  "input_tokens": 3507,
+  "output_tokens": 6284,
+  "reasoning_tokens": 4096,
+  "finish_reason": "stop",
+  "cost_rub": 1.8955302556905,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n066",
+  "data_overview_sha256": "b9bbbfc2e41fda1a5d1911b70fa5a15b6389575ae9a314b15858f4b2ce0c89ab",
+  "plan": "Multi-point weighted ratio-scaled seasonal reference for short-lag origins.\n\nMechanism:\n- For short-lag origins (lag_days <= 28):\n  1. Take the last K=min(5, len(df)) observations (oldest to newest).\n  2. For each, compute counterpart_date = obs_date - 364 days. Find admissions\n     within ±14 days (widen to ±28 if empty). If found and mean > 0, compute\n     ratio_i = obs_value / counterpart_mean.\n  3. Assign exponential weights w_i = 0.5^((K-1-i)/2) where i=0 is oldest.\n     If fewer than 2 valid ratios, fall back to single-point ratio (last obs only).\n     If zero valid ratios, use persistence.\n  4. weighted_ratio = sum(w_i * ratio_i) / sum(w_i).\n  5. target_seasonal_date = target_end_date - 364 days. Find observations within\n     ±14 days (widen to ±28). target_seasonal_ref = their mean.\n  6. forecast = weighted_ratio * target_seasonal_ref. If not finite or negative,\n     use persistence.\n- For long-lag origins (lag_days > 28):\n  Retain parent's smoothed seasonal reference logic unchanged (±14d mean, ±28d,\n  same-month±1, overall mean).\n\nRationale: A single last-observation ratio is a noisy estimate of the YoY\nintensity factor. Averaging ratios from the last 5 observations with exponential\nweighting (half-life 2 weeks) reduces variance in the ratio estimate, yielding\na more stable forecast on short-lag origins where the parent's single-point\nratio can overshoot or undershoot due to weekly noise.\n\nApplicability: Best when the seasonal pattern is stable year-over-year and the\ncurrent season's intensity differs from last year's by a consistent multiplicative\nfactor that can be estimated from multiple recent observations.",
+  "prompt_sha256": "22fc9a0bb20a91b2852291af359fd07efac7b730c025e096b4126e8c7664e259",
+  "response_sha256": "3f5898a39a96f3e0a4f3d22a20898308095f84188462691792fdf1361b2addb1",
+  "code_sha256": "b8092700fee49c34c0db153d5a14f0b80d4de41dd43be62dc3cc3717a9e9d6d3",
+  "direction": {
+    "direction_id": "n032-d000",
+    "hypothesis": "A single last-observation ratio is a noisy estimate of the YoY intensity factor. Averaging ratios from the last 5 observations with exponential weighting (half-life 2 weeks) reduces variance in the ratio estimate, yielding a more stable forecast on the 28 short-lag origins where the parent's single-point ratio can overshoot or undershoot due to weekly noise.",
+    "implementation_instructions": "For short-lag origins (lag_days ≤ 28):\n1. For each of the last K=min(5, len(df)) observations (oldest to newest), compute counterpart_date = obs_date - 364 days. Find admissions within ±14 days (widen to ±28 if empty). If found and mean > 0, compute ratio_i = obs_value / counterpart_mean.\n2. Assign exponential weights w_i = 0.5^((K-1-i)/2) where i=0 is oldest. If fewer than 2 valid ratios, fall back to the parent's single-point ratio (last obs only). If zero valid ratios, use persistence.\n3. weighted_ratio = sum(w_i * ratio_i) / sum(w_i).\n4. target_seasonal_date = target_end_date - 364 days. Find observations within ±14 days (widen to ±28). target_seasonal_ref = their mean. If none found or mean ≤ 0, use persistence.\n5. forecast = weighted_ratio * target_seasonal_ref. If not finite or negative, use persistence.\nFor long-lag origins (lag_days > 28): retain the parent's smoothed seasonal reference logic unchanged (±14d mean, ±28d, same-month±1, overall mean).",
+    "rationale": "In the short_lag fixed input, the last observation (2024-11-09, 2516) sits on a steep rise (287→261→548→1070→1440→2516). The single-point ratio 2516/2776≈0.906 is computed from one noisy point on an accelerating curve. Prior observations (1440, 1070, 548) each have their own YoY counterpart and ratio; pooling them with recency weighting gives a more robust intensity estimate that is less sensitive to a single week's deviation.",
+    "title": "Multi-point weighted ratio-scaled seasonal for short-lag",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2024-11-02",
+        "2024-10-26"
+      ],
+      "expected": "Forecast is positive and finite; weighted ratio is within [0.7, 1.2] (each individual ratio from these dates to their 364-day counterparts is near 1, so the weighted average stays in this band); forecast ≈ weighted_ratio × 4387, expected in range [3000, 5300]."
+    }
+  },
+  "direction_sha256": "65a920921a901549008a98bb892f405ceb29dad3568f525650583ca34e553374",
+  "planning_parent_id": "n032",
+  "planning_sha256": "da136d40e441d18f984f2653e474b97e7c33777a4406c0a7439bf47ee4552b21"
+}

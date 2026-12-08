@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "routerai",
+  "reasoning_api": "object",
+  "model": "qwen/qwen3.8-27b",
+  "response_model": "qwen/qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 8.68465369399928,
+  "input_tokens": 2950,
+  "output_tokens": 849,
+  "reasoning_tokens": 281,
+  "finish_reason": "stop",
+  "cost_rub": 0.3699896963620001,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n060",
+  "data_overview_sha256": "b9bbbfc2e41fda1a5d1911b70fa5a15b6389575ae9a314b15858f4b2ce0c89ab",
+  "plan": "Single-branch persistence model for weekly US influenza hospital admissions.\n\nMechanism:\n- Read task.json and history.csv.\n- If n_rows == 0, prediction = 0.0.\n- Otherwise, prediction = float(last observed admissions value).\n\nThis is a pure persistence (naive) forecaster. No ratio computation, no annual\nanalogue lookup, no trend extrapolation, no clipping beyond the nonnegativity\nconstraint.\n\nRationale:\nThe parent (n029) used persistence for short-lag origins (target_lag_days <= 14)\nand a season-intensity ratio-scaled annual analogue for long-lag origins.\nThe ratio was computed from the last 12 observations (winter/spring tail) but\napplied to fall targets, creating a seasonal mismatch that introduced ~3374\npoints of average error per long-lag origin. Reverting to pure persistence for\nall origins recovers the n000-level MAE (~6333), improving overall score by\n~675 points.\n\nApplicability:\nPersistence is a robust baseline when the target is close to the last\nobservation (short lag) and remains the best available single-value predictor\nwhen the target is far from the last observation (long lag), given the\nseasonal mismatch that makes ratio scaling unreliable.\n\nDeviation from plan: None. The implementation follows the direction exactly.",
+  "prompt_sha256": "e8765ee96858283d6d0b44296252db990d171dd24cc583d0fba99c02c7dfd701",
+  "response_sha256": "288e42898362de7e1dd595fd8bd8ea3c458dadf65656d6f369384ffb27ea46f2",
+  "code_sha256": "ee6f8b70936b2827ce53c1c6440e92fbc23406c0ac82a35d9d2503ba026c3ab7",
+  "direction": {
+    "direction_id": "n029-d000",
+    "hypothesis": "The season-intensity ratio computed from winter/spring observations does not generalize to fall targets and adds ~3374 points of average error per long-lag origin versus pure persistence. Reverting the long-lag branch to the last observed value should recover the n000-level MAE of approximately 6333, improving the overall score by roughly 675 points.",
+    "implementation_instructions": "Read task.json and history.csv as in the parent. Compute target_lag_days = (target_end_date - last_date).days. If n_rows == 0, prediction = 0.0. Otherwise, prediction = float(df['admissions'].iloc[-1]) regardless of target_lag_days. This is a single-branch persistence model. No ratio computation, no annual analogue lookup, no clipping needed. Fallback: if n_rows == 0, output 0.0. Ensure prediction is finite and nonnegative before writing to ./working/prediction.json as {\"prediction\": number}.",
+    "rationale": "n000 (pure persistence, MAE 6332.71) outperforms the parent n029 (persistence short + ratio long, MAE 7007.51) by 674.8 points. Since both use identical persistence logic for the 28 short-lag origins, the entire difference comes from the 7 long-lag origins where the ratio scaling introduces large errors. The ratio is computed from the last 12 observations (winter/spring tail) but applied to a fall target, a seasonal mismatch that the data confirms is harmful.",
+    "title": "Replace season-intensity ratio with persistence for long-lag",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2024-04-20",
+        "2024-04-13"
+      ],
+      "expected": "Prediction equals 2337 (the last observed value on 2024-04-27), not the ratio-scaled annual analogue which the parent would compute as approximately 3422 * ratio."
+    }
+  },
+  "direction_sha256": "cfd87e030b0f69fec314708a2311be98c1eb068e846e89343c83399b86565918",
+  "planning_parent_id": "n029",
+  "planning_sha256": "296949aa05b8dfc08b7292da137da04cbbdd75723a075f31fcb865f1b8903a4e"
+}

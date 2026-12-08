@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "routerai",
+  "reasoning_api": "object",
+  "model": "qwen/qwen3.8-27b",
+  "response_model": "qwen/qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 18.2852725369994,
+  "input_tokens": 2817,
+  "output_tokens": 2012,
+  "reasoning_tokens": 849,
+  "finish_reason": "stop",
+  "cost_rub": 0.6848305058595,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n041",
+  "data_overview_sha256": "b9bbbfc2e41fda1a5d1911b70fa5a15b6389575ae9a314b15858f4b2ce0c89ab",
+  "plan": "Seasonal-dominant weight for long-lag origins in weekly US influenza hospital admissions forecasting.\n\nMechanism:\n  1. Read history.csv and task.json. Parse target_end_date.\n  2. If history is empty, write prediction 0.\n  3. Compute last_date, last_val from the most recent observation.\n  4. Compute t52 = target_end_date - 364 days (52 weeks). Find the nearest observation\n     within 14 days of t52 → y52. If unavailable, set y52 = last_val.\n  5. Compute lag_days = (target_end_date - last_date).days, clamped to >= 0.\n  6. Compute base_weight = 14.0 / (14.0 + lag_days).\n  7. If lag_days > 60 and y52 != last_val (a distinct seasonal point was found),\n     set weight = max(base_weight, 0.5). Otherwise weight = base_weight.\n  8. pred = (1.0 - weight) * last_val + weight * y52.\n  9. Clamp to non-negative finite. Write to ./working/prediction.json.\n\nRationale:\n  For long-lag origins (gap > 60 days), the last observation is often from a different\n  flu season (e.g., spring tail) while the 52-week seasonal point is from the same season\n  (winter) as the target. The parent's weight 14/(14+lag) ≈ 0.06 gives 94% weight to the\n  irrelevant spring value. Raising the minimum seasonal weight to 0.5 when a valid distinct\n  seasonal point exists should substantially reduce MAE on long-lag origins.\n\nControl trace (target_end_date=2024-11-16, last_date=2024-04-27, last_val=2337,\ny52=3422 at 2023-11-18): lag_days=203, base_weight=14/217≈0.0645, since lag>60 and\ny52!=last_val, weight=max(0.0645,0.5)=0.5, pred=0.5*2337+0.5*3422=2879.5 > 2800. ✓",
+  "prompt_sha256": "799cd9924ee12b126273de5908318d2e725f1fcc9304cf5cd49c62294f239ff0",
+  "response_sha256": "aa363db85e9e24cb58213e67bbaaa972f2a27400b66ba85c4f1bc3a091f67b47",
+  "code_sha256": "25ecad6e47ea6926712985e5e1df3421e8be05422faaa5d01370270491840144",
+  "direction": {
+    "direction_id": "n019-d001",
+    "hypothesis": "For long-lag origins (gap > 60 days), the last observation is from a different flu season (spring) while the 52-week seasonal point is from the same season (winter) as the target. The parent's weight 14/(14+lag)≈0.06 gives 94% weight to the irrelevant spring value. Raising the minimum seasonal weight to 0.5 when a valid seasonal point exists should substantially reduce MAE on the 7 long-lag origins.",
+    "implementation_instructions": "1. Read history.csv and task.json. Parse target_end_date. 2. If history is empty, write prediction 0. 3. Compute last_date, last_val. 4. Compute t52 = target_end_date - 364 days; find nearest observation within 14 days → y52. If unavailable, set y52 = last_val. 5. Compute lag_days = (target_end_date - last_date).days, clamped to ≥0. 6. Compute base_weight = 14.0/(14.0 + lag_days). 7. If lag_days > 60 and y52 != last_val (i.e., a distinct seasonal point was found), set weight = max(base_weight, 0.5). Otherwise weight = base_weight. 8. pred = (1.0 - weight) * last_val + weight * y52. 9. Clamp to non-negative finite. Write to ./working/prediction.json.",
+    "rationale": "In the long_lag case, last_val=2337 (2024-04-27, spring tail) while y52=3422 (2023-11-18, winter peak). The parent predicts 0.935*2337+0.065*3422≈2407, dominated by the stale spring value. A 50/50 blend gives 2880, and pure seasonal gives 3422—both closer to the expected winter flu level.",
+    "title": "Seasonal-dominant weight for long-lag",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2023-11-18"
+      ],
+      "expected": "prediction > 2800, since the revised weight max(0.065, 0.5)=0.5 shifts the blend toward y52=3422, giving 0.5*2337+0.5*3422≈2880"
+    }
+  },
+  "direction_sha256": "c5dbe857364259e4463e7c17117822ab7c84cea153c1f8dfaf03385bc726785a",
+  "planning_parent_id": "n019",
+  "planning_sha256": "47ee425df73e15bc79eeb216d9e4d44ecb03b1c8505c612d511b089249db275c"
+}

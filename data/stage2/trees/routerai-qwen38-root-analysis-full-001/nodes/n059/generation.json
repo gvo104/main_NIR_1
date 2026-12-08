@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "routerai",
+  "reasoning_api": "object",
+  "model": "qwen/qwen3.8-27b",
+  "response_model": "qwen/qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 24.005182836999666,
+  "input_tokens": 2768,
+  "output_tokens": 2412,
+  "reasoning_tokens": 1035,
+  "finish_reason": "stop",
+  "cost_rub": 0.79296648002,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n059",
+  "data_overview_sha256": "b9bbbfc2e41fda1a5d1911b70fa5a15b6389575ae9a314b15858f4b2ce0c89ab",
+  "plan": "Long-lag level-shift adjusted annual analogue.\n\nMechanism:\n- For short-lag origins (target_lag_days <= 14 and n_rows >= 4): Use linear trend\n  extrapolation from the last 6 observations (same as parent).\n- For long-lag origins (target_lag_days > 14) with sufficient history (n_rows >= 55):\n  1. Compute d_t = target_end_date - 364 days. Find A_t as the nearest history\n     row to d_t within 7 days.\n  2. Compute d_l = last_date - 364 days. Find A_l as the nearest history row\n     to d_l within 7 days.\n  3. If both A_t and A_l are available:\n     full_shift = last_val + (A_t - A_l)\n     prediction = max(0, 0.5 * A_t + 0.5 * full_shift)\n     which is equivalently A_t + 0.5 * (last_val - A_l).\n  4. If A_l is missing or > 7 days away, prediction = A_t (reduces to parent).\n  5. If A_t is missing or > 7 days away, fall back to median of all admissions.\n- Fallbacks: n_rows < 4 -> last value; 4 <= n_rows < 55 with long lag -> median.\n\nRationale: When the current season's latest available level differs from the\nprior-year same-week level, the unscaled prior-year target (A_t) can be biased.\nThe level-shifted analogue (full_shift) captures the inter-seasonal level\ndifference. Averaging the two hedges against cases where the level difference\ndoes not persist to the target week, while still capturing the shift when it does.\nWhen current and prior-year levels agree (last_val ≈ A_l), the prediction reduces\nto A_t, matching the parent behavior.\n\nNo ratios are used, so there are no zero-denominator issues.",
+  "prompt_sha256": "9e0b69e9b26cf9463349ac1820fc015591e87282369f4218f12484d96065d5a9",
+  "response_sha256": "85309163d7b83e3fb09a0a3abe97fc37faee545a998e92c841e320fb401450ae",
+  "code_sha256": "c40e84e313fc0a634eaef058438ab114fbae485101bb6d1dc634e374a9dba093",
+  "direction": {
+    "direction_id": "n028-d001",
+    "hypothesis": "For target_lag_days > 14, the unscaled prior-year target can be biased when the current season's latest available level is far from the prior-year same latest week. Averaging the unscaled analogue with a fully level-shifted analogue should improve the 7 long-lag origins when current and prior-year levels differ, while staying close to the parent when they agree and reducing repeated fixed analogue forecasts.",
+    "implementation_instructions": "Read task.json and history.csv; sort history by date. Let last_date, last_val, and target_lag_days = (target_end - last_date).days. If target_lag_days > 14: compute d_t = target_end - 364 days and find A_t as the nearest history row within 7 days. If n_rows == 0, write 0.0; if n_rows < 4, use the last value; if n_rows < 55 or A_t is missing or farther than 7 days, fall back to the parent long-lag logic using the median of all admissions. If A_t is available, compute d_l = last_date - 364 days and A_l as the nearest history row within 7 days. If A_l is available and last_val is finite, set full_shift = last_val + (A_t - A_l) and prediction = max(0, 0.5 * A_t + 0.5 * full_shift), equivalently A_t + 0.5 * (last_val - A_l). If A_l is missing or farther than 7 days, prediction = A_t. No ratios are used, so there are no zero denominators; if any value is nonfinite, use the nearest parent fallback.",
+    "rationale": "In the fixed long_lag case, the parent uses 2023-11-18=3422 alone, but released rows also show 2024-04-27=2337 versus 2023-04-29=909, a +1428 current-season level difference that is available before target and is discarded by the parent.",
+    "title": "Long-lag level-shift adjusted annual analogue",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2023-11-18",
+        "2023-04-29"
+      ],
+      "expected": "A_t=3422, A_l=909, last=2337; the adjusted branch predicts 3422 + 0.5*(2337-909) = 4136."
+    }
+  },
+  "direction_sha256": "ca90df5e246f7fbe1ee040222c5a759ecb9a51c2c9e6568258e6d904153d5d23",
+  "planning_parent_id": "n028",
+  "planning_sha256": "6f8a1509ec5e78e72ed659f31c318d546f6354bfd334bda1e27f9491f10497a4"
+}

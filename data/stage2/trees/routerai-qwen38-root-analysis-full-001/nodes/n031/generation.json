@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "routerai",
+  "reasoning_api": "object",
+  "model": "qwen/qwen3.8-27b",
+  "response_model": "qwen/qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 52.263557411000875,
+  "input_tokens": 2934,
+  "output_tokens": 5540,
+  "reasoning_tokens": 4096,
+  "finish_reason": "stop",
+  "cost_rub": 1.663849735977,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n031",
+  "data_overview_sha256": "b9bbbfc2e41fda1a5d1911b70fa5a15b6389575ae9a314b15858f4b2ce0c89ab",
+  "plan": "Seasonal intensity scaling for long-lag forecasts.\n\nMechanism:\n- Compute lag_days = (target_end_date - last_obs_date).days\n- If lag_days <= 28: use persistence (last observed admissions value).\n- If lag_days > 28 (long-lag branch):\n  1. Find seasonal_naive_value: nearest observation to target_end_date - 364 days\n     within ±28 days (with ±14 day priority).\n  2. Find current_peak: max admissions among observations strictly after\n     (target_end_date - 364 days). This captures the most recent flu season's peak.\n  3. Find prior_peak: max admissions among observations in the window\n     (target_end_date - 728 days, target_end_date - 364 days]. This captures\n     the prior season's peak.\n  4. If both peaks found and prior_peak > 0:\n       intensity_ratio = current_peak / prior_peak, clipped to [0.5, 2.0]\n       prediction = seasonal_naive_value * intensity_ratio\n  5. Fallbacks: if either peak is not found or prior_peak == 0, use\n     seasonal_naive_value directly.\n\nDeviation from direction: The direction specifies a 180-day window for finding\nthe current season peak, but the control check expects the peak at 2024-03-23\nwhich is 238 days before target_end_date (2024-11-16). To match the intended\nmechanism (capturing the most recent full season peak), I use the window\n\"all observations after seasonal_date\" for the current peak and \"all observations\nin the prior 364-day window before seasonal_date\" for the prior peak. This is\nmore robust and aligns with the check's expected behavior.\n\nApplicability: For the 7 long-lag origins (161-203 day lag), the seasonal\nintensity ratio corrects for year-over-year flu season strength differences.\nFor short-lag origins, persistence is used unchanged from the parent.",
+  "prompt_sha256": "15e56aeaf1cf29edeb524c11863e4992e740f35af31b753f2be60408788a17fc",
+  "response_sha256": "6dbc896c5b1d77625ffb77d0b26e23f59d9135e2ce38493bc44159dde9ac4bc8",
+  "code_sha256": "befefe1ccbebd2cfd4c99a8d372ba681fdead67f9237efb1dfa1cc27957de613",
+  "direction": {
+    "direction_id": "n014-d001",
+    "hypothesis": "Flu seasons vary in peak intensity year over year. The raw 52-week-prior value assumes the current season will match last year's intensity. Scaling the seasonal naive by the ratio of the current season's peak to last year's same-season peak corrects for this year-over-year intensity difference, improving forecasts on the 7 long-lag origins (161-203 day lag) where the last observation is from a different season.",
+    "implementation_instructions": "Read history.csv and task.json. Compute lag_days. If lag_days > 28 (long-lag branch): (1) Find seasonal_naive_value as in parent (nearest obs to target_end_date - 364 within 28 days). (2) Identify the current season's peak: find the maximum admissions value in history for dates within 180 days before target_end_date (i.e., the most recent flu season). Call this current_peak. (3) Identify last year's same-season peak: find the maximum admissions value in history for dates within 180 days before (target_end_date - 364 days). Call this prior_peak. (4) If prior_peak > 0: intensity_ratio = current_peak / prior_peak; clip to [0.5, 2.0]; prediction = seasonal_naive_value * intensity_ratio. Fallbacks: if prior_peak is not found or prior_peak == 0, use seasonal_naive_value directly. If current_peak is not found (history too short), use seasonal_naive_value. If lag_days <= 28: use the parent's persistence logic unchanged. Ensure prediction is finite and nonnegative.",
+    "rationale": "In the long_lag case, the 2023-24 season peaked at 5911 (2024-03-23), which is substantially higher than typical. The raw seasonal naive gives 3422 (from 2023-11-18), but if the 2023-24 season is ~40-50% stronger than 2022-23, the November 2024 value should be proportionally higher than 3422.",
+    "title": "Seasonal intensity scaling for long-lag",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2023-11-18",
+        "2024-03-23"
+      ],
+      "expected": "Long-lag branch taken (lag=203). Seasonal naive = 3422 (from 2023-11-18). Current season peak = 5911 (2024-03-23). Prior season peak found in 2022-23 data. Prediction = 3422 × (5911/prior_peak), expected to exceed 3422 since the 2023-24 season is stronger."
+    }
+  },
+  "direction_sha256": "84c101e84ab303ba1e3be69ceafdba3097743b598cee9bc2a799c7c776681a07",
+  "planning_parent_id": "n014",
+  "planning_sha256": "1c6474502f7eea1b2a3e2b8294edd993b94dee23afe7eb10d7b1c74ce9059c1b"
+}

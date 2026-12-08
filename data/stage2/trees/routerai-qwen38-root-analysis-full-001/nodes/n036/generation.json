@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "routerai",
+  "reasoning_api": "object",
+  "model": "qwen/qwen3.8-27b",
+  "response_model": "qwen/qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 35.42435784099871,
+  "input_tokens": 3674,
+  "output_tokens": 3739,
+  "reasoning_tokens": 2501,
+  "finish_reason": "stop",
+  "cost_rub": 1.200856662434,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n036",
+  "data_overview_sha256": "b9bbbfc2e41fda1a5d1911b70fa5a15b6389575ae9a314b15858f4b2ce0c89ab",
+  "plan": "Uniform seasonal point-ratio for one-week-ahead forecasting of weekly US influenza hospital admissions.\n\nMechanism:\n- Computes S_target: the nearest observation to (target_end_date - 364 days), searched within ±14 then ±28 days.\n- Computes S_recent: the nearest observation to (last_obs_date - 364 days), searched within ±14 then ±28 days.\n- For ALL origins (regardless of lag): if S_recent is found and > 0, compute ratio = last_obs_value / S_recent,\n  clip to [0.5, 2.0], and set prediction = S_target * ratio.\n- If S_recent is not found or is zero, fall back to prediction = S_target.\n- If S_target is not found or is zero, fall back to mean of observations in target month ± 1 month;\n  if that subset is empty, use overall mean.\n- Ensure the final prediction is finite and nonnegative.\n\nDeviation from parent (n017):\n- Removed the h <= 4 / h > 4 branch split. The parent used a season-peak intensity ratio\n  (peak of recent 26-week window / peak of prior 26-week window, clipped to [0.3, 3.0]) for\n  long-lag origins. The direction identifies that the \"prior window\" in the parent actually\n  captures the off-season (May–Oct) rather than the prior flu season, inflating the ratio\n  and over-predicting November. The uniform point-ratio (last_obs / its own 364-day-prior\n  reference) compares the same seasonal phase across years and should reduce long-lag MAE\n  while preserving short-lag performance.",
+  "prompt_sha256": "a4cc98b4ee80c5465ca1bbdcc1d1d97afdaa45f64cb0dae4d32441e5fbbd7f0d",
+  "response_sha256": "c2063c73fc8b879aec5e2aa6b6e722982c3a74f203e4eb030c263fe398052524",
+  "code_sha256": "90598254bcd2c97fe68109fc9eef79fd5ce12dc9b44087a953bcfa08a8b154ac",
+  "direction": {
+    "direction_id": "n017-d000",
+    "hypothesis": "The parent's long-lag peak-ratio uses a 'prior window' that actually captures the off-season (May–Oct) rather than the prior flu season, inflating the ratio to the 3.0 clip and over-predicting November. Reverting to the n007 point-ratio (last_obs / its own 364-day-prior reference) for all origins compares the same seasonal phase across years and should reduce long-lag MAE while preserving short-lag performance.",
+    "implementation_instructions": "Read history.csv and task.json. Compute h = (target_end_date - last_obs_date).days/7. Compute S_target via nearest-observation search at target_end_date - 364 days (±14 then ±28). For ALL origins (remove the h<=4 branch): compute S_recent via nearest-observation search at last_obs_date - 364 days (±14 then ±28). If S_recent found and >0: ratio = last_obs_value / S_recent, clipped to [0.5, 2.0]; prediction = S_target * ratio. If S_recent not found or zero: prediction = S_target. If S_target not found or zero: fall back to mean of observations in target_month ± 1 month; if empty, overall mean. Ensure finite nonnegative.",
+    "rationale": "n007 scored MAE 6252.5 while n017 (this parent) scored 7024.4; the 7 long-lag origins account for the regression. For the long_lag fixed input, the parent's prior window (2023-05-01 to 2023-10-28) is the off-season with peak ~500, while the recent window peak is ~5911, yielding ratio 5911/500≈12 clipped to 3.0 and prediction 3422×3.0=10266—far above plausible November values. The point-ratio 2337/909≈2.57 (clipped to 2.0) gives 6844, a more calibrated estimate.",
+    "title": "Uniform seasonal ratio for all origins",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2023-11-18",
+        "2023-04-29"
+      ],
+      "expected": "Enters the uniform ratio branch (no h<=4 gate). S_recent found at 2023-04-29 (value 909). Ratio = 2337/909 ≈ 2.57, clipped to 2.0. Prediction = 3422 × 2.0 = 6844."
+    }
+  },
+  "direction_sha256": "51f0de3ecfe336f3b4a5ec98908e96b6a04157df2b2795e400bf4f528cabda2a",
+  "planning_parent_id": "n017",
+  "planning_sha256": "41ee546a393e36ce73392bec115d1afbda7d1de08122185ffcd6271bebfdce78"
+}

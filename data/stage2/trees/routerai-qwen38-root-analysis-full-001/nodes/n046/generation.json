@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "routerai",
+  "reasoning_api": "object",
+  "model": "qwen/qwen3.8-27b",
+  "response_model": "qwen/qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 32.890127828000914,
+  "input_tokens": 2752,
+  "output_tokens": 3692,
+  "reasoning_tokens": 2613,
+  "finish_reason": "stop",
+  "cost_rub": 1.145477796892,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n046",
+  "data_overview_sha256": "b9bbbfc2e41fda1a5d1911b70fa5a15b6389575ae9a314b15858f4b2ce0c89ab",
+  "plan": "Damped prior-year 2-week transition for short-lag origins.\n\nMechanism:\n- Short-lag regime (target_lag_days <= 14): Scale the last observed value by a\n  damped prior-year growth factor. Compute g = b/a where a is the admissions\n  value at the history date closest to (last_date - 364 days) and b is the\n  value at the history date closest to (target_end_date - 364 days). The\n  forecast is last_value * (1 + 0.5 * (g - 1)), which blends persistence with\n  the prior-year seasonal transition over the same 2-week interval. The 0.5\n  damping factor limits the impact of week-to-week noise in the prior-year\n  ratio. Falls back to pure persistence if a <= 0 or b is not finite.\n\n- Long-lag regime (target_lag_days > 14): Annual analogue (value at the\n  history date closest to target_end_date - 364 days). If fewer than 55 rows,\n  use the median of all observations.\n\nFallbacks:\n- 0 rows: predict 0.0\n- 1 row: predict that value\n- Clip to nonnegative.\n\nThis improves on the parent (pure persistence for short-lag, MAE 6235.57) by\nincorporating the prior-year seasonal transition that occurs over the same\n2-week interval, which is particularly informative during onset and decline\nweeks when the level is changing rapidly.",
+  "prompt_sha256": "e425f05f5a59b33e638f2e7ad6f9a6848a3bc4b50042219fe40dc9958c36f594",
+  "response_sha256": "2460e1d5735260cdde715ffa34418eae71dd67486786294b0ec0ba87a8de4a95",
+  "code_sha256": "8529d48e71fc553d9fdb8f03c75fd01dcff04e27c0cf10ebf2f131c015f2f267",
+  "direction": {
+    "direction_id": "n022-d000",
+    "hypothesis": "For target_lag_days <= 14, the last observed value captures current state but discards the seasonal transition that occurred over the same 2-week interval in the previous year. Scale the last value by a damped prior-year growth factor g = value at target_end_date-364 days / value at last_observed_date-364 days, using forecast = last_value * (1 + 0.5 * (g - 1)). This should reduce under- or over-prediction during onset and decline weeks while damping limits week-to-week noise. Expected benefit is mainly on the 28 short-lag origins when prior-year same-date points are available and g is away from 1; otherwise it falls back to persistence.",
+    "implementation_instructions": "Read ./input/task.json for issue_date and target_end_date, and ./input/history.csv with columns date, admissions. Parse dates, sort by date, and if issue_date is present keep only rows with date <= issue_date. If 0 rows remain, write 0.0. If 1 row remains, write that admissions value. Compute last_date and target_lag_days = (target_end_date - last_date).days. For target_lag_days <= 14, set last_value to the admissions value at last_date. Compute prior_target_date = target_end_date - 364 days and prior_last_date = last_date - 364 days. Find the history date closest to each prior date; break ties by the earlier date. Let a be the admissions value at the closest prior_last_date and b the admissions value at the closest prior_target_date. If a > 0 and b is finite, set g = b / a and prediction = last_value * (1 + 0.5 * (g - 1)); otherwise prediction = last_value. For target_lag_days > 14, retain the parent long-lag rule: if there are at least 55 rows, use the admissions value at the history date closest to target_end_date - 364 days; otherwise use the median of all admissions. Clip the prediction to a finite nonnegative number and write it to ./working/prediction.json as {\"prediction\": number}.",
+    "rationale": "The supplied short_lag case shows a strong recent ramp: 2024-11-09 admissions are 2516, and the same interval last year moves from 2023-11-11=2776 to 2023-11-25=4387, information that pure persistence ignores. The ancestor path also shows local 4-week trend extrapolation worsened MAE, supporting a smoother prior-year transition factor rather than a raw local slope.",
+    "title": "Damped prior-year 2-week transition for short lags",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2023-11-11",
+        "2023-11-25"
+      ],
+      "expected": "short_lag triggers the damped transition branch; a=2776, b=4387, g~1.58, forecast=2516*(1+0.5*(g-1))~3246, finite and between 2516 and 4387."
+    }
+  },
+  "direction_sha256": "9dc2958b9f94a45b6d18669e903bc7f64bc24b1e8777a17aaf1cd30b6e0e0de9",
+  "planning_parent_id": "n022",
+  "planning_sha256": "4070ec413f7b36a0b42860af5d9ae08d30ccd21cb668dbdee3e957f2e938202b"
+}

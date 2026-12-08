@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "routerai",
+  "reasoning_api": "object",
+  "model": "qwen/qwen3.8-27b",
+  "response_model": "qwen/qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 39.566426859000785,
+  "input_tokens": 2723,
+  "output_tokens": 4432,
+  "reasoning_tokens": 3185,
+  "finish_reason": "stop",
+  "cost_rub": 1.3483649861825,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n048",
+  "data_overview_sha256": "b9bbbfc2e41fda1a5d1911b70fa5a15b6389575ae9a314b15858f4b2ce0c89ab",
+  "plan": "Damped seasonal-ratio short-lag forecast for weekly US influenza hospital admissions.\n\nMechanism:\n- Short-lag regime (target_lag_days <= 14): Damped seasonal-ratio projection.\n  Compute target_anchor = target_end_date - 364d and recent_anchor = last_date - 364d.\n  Find the closest history row to each anchor within 35 days (ties broken by earlier date).\n  If either analogue is missing or recent_val <= 0, fall back to persistence (last_val).\n  Otherwise compute ratio = clip(last_val / recent_val, 0.5, 2.0),\n  scaled = target_val * ratio, and prediction = 0.5 * last_val + 0.5 * scaled.\n  This projects the last value along the prior-year seasonal shape, damped 50% toward\n  the raw last value to limit noise.\n\n- Long-lag regime (target_lag_days > 14): Weighted multi-point annual analogue (parent behavior).\n  Anchor = target_end_date - 364d. Find up to 3 closest rows within 21 days,\n  inverse-distance weighted average. Fallback: median of all observations.\n\nFallbacks:\n- 0 rows: predict 0.0\n- 1 row: predict that value\n- Short-lag: if either analogue missing or recent_val <= 0, predict last_val\n- Long-lag: if no rows within 21 days, median of all observations",
+  "prompt_sha256": "6c60de97d33bb7f7a8b518f38dc0b5d0c36c7f1728e0f482cdabab3fd5519a6d",
+  "response_sha256": "0d283ea465178a331ba0e2fa5caf87bf7fc0852555370ef229834d9b92067cb4",
+  "code_sha256": "f5351230dfe02269dfceb7ece4804c5921dae80c7649129552b64cc0119e2507",
+  "direction": {
+    "direction_id": "n023-d000",
+    "hypothesis": "When target_lag_days <= 14 and recent weeks are in a seasonal ramp, projecting the last value along the prior-year two-week shape reduces persistence bias; a 50% blend with the last value limits noise. Expected benefit on short-lag origins near fall/winter transitions.",
+    "implementation_instructions": "Read task.json and history.csv. If no rows predict 0; if one row predict it. Let last_date and last_val be the latest row. If (target_end-last_date).days <= 14, compute target_anchor=target_end-364d and recent_anchor=last_date-364d. Pick the closest row to each anchor within 35d; on ties pick the earlier date. If either is missing or recent_val<=0, predict last_val. Else ratio=clip(last_val/recent_val,0.5,2.0), scaled=target_val*ratio, and prediction=0.5*last_val+0.5*scaled. For target_lag>14, keep parent behavior: weighted up-to-3 inverse-distance annual analogue around target_end-364d, fallback median. Finalize as finite nonnegative.",
+    "rationale": "Parent discards the prior-year seasonal progression for short-lag origins. In short_lag, recent_rows rise 261 to 2516, while calendar_rows give 2023-11-11=2776 and 2023-11-25=4387, a 14-day growth factor of 1.58, showing a usable one-year-ahead shape.",
+    "title": "Damped seasonal-ratio short-lag forecast",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2023-11-11",
+        "2023-11-25"
+      ],
+      "expected": "Short-lag branch: last row 2024-11-09 is 14d before target 2024-11-23. Nearest target-analogue is 2023-11-25 (4387); nearest recent-analogue is 2023-11-11 (2776). Ratio 2516/2776 is unclipped, so prediction=0.5*2516+0.5*4387*2516/2776=3246.06."
+    }
+  },
+  "direction_sha256": "89d5ef6ff2ed7a7b395f8b59c1f16c6923af871933ec7969cf6e064f935bab0b",
+  "planning_parent_id": "n023",
+  "planning_sha256": "820ed24239557f96f41bff3c98d2ec536818b5f7ced5f6b725747bd8307e7e10"
+}

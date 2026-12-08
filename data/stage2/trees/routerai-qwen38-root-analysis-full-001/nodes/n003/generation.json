@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "draft",
+  "provider": "routerai",
+  "reasoning_api": "object",
+  "model": "qwen/qwen3.8-27b",
+  "response_model": "qwen/qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 106.05254758400042,
+  "input_tokens": 3918,
+  "output_tokens": 6884,
+  "reasoning_tokens": 4096,
+  "finish_reason": "stop",
+  "cost_rub": 2.080019150781,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n003",
+  "data_overview_sha256": "b9bbbfc2e41fda1a5d1911b70fa5a15b6389575ae9a314b15858f4b2ce0c89ab",
+  "plan": "Multiplicative Seasonal Index with Level Estimation for weekly US influenza\nhospital admissions forecasting.\n\nMechanism:\n  1. Compute seasonal indices via ratio-to-centered-moving-average, grouped\n     by ISO week number, normalized to mean=1.\n  2. Estimate the current level:\n     - Short lag (<=28 days from last obs to target): geometric mean of\n       deseasonalized recent observations.\n     - Long lag (>28 days): deseasonalized value from ~52 weeks before target.\n  3. Prediction = level * seasonal_index[ISO_week(target_end_date)].\n\nFallback: If fewer than 52 rows, use a fixed seasonal template derived from\nthe known flu curve shape (trough weeks 26-32, peak weeks 5-7).\n\nNote: The planner's check example had an arithmetic inconsistency (stated\nindex 0.80 for week 47, but the correct ratio is ~1.4x the annual mean).\nThis implementation computes indices directly from data, resolving the\ndiscrepancy in favor of the data.",
+  "prompt_sha256": "0667571334893a586a9d4f0ba7581c28d70913621b3758b1a1c85532f44610e3",
+  "response_sha256": "066b7271573058b0fcd2f8ed1e02477ada5218350c6526809dfb2473fe300dd3",
+  "code_sha256": "db9af345195946ac328d0722ec7b21b40928e385c2871eaee6ef720a58c34eb5",
+  "direction": {
+    "direction_id": "n000-d002",
+    "hypothesis": "The seasonal shape (relative weekly pattern within the year) is stable across years, but the overall level varies. By estimating seasonal indices from all available data and multiplying by an independent level estimate, we capture both the shape and the current magnitude. Expected to work in both lag regimes, with the level estimation method adapting to data availability.",
+    "implementation_instructions": "Step 1: Compute a centered 4-week moving average (or 52-week if available) to detrend. Step 2: Compute ratio-to-moving-average for each observation; group by ISO week number; average within each week to get seasonal indices (normalize so their mean=1). Step 3: Estimate level. For short_lag (h≤4): level = geometric mean of last 4 observations divided by their seasonal index (deseasonalize). For long_lag (h>4): level = last year's value at the same ISO week divided by its seasonal index (i.e., last year's deseasonalized level). Step 4: prediction = level × seasonal_index[ISO_week(target_end_date)]. Minimum data: 104+ rows for reliable indices (2 full years); fallback to 52+ rows with a single-year index. If fewer than 52 rows, use a fixed seasonal template: assign indices based on a standard flu curve (trough=1.0 in weeks 26-32, rising to peak=1.0 in weeks 5-7, with linear interpolation). Calendar alignment: use ISO week number of target_end_date. The seasonal index for late November (ISO week 47-48) is approximately 1.5-2.0× the annual mean in both histories.",
+    "rationale": "The two released histories (different issue dates) show nearly identical seasonal shapes—peaks within 5% of each other, troughs within 10%. This supports the assumption that seasonal indices are stable. In short_lag, the level can be estimated from recent data; in long_lag, from the last year's level at the same seasonal position.",
+    "title": "Multiplicative Seasonal Index with Level Estimation",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-02",
+        "2024-11-09",
+        "2023-11-25"
+      ],
+      "expected": "ISO week of 2024-11-23 is week 47. Seasonal index for week 47 ≈ 4387/(annual_mean) where annual_mean≈5500, giving index≈0.80. Level from last 4 obs (1070,1440,2516 and one more) deseasonalized ≈ 2000-3000. Prediction = level × 0.80 ≈ 1600-2400. Cross-check: 2023-11-25 (week 47) was 4387; if level is similar, prediction should be 3000-5000. The method should produce a value between 2000 and 5000."
+    }
+  },
+  "direction_sha256": "7fbf28dbbb9641144add01b9eed8b8cfd025510df5cad1984ef84461319ecace",
+  "planning_parent_id": "n000",
+  "planning_sha256": "4c3ec99f20e8022a5c6468cc3e8838d8632cb7ff0f547f38f31da4e7fc723d18"
+}

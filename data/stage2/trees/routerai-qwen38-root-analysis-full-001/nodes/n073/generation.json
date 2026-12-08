@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "routerai",
+  "reasoning_api": "object",
+  "model": "qwen/qwen3.8-27b",
+  "response_model": "qwen/qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 50.96258508900064,
+  "input_tokens": 3752,
+  "output_tokens": 6629,
+  "reasoning_tokens": 4096,
+  "finish_reason": "stop",
+  "cost_rub": 2.002010383373,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n073",
+  "data_overview_sha256": "b9bbbfc2e41fda1a5d1911b70fa5a15b6389575ae9a314b15858f4b2ce0c89ab",
+  "plan": "Horizon-matched LightGBM long-lag blend for weekly US influenza hospital admissions.\n\nMechanism:\n- For long-lag origins (h > 4 weeks, i.e., last observation is more than 28 days before\n  target): Trains a regularized LightGBM regressor on historical targets that share the\n  same lag_days (horizon-matched). Features include recent levels (y1, y2, y3),\n  year-over-year ratios (ratio1, ratio3), the seasonal reference S, horizon in weeks,\n  and calendar features (month, ISO week). The final prediction is a blend:\n  0.8 * S_target + 0.2 * model_pred.\n\n- For short-lag origins (h <= 4 weeks): Uses the parent's YoY ratio trend extrapolation\n  (OLS on up to 6 recent YoY ratios vs weeks before target, projected to t=0).\n\n- Fallback hierarchy when S_target is unavailable: same-month mean, then overall mean.\n\nApplicability:\n- Long-lag branch activates when the last observation lags the target by more than 28 days.\n  The model leverages current-season level information and YoY contrast to adjust the\n  seasonal naive forecast, reducing bias when current-season signals persist.\n- Short-lag branch captures the momentum of the YoY ratio during the autumn rise phase.\n\nDeviation from direction: None. Implemented as specified.",
+  "prompt_sha256": "16abb139c43aa098360fbe15318a977ba587742e14e24e825d8d5670bcc470e8",
+  "response_sha256": "27c266c0a032fbfc46b54a8ab1541aa601e3563aaf67897b6b2dbc5ab08d791a",
+  "code_sha256": "ffcf95e9238f247de5eef44c7a457fe13b4d803d603a6186a32acd5873548247",
+  "direction": {
+    "direction_id": "n035-d001",
+    "hypothesis": "For h>4 long-lag origins, pure seasonal naive discards the latest absolute level, YoY ratios, and calendar effects; a horizon-matched regularized LightGBM model trained on historical targets with the same lag_days can provide a small adjustment that reduces bias when current-season signals persist, while 80% seasonal naive controls variance.",
+    "implementation_instructions": "Read task/history and sort. target=target_end_date; L=last date; lag_days=(target-L).days; h=lag_days/7. Define nearest(df,date,window,cutoff=None) as rows <=cutoff within window. S_target=nearest(target-364,14) then 28. Define features(Ld,Td,cutoff): use rows <=cutoff; y1=nearest(Ld,7,cutoff) or 0; y2=nearest(Ld-7,7,cutoff) or 0; y3=nearest(Ld-14,7,cutoff) or 0; r1=nearest(Ld-364,14,cutoff) or 0; ratio1=y1/r1 if r1>0 else 0; r3=nearest(Ld-378,14,cutoff) or 0; ratio3=y3/r3 if r3>0 else 0; S=nearest(Td-364,14,cutoff) then 28, 0 if missing; h_weeks=(Td-Ld).days/7; month=Td.month; week=Td.isocalendar().week; return [y1,y2,y3,ratio1,ratio3,S,h_weeks,month,week]. Build X,y: for each Td in df.date with Td<=L: Lc=Td-Timedelta(days=lag_days); Ld=latest df.date <=Lc; skip if Ld is None, Ld>=Td, or Lc-Ld>7 days; Sd=nearest(Td-364,14,cutoff=Ld) then 28; skip if Sd is None or <=0; append features(Ld,Td,Ld) and y=admissions at Td. If h>4 and len(X)>=10: fit LGBMRegressor(n_estimators=300, learning_rate=0.05, max_depth=2, num_leaves=4, min_child_samples=10, subsample=0.9, colsample_bytree=0.9, random_state=0, n_jobs=1, verbose=-1); model_pred=predict(features(L,target,L))[0]; if not finite set 0; clip model_pred [0,10000]; if S_target>0 pred=0.8*S_target+0.2*model_pred else pred=model_pred. Else if S_target>0 and h<=4: use parent short-lag YoY ratio trend (up to 6 ratios, OLS vs weeks before target, clip [0.3,3], latest ratio if <3, else S_target); elif S_target>0 pred=S_target; else same-month mean then overall mean. If final nonfinite or <0 set 0; write JSON.",
+    "rationale": "The validation set has 7 long-lag origins (161-203 days) where parent uses only S_target; long_lag supplies 2024-04-27=2337, 2023-04-29=909, and 2023-11-18=3422, so a horizon-matched model can use current level and YoY contrast.",
+    "title": "Horizon-matched LightGBM long-lag blend",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2023-11-18",
+        "2023-04-29"
+      ],
+      "expected": "lag_days=203 so h>4; S_target=3422 from 2023-11-18; 83 weekly rows ending 2024-04-27 satisfy min_rows=10, so the long-lag branch is taken and, with any model clipped to [0,10000] or fallback S_target, output is in [2737.6,4737.6]."
+    }
+  },
+  "direction_sha256": "adb3b5189023ad6df38565d981ff66b0edd195a8f59dbc1fd14d440290a5f65a",
+  "planning_parent_id": "n035",
+  "planning_sha256": "6cf6f0e506c813137211339e71ace97ab097420e54a0cc60ad7b73be3f5c18de"
+}

@@ -1,0 +1,26 @@
+{
+  "directions": [
+    {
+      "title": "Short-lag trend-discrepancy correction",
+      "hypothesis": "When this year's recent weekly slope differs from last year's slope over the same calendar window, the bridge ratio under- or over-corrects. Adding a bounded trend-discrepancy term to the ratio captures the current season's actual momentum. Expected to reduce MAE on short-lag origins (28/35) where seasonal acceleration or deceleration diverges from the prior year.",
+      "rationale": "In the short_lag case, recent rows show 548→1070→1440→2516 (slope ≈ 982/wk) while the calendar analogues 2776→4387 span only 2 weeks (slope ≈ 805/wk). The parent's ratio 4387/2776≈1.58 encodes last year's slope; if this year's steeper rise persists, the true multiplier on the last observation exceeds 1.58, so the parent under-predicts.",
+      "implementation_instructions": "Read task.json and history.csv as in parent. For target_lag_days ≤ 14: (1) Find A = nearest observation to target_end_date−364d within 7d, B = nearest to last_obs_date−364d within 7d. (2) Compute r = A/B clipped to [0.3, 3.0] if B>0, else r=1.0. (3) Compute this_year_slope: if ≥4 rows available, take the last 4 observations, compute slope = (val[-1]−val[-4]) / 3.0 (per-week change). (4) Compute last_year_slope: find the 4 observations nearest to the dates (last_obs_date−364d) minus 21,14,7,0 days respectively (each within 7d tolerance); if all 4 found, last_slope = (val_ly[-1]−val_ly[0])/3.0, else last_slope = this_year_slope. (5) delta = (this_year_slope − last_year_slope) / max(B, 1.0), clipped to [−0.5, 0.5]. (6) r_adj = r + delta, clipped to [0.3, 3.0]. (7) prediction = last_obs * r_adj. Fallbacks: if n_rows < 4, use parent logic (r without delta). If B ≤ 0, set r = 1.0 and skip delta. If A not found, prediction = last_obs. For long-lag (target_lag_days > 14): keep parent logic unchanged (seasonal-ratio adjusted annual analogue with median of last-4 YoY ratios, or median of all obs if <55 rows). Ensure output is finite and ≥ 0.",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": ["2024-11-09", "2024-11-02", "2023-11-25", "2023-11-11"],
+        "expected": "this_year_slope=(2516−1440)/3≈359; last_year_slope≈(4387−2776)/3≈537 (using 2-wk span scaled); delta=(359−537)/max(2776,1)≈−0.064; r_adj=1.58+(−0.064)≈1.52; prediction=2516*1.52≈3824, which is below the parent's ~3975, reflecting that this year's recent slope is flatter than last year's over the same window."
+      }
+    },
+    {
+      "title": "Long-lag same-season ratio adjustment",
+      "hypothesis": "For long-lag origins the parent's median YoY ratio is computed from the last 4 observations (spring peak/decline) and applied to a November target, mixing two different seasonal phases. Using a ratio derived from the same calendar window as the target (Oct–Nov) better reflects the expected intensity shift into the next winter season. Expected to reduce MAE on the 7 long-lag origins.",
+      "rationale": "In the long_lag case, the last 4 observations are 2024-03-23 through 2024-04-27 (spring decline: 5911→2337), but the target is 2024-11-16 (winter onset). The calendar_rows show 2023-11-18=3422 and 2023-04-29=909, confirming the spring and winter values are in very different ranges, so a spring-derived ratio is a poor proxy for the winter intensity change.",
+      "implementation_instructions": "Read task.json and history.csv as in parent. For target_lag_days > 14: (1) Find A = nearest observation to target_end_date−364d within 14d tolerance (wider window for long-lag). If not found, prediction = median of all observations. (2) Determine the target's month (from target_end_date). Find the most recent pair of same-month observations from two consecutive years in the history: scan history for dates in the target's month (±14d), group by year, and find the two most recent years that both have at least one observation in that window. Let V_cur = median of that month's observations in the more recent year, V_prev = median in the prior year. (3) If V_prev > 0, R_same = V_cur / V_prev clipped to [0.4, 2.5]; else R_same = 1.0. (4) As a secondary check, compute R_recent = median YoY ratio of the last 4 observations (as in parent), clipped to [0.4, 2.5]. (5) Final ratio R = 0.6 * R_same + 0.4 * R_recent (blend). (6) prediction = A * R. Fallbacks: if no same-month pair found (e.g., history too short), use R = R_recent only. If n_rows < 55, prediction = median of all observations. If A not found, prediction = median of all observations. For short-lag (target_lag_days ≤ 14): keep parent's seasonal-bridge logic unchanged. Ensure output is finite and ≥ 0.",
+      "check": {
+        "case_id": "long_lag",
+        "observation_dates": ["2023-11-18", "2023-04-29", "2024-04-27"],
+        "expected": "Target month = November. A = nearest to 2023-11-18 → 3422. Same-month (Nov) pair: 2023-11-18=3422 vs 2022-11 obs (if present in 83-row history spanning 2022-10-01 to 2024-04-27, Nov 2022 rows exist). R_same uses Nov 2023 vs Nov 2022 medians. R_recent uses last-4 spring ratios. Blended R applied to A=3422. Branch taken: target_lag_days=203 > 14, n_rows=83 ≥ 55, A found within 14d, same-month pair found → prediction = 3422 * (0.6*R_same + 0.4*R_recent)."
+      }
+    }
+  ]
+}

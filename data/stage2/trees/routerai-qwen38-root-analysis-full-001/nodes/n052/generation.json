@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "routerai",
+  "reasoning_api": "object",
+  "model": "qwen/qwen3.8-27b",
+  "response_model": "qwen/qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 21.634460294000746,
+  "input_tokens": 3147,
+  "output_tokens": 2250,
+  "reasoning_tokens": 600,
+  "finish_reason": "stop",
+  "cost_rub": 0.7656910088685,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n052",
+  "data_overview_sha256": "b9bbbfc2e41fda1a5d1911b70fa5a15b6389575ae9a314b15858f4b2ce0c89ab",
+  "plan": "Short-lag blended seasonal-ratio analogue for weekly US influenza hospital admissions.\n\nMechanism:\n- Short-lag regime (target_lag_days <= 14):\n  1. persist = last observed admissions.\n  2. Locate target_analogue: row closest to target_end_date - 364 days within 7 days.\n  3. Locate recent_analogue: row closest to last_date - 364 days within 7 days.\n  4. If both exist and recent_analogue > 0:\n       R = clip(persist / recent_analogue, 0.5, 2.0)\n       seasonal = target_analogue * R\n     Otherwise: seasonal = persist\n  5. prediction = 0.5 * persist + 0.5 * seasonal\n\n- Long-lag regime (target_lag_days > 14):\n  Full-season intensity ratio (unchanged from parent):\n  1. Find target's annual analogue A (closest to target_end_date - 364 days).\n  2. Season window: rows from A_date to min(last_date, A_date + 210 days).\n  3. For each season row, find nearest row at date - 364 within 7 days; collect ratios.\n  4. If >= 3 ratios: R = median, clip [0.5, 2.0], prediction = A * R.\n     Else: fallback to A or median.\n\n- Zero rows: 0.0. One row: that value.\n- Final guard: force finite nonnegative output.",
+  "prompt_sha256": "be777d6948d935b47b8707c8a82f15cd57e0044a50d112ecc4b7c3dfe87b9c4d",
+  "response_sha256": "96ea3ddfd2dd6c7e9e8c272c9aad5f39c465a4c941caa3a43f0f5a27e07fd51f",
+  "code_sha256": "3a6ba8137efbd2ea3281e57d77907385c02366d08366b318178f30b2058608b0",
+  "direction": {
+    "direction_id": "n025-d000",
+    "hypothesis": "For target_lag_days<=14, the target week's 52-week analogue and the ratio of the last observation to its own 52-week analogue contain seasonal phase and current intensity that persistence discards. Blending this estimate with persistence should reduce MAE on the 28 short-lag origins when the season is rising/falling or current-year intensity differs from last year, with minimal harm when analogues are missing because the blend falls back to persistence.",
+    "implementation_instructions": "Read task.json and history.csv; sort by date. If no rows output 0.0; if one row output its admissions. Compute last_date and target_lag_days=(target_end_date-last_date).days. For target_lag_days<=14: persist=last admissions. Locate target_analogue as the row closest to target_end_date-364 days and within 7 days; locate recent_analogue as the row closest to last_date-364 days and within 7 days. If both exist and recent_analogue>0, set R=clip(persist/recent_analogue,0.5,2.0) and seasonal=target_analogue*R; otherwise seasonal=persist. prediction=0.5*persist+0.5*seasonal. If prediction is nonfinite, use persist. For target_lag_days>14, keep the parent long-lag full-season ratio code unchanged. Finally force finite nonnegative output.",
+    "rationale": "In the supplied short_lag case, 2024-11-09 is 2516, its 364-day analogue 2023-11-11 is 2776, and the target analogue 2023-11-25 is 4387, so raw persistence at 2516 ignores the higher target-phase seasonal value and the current/last-year intensity ratio.",
+    "title": "Short-lag blended seasonal-ratio analogue",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2023-11-11",
+        "2023-11-25"
+      ],
+      "expected": "short_lag branch: persist=2516 from 2024-11-09; seasonal=4387*clip(2516/2776,0.5,2.0) approx 3975 using 2023-11-25 and 2023-11-11; prediction is 0.5*2516+0.5*seasonal approx 3246."
+    }
+  },
+  "direction_sha256": "36d5fb3f98dd7fbba2bf1df04289469b6645cef7c079e54e2244509933d7871c",
+  "planning_parent_id": "n025",
+  "planning_sha256": "dd39487b08160a7646f7b89ff78ff844b59d5b5b0dc62f0126b87e0bc57ed5c5"
+}

@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "routerai",
+  "reasoning_api": "object",
+  "model": "qwen/qwen3.8-27b",
+  "response_model": "qwen/qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 49.950335784000345,
+  "input_tokens": 2738,
+  "output_tokens": 4915,
+  "reasoning_tokens": 3357,
+  "finish_reason": "stop",
+  "cost_rub": 1.482350563694,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n032",
+  "data_overview_sha256": "b9bbbfc2e41fda1a5d1911b70fa5a15b6389575ae9a314b15858f4b2ce0c89ab",
+  "plan": "Ratio-scaled seasonal reference for short-lag origins.\n\nMechanism:\n- For short-lag origins (lag_days <= 28):\n  1. Compute seasonal_counterpart_date = last_obs_date - 364 days.\n  2. Find observations within ±14 days of seasonal_counterpart_date (widen to ±28 if needed).\n  3. Compute ratio = last_obs / mean(counterpart_observations).\n  4. Compute target_seasonal_date = target_end_date - 364 days.\n  5. Find observations within ±14 days of target_seasonal_date (widen to ±28 if needed).\n  6. forecast = ratio * mean(target_seasonal_observations).\n  Fallback: if no counterpart found or its mean is zero/non-finite, use persistence.\n           if no target seasonal ref found, use persistence.\n- For long-lag origins (lag_days > 28):\n  Retain parent's smoothed seasonal reference logic (mean within ±14 days of\n  52-week-prior target date, with fallback hierarchy: ±28 days, same month ±1,\n  overall mean).\n\nRationale: The ratio of the last observation to its year-ago counterpart captures\nthe year-over-year intensity shift. Scaling the target's seasonal reference by\nthis ratio accounts for the ongoing trajectory (e.g., rising toward peak) while\nanchoring to the seasonal pattern. This is most impactful when the flu is in an\nactive phase and pure persistence under- or over-predicts relative to the seasonal\nlevel.\n\nApplicability: Best when the seasonal pattern is stable year-over-year and the\ncurrent season's intensity differs from last year's by a consistent multiplicative\nfactor.",
+  "prompt_sha256": "059b859703200f67a8cd61930879ba3c9bc46470612816470053607680ad48b1",
+  "response_sha256": "47e4525f37bb8cb424b64eb24f20c1b97156f4fbc3e6940485ecb4588e204000",
+  "code_sha256": "afe25cd7fd18037541b48690761ec9576c4c8490b4e42cddd6dce855e836fdd5",
+  "direction": {
+    "direction_id": "n015-d000",
+    "hypothesis": "The ratio of the last observation to its 52-week-prior counterpart captures year-over-year season intensity. Scaling the target's seasonal reference by this ratio should reduce MAE on the 28 short-lag origins where the flu is in an active phase and pure persistence under- or over-predicts relative to the seasonal level.",
+    "implementation_instructions": "Read history.csv and task.json. Compute lag_days = (target_end_date - last_obs_date).days. If lag_days <= 28: (1) Find seasonal_counterpart_date = last_obs_date - 364 days. Search history for observations within ±14 days of that date; if found, compute ratio = last_obs / mean(those observations). (2) Find target_seasonal_date = target_end_date - 364 days. Search history for observations within ±14 days of target_seasonal_date; if found, compute target_seasonal_ref = mean(those observations). (3) forecast = ratio * target_seasonal_ref. Fallback hierarchy: if no seasonal counterpart within ±14 days, widen to ±28 days; if still none, use persistence (last observation). If no target seasonal reference within ±28 days, use persistence. Ensure forecast is finite and nonnegative (clip to 0 if negative). If history is empty, output 0. For long-lag origins (lag_days > 28), retain the parent's smoothed seasonal reference logic unchanged (mean within ±14 days of 52-week-prior target date, with the same fallback hierarchy).",
+    "rationale": "In the short_lag case, the last observation (2516 on 2024-11-09) is approximately 91% of its seasonal counterpart (2776 on 2023-11-11), while the target's seasonal reference (4387 on 2023-11-25) is far above the persistence value of 2516, indicating the ratio approach captures the ongoing upward trajectory toward the seasonal peak.",
+    "title": "Ratio-scaled seasonal reference for short-lag",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2023-11-11",
+        "2023-11-25"
+      ],
+      "expected": "Forecast equals (2516/2776)*4387 ≈ 3997, which is greater than persistence (2516) and less than the raw seasonal reference (4387), confirming the ratio-scaled branch is taken."
+    }
+  },
+  "direction_sha256": "62820c25bb4d31ba6840ece01dfd72bc31dcfe0385e5fbc1985fb30f2ebea867",
+  "planning_parent_id": "n015",
+  "planning_sha256": "77be35efd9338f72e8c545e8ae3c77be6d37b2cfc2a8bac966fe08ce8c972642"
+}

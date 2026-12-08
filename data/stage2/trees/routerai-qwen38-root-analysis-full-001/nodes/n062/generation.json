@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "routerai",
+  "reasoning_api": "object",
+  "model": "qwen/qwen3.8-27b",
+  "response_model": "qwen/qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 42.03410972200072,
+  "input_tokens": 3269,
+  "output_tokens": 3661,
+  "reasoning_tokens": 2372,
+  "finish_reason": "stop",
+  "cost_rub": 1.1607023853425,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n062",
+  "data_overview_sha256": "b9bbbfc2e41fda1a5d1911b70fa5a15b6389575ae9a314b15858f4b2ce0c89ab",
+  "plan": "Seasonal ratio adjustment for ALL origins (short and long lag).\n\nMechanism:\n- For ALL origins, apply seasonal ratio:\n  - seasonal_last_date = last_obs_date - 364 days\n  - seasonal_target_date = target_end_date - 364 days\n  - v1 = observation closest to seasonal_last_date (within 21 days)\n  - v2 = observation closest to seasonal_target_date (within 21 days)\n  - If v1 > 0 and v2 found: ratio = v2/v1, clipped to [0.2, 5]\n    prediction = last_obs_value * ratio\n  - Fallback (if v1 is None, v1 == 0, or v2 is None):\n    Use seasonal-naive logic:\n    - Closest obs to target_end_date - 364 days within 14 days\n    - Then within 28 days\n    - Then monthly mean (same month ± 1)\n    - Then overall mean\n\nApplicability: The seasonal ratio captures the level shift between this year\nand last year at the corresponding seasonal point. For short-lag origins,\nthis captures seasonal acceleration/deceleration. For long-lag origins,\nthis incorporates this year's elevated (or depressed) spring level into\nthe November forecast, rather than anchoring to a single last-year point.\n\nDeviation: None. Implements the direction as specified — removes the 28-day\ncutoff so the ratio applies to all origins.",
+  "prompt_sha256": "b2851efa0a31a9ff2ef76893e2ca1bd6a237f15f02ac36d60fc4dbc81883f93c",
+  "response_sha256": "c01988cce4cf596d3b84f8a2416d29827fa57f264d86897ac205796fbcf3518d",
+  "code_sha256": "bec2137dab6e3e6cf68ef4beb6b5afa001bbc3e4bbb05fc6e108e361afc27e51",
+  "direction": {
+    "direction_id": "n030-d000",
+    "hypothesis": "The seasonal ratio mechanism (last_obs × v2/v1 where v1, v2 are last-year values at current and target dates) captures the seasonal trajectory change. The parent restricts it to lag ≤ 28 days and falls back to a single-point seasonal naive for long-lag origins. Extending the ratio to long-lag origins should reduce MAE on the 7 long-lag origins (20% of total) by accounting for the spring-to-November amplification pattern rather than anchoring to a single last-year point that ignores this year's level shift.",
+    "implementation_instructions": "Modify the lag threshold: remove the 28-day cutoff. For ALL origins (both short and long lag), apply the seasonal ratio: (1) compute seasonal_last_date = last_obs_date − 364 days; (2) compute seasonal_target_date = target_end_date − 364 days; (3) v1 = closest observation to seasonal_last_date within 21 days; (4) v2 = closest observation to seasonal_target_date within 21 days; (5) if v1 is not None, v1 > 0, and v2 is not None: ratio = v2/v1 clipped to [0.2, 5.0], prediction = last_obs_value × ratio; (6) fallback if v1 is None or v1 == 0 or v2 is None: use the existing seasonal-naive logic (closest obs to target_end_date − 364 days within 14 days, then 28 days, then monthly mean, then overall mean). No new inputs required. Deterministic. Runtime unchanged.",
+    "rationale": "The parent improved MAE from 6235.6 (n014, persistence for short-lag) to 4946.1 (n030, seasonal ratio for short-lag) — a 1290-point gain entirely from the short-lag method change. The same ratio mechanism is logically applicable to long-lag: for the long_lag case (target 2024-11-16, last obs 2024-04-27 at 2337), v1 = 2023-04-29 (909) and v2 = 2023-11-18 (3422) give ratio ≈ 3.76, yielding prediction ≈ 8787 vs. the parent's seasonal-naive 3422. The ratio incorporates this year's elevated spring level (2337 vs. 909 last year), which the single-point seasonal naive discards.",
+    "title": "Extend seasonal ratio to long-lag origins",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2023-11-18",
+        "2023-04-29"
+      ],
+      "expected": "Enters the seasonal-ratio branch (not seasonal-naive fallback): v1=909 at 2023-04-29, v2=3422 at 2023-11-18, ratio≈3.76 within [0.2,5], prediction = 2337 × 3.76 ≈ 8787 (≠ 3422 which the parent's seasonal naive would produce)"
+    }
+  },
+  "direction_sha256": "f99f344a5320f4ec6b07bdebc23cbaebcecaf5f35d6c846041efe40dca96fd59",
+  "planning_parent_id": "n030",
+  "planning_sha256": "8f6ad8d3d9cdab47de8ba06b4613d62111b8ee122bd94a31cc6c038fcc61ad24"
+}

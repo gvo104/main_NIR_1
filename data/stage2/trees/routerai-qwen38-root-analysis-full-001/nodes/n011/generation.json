@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "routerai",
+  "reasoning_api": "object",
+  "model": "qwen/qwen3.8-27b",
+  "response_model": "qwen/qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 40.32696889500039,
+  "input_tokens": 2584,
+  "output_tokens": 3858,
+  "reasoning_tokens": 2844,
+  "finish_reason": "stop",
+  "cost_rub": 1.183562265886,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n011",
+  "data_overview_sha256": "b9bbbfc2e41fda1a5d1911b70fa5a15b6389575ae9a314b15858f4b2ce0c89ab",
+  "plan": "Seasonal-ratio adjusted annual analogue for long-lag forecasting.\n\nMechanism:\n- Short-lag regime (target_lag_days <= 14): Use persistence (last observed value).\n  Rationale: When the target is within 2 weeks of the last observation, the\n  seasonal state has not shifted significantly, making the most recent value\n  a stronger predictor.\n- Long-lag regime (target_lag_days > 14):\n  1. Find the target's annual analogue: row closest to target_end_date - 364 days -> A.\n  2. For each of the last 4 observations, find its own annual analogue (row closest\n     to obs_date - 364 days). Compute ratio_i = obs_value / analogue_value.\n     Skip any ratio where the analogue value is zero (division by zero guard).\n  3. Compute the median ratio R from the available ratios.\n  4. If at least 2 valid ratios exist and 0.5 <= R <= 2.0: forecast = A * R.\n     Otherwise: forecast = A (raw annual analogue).\n- If fewer than 55 total rows in long-lag: fall back to median of all observations.\n- Zero rows: 0.0. One row: that value.\n\nThis adjusts the raw annual analogue by a year-over-year intensity ratio computed\nfrom recent observations relative to their own annual analogues, capturing whether\nthe current season is running above or below last year's level.",
+  "prompt_sha256": "6504af045bcf4d7c6a51021f1f43864085e9be6cf28892bf7423c1016e3c0d11",
+  "response_sha256": "ced16a4aa9f94b14bd06ac283007d629e25c79d1b7b0c700411d9a7b8ed586e3",
+  "code_sha256": "8b26440c383c179e00e174b7b67283a75d3fbfac76ac81f405d08cfc4ec16850",
+  "direction": {
+    "direction_id": "n004-d001",
+    "hypothesis": "The raw annual analogue assumes the current season has the same intensity as last year. By computing the ratio of recent observations to their own annual analogues (measuring current-season intensity relative to last year), we can scale the target's annual analogue to reflect whether this season is running above or below last year's level. Expected benefit: 50-200 MAE reduction on the 7 long-lag origins when seasonal intensity differs year-over-year.",
+    "implementation_instructions": "Read history.csv and task.json. Compute target_lag_days. If target_lag_days > 14 (long-lag): (1) Find the target's annual analogue: the row in history closest to target_end_date - 364 days. Call its value A. (2) For each of the last 4 observations, find its own annual analogue (row closest to obs_date - 364 days) in the history. If found, compute ratio_i = obs_value / analogue_value. (3) Compute the median ratio R from the available ratios. (4) If at least 2 ratios are available and R is between 0.5 and 2.0, the forecast is A * R. Otherwise, fall back to A (the raw annual analogue). (5) If fewer than 55 total rows, fall back to median of all observations. If target_lag_days <= 14: use persistence (last observed value), same as parent. Fallback for zero rows: 0.0. One row: that value. Ensure output is finite and nonnegative.",
+    "rationale": "In the long_lag case, the last observation is 2024-04-27 (2337) and the annual analogue for the target is 2023-11-18 (3422). The recent spring values (5911, 5445, 4951, 3957, 2860, 2337) are from a post-peak decline. If we can find their corresponding 2023 spring analogues in the history, the ratio tells us whether 2024 is running hotter or cooler than 2023, allowing us to adjust the November forecast accordingly.",
+    "title": "Seasonal-ratio adjusted annual analogue for long-lag",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-03-23",
+        "2024-04-13",
+        "2024-04-27"
+      ],
+      "expected": "The annual analogue for target 2024-11-16 is 2023-11-18 (3422). The forecast equals 3422 * R where R is the median ratio of recent spring values to their 2023 spring analogues; if fewer than 2 valid ratios exist, forecast equals 3422 exactly."
+    }
+  },
+  "direction_sha256": "b191f271706d715f2ca3bf1cb64c8aec8f39ebabdcabfd3d0c1f11ab06f984e9",
+  "planning_parent_id": "n004",
+  "planning_sha256": "48a4f4cfe5c2a370510adf979aa17844990ad2c4bdbadcd8af9efdabb4d7a860"
+}

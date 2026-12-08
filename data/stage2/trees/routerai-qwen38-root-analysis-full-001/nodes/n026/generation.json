@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "routerai",
+  "reasoning_api": "object",
+  "model": "qwen/qwen3.8-27b",
+  "response_model": "qwen/qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 42.73718947999987,
+  "input_tokens": 3128,
+  "output_tokens": 4712,
+  "reasoning_tokens": 3375,
+  "finish_reason": "stop",
+  "cost_rub": 1.4442660947,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n026",
+  "data_overview_sha256": "b9bbbfc2e41fda1a5d1911b70fa5a15b6389575ae9a314b15858f4b2ce0c89ab",
+  "plan": "Ratio-scaled annual analogue for short-lag origins, with damped Holt fallback.\n\nMechanism:\n- For short-lag origins (target_lag_days <= 14 and n_rows >= 6):\n  1. Find A = observation closest to (target_end_date - 364 days)\n  2. Find B = observation closest to (last_date - 364 days)\n  3. ratio = last_observed_value / B (capped at 3.0)\n  4. prediction = ratio * A\n  This captures the seasonal shape from last year while scaling by the\n  year-over-year level change at the last observed date.\n\n  Fallbacks:\n  - If B < 1: fall back to damped Holt\n  - If no observation within 21 days of the analogue date: fall back to damped Holt\n\n- For long-lag origins (target_lag_days > 14): retain parent's logic\n  (annual analogue at target - 364, or median if n_rows < 55).\n\nDeviation from plan: None material. The implementation follows the plan exactly.",
+  "prompt_sha256": "23406ee5710cac218b26a15f7b5d497f9576f096f2cd54c934b61a9546eddffb",
+  "response_sha256": "96b5fea003f3c22546d00027adecdb5ecbdcf6fb966832bb1081d801e10d7b61",
+  "code_sha256": "60a57a6600d710ff5f3fc94eceb15d5efb888f4f7bed33ce886b7293ff6dd747",
+  "direction": {
+    "direction_id": "n012-d000",
+    "hypothesis": "During flu season, the target value is better predicted by last year's value at the same calendar position scaled by the year-over-year level ratio (current/last-year at the last observed date) than by extrapolating the recent trend. This captures the known seasonal shape while accounting for seasons that are stronger or weaker than the prior year. Expected to reduce MAE on the 28 short-lag origins where the seasonal position is well-defined and the damped Holt trend extrapolation may overshoot or undershoot the seasonal peak.",
+    "implementation_instructions": "Read task.json and history.csv as in the parent. Compute target_lag_days = (target_end_date - last_date).days. For short-lag (target_lag_days <= 14 and n_rows >= 6): (1) Find the annual analogue for the target: the observation whose date is closest to target_end_date - 364 days. Call its value A. (2) Find the annual analogue for the last observed date: the observation whose date is closest to last_date - 364 days. Call its value B. (3) Compute ratio = last_observed_value / B. If B < 1, fall back to the parent's damped Holt. (4) prediction = ratio * A. (5) Clip to [0, infinity). For long-lag (target_lag_days > 14): retain the parent's logic (annual analogue at target - 364, or median if n_rows < 55). Fallbacks: if the annual-analogue search finds no observation within 21 days of the target date, fall back to damped Holt (parent's method). If B is zero or the ratio exceeds 3.0, cap the ratio at 3.0 to avoid extreme scaling from a near-zero denominator.",
+    "rationale": "The parent's damped Holt extrapolates the recent linear trend on 10 points. In the short_lag case, the last 6 values are 287, 261, 548, 1070, 1440, 2516 — a rapidly accelerating sequence. A damped Holt with H=2 will extrapolate this acceleration forward, but the actual seasonal peak (per the 2023-11-25 value of 4387) constrains how high the target can go. The ratio 2516/2776 ≈ 0.91 applied to 4387 gives ≈ 3976, which anchors to the known seasonal shape rather than an unbounded trend.",
+    "title": "Ratio-scaled annual analogue for short-lag origins",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2023-11-25",
+        "2023-11-11",
+        "2024-11-09"
+      ],
+      "expected": "The method retrieves A=4387 (2023-11-25) and B=2776 (2023-11-11) from history, computes ratio=2516/2776≈0.906, and outputs prediction≈3976. This branch is taken because target_lag_days=14 and n_rows=111>=6."
+    }
+  },
+  "direction_sha256": "3d21c531f4fa5d6f55f23e1d26ab76b93f97a78604d39ce8e9adb597acdc9711",
+  "planning_parent_id": "n012",
+  "planning_sha256": "667fe292a2f5da556177d1a754028d21b2f72299629dfaf7327fae780d93732a"
+}

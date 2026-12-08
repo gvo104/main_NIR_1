@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "routerai",
+  "reasoning_api": "object",
+  "model": "qwen/qwen3.8-27b",
+  "response_model": "qwen/qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 44.037064799998916,
+  "input_tokens": 2884,
+  "output_tokens": 3913,
+  "reasoning_tokens": 2676,
+  "finish_reason": "stop",
+  "cost_rub": 1.212539579251,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n030",
+  "data_overview_sha256": "b9bbbfc2e41fda1a5d1911b70fa5a15b6389575ae9a314b15858f4b2ce0c89ab",
+  "plan": "Seasonal ratio adjustment for short-lag origins.\n\nMechanism:\n- Compute lag_days = (target_end_date - last_obs_date).days\n- If lag_days <= 28: Use seasonal ratio adjustment.\n  - seasonal_last_date = last_obs_date - 364 days\n  - seasonal_target_date = target_end_date - 364 days\n  - v1 = observation closest to seasonal_last_date (within 21 days)\n  - v2 = observation closest to seasonal_target_date (within 21 days)\n  - If v1 > 0 and v2 found: ratio = v2/v1, clipped to [0.2, 5]\n    prediction = last_obs_value * ratio\n  - Fallback: persistence (last_obs_value) if v1 not found, v1 == 0, or v2 not found\n- If lag_days > 28: Use seasonal naive (same as parent).\n\nApplicability: For the 28 short-lag origins (14-day lag), this captures\nseasonal acceleration/deceleration that pure persistence misses.\nFor long-lag origins, the seasonal naive approach anchors to the correct\nseasonal level.\n\nDeviation: None. Implements the direction as specified.",
+  "prompt_sha256": "50a89b5ded4f93d14c64f8b10a54a395ba27ef26a60109254aa41c9b04dd879b",
+  "response_sha256": "ae661eeccdb8b39ef56b6f9342e431adf1dcdf1b5ba0e90bdd1d0e791a09dca7",
+  "code_sha256": "14b2dd4b9ab66f541c8f12717e38891328b7843d2dff46183e01e7b13b38075e",
+  "direction": {
+    "direction_id": "n014-d000",
+    "hypothesis": "During the autumn rise and spring fall phases, admissions change week-over-week in a seasonally predictable pattern. Pure persistence ignores this change. Scaling the last observation by the ratio of last year's target-week value to last year's same-offset value captures the typical seasonal acceleration or deceleration, reducing MAE on the 28 short-lag origins where the target is 1-2 weeks ahead.",
+    "implementation_instructions": "Read history.csv and task.json as before. Compute lag_days = (target_end_date - last_obs_date).days. If lag_days <= 28: compute seasonal_last_date = last_obs_date - 364 days, seasonal_target_date = target_end_date - 364 days. Find the observation in history closest to seasonal_last_date (within 21 days); call its value v1. Find the observation closest to seasonal_target_date (within 21 days); call its value v2. If v1 > 0 and v2 is found: ratio = v2 / v1; prediction = last_obs_value * ratio. Fallbacks: if v1 is not found or v1 == 0, use persistence (last_obs_value). If v2 is not found, use persistence. If ratio > 5 or ratio < 0.2, clip to [0.2, 5] to avoid extreme extrapolation. If lag_days > 28: use the parent's seasonal naive logic unchanged (nearest obs to target_end_date - 364 within 28 days, then month-mean fallback, then overall mean). Ensure prediction is finite and nonnegative.",
+    "rationale": "In the short_lag case, admissions rose from 2776 (2023-11-11) to 4387 (2023-11-25) last year, a ratio of 1.58. The parent's pure persistence predicts 2516 for 2024-11-23, but the seasonal pattern suggests the value should be higher (~3975). The 28 short-lag origins (14-day lag) dominate the score at 80% of origins.",
+    "title": "Seasonal ratio adjustment for short-lag",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2023-11-11",
+        "2023-11-25"
+      ],
+      "expected": "Short-lag branch taken (lag=14). Seasonal ratio = 4387/2776 ≈ 1.58. Prediction ≈ 2516 × 1.58 ≈ 3975, which is greater than the parent's persistence value of 2516."
+    }
+  },
+  "direction_sha256": "f71cac7c3e2146a36d38609e753baf8dbef2abbccaaabd0a79bd608293b5cae7",
+  "planning_parent_id": "n014",
+  "planning_sha256": "1c6474502f7eea1b2a3e2b8294edd993b94dee23afe7eb10d7b1c74ce9059c1b"
+}
