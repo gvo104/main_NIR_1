@@ -299,7 +299,7 @@ def main():
             }
             for key, (source, node, _) in CASES.items()
         },
-        "arms": {key: asdict(value) for key, value in ARMS.items()},
+        "arms": {key: value.protocol_fields() for key, value in ARMS.items()},
         "generator": {
             "model": CONTROL.routed_model,
             "max_tokens": config.llm.aide_max_tokens,
