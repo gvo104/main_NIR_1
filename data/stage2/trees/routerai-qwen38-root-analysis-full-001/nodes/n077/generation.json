@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "routerai",
+  "reasoning_api": "object",
+  "model": "qwen/qwen3.8-27b",
+  "response_model": "qwen/qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 46.49452500700136,
+  "input_tokens": 3764,
+  "output_tokens": 3493,
+  "reasoning_tokens": 2307,
+  "finish_reason": "stop",
+  "cost_rub": 1.137106573031,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n077",
+  "data_overview_sha256": "b9bbbfc2e41fda1a5d1911b70fa5a15b6389575ae9a314b15858f4b2ce0c89ab",
+  "plan": "Single last-observation seasonal ratio with widened clip for forecasting weekly US influenza hospital admissions.\n\nMechanism:\n- Computes S_target via nearest-observation search at (target_end_date - 364 days), with ±14 then ±28 day windows.\n- Computes S_recent via nearest-observation search at (last_obs_date - 364 days), with ±14 then ±28 day windows.\n- If both S_target > 0 and S_recent > 0: ratio = last_obs_value / S_recent, clipped to [0.3, 3.0]. prediction = S_target * ratio.\n- This applies uniformly regardless of lag length (no branching on h).\n\nRationale:\nThe parent's 6-week mean ratio for long-lag origins averages ratios computed at different seasonal positions, where early-season observations have small denominators that inflate individual ratios. Using only the last observation's ratio (which is at the most similar seasonal position to the target given the ~29-week gap) with a wider clip [0.3, 3.0] preserves the true season-intensity signal without dilution.\n\nFallback hierarchy:\n1. If S_target not found within ±14 days, try ±28 days.\n2. If S_target still not found or is zero, use mean of observations in target month ± 1 month, else overall mean.\n3. If S_recent not found or zero, use S_target directly (pure seasonal naive).\n4. If len(df) == 0, prediction = 0.\n5. Ensure finite nonnegative output.",
+  "prompt_sha256": "990398d546a35dd6e050dbb54b5009e91fdbbe5f55a4a113116d618e466c0df2",
+  "response_sha256": "c6aeee1c71ee8c2aa2e0251f69ab4c18b642190802f170d56e5591d7cde8470a",
+  "code_sha256": "d0e685643035160537f1fc7ed6099e288cbeccf7065d655c67b6b63aba2a05ae",
+  "direction": {
+    "direction_id": "n037-d001",
+    "hypothesis": "The parent's 6-week mean ratio for long-lag origins averages ratios computed at different seasonal positions (early rise through peak to decline), where early-season observations have small denominators that inflate individual ratios. This produces a biased mean that overestimates the target-week intensity. Using only the last observation's ratio (which is at the most similar seasonal position to the target given the ~29-week gap) with a wider clip [0.3, 3.0] preserves the true season-intensity signal without dilution. Expected effect: reduced long-lag MAE by 500-1500 per origin on the 7 long-lag origins.",
+    "implementation_instructions": "Read task.json and history.csv. Compute h = (target_end_date - last_obs_date).days / 7.0. Compute S_target via find_nearest_value at target_end_date - 364 days (±14 then ±28). Compute S_recent via find_nearest_value at last_obs_date - 364 days (±14 then ±28). If both S_target > 0 and S_recent > 0: ratio = last_obs_value / S_recent, clipped to [0.3, 3.0]. prediction = S_target * ratio. This applies uniformly to both short-lag and long-lag origins (no branching on h). Fallbacks: if S_target not found or zero, fall back to mean of observations in target month ± 1 month, else overall mean. If S_recent not found or zero, use S_target directly (pure seasonal naive). If len(df) == 0, prediction = 0. Ensure finite nonnegative output. Required inputs: history.csv, task.json. No learned components.",
+    "rationale": "The parent (n037, MAE 6638) is worse than n007 (MAE 6252) which uses a single-observation ratio. The parent's only structural change from n007 for long-lag is the 6-week averaging, and this change degraded performance. The long_lag case shows the last observation (2024-04-27, value 2337) has a ratio of 2337/909 ≈ 2.57 vs prior year (2023-04-29, value 909), which the parent clips to 2.0, losing 22% of the intensity signal.",
+    "title": "Single last-obs ratio with widened clip for long-lag",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2024-04-20",
+        "2024-04-13"
+      ],
+      "expected": "S_target = 3422 (2023-11-18). S_recent = 909 (2023-04-29). ratio = 2337/909 ≈ 2.57. Clip [0.3, 3.0] does not bind. prediction = 3422 * 2.57 ≈ 8795. Branch: single-ratio path, clip not applied, prediction > 6844 (parent's clipped value of 3422*2.0)."
+    }
+  },
+  "direction_sha256": "18044ba87afcfe4c908353de395643259e3f699c9b9361871a847a0c7bda9a9e",
+  "planning_parent_id": "n037",
+  "planning_sha256": "f29a82444ef53c7314f844ed7c4c62684de0ad480f7a7a5c0bf1cc315dd090ff"
+}

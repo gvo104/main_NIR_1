@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "routerai",
+  "reasoning_api": "object",
+  "model": "qwen/qwen3.8-27b",
+  "response_model": "qwen/qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 62.30405301600149,
+  "input_tokens": 3674,
+  "output_tokens": 5292,
+  "reasoning_tokens": 3558,
+  "finish_reason": "stop",
+  "cost_rub": 1.629444925823,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n037",
+  "data_overview_sha256": "b9bbbfc2e41fda1a5d1911b70fa5a15b6389575ae9a314b15858f4b2ce0c89ab",
+  "plan": "Multi-week mean seasonal ratio for long-lag forecasting of weekly US influenza hospital admissions.\n\nMechanism:\n- Computes the seasonal reference S_target for the target week (target_end_date - 364 days)\n  using nearest-observation search (±14 then ±28 days).\n- For short-lag origins (h <= 4 weeks): uses the single-observation ratio\n  (last_obs / its own S_recent), clipped to [0.5, 2.0], multiplied by S_target.\n- For long-lag origins (h > 4 weeks): takes the last K = min(6, len(df)) rows.\n  For each row, finds its seasonal reference S_i via nearest-observation search at\n  date_i - 364 days (±14 then ±28). Computes ratio_i = admissions_i / S_i.\n  If at least 2 valid ratios exist, computes mean_ratio = mean(ratios), clipped to\n  [0.5, 2.0], and prediction = S_target * mean_ratio.\n  If fewer than 2 valid ratios, falls back to single last-obs ratio.\n\nRationale:\nA single observation's ratio is noisy, especially during the steep decline phase where\nweek-to-week values change rapidly. Averaging the ratio over the last 6 observations\nsmooths this noise and produces a more stable season-intensity estimate, reducing\nvariance in long-lag predictions where the last observation is already 23+ weeks\nbefore the target.\n\nApplicability:\n- Best for origins where the last observation is more than 4 weeks before the target.\n- For short-lag origins, behaves as a simple seasonal ratio adjustment.\n\nFallback hierarchy:\n1. If S_target not found within ±14 days, try ±28 days.\n2. If S_target still not found or is zero, use mean of observations in same month ± 1 month.\n3. If that subset is empty, use overall mean.\n4. If fewer than 2 valid ratios in the long-lag branch, fall back to single last-obs ratio.\n5. Ensure finite nonnegative output.\n\nDeviation from direction: None. Implemented as specified.",
+  "prompt_sha256": "539981947d46be22b1b0e348c46c435337629037804938caff600c6f76ddc8bf",
+  "response_sha256": "2cd413338d5cf1af85d25de38c375576376fd10a730738df02aa36ec4f20222e",
+  "code_sha256": "5dc2b9a30226e770272e3d2ed34db39535833ab1ffed1942af12f6bb33a2a21f",
+  "direction": {
+    "direction_id": "n017-d001",
+    "hypothesis": "A single observation's ratio is noisy, especially during the steep decline phase where week-to-week values change rapidly. Averaging the ratio over the last 6 observations smooths this noise and produces a more stable season-intensity estimate, reducing variance in long-lag predictions where the last observation is already 23+ weeks before the target.",
+    "implementation_instructions": "Read history.csv and task.json. Compute h = (target_end_date - last_obs_date).days/7. Compute S_target via nearest-observation search at target_end_date - 364 days (±14 then ±28). If h <= 4: use single-observation ratio (last_obs / its S_recent, clipped [0.5, 2.0]) × S_target, same as n007. If h > 4: take the last K = min(6, len(df)) rows. For each row i, find its seasonal reference S_i via nearest-observation search at date_i - 364 days (±14 then ±28). Compute ratio_i = admissions_i / S_i for each row where S_i is found and > 0. If at least 2 valid ratios exist: mean_ratio = mean(ratios), clipped to [0.5, 2.0]; prediction = S_target * mean_ratio. If fewer than 2 valid ratios: fall back to single last-obs ratio (clipped [0.5, 2.0]) × S_target. If S_target not found or zero: fall back to mean of observations in target_month ± 1 month; if empty, overall mean. Ensure finite nonnegative.",
+    "rationale": "For the long_lag fixed input, the last 6 observations (5911, 5445, 4951, 3957, 2860, 2337) are in rapid decline. Using only the last value (2337/909≈2.57) captures the tail, but earlier values in the same window would have higher ratios against their (lower) seasonal references. The mean ratio over 6 weeks is less sensitive to any single week's anomaly and better represents the overall season-intensity shift.",
+    "title": "Multi-week mean seasonal ratio for long-lag",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2024-04-20",
+        "2023-11-18"
+      ],
+      "expected": "Enters h>4 branch. Uses last 6 rows. Each row's 364-day-prior reference is searched. With ≥2 valid ratios, computes mean_ratio clipped to [0.5,2.0], multiplies by S_target=3422. Prediction is in range [1711, 6844]."
+    }
+  },
+  "direction_sha256": "aedc4718794e0f3ec0facf4a2310fd4ab7a776c7286f7cf53114d67697846066",
+  "planning_parent_id": "n017",
+  "planning_sha256": "41ee546a393e36ce73392bec115d1afbda7d1de08122185ffcd6271bebfdce78"
+}

@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "routerai",
+  "reasoning_api": "object",
+  "model": "qwen/qwen3.8-27b",
+  "response_model": "qwen/qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 23.252810235999277,
+  "input_tokens": 2807,
+  "output_tokens": 2651,
+  "reasoning_tokens": 1454,
+  "finish_reason": "stop",
+  "cost_rub": 0.8607181984115002,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n040",
+  "data_overview_sha256": "b9bbbfc2e41fda1a5d1911b70fa5a15b6389575ae9a314b15858f4b2ce0c89ab",
+  "plan": "Seasonal ratio trajectory for weekly US influenza hospital admissions.\n\nMechanism:\n  1. Read history.csv and task.json. Parse target_end_date.\n  2. If history is empty, write prediction 0.\n  3. Compute last_date, last_val from the final row.\n  4. Compute t52_target = target_end_date - 364 days; find nearest observation within 14 days → y52_target.\n  5. Compute t52_last = last_date - 364 days; find nearest observation within 14 days → y52_last.\n  6. Fallback: if y52_last < 100 or either seasonal point is unavailable, fall back to\n     parent's blend: weight = 14/(14+lag), pred = (1-w)*last_val + w*y52_target.\n  7. Otherwise compute ratio = y52_target / y52_last; pred = last_val * ratio.\n  8. Clamp pred to [0, 50000].\n  9. Write prediction to ./working/prediction.json.\n\nRationale: Multiplying the last observation by the ratio of seasonal values at\ntarget-time vs last-observation-time captures the direction and acceleration of\nthe flu season. For short-lag origins where flu is rising (ratio > 1), this yields\na higher and more accurate prediction than the parent's linear blend. The ratio\nmechanism naturally amplifies when the season is accelerating and dampens when\ndeclining, which is more informative than a fixed-weight linear blend for the\n28 short-lag validation origins.",
+  "prompt_sha256": "903b73af062b4944b01b1ab35d0a9806bd360225420249e97dcab4c6877913df",
+  "response_sha256": "befed774f132a48b88630cb50ce609aca9cfd9a726eb59e7bf214e91a1eec9a3",
+  "code_sha256": "eb110ea2e013f424041aa7a83390a9aaedb2e89cd40e68853606d7f5bab0afdf",
+  "direction": {
+    "direction_id": "n019-d000",
+    "hypothesis": "Multiplying the last observation by the ratio of seasonal values at target-time vs last-observation-time captures the direction and acceleration of the flu season. For short-lag origins where flu is rising (ratio > 1), this yields a higher and more accurate prediction than the parent's linear 50/50 blend. Expected benefit: reduced MAE on the 28 short-lag origins where the seasonal trajectory is informative.",
+    "implementation_instructions": "1. Read history.csv and task.json. Parse target_end_date. 2. If history is empty, write prediction 0. 3. Compute last_date, last_val from the final row. 4. Compute t52_target = target_end_date - 364 days; find nearest observation within 14 days → y52_target. 5. Compute t52_last = last_date - 364 days; find nearest observation within 14 days → y52_last. 6. Fallback: if y52_last < 100 or either seasonal point is unavailable, fall back to parent's blend (weight=14/(14+lag), pred=(1-w)*last_val+w*y52_target). 7. Otherwise compute ratio = y52_target / y52_last; pred = last_val * ratio. 8. Clamp pred to [0, 50000] to guard against extreme ratios. 9. Write prediction to ./working/prediction.json.",
+    "rationale": "In the short_lag case, last_val=2516 (2024-11-09) while the seasonal values show 2023-11-11=2776 and 2023-11-25=4387, a ratio of ~1.58. The parent's linear blend gives 0.5*2516+0.5*4387=3452, but the multiplicative ratio gives 2516*1.58≈3975, which better reflects the accelerating flu season visible in the calendar rows.",
+    "title": "Seasonal ratio trajectory",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2023-11-25",
+        "2023-11-11"
+      ],
+      "expected": "prediction > 3000, since seasonal ratio 4387/2776≈1.58 applied to last_val 2516 yields ≈3975, reflecting the rising flu season"
+    }
+  },
+  "direction_sha256": "dfcc118f777597e34490e0d8f18b254058b0c0dda90a8f016c5800d370f1ff63",
+  "planning_parent_id": "n019",
+  "planning_sha256": "47ee425df73e15bc79eeb216d9e4d44ecb03b1c8505c612d511b089249db275c"
+}

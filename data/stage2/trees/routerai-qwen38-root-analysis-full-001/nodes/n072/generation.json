@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "routerai",
+  "reasoning_api": "object",
+  "model": "qwen/qwen3.8-27b",
+  "response_model": "qwen/qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 51.88443660300072,
+  "input_tokens": 3477,
+  "output_tokens": 5848,
+  "reasoning_tokens": 4096,
+  "finish_reason": "stop",
+  "cost_rub": 1.7738255395575,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n072",
+  "data_overview_sha256": "b9bbbfc2e41fda1a5d1911b70fa5a15b6389575ae9a314b15858f4b2ce0c89ab",
+  "plan": "Weighted recency YoY ratio-trend for weekly US influenza hospital admissions.\n\nMechanism:\n- Computes the seasonal reference S_target for the target week (target_end_date - 364 days),\n  searching within ±14 then ±28 days. Falls back to same-month±1 mean, then overall mean.\n- For short-lag origins (h <= 4 weeks): computes YoY ratios for up to 10 most recent\n  observations. Each ratio is weighted by recency (exp decay) and reference magnitude.\n  A weighted least-squares (WLS) linear trend is fitted to (t, ratio) pairs, where t is\n  weeks before target. The slope is shrunk by a factor proportional to effective sample\n  size to reduce overfitting. The final ratio is a 0.7/0.3 blend of the trend projection\n  at t=0 and the weighted mean of the 3 most recent valid ratios, clipped to [0.3, 3].\n- For long-lag origins (h > 4 weeks): falls back to pure seasonal naive (S_target).\n\nApplicability:\n- Best for origins where the last observation is within ~4 weeks of the target\n  and at least 3 observations have valid 52-week-prior references.\n- The recency weighting and slope shrinkage reduce variance from noisy early-ratio\n  points while preserving upward-ratio momentum during the autumn rise phase.\n\nDeviation from direction: None. Implemented as specified.",
+  "prompt_sha256": "0112e2672d6d476d099c55b77ad61beb8eb5865ab593599266b6af88fef77e26",
+  "response_sha256": "a949237d28d8507aecfe567ed2139f650186084adc817f328b8e1a599472714e",
+  "code_sha256": "33f2266fa0184b559e25e60b21aabb797a1e65a51e776f82927bc302336b130f",
+  "direction": {
+    "direction_id": "n035-d000",
+    "hypothesis": "For h<=4 short-lag origins, equal-weight OLS on up to 6 YoY ratios can overfit noisy early-ratio points; recency-weighted WLS with slope shrinkage and a blend to the most recent 3-ratio mean should reduce variance while preserving upward-ratio momentum, lowering MAE when the last observation is within 4 weeks of target.",
+    "implementation_instructions": "Read task/history and sort by date. Let target=target_end_date, L=last date, h=(target-L).days/7. Define nearest(df,date,window,cutoff=None): rows <=cutoff if cutoff else all, within window, return value closest to date else None. S_target=nearest(target-364,14) then 28. If S_target is None or <=0: use mean of rows in target.month-1,target.month,target.month+1 modulo 12; if none, overall mean; if none 0. If h<=4: from up to 10 most recent rows, for obs_date use ref=nearest(obs_date-364,14,cutoff=obs_date); if ref is not None and ref>0, ratio=obs/ref, t=(target-obs_date).days/7, w=exp(-t/4)*ref/(ref+500). If at least 3 pairs: WLS ratio=a+b*t with weights w; if weighted t variance near zero set b=0; b_shrunk=b*min(1,(sum(w)/max(w))/5); rbar=sum(w*ratio)/sum(w); tbar=sum(w*t)/sum(w); ratio_trend=rbar-b_shrunk*tbar; static=weighted mean of last 3 valid ratios; ratio=0.7*ratio_trend+0.3*static; clip ratio [0.3,3]; pred=S_target*ratio. If 1-2 pairs: pred=S_target*clip(latest ratio,0.3,3). If 0 pairs: pred=S_target. If h>4: pred=S_target. If final nonfinite or <0 set 0 and write JSON.",
+    "rationale": "Parent MAE 4328 beat n016 6759 by extrapolating ratio trend, but its 6 ratios are equal-weighted; short_lag recent rows 2024-10-12 to 2024-11-09 show a steep recent rise, so newer ratios should dominate.",
+    "title": "Weighted recency YoY ratio-trend",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2023-11-11",
+        "2023-11-25"
+      ],
+      "expected": "h=(2024-11-23-2024-11-09)/7=2, S_target=4387 from 2023-11-25, and because the final ratio is clipped to [0.3,3], output is in [1316.1,13161.0]."
+    }
+  },
+  "direction_sha256": "58c8d7ce6c9c8d9b03dbb991b96db60d7b2fbf2eb30f377e98e0205ebfa1b9bd",
+  "planning_parent_id": "n035",
+  "planning_sha256": "6cf6f0e506c813137211339e71ace97ab097420e54a0cc60ad7b73be3f5c18de"
+}

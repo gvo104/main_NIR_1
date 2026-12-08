@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "routerai",
+  "reasoning_api": "object",
+  "model": "qwen/qwen3.8-27b",
+  "response_model": "qwen/qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 18.66471422900031,
+  "input_tokens": 3326,
+  "output_tokens": 2110,
+  "reasoning_tokens": 675,
+  "finish_reason": "stop",
+  "cost_rub": 0.735287827703,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n050",
+  "data_overview_sha256": "b9bbbfc2e41fda1a5d1911b70fa5a15b6389575ae9a314b15858f4b2ce0c89ab",
+  "plan": "Additive seasonal-bridge for short-lag influenza forecasting.\n\nMechanism:\n- Short-lag regime (target_lag_days <= 14):\n  Find A = admissions at nearest row to (target_end_date - 364d) within 7d tolerance.\n  Find B = admissions at nearest row to (last_observed_date - 364d) within 7d tolerance.\n  If both A and B exist:\n    - If base (last obs) > 1000: prediction = base + (A - B)  [additive form]\n    - Else: prediction = base * clip(A/B, 0.5, 2.0)  [multiplicative form]\n  If only A exists: prediction = A if A > 0 else base.\n  If neither exists: prediction = base.\n  Clip to [0, inf].\n- Long-lag regime (target_lag_days > 14): Seasonal-ratio adjusted annual analogue\n  using median of last 4 observations' YoY ratios, clipped to [0.5, 2.0].\n- Fewer than 55 rows in long-lag: median of all observations.\n- Zero rows: 0.0. One row: that value.\n\nDeviation from parent: The short-lag branch uses an additive form (base + (A-B))\nwhen the base level is high (>1000), because the absolute week-over-week change\nis more stable than the ratio during peak flu season. The multiplicative form is\nretained for lower base levels where proportional scaling is more appropriate.",
+  "prompt_sha256": "a55063f02a282261c3d22ab3bd97fddae1450947a7a5ff5d5990d92957f9237e",
+  "response_sha256": "776e791bde93b5cd35d295cba8a4253d976ff73caddb8b7b0e57c64157ece801",
+  "code_sha256": "4b3fd51714d44225411adc74a47d06f55bdf4a71baf8378a89c2475698ac5469",
+  "direction": {
+    "direction_id": "n024-d000",
+    "hypothesis": "During peak flu season (admissions > 1000), the absolute week-over-week change is more stable than the ratio. Replacing the multiplicative scaling last_obs*(A/B) with the additive form last_obs+(A-B) should reduce MAE on the 28 short-lag origins where values are large, because the absolute delta between calendar positions year-over-year is less sensitive to the base level than the ratio.",
+    "implementation_instructions": "Read task.json and history.csv as in the parent. Compute target_lag_days = (target_end_date - last_observed_date).days. If target_lag_days <= 14 (short-lag): find A = admissions at nearest row to (target_end_date - 364d) within 7d tolerance; find B = admissions at nearest row to (last_observed_date - 364d) within 7d tolerance. If both A and B exist: if base (last obs) > 1000, prediction = base + (A - B); else prediction = base * clip(A/B, 0.5, 2.0). If only A exists: prediction = A if A > 0 else base. If neither: prediction = base. Clip prediction to [0, inf]. If target_lag_days > 14 (long-lag): unchanged from parent (seasonal-ratio adjusted annual analogue with median of last 4 YoY ratios, clipped to [0.5, 2.0]). Fallbacks: n_rows=0 gives 0.0; n_rows=1 gives that value; if A-B is negative and base+(A-B) < 0, use 0.0. Required inputs: history.csv (date, admissions), task.json (target_end_date). No external data needed.",
+    "rationale": "In the short_lag fixed input, the last observation is 2516 (2024-11-09) and the seasonal analogues are A=4387 (2023-11-25) and B=2776 (2023-11-11). The multiplicative approach gives 2516*(4387/2776)=3975, while the additive gives 2516+(4387-2776)=4127. The additive form is less sensitive to the base level: when the base is large, a fixed absolute change is more realistic than a fixed proportional change, since flu admissions have a natural ceiling and the absolute weekly increment during the steep ascent is more consistent than the ratio.",
+    "title": "Additive seasonal-bridge for short-lag",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2023-11-25",
+        "2023-11-11"
+      ],
+      "expected": "Branch taken: base=2516 > 1000, so additive path. A=4387 (2023-11-25), B=2776 (2023-11-11), prediction = 2516 + (4387-2776) = 4127."
+    }
+  },
+  "direction_sha256": "145f560f1d7080249e558cd99cb7a07870b824fe94d96382d49550219ced2228",
+  "planning_parent_id": "n024",
+  "planning_sha256": "90698f14fee18e69d912da8a7e8ce2861b439f2d06c32e874da0d897af620a15"
+}

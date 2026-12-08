@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "routerai",
+  "reasoning_api": "object",
+  "model": "qwen/qwen3.8-27b",
+  "response_model": "qwen/qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 56.89019221000126,
+  "input_tokens": 3085,
+  "output_tokens": 4785,
+  "reasoning_tokens": 3296,
+  "finish_reason": "stop",
+  "cost_rub": 1.4624344102225,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n092",
+  "data_overview_sha256": "b9bbbfc2e41fda1a5d1911b70fa5a15b6389575ae9a314b15858f4b2ce0c89ab",
+  "plan": "Damped trend extrapolation for short-lag origins in weekly US influenza\nhospital admissions forecasting.\n\nMechanism:\n  1. Read task.json and history.csv. Parse dates and admissions.\n  2. Filter to rows with finite admissions and date <= min(issue_date, target_end_date).\n  3. Sort by date. If no rows remain, write 0.0.\n  4. Compute lag_days = (target_end_date - last_date).days.\n  5. If lag_days <= 120 (short-lag branch):\n     - Take the last min(6, n) observations.\n     - If n < 3, fall back to persistence (pred = last_val).\n     - Fit OLS line y = a + b*x where x = 0,1,...,k-1 and y = admissions.\n     - Compute steps = round(lag_days / 7).\n     - If b > 0 and steps > 0: damped_increment = 0.7 * b * steps; pred = last_val + damped_increment.\n     - If b <= 0 or steps == 0: pred = last_val (persistence).\n     - Clamp pred to >= 0.\n  6. If lag_days > 120 (long-lag branch): keep parent logic (50/50 blend of seasonal anchor and last_val).\n  7. Fallback: if any computation yields non-finite or negative, use last_val clamped to 0.\n  8. Write round(pred, 2) to prediction.json.\n\nRationale:\n  For short-lag origins (14-day gap), the last 4-6 observations often show a clear\n  directional trend (uptick or decline in influenza season). Pure persistence ignores\n  this momentum. A damped linear trend extrapolated one week forward tracks the recent\n  slope, reducing MAE on short-lag origins especially during rapid seasonal ramps.\n  The damping factor of 0.7 prevents over-extrapolation during accelerating ramps.\n\nDeviation from parent: The parent uses pure persistence for short-lag origins.\nThis implementation adds damped trend extrapolation when the recent slope is positive,\nfollowing planner direction n045-d000.",
+  "prompt_sha256": "48a8736b271f46827c85a45a3babd2e97cd08241b9f96453823280a80178a9c2",
+  "response_sha256": "57817ebd6b95d01bca5f65bcbfde79fc0ab45622d37efaf70817a73a5d548725",
+  "code_sha256": "68dd0293646628c61df993c6bd75cf4833bfeca6a2cea8f29031e5a231482c20",
+  "direction": {
+    "direction_id": "n045-d000",
+    "hypothesis": "For the 28 short-lag origins (14-day gap), the last 4-6 observations often show a clear directional trend (uptick or decline in influenza season). Pure persistence ignores this momentum. A damped linear trend extrapolated one week forward will reduce MAE on short-lag origins by tracking the recent slope, especially during rapid seasonal ramps where the next week is systematically higher or lower than the last observed week.",
+    "implementation_instructions": "1. Read task.json and history.csv as in parent. Filter to date <= min(issue_date, target_end_date), finite admissions, sort by date. 2. Compute lag_days = (target_end_date - last_date).days. 3. If lag_days <= 120 (short-lag branch): take the last min(6, n) observations. If n < 3, fall back to persistence (pred = last_val). Otherwise, fit an OLS line y = a + b*x where x = 0,1,2,...,k-1 (k = number of points used) and y = the admissions values. Compute steps = round(lag_days / 7). Extrapolated = a + b*(k-1+steps). Damped increment = 0.7 * b * steps. pred = last_val + damped_increment. If b <= 0 (non-positive slope), use persistence (pred = last_val). Clamp pred to >= 0. 4. If lag_days > 120 (long-lag branch): keep parent logic unchanged (50/50 blend of seasonal anchor and last_val). 5. Fallback: if any computation yields non-finite or negative, use last_val clamped to 0. Write round(pred, 2) to prediction.json.",
+    "rationale": "In the short_lag fixed input, the last six values are 287, 261, 548, 1070, 1440, 2516 — a steep uptrend where the last value (2516) is clearly below the trajectory. Persistence at 2516 would under-predict the target week (2024-11-23) if the seasonal ramp continues. The parent discards all trend information for short-lag origins, using only the single last observation.",
+    "title": "Damped trend extrapolation for short-lag origins",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2024-11-02",
+        "2024-10-26"
+      ],
+      "expected": "Prediction strictly greater than 2516 (last observed value) because the last 4+ values show a positive slope and the damped trend adds a positive increment to the persistence baseline."
+    }
+  },
+  "direction_sha256": "bc17cdeb5d4c7df6adccf17179ce90c6abf646f20edaa243670e74477a1960a4",
+  "planning_parent_id": "n045",
+  "planning_sha256": "57022a094383b7ccc9789407bfe21973c50be451cf73ebefe3b1238e30cb3f94"
+}

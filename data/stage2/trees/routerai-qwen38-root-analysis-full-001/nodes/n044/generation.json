@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "routerai",
+  "reasoning_api": "object",
+  "model": "qwen/qwen3.8-27b",
+  "response_model": "qwen/qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 31.52749686899915,
+  "input_tokens": 2891,
+  "output_tokens": 3365,
+  "reasoning_tokens": 2313,
+  "finish_reason": "stop",
+  "cost_rub": 1.0616275710755,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n044",
+  "data_overview_sha256": "b9bbbfc2e41fda1a5d1911b70fa5a15b6389575ae9a314b15858f4b2ce0c89ab",
+  "plan": "Damped momentum for short-lag origins with seasonal fallback for long-lag origins.\n\nMechanism:\n  1. Read task.json and history.csv. Parse dates and admissions.\n  2. Filter to rows with finite admissions and date <= min(issue_date, target_end_date).\n  3. Sort by date. If no rows remain, write 0.0.\n  4. Compute lag_days = (target_end_date - last_date).days.\n  5. If lag_days <= 120: use damped one-step trend pred = last + 0.5*(last - prev)\n     (or just last if n == 1).\n  6. If lag_days > 120: use seasonal-naive (nearest observation to target_end_date - 364d\n     within 14-day window; fallback to last_val).\n  7. Clamp to >= 0, ensure finite, write round(pred, 2).\n\nRationale:\n  For short lags (<= 120 days), the last observation is fresh. A damped one-step\n  trend captures the direction of seasonal change (rising in autumn, falling in spring)\n  that pure persistence ignores. The 0.5 damping factor prevents over-extrapolation.\n  For long lags (> 120 days), the last observation is from a different season, so a\n  calendar-seasonal anchor (prior year same date) is more appropriate.\n\nDeviation from parent: The parent uses pure persistence for short lags. This adds\na damped momentum term that should reduce MAE during periods of strong seasonal\nchange (rapid autumn build-up or spring decline).",
+  "prompt_sha256": "13b4c0088be052efe823603d2b95f862029556bb105d51d6777bcd59ef3663d0",
+  "response_sha256": "0b29606f7439b1d1a06735a4153ab7e0f45c877e2566eb603db307627b548091",
+  "code_sha256": "ec346138b76ed3551911a9265cc4a04e150b7f1e78fe2a07864a48b9ddd9749b",
+  "direction": {
+    "direction_id": "n021-d000",
+    "hypothesis": "For 14-day lag origins (28 of 35), a damped one-step trend pred = last + 0.5*(last - prev) captures the direction of seasonal change that pure persistence ignores. During rapid rises (autumn build-up) it reduces under-prediction; during declines it reduces over-prediction. Expected MAE improvement concentrated on the 28 short-lag origins.",
+    "implementation_instructions": "1. Read task.json and history.csv as in the parent. Filter to date <= min(issue_date, target_end_date), finite admissions, sort by date. 2. If n == 0, write 0.0. 3. Compute lag_days = (target_end_date - last_date).days. 4. If lag_days <= 120: if n >= 2, set pred = last_val + 0.5 * (last_val - prev_val) where prev_val is the second-to-last observation; if n == 1, set pred = last_val. 5. If lag_days > 120: use the parent's seasonal-naive logic (nearest observation to target_end_date - 364d within 14-day window; fallback to last_val). 6. Clamp pred to max(0, pred). Ensure finite. Write round(pred, 2) to ./working/prediction.json. Fallback: if any step produces NaN or negative, use last_val clamped to 0.",
+    "rationale": "The short_lag fixed input shows admissions rising from 287 to 2516 over the last 6 weeks, indicating strong positive momentum. The parent's persistence rule predicts exactly 2516, ignoring that the weekly increment is accelerating (~+1076 in the last step). A damped trend would predict higher, closer to the likely true value during a rapid seasonal build-up.",
+    "title": "Damped momentum for short-lag origins",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2024-11-02",
+        "2024-10-26"
+      ],
+      "expected": "With last=2516 and prev=1440, pred = 2516 + 0.5*(2516-1440) = 3054.0. Branch: prediction > 2516 (strictly greater than the parent's persistence output)."
+    }
+  },
+  "direction_sha256": "cb9a260baf8b3b4b787f808c42fcd7984718dbdb1a3c2456d1608c723311c090",
+  "planning_parent_id": "n021",
+  "planning_sha256": "5f1d1e14e118e362fcdf50376ce0033b9625b62abb507d9ac2267e0f128cdd44"
+}

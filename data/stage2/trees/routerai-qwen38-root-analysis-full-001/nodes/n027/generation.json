@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "routerai",
+  "reasoning_api": "object",
+  "model": "qwen/qwen3.8-27b",
+  "response_model": "qwen/qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 39.52173752999988,
+  "input_tokens": 3212,
+  "output_tokens": 4482,
+  "reasoning_tokens": 2980,
+  "finish_reason": "stop",
+  "cost_rub": 1.384655621492,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n027",
+  "data_overview_sha256": "b9bbbfc2e41fda1a5d1911b70fa5a15b6389575ae9a314b15858f4b2ce0c89ab",
+  "plan": "Seasonal-ratio adjusted annual analogue for long-lag origins, with damped Holt\nexponential smoothing for short-lag origins.\n\nMechanism:\n- For short-lag origins (target_lag_days <= 14 and n_rows >= 6): Apply damped\n  Holt's method to the last min(10, n_rows) observations with alpha=0.5,\n  beta=0.3, phi=0.85. The forecast horizon H = max(1, round(target_lag_days/7)).\n- For long-lag origins (target_lag_days > 14 and n_rows >= 55):\n  1. Find annual analogue A: the observation closest to target_end_date - 364 days.\n  2. Take the last 4 observations. For each, find the closest observation in\n     history to (that date - 364 days). Require within 21 days.\n  3. Compute ratio = current_avg / LY_avg, clipped to [0.3, 3.0].\n  4. prediction = ratio * A, clipped to [0, infinity).\n  Fallbacks: if LY_avg < 50 or fewer than 4 of the last 4 observations have a\n  matching last-year observation within 21 days, use plain annual analogue A.\n- For long-lag with n_rows < 55: use median of all admissions.\n- Fallbacks: if n_rows < 4, use last observed value.\n\nDeviation from plan: None material. The implementation follows the plan exactly.",
+  "prompt_sha256": "ca3daf98cb6ac41ef5ba22c1731c081f8b1f21d500cf67523743c3a49c8926b6",
+  "response_sha256": "646813f7e6f07937f3441d3948fe9e970b3b0d631c57d725efd93d8696b8abae",
+  "code_sha256": "b1b1c71a81a79aedf5e1d225d2cc62550924d95cf57e3635f88e10dda16385ff",
+  "direction": {
+    "direction_id": "n012-d001",
+    "hypothesis": "For long-lag origins (161-203 days ahead, targeting the next flu season), the plain annual analogue captures the seasonal position but not the year-over-year intensity shift. Scaling the annual analogue by the ratio of the current season's recent 4-week average to last year's 4-week average at the same calendar positions accounts for seasons that are materially stronger or weaker than the prior year. Expected to reduce MAE on the 7 long-lag origins where the current season's trajectory provides information about next year's intensity.",
+    "implementation_instructions": "Read task.json and history.csv as in the parent. Compute target_lag_days. For long-lag (target_lag_days > 14 and n_rows >= 55): (1) Find the annual analogue for the target: observation closest to target_end_date - 364 days. Call its value A. (2) Take the last 4 observations from history. For each, compute the corresponding date last year (date - 364 days) and find the closest observation in history. Compute the mean of these 4 last-year values; call it LY_avg. (3) Compute current_avg = mean of the last 4 observed values. (4) ratio = current_avg / LY_avg. If LY_avg < 50, fall back to the plain annual analogue A (no scaling). (5) prediction = ratio * A. (6) Clip ratio to [0.3, 3.0] to prevent extreme scaling. (7) Clip prediction to [0, infinity). For short-lag (target_lag_days <= 14): retain the parent's damped Holt logic unchanged. Fallbacks: if fewer than 4 of the last 4 observations have a matching last-year observation within 21 days, fall back to plain annual analogue A. If n_rows < 55, use median as in the parent.",
+    "rationale": "In the long_lag case, the last 6 observations (2024-03-23 through 2024-04-27) show a declining tail of the current flu season with values 5911, 5445, 4951, 3957, 2860, 2337. The calendar row 2023-04-29 shows only 909 admissions at the same calendar position last year, indicating the current season's tail is roughly 2.5x stronger than last year's. The plain annual analogue gives 3422 (2023-11-18), but if the current season is ~2.5x stronger, the next season's peak may also be elevated. A ratio adjustment would scale the analogue upward, potentially reducing error if the intensity shift persists.",
+    "title": "Seasonal-ratio adjusted annual analogue for long-lag origins",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2023-04-29",
+        "2023-11-18",
+        "2024-04-27"
+      ],
+      "expected": "The method retrieves A=3422 (2023-11-18) as the annual analogue. For the last 4 observations (2024-04-06 through 2024-04-27), it finds corresponding last-year values including 2023-04-29=909 in history. The ratio current_avg/LY_avg is computed (expected > 1.0 given the strong current season), and the prediction is ratio * 3422, which exceeds the plain analogue of 3422."
+    }
+  },
+  "direction_sha256": "4af988f7ba91c022d4bd589171983a311117a2b114c39e3494de8ebfa7ba32be",
+  "planning_parent_id": "n012",
+  "planning_sha256": "667fe292a2f5da556177d1a754028d21b2f72299629dfaf7327fae780d93732a"
+}

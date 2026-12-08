@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "routerai",
+  "reasoning_api": "object",
+  "model": "qwen/qwen3.8-27b",
+  "response_model": "qwen/qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 26.339914512000178,
+  "input_tokens": 3785,
+  "output_tokens": 3376,
+  "reasoning_tokens": 1606,
+  "finish_reason": "stop",
+  "cost_rub": 1.1057834771555,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n069",
+  "data_overview_sha256": "b9bbbfc2e41fda1a5d1911b70fa5a15b6389575ae9a314b15858f4b2ce0c89ab",
+  "plan": "Corrected two-week log-linear projection with seasonal cap.\n\nMechanism:\n- For short-lag origins (lag_days <= 28):\n  1. Take the last N = min(6, len(history)) observations.\n  2. Fit OLS: log(admissions) = a + b*t where t = 0, 1, ..., N-1.\n  3. Compute h = round(lag_days / 7) to determine the forecast horizon in weeks.\n  4. Project h weeks ahead of the last observation: log_pred = a + b*(N-1+h).\n     The last observation is at t=N-1, so t=N-1+h is h weeks beyond it.\n  5. Find target_seasonal_ref: mean of observations within ±14 days of\n     (target_end_date - 364 days); if none within ±14 days, try ±28 days;\n     if still none, set to None.\n  6. If target_seasonal_ref is not None:\n       upper_cap = max(target_seasonal_ref, last_obs * 2.0)\n       lower_cap = min(target_seasonal_ref, last_obs * 0.5)\n     Else:\n       upper_cap = last_obs * 2.0\n       lower_cap = last_obs * 0.5\n     Clamp pred to [lower_cap, upper_cap].\n\n- For long-lag origins (lag_days > 28): retains parent's smoothed seasonal\n  reference logic (mean of observations within ±14 days of seasonal date,\n  falling back to ±28 days, same month ± 1 month, overall mean).\n\nFallbacks:\n- If N < 3, use persistence (last observation).\n- If any of the last N observations is <= 0 (log undefined), use persistence.\n- If OLS slope b is NaN or non-finite, use persistence.\n- If pred is non-finite, use persistence.\n\nRationale: The parent projected only 1 week ahead (t=N) but the actual\nforecast horizon for many origins is 2 weeks (14-day lag). Projecting to\nt=N-1+h where h=round(lag_days/7) matches the true horizon and better\ncaptures momentum during rapid rise phases. The seasonal cap still prevents\nexplosive over-prediction.\n\nDeviation from instructions: The instructions initially suggested t=N+h-1\nthen corrected to t=N-1+h. We implement the corrected version (t=N-1+h),\nwhich is equivalent to N+h-1 when N>=1. Both forms agree: N-1+h = N+h-1.",
+  "prompt_sha256": "cdfd1ec2fee5c9fed2cb401dc96ecd90b9b67415f6fdc765848628acc83beadf",
+  "response_sha256": "ad79954444d1aa0ac1ddaf587d815af229c830f2599e359dfc61af73142171e4",
+  "code_sha256": "244a7881bd99036c8a7c80b8f46f91ec95a531ba63c314cf0975c9e18330860f",
+  "direction": {
+    "direction_id": "n033-d001",
+    "hypothesis": "The parent projects the log-linear trend only 1 week ahead (t=N) but the actual forecast horizon is 2 weeks (14-day lag). Projecting to t=N+1 matches the true horizon and better captures momentum during the rapid rise phase. The seasonal cap still prevents explosive over-prediction. Expected benefit on the 28 short-lag origins where the flu is in an active rise: the 2-week projection will be closer to the true value than the 1-week projection when the trend is accelerating or sustained.",
+    "implementation_instructions": "Read history.csv and task.json. Compute lag_days = (target_end_date - last_obs_date).days.\n\nFor short-lag (lag_days <= 28):\n1. N = min(6, len(df)). If N < 3, use persistence (last_obs).\n2. Take last N observations. If any ≤ 0, use persistence.\n3. Fit OLS: log(admissions) = a + b*t, t=0..N-1. If slope is non-finite, use persistence.\n4. Compute h = round(lag_days / 7) (should be 2 for the 14-day lag). Project: log_pred = a + b*(N + h - 1). Note: t=N-1 is the last observed point, so t=N+h-1 is h weeks ahead. Wait, correction: t indexes 0 to N-1 for the N observations. The last observation is at t=N-1. To project h weeks ahead of the last observation, use t = N-1+h. So log_pred = a + b*(N-1+h).\n5. pred = exp(log_pred). If non-finite, use persistence.\n6. Find target_seasonal_ref: mean within ±14 days of (target_end_date - 364d); fallback ±28d; else None.\n7. If target_seasonal_ref is not None: upper_cap = max(target_seasonal_ref, last_obs * 2.0); lower_cap = min(target_seasonal_ref, last_obs * 0.5). Else: upper_cap = last_obs * 2.0; lower_cap = last_obs * 0.5.\n8. prediction = clip(pred, lower_cap, upper_cap).\n\nFor long-lag (lag_days > 28): retain parent's smoothed seasonal reference logic unchanged.\n\nFallbacks: empty history → 0; N<3 → last_obs; any ≤0 → last_obs; non-finite slope → last_obs; non-finite pred → last_obs. Ensure finite nonnegative before writing.",
+    "rationale": "The parent's code comments state 'Project one step ahead (t = N)' but target_lag_days=14 means 2 weeks of projection are needed. This horizon mismatch means the parent systematically under-projects during sustained rises, biasing forecasts low. The seasonal cap (upper=max(seasonal_ref, last_obs×2)) provides a safety bound.",
+    "title": "Corrected two-week log-linear projection with seasonal cap",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2024-10-26",
+        "2024-10-19"
+      ],
+      "expected": "With last 6 obs [287,261,548,1070,1440,2516], OLS slope b≈0.476. Projecting 2 weeks ahead (t=7): pred≈6250. Seasonal ref=3581.5, upper_cap=max(3581.5,5032)=5032. Prediction is clipped to 5032 (the upper cap), which is greater than the parent's 1-week projection of ~3880."
+    }
+  },
+  "direction_sha256": "251b4a5a97bbfeed11f1457b072096a6c5551381b562f19a04af7b3832a276ab",
+  "planning_parent_id": "n033",
+  "planning_sha256": "6f0dcee44d2d9a3d49aba0677007ed466411d15b9180e88c8df16495b8e31edc"
+}

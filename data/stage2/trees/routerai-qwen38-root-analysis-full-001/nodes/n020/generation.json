@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "routerai",
+  "reasoning_api": "object",
+  "model": "qwen/qwen3.8-27b",
+  "response_model": "qwen/qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 44.85998723400007,
+  "input_tokens": 2775,
+  "output_tokens": 5301,
+  "reasoning_tokens": 3862,
+  "finish_reason": "stop",
+  "cost_rub": 1.5905785293255,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n020",
+  "data_overview_sha256": "b9bbbfc2e41fda1a5d1911b70fa5a15b6389575ae9a314b15858f4b2ce0c89ab",
+  "plan": "Short-lag seasonal ratio anchor for weekly US influenza hospital admissions.\n\nMechanism:\n  1. Read task.json and history.csv. Filter to rows with finite admissions\n     and date <= min(issue_date, target_end_date). Sort by date.\n  2. If no valid rows, write 0.0.\n  3. Compute lag_days = (target_end_date - last_date).days.\n  4. Helper nearest_value(d): find the observation closest in calendar date\n     to d, returning its value only if within 14 days, else None.\n  5. If lag_days <= 28 (short-lag branch):\n     - tp = nearest_value(target_end_date - 364 days)  [prior-year target week]\n     - rp = nearest_value(last_date - 364 days)         [prior-year reference week]\n     - If both found, rp > 0, and last_val is finite:\n       scale = clip(last_val / rp, 0.25, 4.0)\n       pred = tp * scale\n     - Else: pred = tp if tp is not None else last_val\n  6. If lag_days > 28 (long-lag branch):\n     - pred = nearest_value(target_end_date - 364 days) if found else last_val\n  7. Clamp to >= 0, ensure finite, write round(pred, 2).\n\nRationale: For the 28 origins with a 14-day observation-to-target lag, the\nlatest admission level combined with the prior-year week-over-week ratio\nprovides a more reliable anchor than global Holt-Winters parameters. The\nscale factor is clipped to [0.25, 4.0] to prevent extreme extrapolation.\n\nDeviation from parent: Replaces Holt-Winters with a simpler date-anchored\nseasonal ratio that leverages the strong week-over-week pattern in flu\nadmissions. The parent (HW) had MAE 9213; this approach targets the\nshort-lag origins where the ratio is most informative and avoids the\nrisk of HW parameter estimation over short histories.",
+  "prompt_sha256": "0f1143a9cdba263554836d5f2ed1ba57159c410f9405f1483ebe446f699fb193",
+  "response_sha256": "6a713098a27c25eadd243d526e921fa8bf23d8c1db546266d65a26f5d24307b0",
+  "code_sha256": "77df7a6a9593612ddc32e32d204dea49a50724c07c4f776ad86b8012a02aa54c",
+  "direction": {
+    "direction_id": "n009-d000",
+    "hypothesis": "For the 28 origins with a 14-day observation-to-target lag, the latest admission level and the prior-year week-over-week change are more reliable than global Holt-Winters parameters. Forecast = last_obs * (prior_year_target / prior_year_ref), using calendar-matched dates; expected to reduce MAE when both prior-year points exist and the recent level is nonzero.",
+    "implementation_instructions": "Read task.json and history.csv. Keep finite rows with date <= min(issue_date if present else target_end_date, target_end_date); sort by date. If no rows, write 0.0. last_date/last_val = final row; lag_days=(target_end_date-last_date).days. Helper nearest(d): searchsorted on dates, examine neighbors, return value only if abs(closest-d)<=14 days else None. If lag_days <=28: tp=nearest(target_end_date-364 days); rp=nearest(last_date-364 days); if tp is not None and rp is not None and rp>0 and last_val finite: scale=last_val/rp; scale=clip(scale,0.25,4.0); pred=tp*scale; else pred=tp if tp is not None else last_val. If lag_days>28: pred=nearest(target_end_date-364 days) if found else last_val. If pred nonfinite or pred<0, replace with last_val if finite nonnegative else 0.0. Clamp to >=0 and write round(pred,2). Deterministic O(n); zero denominator falls back to seasonal naive or persistence.",
+    "rationale": "Fixed short_lag gives last 2024-11-09=2516, prior-year 2023-11-11=2776, prior-year target 2023-11-25=4387, while the persistence ancestor (MAE 6332) outperformed Holt-Winters (MAE 9213), supporting a date-anchored simple estimator.",
+    "title": "Short-lag seasonal ratio anchor",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2023-11-11",
+        "2023-11-25"
+      ],
+      "expected": "Branch lag_days=14<=28; prediction = 2516 * 4387 / 2776, approximately 3976, finite and nonnegative."
+    }
+  },
+  "direction_sha256": "dc45cb711dd72e958cbc1cbca0dbb2213431dc7d34c8dc41262d6ac76ef00d19",
+  "planning_parent_id": "n009",
+  "planning_sha256": "89e9483bf86735217e82819cb4cd628c6cedc8bd6c87a3a8b4e6cd9237f992ae"
+}

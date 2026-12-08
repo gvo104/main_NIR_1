@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "routerai",
+  "reasoning_api": "object",
+  "model": "qwen/qwen3.8-27b",
+  "response_model": "qwen/qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 33.245238453997445,
+  "input_tokens": 3735,
+  "output_tokens": 3772,
+  "reasoning_tokens": 1662,
+  "finish_reason": "stop",
+  "cost_rub": 1.2127695579285,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n087",
+  "data_overview_sha256": "b9bbbfc2e41fda1a5d1911b70fa5a15b6389575ae9a314b15858f4b2ce0c89ab",
+  "plan": "Clipped seasonal-ratio long-lag forecast for weekly US influenza hospital admissions.\n\nMechanism:\n  1. Read task.json and history.csv. Filter to rows with finite admissions\n     and date <= min(issue_date, target_end_date). Sort by date.\n  2. If no valid rows, write 0.0.\n  3. Compute lag_days = (target_end_date - last_date).days.\n  4. Helper nearest_value(d): find the observation closest in calendar date\n     to d, returning its value only if within 14 days, else None.\n  5. Helper window_mean(dates, values, center_date, window=2, max_gap_days=14):\n     find the `window` observations closest to center_date (within max_gap_days),\n     return their mean; if fewer than 1 found, return None.\n  6. If lag_days <= 28 (short-lag branch):\n     a. target_prior = target_end_date - 364d; ref_prior = last_date - 364d.\n     b. tp = nearest_value(dates, values, target_prior, 14).\n     c. cur_mean = window_mean(dates, values, last_date, window=2).\n     d. ref_mean = window_mean(dates, values, ref_prior, window=2).\n     e. If tp, cur_mean, ref_mean all valid and ref_mean > 0:\n        scale = clip(cur_mean / ref_mean, 0.25, 4.0); pred = tp * scale.\n     f. Else: fall back to single-point ratio (last_val / rp),\n        or tp alone if rp unavailable, or last_val if tp unavailable.\n  7. If lag_days > 28 (long-lag branch):\n     a. target_prior = target_end_date - 364d; ref_prior = last_date - 364d.\n     b. tp = nearest_value(dates, values, target_prior, 14).\n     c. rp = nearest_value(dates, values, ref_prior, 14).\n     d. If tp is not None and rp is not None and rp > 0:\n        ratio = clip(last_val / rp, 0.6, 1.8); pred = tp * ratio.\n     e. Else: pred = tp if tp is not None else last_val.\n  8. Clamp >= 0, ensure finite, write round(pred, 2).\n\nRationale: For the 7 long-lag origins (161-203 day gap), the parent discards\nall current-level information and outputs the prior-year target value directly.\nIncorporating the current-to-prior-year level ratio, clipped to [0.6, 1.8],\ncaptures whether the current season is running above or below last year while\nbounding the extrapolation risk over a ~29-week horizon.\n\nDeviation from parent: Replaces the long-lag branch's simple seasonal-naive\n(tp alone) with a clipped ratio adjustment (tp * clip(last_val/rp, 0.6, 1.8))\nthat accounts for the current season's relative intensity versus the prior year.",
+  "prompt_sha256": "63e5d7324550180086df7867493eb7335f23651e32119557e6b94cceac6ecb4f",
+  "response_sha256": "bec555f374a2cf6d69baf4705dd7bf0b273d0fc7a78bbcd14be90f63b1fa5dc1",
+  "code_sha256": "7ae49194dd31befd5a829031ca4bb1f8d550c56d5a25fce8b30735d80e00b9a0",
+  "direction": {
+    "direction_id": "n042-d001",
+    "hypothesis": "For the 7 long-lag origins (161-203 day gap), the parent discards all current-level information and outputs the prior-year target value directly. Incorporating the current-to-prior-year level ratio, clipped to [0.6, 1.8], captures whether the current season is running above or below last year while bounding the extrapolation risk over a ~29-week horizon. Expected benefit on the 7 long-lag origins where the current level deviates from last year.",
+    "implementation_instructions": "In the long-lag branch (lag_days > 28): compute target_prior = target_end_date - 364d and ref_prior = last_date - 364d. Get tp = nearest_value(dates, values, target_prior, 14) and rp = nearest_value(dates, values, ref_prior, 14). If tp is not None and rp is not None and rp > 0: ratio = clip(last_val / rp, 0.6, 1.8); pred = tp * ratio. Else: pred = tp if tp is not None else last_val. Keep the short-lag branch as the parent implements it (with 2-week window). Keep all input reading, filtering, clamping, and output logic unchanged.",
+    "rationale": "In the long_lag fixed input, last_val=2337 (2024-04-27) versus rp=909 (2023-04-29) indicates the current season is running ~2.6x last year's spring level. The parent outputs tp=3422 unchanged, ignoring this signal. A clipped ratio of 1.8 yields pred=6160, which better reflects the elevated season while avoiding the unbounded 2.6x extrapolation.",
+    "title": "Clipped seasonal-ratio long-lag forecast",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2023-11-18",
+        "2023-04-29"
+      ],
+      "expected": "Long-lag branch: tp=3422 (2023-11-18), rp=909 (2023-04-29), last_val=2337. ratio=clip(2337/909, 0.6, 1.8)=1.8. pred=3422*1.8=6159.6, which differs from parent's 3422."
+    }
+  },
+  "direction_sha256": "e83e15b3a917357ebb1a4aba9b0a2428a2da6317a21bbb54c432a710a38db887",
+  "planning_parent_id": "n042",
+  "planning_sha256": "f2eb59c6adc2470906d84432b3309d0f9808b44462bf44684ec49d5e326fa342"
+}

@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "routerai",
+  "reasoning_api": "object",
+  "model": "qwen/qwen3.8-27b",
+  "response_model": "qwen/qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 48.549688694,
+  "input_tokens": 3199,
+  "output_tokens": 4958,
+  "reasoning_tokens": 3199,
+  "finish_reason": "stop",
+  "cost_rub": 1.5154214975185,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n017",
+  "data_overview_sha256": "b9bbbfc2e41fda1a5d1911b70fa5a15b6389575ae9a314b15858f4b2ce0c89ab",
+  "plan": "Season-peak intensity ratio for long-lag forecasting of weekly US influenza hospital admissions.\n\nMechanism:\n- Computes the seasonal reference for the target week (target_end_date - 364 days) using\n  nearest-observation search (±14 then ±28 days).\n- For short-lag origins (h <= 4 weeks): uses the parent's ratio-of-last-obs-to-its-own\n  seasonal reference, clamped to [0.5, 2.0], multiplied by S_target.\n- For long-lag origins (h > 4 weeks): computes a season-peak intensity ratio.\n  The most recent season window is the last 26 weeks (182 days) of data ending at the\n  last observation date. The prior season window is the 26 weeks immediately before.\n  The ratio of peak admissions in the recent window to peak in the prior window,\n  clipped to [0.3, 3.0], is multiplied by S_target. This captures whether the current\n  flu season is running stronger or weaker overall, which is informative even when\n  the last observation is months away from the target.\n\nApplicability:\n- Best for origins where the last observation is more than 4 weeks before the target\n  and both the recent and prior season windows have sufficient data.\n- For short-lag origins, behaves identically to the parent.\n\nFallback hierarchy:\n1. If S_target not found within ±14 days, try ±28 days.\n2. If S_target still not found or is zero, use mean of observations in same month ± 1 month.\n3. If that subset is empty, use overall mean.\n4. If prior season window has < 4 observations, extend backward by 26-week increments\n   until at least 4 are found or data is exhausted.\n5. If peak_prior is 0 or not found, fall back to pure S_target.\n6. If recent window is empty, fall back to pure S_target.\n\nDeviation from direction: None. Implemented as specified.",
+  "prompt_sha256": "ea0ac93979e7ce8b35afe9c28fe97705ee7f871ae8cc3bbd14bd1a39f52fe24a",
+  "response_sha256": "fb32814dba3efd2edb66a299efe02c93eaeebd06713a926dfd5c46ae991b4dca",
+  "code_sha256": "4621258b56f6da3ae0721e61193292df1c0ee92d22c491c27ca984e8e08292cc",
+  "direction": {
+    "direction_id": "n007-d001",
+    "hypothesis": "For the 7 long-lag origins (161–203 days), the parent's pure seasonal naive ignores the current season's overall intensity. Using the ratio of the most recent season's peak to the prior season's peak as a multiplier on S_target captures whether the current flu season is running stronger or weaker overall, which is informative even when the last observation is months away from the target.",
+    "implementation_instructions": "Read task.json and history.csv. Compute h = (target_end_date - last_obs_date).days / 7.0. If h > 4 (long-lag): (1) Identify the most recent completed season window as the last 26 weeks of available data ending at or before the last observation date. Find peak_recent = max admissions in that window. (2) Identify the prior season window as the 26 weeks immediately before the most recent window. Find peak_prior = max admissions in that window. If the prior window has fewer than 4 observations, extend backward until at least 4 are found or data is exhausted. (3) If peak_prior > 0, compute season_ratio = peak_recent / peak_prior, clipped to [0.3, 3.0]. (4) Compute S_target as in the parent (nearest to target_end_date - 364 days, ±14 then ±28). (5) Prediction = S_target * season_ratio. If S_target is None, use month-mean fallback. If peak_prior is 0 or not found, fall back to pure S_target. If h <= 4 (short-lag), use the parent's logic unchanged. Fallback: if either peak window has zero observations, use pure S_target.",
+    "rationale": "In the long_lag case the last observation is 2024-04-27 (2337) and the target is 2024-11-16. The 2023-2024 season peaked at 5911 (2024-03-23), a very strong season. The prior 2022-2023 season's peak is available in the 83-row history (spanning 2022-10-01 onward). The calendar_rows confirm 2023-11-18 = 3422 as the S_target anchor, so the mechanism has all needed inputs.",
+    "title": "Season-peak intensity ratio for long-lag",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-03-23",
+        "2023-11-18",
+        "2024-04-27"
+      ],
+      "expected": "Prediction equals S_target * clip(peak_recent/peak_prior, 0.3, 3.0); S_target ≈ 3422 (from 2023-11-18); peak_recent = 5911 (2024-03-23); since the 2023-24 season was stronger than 2022-23, season_ratio > 1, so prediction > 3422."
+    }
+  },
+  "direction_sha256": "878dd859f0a3120983c0c8b5241bf46f0923b0955d66fa78e87ca4cb1fa7e4ce",
+  "planning_parent_id": "n007",
+  "planning_sha256": "c1cf5a3c78e6a9d8fcf4004dead0914a39e0bd1bb422b5aeac59ba0edee9372f"
+}

@@ -70,7 +70,9 @@ def _reject_test_metrics(payload: Any, path: Path) -> None:
             _reject_test_metrics(value, path)
 
 
-def expected_schedule(branch_factor: int, max_depth: int) -> list[dict[str, Any]]:
+def expected_schedule(
+    branch_factor: int, max_depth: int, *, root_branch_factor: int | None = None
+) -> list[dict[str, Any]]:
     schedule: list[dict[str, Any]] = [
         {
             "node_id": "n000",
@@ -82,9 +84,10 @@ def expected_schedule(branch_factor: int, max_depth: int) -> list[dict[str, Any]
     frontier = ["n000"]
     next_number = 1
     for depth in range(1, max_depth + 1):
+        width = (root_branch_factor or branch_factor) if depth == 1 else branch_factor
         following = []
         for parent_id in frontier:
-            for child_index in range(branch_factor):
+            for child_index in range(width):
                 node_id = f"n{next_number:03d}"
                 schedule.append(
                     {
@@ -224,11 +227,20 @@ def validate_tree(tree_dir: str | Path, *, repo_root: str | Path | None = None) 
             raise TreeValidationError("schema v3 reasoning API is invalid")
         if not isinstance(generator.get("reasoning_effort"), str):
             raise TreeValidationError("schema v3 reasoning effort is missing")
-    branch_factor = tree.get("limits", {}).get("branch_factor")
-    max_depth = tree.get("limits", {}).get("max_depth")
-    if not isinstance(branch_factor, int) or not isinstance(max_depth, int):
-        raise TreeValidationError("tree limits are missing")
-    expected = expected_schedule(branch_factor, max_depth)
+    limits = tree.get("limits", {})
+    branch_factor = limits.get("branch_factor")
+    max_depth = limits.get("max_depth")
+    root_width = limits.get("root_branch_factor", branch_factor)
+    if any(
+        type(value) is not int or value <= 0
+        for value in (branch_factor, max_depth, root_width)
+    ):
+        raise TreeValidationError("invalid tree limits")
+    expected = expected_schedule(
+        branch_factor, max_depth, root_branch_factor=root_width
+    )
+    if "root_branch_factor" in limits and limits.get("maximum_nodes") != len(expected):
+        raise TreeValidationError("tree limits do not match schedule size")
     nodes = tree.get("nodes")
     if not isinstance(nodes, list) or len(nodes) != len(expected):
         raise TreeValidationError(f"expected {len(expected)} classified nodes")
@@ -373,8 +385,8 @@ def validate_tree(tree_dir: str | Path, *, repo_root: str | Path | None = None) 
             best_candidate_mae is not None and best_candidate_mae < 6332.714285714285
         )
         ready = (
-            len(first_level_vectors) == branch_factor
-            and len(candidate_vectors) >= branch_factor
+            len(first_level_vectors) == root_width
+            and len(candidate_vectors) >= root_width
             and beats_baseline
         )
         readiness = tree.get("readiness", {})

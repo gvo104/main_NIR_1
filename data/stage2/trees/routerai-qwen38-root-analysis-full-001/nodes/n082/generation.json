@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "routerai",
+  "reasoning_api": "object",
+  "model": "qwen/qwen3.8-27b",
+  "response_model": "qwen/qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 45.81952425399868,
+  "input_tokens": 3228,
+  "output_tokens": 4560,
+  "reasoning_tokens": 3069,
+  "finish_reason": "stop",
+  "cost_rub": 1.406917557474,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n082",
+  "data_overview_sha256": "b9bbbfc2e41fda1a5d1911b70fa5a15b6389575ae9a314b15858f4b2ce0c89ab",
+  "plan": "Smoothed level-adjusted seasonal naive for weekly US influenza hospital admissions.\n\nMechanism:\n  1. Read history.csv and task.json. Parse target_end_date.\n  2. If history is empty, write prediction 0.\n  3. Compute last_date, last_val from the final row.\n  4. Compute t52_target = target_end_date - 364 days. Find the 4 observations\n     nearest to t52_target (within ±21 days); take their mean as S_target.\n     If fewer than 2 found, use single nearest within 14 days; if none, S_target = None.\n  5. Compute t52_last = last_date - 364 days. Find the 4 observations\n     nearest to t52_last (within ±21 days); take their mean as S_last.\n     If fewer than 2 found, use single nearest within 14 days; if none, S_last = None.\n  6. Compute lag_days = (target_end_date - last_date).days, clamped to [0, 400].\n  7. If S_target is not None and S_last is not None and S_last >= 50:\n     level_ratio = S_target / S_last; pred = last_val * level_ratio.\n  8. Else if S_target is not None: pred = S_target (plain seasonal naive).\n  9. Else: pred = last_val (no seasonal information available).\n  10. Clamp pred to [0, 50000]. Write to ./working/prediction.json.\n\nRationale: The parent uses a single noisy observation in the denominator of the\nseasonal ratio (y52_target / y52_last). Replacing it with a smoothed 4-week mean\nlevel ratio (S_target / S_last) reduces variance in the scaling factor, especially\nwhen last year's values are low (denominator < 500) where a single noisy point can\nswing the ratio by 20-50%. This should reduce MAE on short-lag origins where the\nseasonal transition creates low-denominator instability.\n\nDeviation from step 9 in instructions: The instruction formula\n\"(1-weight)*last_val + weight*last_val\" simplifies to last_val, which is the\ncorrect \"no information\" fallback. Implemented as pred = last_val directly.",
+  "prompt_sha256": "df9184fcaa9d066fd30310f2bce4098a7555a10f7614d48c0de4a7855f8e4562",
+  "response_sha256": "297041c4ec6ae8a118f519024e44c9ece0300859310782d42f29d53b9673ae71",
+  "code_sha256": "20a0ff6f71ac3e3a55cc317e0df76a1eabb80fe7175875f27d193afc0f7a0c1c",
+  "direction": {
+    "direction_id": "n040-d000",
+    "hypothesis": "The parent's ratio y52_target/y52_last uses a single noisy observation in the denominator. Replacing it with a smoothed 4-week mean level ratio (recent 4-week mean / corresponding last-year 4-week mean) reduces variance in the scaling factor, especially when last year's values are low (denominator < 500) where a single noisy point can swing the ratio by 20-50%. Expected benefit: reduced MAE on short-lag origins where the seasonal transition creates low-denominator instability.",
+    "implementation_instructions": "1. Read history.csv and task.json. Parse target_end_date. 2. If history is empty, write prediction 0. 3. Compute last_date, last_val from final row. 4. Compute t52_target = target_end_date - 364 days. Find the 4 observations nearest to t52_target (within ±21 days); take their mean as S_target. If fewer than 2 found, use single nearest within 14 days; if none, S_target = None. 5. Compute t52_last = last_date - 364 days. Find the 4 observations nearest to t52_last (within ±21 days); take their mean as S_last. If fewer than 2 found, use single nearest within 14 days; if none, S_last = None. 6. Compute lag_days = (target_end_date - last_date).days, clamped to [0, 400]. 7. If S_target is not None and S_last is not None and S_last >= 50: level_ratio = S_target / S_last; pred = last_val * level_ratio. 8. Else if S_target is not None: pred = S_target (plain seasonal naive). 9. Else: weight = 14.0/(14.0 + lag_days); pred = (1-weight)*last_val + weight*last_val. 10. Clamp pred to [0, 50000]. Write to ./working/prediction.json.",
+    "rationale": "In the short_lag case, y52_last=2776 and y52_target=4387 give ratio 1.58. But in other short-lag origins, last year's value at the corresponding pre-season point can be very low (hundreds), making the single-point ratio highly volatile. The ancestor n019 (MAE 5510) outperforms the parent (MAE 5552) partly because its linear blend is less sensitive to a single noisy seasonal point.",
+    "title": "Smoothed level-adjusted seasonal naive",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2023-11-25",
+        "2023-11-11"
+      ],
+      "expected": "S_target uses 2023-11-25 (4387) and nearby weeks; S_last uses 2023-11-11 (2776) and nearby weeks. Since flu is rising (recent values 548→1070→1440→2516), level_ratio > 1, so prediction > 2516 (last_val). The smoothed ratio should be closer to 1 than the raw ratio 4387/2776=1.58 if surrounding weeks moderate it."
+    }
+  },
+  "direction_sha256": "7316c696242f535b419be5a57617656a0cc1c44fcad9277ca4ad804085aab229",
+  "planning_parent_id": "n040",
+  "planning_sha256": "4f7886fb05f1f537a3819a55089db925b84433e62dc46ff88540fa7f1f839506"
+}

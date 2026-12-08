@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "routerai",
+  "reasoning_api": "object",
+  "model": "qwen/qwen3.8-27b",
+  "response_model": "qwen/qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 40.60934427900065,
+  "input_tokens": 2733,
+  "output_tokens": 3548,
+  "reasoning_tokens": 2484,
+  "finish_reason": "stop",
+  "cost_rub": 1.1048635624455,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n021",
+  "data_overview_sha256": "b9bbbfc2e41fda1a5d1911b70fa5a15b6389575ae9a314b15858f4b2ce0c89ab",
+  "plan": "Lead-time-aware persistence/seasonal switch for weekly US influenza hospital\nadmissions forecasting.\n\nMechanism:\n  1. Read task.json and history.csv. Parse dates and admissions.\n  2. Filter to rows with finite admissions and date <= min(issue_date, target_end_date).\n  3. Sort by date. If no rows remain, write 0.0.\n  4. Compute lag_days = (target_end_date - last_date).days.\n  5. If lag_days <= 120: use persistence (last observation value).\n  6. If lag_days > 120: use the observation nearest to (target_end_date - 364 days),\n     within a 14-day window. If no such observation exists, fall back to persistence.\n  7. Clamp to >= 0, ensure finite, write round(pred, 2).\n\nRationale:\n  For short lags (<= 120 days), the last observation is fresh and the seasonal\n  context is similar, so persistence is appropriate. For long lags (> 120 days),\n  the last observation is from a different season (e.g., spring data predicting\n  fall/winter), so a calendar-seasonal anchor (prior year same date) is more\n  appropriate. This avoids the cross-season mismatch that Holt-Winters or naive\n  persistence would introduce over long horizons.\n\nDeviation from parent: The parent uses Holt-Winters for n >= 104 regardless of\nlag, which can extrapolate poorly over long horizons (up to ~29 steps). This\nimplementation uses a simple, deterministic rule that switches between persistence\nand seasonal naive based on the calendar gap to the target date, matching the\nplanner direction n009-d001.",
+  "prompt_sha256": "2d33c98ee893d7dc01daf35c3aa6f37544f49132616f5dcdeddf27c369b6dbf2",
+  "response_sha256": "7f2c262ad4fbfc012e31f83443fd32bc9045ec71239252318211e7dd33f32d0a",
+  "code_sha256": "c4c6dc20b211c106b1331013d46a8f6339735c17f5e0b9280bef11ca0ab3c8e6",
+  "direction": {
+    "direction_id": "n009-d001",
+    "hypothesis": "The 14-day-lag origins should use the latest observation as the primary level because recent data is fresh and the persistence ancestor had the best path MAE; the 161-203 day-gap origins should use the prior-year same date because the last observation is from a different season and persistence would be seasonally mismatched. Expected to reduce MAE by removing HW extrapolation for short lags and avoiding cross-season persistence for long lags.",
+    "implementation_instructions": "Read task.json and history.csv. Keep finite rows with date <= min(issue_date if present else target_end_date, target_end_date); sort by date. If no rows, write 0.0. last_date/last_val = final row; lag_days=(target_end_date-last_date).days. Helper nearest(d,max_gap=14): return value of closest date within max_gap else None. If lag_days <=120: pred=last_val if finite nonnegative else 0. If lag_days>120: tp=nearest(target_end_date-364 days); pred=tp if tp is not None else last_val if finite nonnegative else 0. If pred nonfinite or pred<0, replace with last_val if finite nonnegative else 0.0. Clamp to >=0 and write round(pred,2). Deterministic O(n); missing prior-year anchor falls back to persistence.",
+    "rationale": "Parent uses Holt-Winters when n>=104, including short_lag n=111, while ancestor persistence has MAE 6332 vs parent 9213; long_lag has last 2024-04-27=2337 but target 2024-11-16 has prior-year 2023-11-18=3422 available, supporting a calendar seasonal anchor for the long gap.",
+    "title": "Lead-time-aware persistence/seasonal switch",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2023-11-18"
+      ],
+      "expected": "Branch lag_days=203>120; prediction = nearest prior-year target, 2023-11-18 = 3422, not last observation 2337."
+    }
+  },
+  "direction_sha256": "10f5ff81c97ed51e1120e73286d4c01a251e6fe5889577b6fac4c5a4c44a9d7b",
+  "planning_parent_id": "n009",
+  "planning_sha256": "89e9483bf86735217e82819cb4cd628c6cedc8bd6c87a3a8b4e6cd9237f992ae"
+}

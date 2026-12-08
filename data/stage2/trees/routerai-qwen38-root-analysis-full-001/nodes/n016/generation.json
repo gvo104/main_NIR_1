@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "routerai",
+  "reasoning_api": "object",
+  "model": "qwen/qwen3.8-27b",
+  "response_model": "qwen/qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 60.62730117200044,
+  "input_tokens": 3156,
+  "output_tokens": 5372,
+  "reasoning_tokens": 4096,
+  "finish_reason": "stop",
+  "cost_rub": 1.627697087874,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n016",
+  "data_overview_sha256": "b9bbbfc2e41fda1a5d1911b70fa5a15b6389575ae9a314b15858f4b2ce0c89ab",
+  "plan": "Smoothed multi-observation seasonal ratio for weekly US influenza hospital admissions.\n\nMechanism:\n- Computes the seasonal reference for the target week (target_end_date - 364 days).\n- For short-lag origins (h <= 4 weeks): computes the year-over-year ratio for each of\n  the last 3 observations (or fewer if history is shorter), averages them, clips to\n  [0.5, 2.0], and multiplies by S_target. This reduces estimation noise compared to\n  using a single observation ratio.\n- For long-lag origins (h > 4 weeks): falls back to pure seasonal naive (S_target).\n\nApplicability:\n- Best for origins where the last observation is within ~4 weeks of the target\n  and the last 3 observations have valid 52-week-prior references in the history.\n- Handles seasonal gaps by searching ±14 days for the nearest observation to\n  the computed seasonal reference date.\n\nFallback hierarchy:\n1. If S_target not found within ±14 days, try ±28 days.\n2. If still not found, use mean of observations in the same month ± 1 month.\n3. If that subset is empty, use overall mean of all observations.\n4. If fewer than 2 ratios available, use whatever is available (1 ratio = parent behavior).\n5. If 0 ratios available, fall back to pure S_target.\n\nDeviation from direction: None. Implemented as specified.",
+  "prompt_sha256": "23b698b27329040a30d2a72b501dbd2f9b72c20a8f8f2aeb2c32b620110d112c",
+  "response_sha256": "c2489b7b85ee53c5d511abe1b6048fb10d5cd3400d9c1ec3704313006bb0d963",
+  "code_sha256": "50843caf92f5c4a8d8fcb39900125a89665e30d3fb2d825c6b4a80b073cd20fe",
+  "direction": {
+    "direction_id": "n007-d000",
+    "hypothesis": "Averaging the year-over-year ratio over the last 3 observations reduces estimation noise compared to the parent's single-observation ratio, yielding lower MAE on the 28 short-lag origins where weekly flu data exhibits high week-to-week variability around a smooth seasonal curve.",
+    "implementation_instructions": "Read task.json and history.csv as in the parent. Compute h = (target_end_date - last_obs_date).days / 7.0. If h <= 4 (short-lag): (1) For each of the last 3 observations (or fewer if history is shorter), compute its 52-week-prior reference date (obs_date - 364 days) and find the nearest observation within ±14 days using the same find_nearest_value helper. (2) For each pair where both the observation and its reference are found and reference > 0, compute ratio_i = obs_i / ref_i. (3) If at least 2 ratios are available, compute mean_ratio = mean(ratios) and clip to [0.5, 2.0]. If only 1 ratio is available, use it directly (reduces to parent). If 0 ratios are available, fall back to pure S_target. (4) Compute S_target as in the parent (nearest observation to target_end_date - 364 days, ±14 then ±28). Prediction = S_target * clipped_mean_ratio. If S_target is None, use the parent's month-mean fallback. If h > 4 (long-lag), use the parent's logic unchanged (pure S_target). Fallback for zero denominators: skip any ratio where the 52-week-prior reference is 0 or not found.",
+    "rationale": "In the short_lag case the last three observations (1070, 1440, 2516 on 2024-10-26 through 2024-11-09) show a steep rise; the parent uses only the final value (2516) to form the ratio, which amplifies any single-week anomaly. The calendar_rows confirm 2023-11-11 = 2776 is available as a 52-week-prior anchor, so all three ratios are computable.",
+    "title": "Smoothed multi-observation seasonal ratio",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2024-11-02",
+        "2024-10-26"
+      ],
+      "expected": "Prediction equals S_target * clip(mean(r1,r2,r3), 0.5, 2.0) where r_i = obs_i / nearest_52wk_prior(obs_i); since all three recent values are rising sharply relative to their prior-year references, the clipped mean ratio exceeds 1.0, so prediction > S_target (≈4387 from 2023-11-25)."
+    }
+  },
+  "direction_sha256": "97181561f8e371ce990514bc5c3bb2717aca48315b288271686baef876b13521",
+  "planning_parent_id": "n007",
+  "planning_sha256": "c1cf5a3c78e6a9d8fcf4004dead0914a39e0bd1bb422b5aeac59ba0edee9372f"
+}

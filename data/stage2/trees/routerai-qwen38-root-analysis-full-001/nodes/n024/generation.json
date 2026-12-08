@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "routerai",
+  "reasoning_api": "object",
+  "model": "qwen/qwen3.8-27b",
+  "response_model": "qwen/qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 30.50807100700149,
+  "input_tokens": 2807,
+  "output_tokens": 3653,
+  "reasoning_tokens": 2327,
+  "finish_reason": "stop",
+  "cost_rub": 1.1372445602375,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n024",
+  "data_overview_sha256": "b9bbbfc2e41fda1a5d1911b70fa5a15b6389575ae9a314b15858f4b2ce0c89ab",
+  "plan": "Short-lag seasonal-bridge ratio for one-week-ahead influenza forecasting.\n\nMechanism:\n- Short-lag regime (target_lag_days <= 14):\n  Instead of simple persistence, scale the last observation by a year-over-year\n  seasonal ratio. Find the nearest observation to (target_end_date - 364 days)\n  as A and to (last_observed_date - 364 days) as B, each within 7 days tolerance.\n  If both exist and B > 0, compute r = A/B clipped to [0.5, 2.0], and\n  prediction = base * r. This captures the seasonal slope over the two-week gap.\n  If only A exists, use A (if positive) else base. If neither exists, use base.\n- Long-lag regime (target_lag_days > 14): Unchanged from parent - seasonal-ratio\n  adjusted annual analogue using median of last 4 observations' YoY ratios.\n- Fewer than 55 rows in long-lag: median of all observations.\n- Zero rows: 0.0. One row: that value.\n\nDeviation from parent: The short-lag branch now uses the seasonal-bridge ratio\ninstead of pure persistence, which better captures ascending/descending influenza\nseasons over the two-week gap between last observation and target.",
+  "prompt_sha256": "7dc97ab6bb53ea1933a8a441c5066bb07f6a172c05f2e2505ee4947c95d8a4b9",
+  "response_sha256": "56c36e2ccdc98ecab79a7c38aa37c7a636657d8e19780baa44632b65d9541bff",
+  "code_sha256": "f7341b6a6ff7b2873fbfd7b88246baa077643f312b9de001b3aaa6a71d48911a",
+  "direction": {
+    "direction_id": "n011-d000",
+    "hypothesis": "For the 28 origins with target_lag_days <= 14, the latest observation and the 14-day year-over-year change at the same calendar dates are more informative than persistence alone. Scaling the last observation by (target analogue / last-observed analogue) uses the available seasonal slope and is expected to reduce MAE when influenza is ascending or descending over the two-week gap.",
+    "implementation_instructions": "Modify only the target_lag_days <= 14 branch of the parent. Read task.json and history.csv; parse dates; sort by date; keep rows with date <= issue_date. If 0 rows output 0.0; if 1 row output that value. Let last be the final row, base=last.admissions, lag=(target_end_date-last.date).days. For lag <= 14, find the nearest row to target_end_date - 364 days (A) and to last.date - 364 days (B), accepting a match within 7 days. If both exist: if B > 0, r = A / B clipped to [0.5, 2.0] and pred = base * r; otherwise pred = A if A > 0 else base. If only A exists, pred = A if A > 0 else base. If no analogue exists, pred = base. Keep the long-lag branch unchanged, ensure finite nonnegative, and write prediction.json.",
+    "rationale": "In short_lag, 2024-11-09=2516, while the same two-week window last year is 2023-11-11=2776 to 2023-11-25=4387, a large seasonal change that the parent's persistence branch discards.",
+    "title": "Short-lag seasonal-bridge ratio",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2023-11-11",
+        "2023-11-25"
+      ],
+      "expected": "lag=14, so it takes the short-lag seasonal-bridge branch and outputs 2516 * (4387 / 2776) approximately 3976.1, not the persistence value 2516."
+    }
+  },
+  "direction_sha256": "1e91b8cecf36cd3b54542a46a68c49a1667f5f8537cc166ac5b2b6183ee54b2e",
+  "planning_parent_id": "n011",
+  "planning_sha256": "2fdc2f3ef38d5295b44ba8e793707c7b1c5ebbf716fc0abae33ee8226993b952"
+}

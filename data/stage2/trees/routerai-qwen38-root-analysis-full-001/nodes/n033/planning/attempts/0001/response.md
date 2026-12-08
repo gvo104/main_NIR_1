@@ -1,0 +1,26 @@
+{
+  "directions": [
+    {
+      "title": "Damped shorter-window log-linear trend for short-lag",
+      "hypothesis": "The parent's 6-observation log-linear trend over-extrapolates during the rise phase because flu growth decelerates near peak. Using the last 4 observations with a 0.75 damped slope reduces over-prediction on rising origins while retaining momentum capture, yielding lower MAE than both full trend and pure persistence.",
+      "rationale": "Parent n033 (MAE 6286.51) is slightly worse than n015 (MAE 6260.6) which uses pure persistence for short-lag, indicating the full 6-point log-linear trend introduces net positive error across the 28 short-lag origins. The trend helps where momentum is strong and consistent but hurts where the growth rate is changing (approaching peak or trough). A damped 4-point trend captures recent momentum while being less sensitive to earlier observations from a different phase.",
+      "implementation_instructions": "For short-lag origins (lag_days <= 28): (1) N = min(4, len(df)); if N < 3 or any of last N observations <= 0, use persistence (last observation). (2) Fit OLS log(y) = a + b*t on last N observations with t = 0..N-1. (3) Damp slope: b_d = b * 0.75. (4) Project: log_pred = a + b_d * N, pred = exp(log_pred). (5) Find seasonal reference: mean of observations within ±14 days of (target_end_date - 364d); if none, try ±28d; if still none, set to None. (6) Caps: if seasonal_ref not None, upper = max(seasonal_ref, last_obs*2), lower = min(seasonal_ref, last_obs*0.5); else upper = last_obs*2, lower = last_obs*0.5. (7) prediction = clip(pred, lower, upper). For long-lag origins (lag_days > 28): retain parent's smoothed seasonal reference logic unchanged (±14d mean, ±28d fallback, same-month±1 fallback, overall mean). Fallbacks: if OLS slope non-finite, use persistence. Ensure final prediction is finite and nonnegative.",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": ["2024-10-19", "2024-10-26", "2024-11-02", "2024-11-09"],
+        "expected": "With last 4 obs (548,1070,1440,2516): b≈0.487, damped b_d≈0.365, pred≈2507. Seasonal ref from 2023-11-25(4387) and 2023-11-11(2776) within ±14d of 2023-11-23 gives ≈3582. Caps: lower=min(3582,5032)=3582, upper=max(3582,5032)=5032. Clipped prediction ≈3582 (seasonal ref dominates). Parent with N=6 gives pred≈2380, clipped to 3582. Both converge to 3582 here; direction differs on origins where trend pred exceeds seasonal ref."
+      }
+    },
+    {
+      "title": "Season-intensity ratio scaling for long-lag origins",
+      "hypothesis": "Flu seasons vary in intensity year-over-year. Scaling the 52-week seasonal reference by the ratio of the most recent season's mean to the prior season's mean accounts for inter-season intensity shifts, reducing MAE on the 7 long-lag origins where raw seasonal values may be systematically too high or too low.",
+      "rationale": "The long_lag fixed input shows history spanning 2022-10-01 to 2024-04-27 (83 rows), containing two full flu seasons (Oct-Apr). The seasonal reference 2023-11-18 (3422) reflects 2023-2024 season intensity. If 2023-2024 was stronger than 2022-2023, the 2024-2025 season may also be stronger than 2023-2024, and the raw reference under-predicts. The parent uses the raw seasonal mean without any inter-season adjustment, discarding the available seasonal intensity information.",
+      "implementation_instructions": "For long-lag origins (lag_days > 28): (1) Compute seasonal_ref as in parent (mean within ±14d of target_end_date - 364d; fallback ±28d; fallback same-month±1; fallback overall mean). (2) Identify season boundaries: for each year Y in the data where Oct(Y) to Apr(Y+1) observations exist, compute season_mean(Y) = mean of admissions in [Oct 1, Y] to [Apr 30, Y+1]. (3) Find the two most recent complete seasons (at least 10 observations each). Let current_season = most recent, prior_season = one before. (4) ratio = current_season_mean / prior_season_mean. Clip ratio to [0.5, 2.0] to prevent extreme scaling. (5) prediction = seasonal_ref * ratio. (6) If fewer than 2 complete seasons exist, or prior_season_mean is 0 or non-finite, use seasonal_ref unscaled (parent behavior). For short-lag origins: retain parent's bounded log-linear logic unchanged. Fallback: if ratio non-finite or seasonal_ref is 0, use seasonal_ref alone. Ensure final prediction is finite and nonnegative.",
+      "check": {
+        "case_id": "long_lag",
+        "observation_dates": ["2022-10-01", "2023-11-18", "2024-04-27"],
+        "expected": "History spans 2022-10-01 to 2024-04-27. Season 2022-2023 (Oct 2022–Apr 2023) and Season 2023-2024 (Oct 2023–Apr 2024) are both present. Seasonal ref ≈ mean of obs near 2023-11-18 (includes 3422). Ratio = mean(2023-2024 season) / mean(2022-2023 season). If 2023-2024 was stronger (likely given peak 5911 in Mar 2024 vs lower 2022-2023 values), ratio > 1, scaling up the reference. Prediction = seasonal_ref * ratio, clipped ratio to [0.5, 2.0]."
+      }
+    }
+  ]
+}

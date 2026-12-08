@@ -1,0 +1,108 @@
+{
+  "parent_id": "n023",
+  "context_sha256": "f682e84b1d54e13878d475cc3a5b856d65afc25d4c4396073945e11b6245417b",
+  "protocol_sha256": "f1d92ff700737caf8ba2cb995df7ddcaa297e6bdda38b096b72758216f744b4c",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n023-d000",
+      "hypothesis": "When target_lag_days <= 14 and recent weeks are in a seasonal ramp, projecting the last value along the prior-year two-week shape reduces persistence bias; a 50% blend with the last value limits noise. Expected benefit on short-lag origins near fall/winter transitions.",
+      "implementation_instructions": "Read task.json and history.csv. If no rows predict 0; if one row predict it. Let last_date and last_val be the latest row. If (target_end-last_date).days <= 14, compute target_anchor=target_end-364d and recent_anchor=last_date-364d. Pick the closest row to each anchor within 35d; on ties pick the earlier date. If either is missing or recent_val<=0, predict last_val. Else ratio=clip(last_val/recent_val,0.5,2.0), scaled=target_val*ratio, and prediction=0.5*last_val+0.5*scaled. For target_lag>14, keep parent behavior: weighted up-to-3 inverse-distance annual analogue around target_end-364d, fallback median. Finalize as finite nonnegative.",
+      "rationale": "Parent discards the prior-year seasonal progression for short-lag origins. In short_lag, recent_rows rise 261 to 2516, while calendar_rows give 2023-11-11=2776 and 2023-11-25=4387, a 14-day growth factor of 1.58, showing a usable one-year-ahead shape.",
+      "title": "Damped seasonal-ratio short-lag forecast",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09",
+          "2023-11-11",
+          "2023-11-25"
+        ],
+        "expected": "Short-lag branch: last row 2024-11-09 is 14d before target 2024-11-23. Nearest target-analogue is 2023-11-25 (4387); nearest recent-analogue is 2023-11-11 (2776). Ratio 2516/2776 is unclipped, so prediction=0.5*2516+0.5*4387*2516/2776=3246.06."
+      }
+    },
+    {
+      "direction_id": "n023-d001",
+      "hypothesis": "For target_lag_days>14, using the single closest row to target_end-364d may reduce average bias from mixing off-target weeks. It is a refinement of the parent's long-lag estimate, motivated by n004's lower aggregate MAE and by the availability of an exact anchor in long_lag.",
+      "implementation_instructions": "Read task.json and history.csv. If no rows predict 0; if one row predict it. Let last_date be latest row. If target_lag_days <=14, keep persistence using last value. Else anchor=target_end-364d. Select the single history row with minimum absolute date difference to anchor; if no rows exist, fallback to median of all admissions; if selected value is missing/nonfinite, use median. Predict the selected row's admissions. Finalize finite nonnegative. No denominator is used.",
+      "rationale": "The selected parent MAE 6237.83 is 2.26 above n004 6235.57, showing the multi-point long-lag change did not improve overall performance. In long_lag, the exact anchor row 2023-11-18 is available, so a single analogue avoids blending 2023-11-11 and 2023-11-25.",
+      "title": "Exact annual analogue long-lag forecast",
+      "check": {
+        "case_id": "long_lag",
+        "observation_dates": [
+          "2024-04-27",
+          "2023-11-18"
+        ],
+        "expected": "Long-lag branch: last row 2024-04-27 is 203d before target 2024-11-16. Anchor target_end-364d is 2023-11-18, an exact available row with admissions 3422, so prediction=3422."
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen/qwen3.8-27b",
+        "provider": "routerai",
+        "max_tokens": 8192,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "object",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "f682e84b1d54e13878d475cc3a5b856d65afc25d4c4396073945e11b6245417b",
+      "response_sha256": "a0ab16f078c5dfd4f3042a4ba7a8b4b2a263164482f47660df6ac914f51bf0f5",
+      "result_sha256": "323485efa790cc03c2e7cf05c2e9216d7a9b25445f052f0104a74ae92f1b7df0"
+    },
+    {
+      "directory": "attempts/0002",
+      "role": "primary",
+      "trigger": "primary_retry",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen/qwen3.8-27b",
+        "provider": "routerai",
+        "max_tokens": 8192,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "object",
+        "request_timeout": 300
+      },
+      "diagnostic": {
+        "reason": "response_format"
+      },
+      "prompt_sha256": "f682e84b1d54e13878d475cc3a5b856d65afc25d4c4396073945e11b6245417b",
+      "response_sha256": "d8a0953de55936536cf8c7df8fcfded88fcae63e4dfed521fddf6e9890cdc457",
+      "result_sha256": "8338e52562cb9cd693de000073d483beeb65e6ed67ee68ad2156fa53211156d4"
+    },
+    {
+      "directory": "attempts/0003",
+      "role": "expert",
+      "trigger": "planning_failure",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen/qwen3.8-27b@provider=streamlake&allow_fallbacks=false",
+        "provider": "routerai",
+        "max_tokens": 16384,
+        "temperature": 1.0,
+        "reasoning_effort": "high",
+        "reasoning_api": "object",
+        "request_timeout": 300
+      },
+      "diagnostic": {
+        "reason": "response_format",
+        "message": "duplicate JSON key"
+      },
+      "prompt_sha256": "e4657a1eeb6a4340d59fa32756e2d1c216a00342efbec23407a6e04167a96abf",
+      "response_sha256": "0017ed15c0feca8bb255583776f5757f07c47237dfd95fe9efade2c4bfc9ff1a",
+      "result_sha256": "2a385aba53c53f015224930fdb2f7af173c54d1a5bcd9b3febd71e4e465fc881"
+    }
+  ]
+}

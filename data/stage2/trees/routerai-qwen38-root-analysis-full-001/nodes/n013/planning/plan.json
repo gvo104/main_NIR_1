@@ -1,0 +1,62 @@
+{
+  "parent_id": "n013",
+  "context_sha256": "3de538c3147c92daa64eda9bc02c5a12035b15f79e8df296010f37b8352c7692",
+  "protocol_sha256": "f1d92ff700737caf8ba2cb995df7ddcaa297e6bdda38b096b72758216f744b4c",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n013-d000",
+      "hypothesis": "The ratio computed from the last 12 observations is noisy and introduces more error than it corrects for inter-seasonal intensity variation. Removing it and using the unscaled annual analogue for long-lag origins should reduce MAE by approximately 772 points (from 7126 toward 6354).",
+      "implementation_instructions": "In the long-lag branch (target_lag_days > 14 and n_rows >= 55), remove all ratio computation logic. Simply find the annual analogue A (closest observation to target_end_date minus 364 days) and set prediction = A. Keep the existing fallbacks: n_rows < 4 returns last value; 4 <= n_rows < 55 with long lag returns median of all admissions. The short-lag branch remains unchanged (linear trend extrapolation). Required inputs: history.csv (date, admissions), task.json (target_end_date). Fallback: if no observation exists within 7 days of target_end_date minus 364 days, use the overall median of admissions as A.",
+      "rationale": "n005 (unscaled annual analogue for long-lag, MAE 6353.98) outperformed n013 (ratio-scaled, MAE 7125.92) by 771.94 MAE, indicating the ratio scaling is net harmful across the 7 long-lag origins.",
+      "title": "Remove season-intensity ratio scaling",
+      "check": {
+        "case_id": "long_lag",
+        "observation_dates": [
+          "2024-03-23",
+          "2024-03-30",
+          "2024-04-06"
+        ],
+        "expected": "Prediction equals 3422, the annual analogue value at 2023-11-18 (target_end_date 2024-11-16 minus 364 days), with no ratio multiplier applied."
+      }
+    },
+    {
+      "direction_id": "n013-d001",
+      "hypothesis": "For a 14-day-ahead forecast, the most recent weekly observation is a more stable predictor than a linear trend fitted to 4-6 noisy points. Persistence should reduce MAE by approximately 20 points on the 28 short-lag origins.",
+      "implementation_instructions": "In the short-lag branch (target_lag_days <= 14 and n_rows >= 4), replace the polyfit-based linear trend extrapolation with persistence: set prediction = float(df['admissions'].iloc[-1]). Remove the n_window, polyfit, and slope-sign logic entirely. Keep the existing fallback for n_rows < 4 (last value). The long-lag branch remains as the parent's logic (or as modified by direction 1 if combined). Required inputs: history.csv (date, admissions), task.json (target_end_date). Fallback: if n_rows == 0 (empty history), output 0.0.",
+      "rationale": "n000 (persistence for all origins, MAE 6332.71) outperformed n005 (linear trend for short-lag, MAE 6353.98) by 21.27 MAE, implying linear trend extrapolation adds noise relative to the last observed value at 2-week lead.",
+      "title": "Replace linear trend with persistence for short-lag",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-10-26",
+          "2024-11-02",
+          "2024-11-09"
+        ],
+        "expected": "Prediction equals 2516, the last observed admissions value on 2024-11-09, with no trend extrapolation applied."
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen/qwen3.8-27b",
+        "provider": "routerai",
+        "max_tokens": 8192,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "object",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "3de538c3147c92daa64eda9bc02c5a12035b15f79e8df296010f37b8352c7692",
+      "response_sha256": "eb9c950c4e60e111a7f45055592e0eac22ac67a3780b71a49c07359fb28eee7d",
+      "result_sha256": "bddc859ccc0352c7823f8efc08ff107d26e8d4c945a2f9a80bfb0cd239594b3a"
+    }
+  ]
+}

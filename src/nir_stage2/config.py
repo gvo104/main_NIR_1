@@ -33,10 +33,21 @@ class TreeSettings:
     split: str
     metric: str
     transport_attempts: int
+    root_branch_factor: int | None = None
+
+    def __post_init__(self):
+        if self.root_branch_factor is not None:
+            _positive_int(self.root_branch_factor, "tree.root_branch_factor")
+
+    @property
+    def root_width(self) -> int:
+        return self.root_branch_factor or self.branch_factor
 
     @property
     def maximum_nodes(self) -> int:
-        return sum(self.branch_factor**depth for depth in range(self.max_depth + 1))
+        return 1 + self.root_width * sum(
+            self.branch_factor**depth for depth in range(self.max_depth)
+        )
 
 
 @dataclass(frozen=True)
@@ -199,7 +210,14 @@ def load_tree_settings(path: str | Path) -> TreeSettings:
         raise ConfigError("tree.split must be 'validation'")
     if metric != "mae":
         raise ConfigError("tree.metric must be 'mae'")
-    return TreeSettings(branch_factor, max_depth, split, metric, attempts)
+    return TreeSettings(
+        branch_factor,
+        max_depth,
+        split,
+        metric,
+        attempts,
+        tree.get("root_branch_factor"),
+    )
 
 
 def load_prompt_settings(path: str | Path) -> PromptSettings:

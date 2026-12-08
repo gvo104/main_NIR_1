@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "routerai",
+  "reasoning_api": "object",
+  "model": "qwen/qwen3.8-27b",
+  "response_model": "qwen/qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 38.515178035000645,
+  "input_tokens": 3542,
+  "output_tokens": 4958,
+  "reasoning_tokens": 3181,
+  "finish_reason": "stop",
+  "cost_rub": 1.531198034795,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n057",
+  "data_overview_sha256": "b9bbbfc2e41fda1a5d1911b70fa5a15b6389575ae9a314b15858f4b2ce0c89ab",
+  "plan": "Holt-analogue blend for short-lag origins, with seasonal-ratio adjusted annual\nanalogue for long-lag origins.\n\nMechanism:\n- For short-lag origins (target_lag_days <= 14 and n_rows >= 6):\n  1. Compute damped Holt forecast (alpha=0.5, beta=0.3, phi=0.85) on the last\n     min(10, n_rows) observations with H = max(1, round(target_lag_days/7)).\n  2. Compute annual analogue: find the observation closest to target_end_date\n     minus 364 days. If the absolute date difference is <= 28 days, use that\n     row's admissions as analogue_value; otherwise set to None.\n  3. If analogue_value is not None and > 0: prediction = 0.7 * holt_forecast\n     + 0.3 * analogue_value. Otherwise: prediction = holt_forecast.\n  4. Clip to [0, inf).\n- For short-lag with n_rows < 6: use last observed value.\n- For long-lag origins (target_lag_days > 14 and n_rows >= 55):\n  1. Find annual analogue A: observation closest to target_end_date - 364 days.\n  2. Take last 4 observations. For each, find closest observation to (date - 364).\n     Require within 21 days.\n  3. Compute ratio = current_avg / LY_avg, clipped to [0.3, 3.0].\n  4. prediction = ratio * A.\n  Fallbacks: if LY_avg < 50 or fewer than 4 matches, use plain A.\n- For long-lag with n_rows < 55: use median of all admissions.\n- Fallback: if n_rows < 4, use last observed value.\n\nDeviation from plan: None. Implementation follows the direction exactly.",
+  "prompt_sha256": "52c8c6089271fe956436867644a3d09d54f3f0bb04eb49d43b41632683545ee1",
+  "response_sha256": "a4a9dab24022c447bbb3bd012373a420cc1e3e34c0c97fedce8c29ca7b45b2f8",
+  "code_sha256": "5e2cbfe8e90654d8401703ce727ca11a5b2f4fddecf446f3431aac5a4950442b",
+  "direction": {
+    "direction_id": "n027-d001",
+    "hypothesis": "The annual analogue (last year's admissions at the same calendar position) provides a strong seasonal anchor that the parent discards entirely for short-lag origins. During flu season ramp-up and decline, pure trend extrapolation overshoots or undershoots because the trend is not linear. Blending 70% damped Holt with 30% annual analogue anchors the forecast to the known seasonal level, reducing error especially when the trend is changing direction. Expected benefit is concentrated on the 28 short-lag origins where the annual analogue is available in history.",
+    "implementation_instructions": "Read task.json and history.csv as in the parent. Sort history by date. Compute target_lag_days. If n_rows < 4: prediction = last observed value. If target_lag_days <= 14 and n_rows >= 6: (1) Compute holt_forecast using damped Holt (alpha=0.5, beta=0.3, phi=0.85) on the last min(10, n_rows) observations with H = max(1, round(target_lag_days/7)). (2) Compute annual_analogue: find the row in history whose date is closest to target_end_date minus 364 days. If the absolute date difference is <= 28 days, set analogue_value to that row's admissions; otherwise set analogue_value to None. (3) If analogue_value is not None and analogue_value > 0: prediction = 0.7 * holt_forecast + 0.3 * analogue_value. Otherwise: prediction = holt_forecast. (4) Clip to [0, inf). If target_lag_days <= 14 and n_rows < 6: prediction = last observed value. If target_lag_days > 14: use the parent's seasonal-ratio adjusted annual analogue logic unchanged (find A at target minus 364, compute ratio from last 4 observations vs their last-year counterparts clipped to [0.3, 3.0], prediction = ratio * A; fallback to plain A if fewer than 4 matches or LY_avg < 50; if n_rows < 55 use median). Final guard: clip to [0, inf), replace non-finite with last observed. Write {\"prediction\": value} to ./working/prediction.json.",
+    "rationale": "In the short_lag fixed input, the recent 6 observations show sharp acceleration (287 to 2516) while the calendar row for 2023-11-25 shows 4387. A pure damped Holt extrapolation on the last 10 points will be pulled down by earlier lower values and the damping factor, likely undershooting the true seasonal level. The annual analogue at 4387 provides the correct seasonal magnitude that the trend method alone cannot recover.",
+    "title": "Holt-analogue blend for short-lag",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2024-11-02",
+        "2023-11-25"
+      ],
+      "expected": "the annual analogue component equals 4387 (value at 2023-11-25, closest to target 2024-11-23 minus 364 days) and the final prediction equals 0.7 times the damped Holt forecast plus 0.3 times 4387, which should exceed the pure Holt forecast"
+    }
+  },
+  "direction_sha256": "1bc8be272e7543edde32544d9190b09450158cf53691fab4183c4feef4459a77",
+  "planning_parent_id": "n027",
+  "planning_sha256": "51fb98f87c28c92100dd2f622f2bfb23f7a17a7c46dd1b2b7c991f1248a8fc59"
+}

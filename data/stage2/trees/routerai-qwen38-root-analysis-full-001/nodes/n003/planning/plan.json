@@ -1,0 +1,62 @@
+{
+  "parent_id": "n003",
+  "context_sha256": "977f21715bd4cfdc9c0365b0c2b0dd347a9e2d11ee5fe503b4a4dc07ac1480c6",
+  "protocol_sha256": "f1d92ff700737caf8ba2cb995df7ddcaa297e6bdda38b096b72758216f744b4c",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n003-d000",
+      "hypothesis": "The weekly flu admission pattern is sufficiently stable year-over-year that the observation from 52 weeks before target_end_date is a strong predictor. This avoids the noise introduced by ratio-to-centered-MA seasonal index estimation (which uses very few valid ratios when history is ~83 rows and MA window is 52), explaining why the parent (7181 MAE) underperforms the persistence baseline (6333 MAE). Expected effect: lower MAE on both short-lag and long-lag origins by eliminating estimation noise in the seasonal component.",
+      "implementation_instructions": "1. Read history.csv and task.json. Parse target_end_date. 2. Compute target_52w = target_end_date - 364 days (52 weeks). 3. Find the row in history whose date is closest to target_52w (use pandas DatetimeIndex.get_indexer with method='nearest'). 4. If the closest date is within 14 days of target_52w, use its admissions value as the prediction. 5. If no observation exists within 21 days of target_52w (fallback for sparse history), use the last observation's value as prediction (persistence fallback). 6. Clamp prediction to max(0, value). 7. Write to ./working/prediction.json. Required inputs: history.csv (date, admissions), task.json (target_end_date). No learned parameters; deterministic. Fallback: if history has fewer than 53 rows (cannot contain a 52-week-ago observation), use the last observation value (persistence).",
+      "rationale": "The parent's compute_seasonal_indices uses a 52-week centered MA on 83 rows, yielding only ~31 valid ratio points spread across 52 ISO weeks, so most weeks have 0-1 ratios and the 'averaged' indices are essentially single noisy observations. The persistence baseline (6333) already beats the parent (7181), indicating the added seasonal complexity is net-negative. A direct 52-week lag lookup uses the actual observed value from the same calendar position last year with no intermediate estimation step.",
+      "title": "Seasonal Naive (52-week lag)",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09",
+          "2024-11-02",
+          "2024-10-26"
+        ],
+        "expected": "target_52w = 2024-11-23 - 364d = 2023-11-25; calendar row 2023-11-25 has admissions=4387, so prediction should equal 4387 (or within 50 if nearest-match selects an adjacent week)."
+      }
+    },
+    {
+      "direction_id": "n003-d001",
+      "hypothesis": "A Holt-Winters model with multiplicative seasonality (period=52) and additive trend, fitted on all available history, will outperform both the parent's ratio-to-MA seasonal indices and the simple 52-week naive by using all data to estimate a smooth seasonal shape and adapting the level to recent observations. For short-lag origins in the rising phase of flu season, the trend component captures acceleration that neither persistence nor seasonal naive can. Expected effect: lower MAE especially on the 28 short-lag origins where recent trend is informative.",
+      "implementation_instructions": "1. Read history.csv and task.json. Parse dates and admissions. 2. Compute steps_ahead = ceil((target_end_date - last_obs_date).days / 7). If steps_ahead < 1, set to 1. 3. Fit statsmodels.tsa.holtwinters.ExponentialSmoothing with trend='add', seasonal='mul', seasonal_periods=52, initialization_method='estimated'. Fit on the full admissions series. 4. Forecast steps_ahead steps ahead. Take the last forecast value as prediction. 5. Fallback: if fitting fails (e.g., fewer than 104 observations for 2 full seasonal cycles, or convergence issues), fall back to the 52-week seasonal naive (closest observation to target_end_date - 364 days). If history has fewer than 53 rows, use last observation (persistence). 6. Clamp prediction to max(0, value). Ensure finite. 7. Write to ./working/prediction.json. Required inputs: history.csv, task.json. Deterministic: set optimization to L-BFGS with fixed maxiter=200. Runtime well under 120s for series up to 138 points.",
+      "rationale": "The short_lag case shows recent values 287→261→548→1070→1440→2516 over 6 weeks, a clear exponential rise characteristic of early flu season. The parent's geometric mean of last 4 deseasonalized values (≈1070,1440,2516 and one more) multiplied by the target seasonal index produces a point estimate that ignores the accelerating trend. A Holt-Winters model with trend would extrapolate this acceleration, producing a higher (and likely more accurate) forecast for the target week. The multiplicative seasonal component is estimated from all ~1.5-2.5 years of data via exponential smoothing, which is more robust than the parent's ratio-to-MA approach with its sparse valid-ratio problem.",
+      "title": "Holt-Winters Multiplicative Exponential Smoothing",
+      "check": {
+        "case_id": "long_lag",
+        "observation_dates": [
+          "2024-04-27",
+          "2024-04-20",
+          "2024-04-13"
+        ],
+        "expected": "Model fitted on 83 rows (~1.6 years) with multiplicative seasonality period 52. Target is 2024-11-16 (ISO week 46), a high-flu-season week. The seasonal component for week 46 should be well above 1.0 (flu peak), so prediction should be positive and greater than 2000, reflecting the seasonal peak level estimated from the 2023 flu season data in history."
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen/qwen3.8-27b",
+        "provider": "routerai",
+        "max_tokens": 8192,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "object",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "977f21715bd4cfdc9c0365b0c2b0dd347a9e2d11ee5fe503b4a4dc07ac1480c6",
+      "response_sha256": "7a2d2130f64437e9bc8f997c4cac108f5107a6dd277d2c3bf440620e21779658",
+      "result_sha256": "0bfa2a5c8c0e99edf129853c20873fc50dc909d433452941902a16c06dfc4ae4"
+    }
+  ]
+}

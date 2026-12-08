@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "routerai",
+  "reasoning_api": "object",
+  "model": "qwen/qwen3.8-27b",
+  "response_model": "qwen/qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 35.70546505399943,
+  "input_tokens": 3105,
+  "output_tokens": 3398,
+  "reasoning_tokens": 2205,
+  "finish_reason": "stop",
+  "cost_rub": 1.0805778141015,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n034",
+  "data_overview_sha256": "b9bbbfc2e41fda1a5d1911b70fa5a15b6389575ae9a314b15858f4b2ce0c89ab",
+  "plan": "Single most-recent year-over-year seasonal ratio for weekly US influenza hospital admissions.\n\nMechanism:\n- Computes the seasonal reference S_target for the target week (target_end_date - 364 days)\n  using nearest-observation search within ±14 days (expanding to ±28 if needed).\n- For short-lag origins (h <= 4 weeks): takes the single most recent observation,\n  computes its 52-week-prior reference (obs_date - 364 days) using the same\n  nearest-value search, computes ratio = obs_value / ref_value, clips to [0.3, 3.0],\n  and sets prediction = S_target * ratio.\n- For long-lag origins (h > 4 weeks): uses S_target directly (pure seasonal naive).\n\nApplicability:\n- Best for origins where the last observation is within ~4 weeks of the target\n  and a valid 52-week-prior reference exists in the history.\n- The single-ratio mechanism captures the dominant seasonal signal without\n  dilution from older observations that may reflect different seasonal phases.\n\nFallback hierarchy:\n1. If S_target not found within ±14 days, try ±28 days.\n2. If still not found, use mean of observations in target month ± 1 month.\n3. If that subset is empty, use overall mean.\n4. If ref_value for the last observation is not found or is zero, fall back to S_target.\n5. If S_target is zero or not found, use overall mean.\n6. Ensure prediction is finite and nonnegative.\n\nDeviation from direction: None. Implemented as specified.",
+  "prompt_sha256": "2e6d20eec5f6996e3a27ca84a80d05c801d8bfbfa21ae36012e9ecf1ba503c21",
+  "response_sha256": "a86517efc9b67c54e7635fb97c8bab9ffafa2cb5f5f70a3b552d83910a79cd17",
+  "code_sha256": "160fa424d501f89576ceae5e431bf355c609f0cddc15da5272433421141a8ec1",
+  "direction": {
+    "direction_id": "n016-d000",
+    "hypothesis": "The single most recent year-over-year ratio is the strongest seasonal signal; averaging over 3 observations dilutes it. Reverting to the single-ratio mechanism with a wider clip [0.3, 3.0] should recover the n007-level MAE (~6252) while allowing the forecast to better capture extreme seasonal intensity without artificial truncation.",
+    "implementation_instructions": "Read history.csv and task.json. Compute target_end_date. Find S_target as the nearest observation to (target_end_date - 364 days) within ±14 days, expanding to ±28 if needed. For short-lag (h ≤ 4 weeks): take the single most recent observation, compute its 52-week-prior reference (obs_date - 364 days) using the same nearest-value search, compute ratio = obs_value / ref_value, clip to [0.3, 3.0], and set prediction = S_target * ratio. For long-lag (h > 4 weeks): use S_target directly. Fallback hierarchy: if S_target not found within ±28 days, use mean of observations in target month ± 1 month; if that is empty, use overall mean. If ref_value for the last observation is not found or is zero, fall back to S_target. If S_target is zero or not found, use overall mean. Ensure prediction is finite and nonnegative.",
+    "rationale": "Ancestor n007 (single-observation seasonal ratio) achieved MAE 6252.46, while the parent n016 (mean of 3 ratios) achieved 6759.38. The 507-point degradation from smoothing indicates the most recent ratio carries the dominant signal and older ratios add noise rather than information at these lead times.",
+    "title": "Single most-recent YoY ratio with wider clip",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2024-11-02",
+        "2024-10-26"
+      ],
+      "expected": "Uses only the 2024-11-09 observation (2516) with its 52-week-prior reference 2023-11-11 (2776), yielding ratio ≈ 0.906, clipped within [0.3, 3.0], and prediction = 4387 * 0.906 ≈ 3975."
+    }
+  },
+  "direction_sha256": "3dbb23a55e3544d8d0cf1b721436e656989a1fb6e984b602a369ca7a8598ab26",
+  "planning_parent_id": "n016",
+  "planning_sha256": "1fa32f8e3a032c3694af6d974ea4ca11acb476a7b7b8a96b0db76584f0c9df20"
+}

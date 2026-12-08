@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "routerai",
+  "reasoning_api": "object",
+  "model": "qwen/qwen3.8-27b",
+  "response_model": "qwen/qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 31.996806575998562,
+  "input_tokens": 2944,
+  "output_tokens": 4276,
+  "reasoning_tokens": 2999,
+  "finish_reason": "stop",
+  "cost_rub": 1.3154780353,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n025",
+  "data_overview_sha256": "b9bbbfc2e41fda1a5d1911b70fa5a15b6389575ae9a314b15858f4b2ce0c89ab",
+  "plan": "Long-lag full-season intensity ratio for weekly US influenza hospital admissions.\n\nMechanism:\n- Short-lag regime (target_lag_days <= 14): Use persistence (last observed value).\n- Long-lag regime (target_lag_days > 14):\n  1. Find the target's annual analogue: row closest to target_end_date - 364 days -> A.\n  2. Define season window: rows from A_date to min(last_date, A_date + 210 days).\n  3. For each season row y, find the nearest row x to y.date - 364 days within 7 days.\n     If x.admissions > 0, compute ratio = y.admissions / x.admissions.\n  4. If at least 3 valid ratios exist: R = median(ratios), clip R to [0.5, 2.0],\n     prediction = A * R.\n     Otherwise: prediction = A (if A > 0), else median of last 52 values,\n     else median of all values.\n- For n_rows < 55 in long-lag: use A if found and > 0, else median of all values.\n- Zero rows: 0.0. One row: that value.\n\nThis improves on the parent by using the full season of available observations\nto compute the year-over-year intensity ratio, rather than only the last 4 rows.\nThis captures the full-season intensity pattern rather than a short terminal tail.",
+  "prompt_sha256": "f6b2420e5ad40945b46183519a15af82ef09413dfd91b75a78aff3f6eadae9b1",
+  "response_sha256": "1ae157e4d5140303b2586a656ba5c920780ca94ca500feb1f6ae415fa86e4843",
+  "code_sha256": "e27f84a57f02d49352d84b83ae0899ca0d58f198edb04ba588cb98c045b7df98",
+  "direction": {
+    "direction_id": "n011-d001",
+    "hypothesis": "For the seven origins with target_lag_days > 14, the parent scales the target's annual analogue with ratios from only the last four observations, which in long_lag are late-spring values. A median year-over-year ratio over the season beginning at the target's annual analogue uses all released same-season observations and is expected to reduce MAE by capturing full-season intensity rather than a short terminal tail.",
+    "implementation_instructions": "Replace only the long-lag branch. Read task.json and history.csv; parse dates; sort; keep rows with date <= issue_date. Keep 0/1 row fallbacks. For lag > 14 and n_rows >= 55: find the nearest row to target_end_date - 364 days; let A_date and A be its date and value. If A is found, season_rows = rows with A_date <= date <= min(last_date, A_date + 210 days). For each season row y, find the nearest row x to y.date - 364 days within 7 days; if x.admissions > 0, append y.admissions / x.admissions. If at least 3 ratios exist, R = median(ratios), clip R to [0.5, 2.0], and pred = A * R. If fewer than 3 ratios exist or A is missing, pred = A if A exists and A > 0, else median of the last 52 values if available, else median of all values. For n_rows < 55, use A if found and >0, else median of all values. Skip zero denominators. Ensure finite nonnegative and write prediction.json. Do not change the short-lag branch.",
+    "rationale": "long_lag has 83 rows ending 2024-04-27, includes target analogue 2023-11-18=3422, and includes 2024-03-23=5911 outside the parent's last-4 window, so a full-season ratio pool is available.",
+    "title": "Long-lag full-season intensity ratio",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2023-11-18",
+        "2024-04-27",
+        "2023-04-29"
+      ],
+      "expected": "lag=203>14, so it uses the long-lag full-season branch with A=2023-11-18 (3422); the season window starts at 2023-11-18 rather than only the last four rows and includes 2024-04-27=2337 vs 2023-04-29=909, so output is 3422*clip(median_ratio,0.5,2.0) or 3422 if fewer than 3 valid ratios."
+    }
+  },
+  "direction_sha256": "ace5ed66f13efcb37995beb4ae9d17a2153956127696bbb3a877f423efbda17d",
+  "planning_parent_id": "n011",
+  "planning_sha256": "2fdc2f3ef38d5295b44ba8e793707c7b1c5ebbf716fc0abae33ee8226993b952"
+}

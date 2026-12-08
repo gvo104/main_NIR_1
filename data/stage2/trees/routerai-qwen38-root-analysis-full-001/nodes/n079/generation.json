@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "routerai",
+  "reasoning_api": "object",
+  "model": "qwen/qwen3.8-27b",
+  "response_model": "qwen/qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 32.41641979299857,
+  "input_tokens": 3339,
+  "output_tokens": 4146,
+  "reasoning_tokens": 3042,
+  "finish_reason": "stop",
+  "cost_rub": 1.2977696771325,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n079",
+  "data_overview_sha256": "b9bbbfc2e41fda1a5d1911b70fa5a15b6389575ae9a314b15858f4b2ce0c89ab",
+  "plan": "Multi-week seasonal average for one-week-ahead forecasting of weekly US influenza hospital admissions.\n\nMechanism:\n  1. Read history.csv and task.json. Parse target_end_date.\n  2. Compute lag_days = (target_end_date - last_date).days.\n  3. Compute t52 = target_end_date - 364 days.\n  4. Find ALL observations within ±14 days of t52 (window = [t52 - 14d, t52 + 14d]). Let this set be S.\n  5. If S is non-empty: y52 = mean(values in S).\n     Then compute l52 = last_date - 364d, find all observations within ±14 days of l52, let set be L.\n     If L is non-empty and mean(L) > 0: scale = clip(last_val / mean(L), 0.5, 2.0); pred = y52 * scale.\n     Else: pred = y52.\n  6. If S is empty: pred = last_val (persistence fallback).\n  7. Clamp to max(0, pred). Write to ./working/prediction.json.\n\nRationale: A single week's observation is noisy; averaging all observations within a ±14-day\nwindow around the same-season date reduces variance and should improve MAE across all 35 origins\nby smoothing out week-to-week fluctuations in the seasonal reference.\n\nDeviation from parent: The parent used a single nearest observation (with different window sizes\nfor short vs long lead: 14 days for short, 21 days for long). This implementation uses the mean\nof ALL observations within a uniform ±14-day window for both the seasonal reference and the\nscaling reference, eliminating the branch distinction and reducing sensitivity to which specific\nweek is selected. The logic is the same regardless of lag_days.",
+  "prompt_sha256": "adbd7c8317a20a0c74f760853ea849a84f9bfc6631dd5caeac7f533f04d21c48",
+  "response_sha256": "afa945debfd71a2b1146ec0645837f7a352ba64fd5ce11d8b9b18fdd8d958e87",
+  "code_sha256": "72360695fb7a94dee97a9e9a1364d169b1fa14808669e77d8552eab4e1b95e76",
+  "direction": {
+    "direction_id": "n038-d001",
+    "hypothesis": "A single week's observation is noisy; averaging all observations within a ±14-day window around the same-season date reduces variance and should improve MAE across all 35 origins by smoothing out week-to-week fluctuations in the seasonal reference.",
+    "implementation_instructions": "1. Read history.csv and task.json. Parse target_end_date. 2. Compute lag_days = (target_end_date - last_date).days. 3. For both branches, compute t52 = target_end_date - 364d. 4. Find ALL observations within ±14 days of t52 (window = [t52 - 14d, t52 + 14d]). Let this set be S. 5. If S is non-empty: y52 = mean(values in S). Then compute l52 = last_date - 364d, find all observations within ±14 days of l52, let set be L. If L is non-empty and mean(L) > 0: scale = clip(last_val / mean(L), 0.5, 2.0); pred = y52 * scale. Else: pred = y52. 6. If S is empty: pred = last_val (persistence fallback). 7. Clamp to max(0, pred). Write to ./working/prediction.json. Fallback: if history is empty, write 0.0. The window width is the same (14 days) for both short and long lead to keep the logic uniform.",
+    "rationale": "In the short_lag case, the two calendar rows near t52=2023-11-25 are 2023-11-25 (4387) and 2023-11-11 (2776). A single-point reference picks one of these arbitrarily based on nearest-date, but their mean (3581.5) is more representative of the seasonal level and less sensitive to which specific week is selected.",
+    "title": "Multi-week seasonal average for both branches",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2023-11-25",
+        "2023-11-11"
+      ],
+      "expected": "Short-lead branch taken (lag_days=14<=28). The seasonal reference y52 is the mean of observations in [2023-11-11, 2023-12-09], which includes 4387 and 2776, giving y52=3581.5. Prediction is 3581.5 multiplied by the clipped ratio, not a single point value."
+    }
+  },
+  "direction_sha256": "e3c2aa9463bc8d78e59d526c0754efe769b2b5c5f4345d2e0e6b51e774b97f2b",
+  "planning_parent_id": "n038",
+  "planning_sha256": "fff52786d19802dc23af8dd1ba6f3c7f87ebe6f8ffa3eaeb35a3979917884070"
+}

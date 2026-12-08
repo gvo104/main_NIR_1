@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "routerai",
+  "reasoning_api": "object",
+  "model": "qwen/qwen3.8-27b",
+  "response_model": "qwen/qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 13.666044310999496,
+  "input_tokens": 2718,
+  "output_tokens": 1618,
+  "reasoning_tokens": 683,
+  "finish_reason": "stop",
+  "cost_rub": 0.571543009323,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n047",
+  "data_overview_sha256": "b9bbbfc2e41fda1a5d1911b70fa5a15b6389575ae9a314b15858f4b2ce0c89ab",
+  "plan": "Stale-level guarded annual anchor for weekly US influenza hospital admissions.\n\nMechanism:\n- Short-lag regime (target_lag_days <= 14): Pure persistence (last observed value).\n  The 2-week gap is short relative to the seasonal timescale, so the last value\n  is the best available estimate.\n\n- Long-lag regime (target_lag_days > 14): Annual anchor blended with a small\n  stale-level guard. The annual anchor (value at the history date closest to\n  target_end_date - 364 days) captures the seasonal signal. A weight of 0.1 on\n  the last observed value acts as a guard against outlier anchors: if the\n  prior-year week is anomalously high or low, the stale level pulls the\n  forecast slightly toward the recent regime. The annual anchor remains\n  dominant (weight 0.9).\n\n  If history has fewer than 55 rows (insufficient to cover a full year),\n  fall back to the median of all admissions.\n\nFallbacks:\n- 0 rows: predict 0.0\n- 1 row: predict that value\n- Non-finite or negative: clip to 0.0\n\nDeviation from parent: The parent used pure annual anchor for long-lag origins.\nThis adds a 0.1 weight on the last observed value as a guard, per direction\nn022-d001. The expected effect is a small MAE reduction on long-lag origins\nwhere the prior-year anchor is an outlier, with limited harm because the\nannual anchor remains dominant at 0.9 weight.",
+  "prompt_sha256": "1b578a648471a1d9db1597853c1758fe2f2f3913cb106f31493fd6f0d91a8dc3",
+  "response_sha256": "5b8702403e7bd4dfa4d96c4f01e295e32972d775c96107110e9980104f017173",
+  "code_sha256": "f4184b1deaf533e25a9743f9b28f16ca19372a2c82ba8ac2cbda5bd8fd8d51a6",
+  "direction": {
+    "direction_id": "n022-d001",
+    "hypothesis": "For target_lag_days > 14, the parent's annual anchor is the dominant seasonal signal, but using only the single closest prior-year week can be noisy and produces repeated exact anchor forecasts. Add a small fixed weight of 0.1 to the last observed value: prediction = 0.9 * annual_anchor + 0.1 * last_value. Because the last value is months stale for these 7 long-lag origins, it is used only as a guard, not as the main mechanism. Expected effect is a small MAE reduction or lower variance on long-lag origins when the prior-year anchor is an outlier, with limited harm because the annual anchor remains dominant. In the fixed case this moves the forecast by only 10% of the anchor-last gap toward the stale level.",
+    "implementation_instructions": "Read ./input/task.json for issue_date and target_end_date, and ./input/history.csv with columns date, admissions. Parse dates, sort by date, and if issue_date is present keep only rows with date <= issue_date. If 0 rows remain, write 0.0. If 1 row remains, write that admissions value. Compute last_date, last_value, and target_lag_days = (target_end_date - last_date).days. For target_lag_days <= 14, retain the parent short-lag persistence and predict last_value, isolating the long-lag change. For target_lag_days > 14, if there are at least 55 rows, set anchor_date = target_end_date - 364 days and annual_anchor to the admissions value at the history date closest to anchor_date; if there are fewer than 55 rows, predict the median of all admissions and stop. If annual_anchor is finite, prediction = 0.9 * annual_anchor + 0.1 * last_value; otherwise prediction = median of all admissions. Clip the prediction to a finite nonnegative number and write it to ./working/prediction.json as {\"prediction\": number}. No division is used, so zero-denominator handling is covered by the finite/nonnegative guard.",
+    "rationale": "The parent's best regime uses an annual anchor for long-lag origins, and the supplied long_lag case shows the two inputs the method combines: last observed 2024-04-27=2337 and prior-year target anchor 2023-11-18=3422 for target 2024-11-16, so a small stale-level guard is a concrete refinement that preserves the annual mechanism.",
+    "title": "Stale-level guarded annual anchor for long lags",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2023-11-18",
+        "2024-04-27"
+      ],
+      "expected": "long_lag target_lag=203 triggers the guarded annual branch; annual anchor 2023-11-18=3422 and last 2024-04-27=2337, prediction=0.9*3422+0.1*2337=3313.5, finite nonnegative."
+    }
+  },
+  "direction_sha256": "a8dbee6f87eca0190f2970f1c9714271cf632dca6c09022fb3978d54af702dc6",
+  "planning_parent_id": "n022",
+  "planning_sha256": "4070ec413f7b36a0b42860af5d9ae08d30ccd21cb668dbdee3e957f2e938202b"
+}

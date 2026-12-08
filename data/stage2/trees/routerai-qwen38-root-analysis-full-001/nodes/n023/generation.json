@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "routerai",
+  "reasoning_api": "object",
+  "model": "qwen/qwen3.8-27b",
+  "response_model": "qwen/qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 38.04696501299986,
+  "input_tokens": 2788,
+  "output_tokens": 3371,
+  "reasoning_tokens": 2495,
+  "finish_reason": "stop",
+  "cost_rub": 1.058545856797,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n023",
+  "data_overview_sha256": "b9bbbfc2e41fda1a5d1911b70fa5a15b6389575ae9a314b15858f4b2ce0c89ab",
+  "plan": "Weighted multi-point annual analogue for long-lag forecasting of weekly US influenza hospital admissions.\n\nMechanism:\n- Short-lag regime (target_lag_days <= 14): Persistence - use the last observed value.\n  Rationale: When the target is close to the last observation, the most recent value\n  is the best predictor.\n\n- Long-lag regime (target_lag_days > 14): Weighted multi-point annual analogue.\n  Compute anchor = target_end_date - 364 days. Find all rows in history within 21 days\n  of anchor. If more than 3 exist, take the 3 closest. Compute inverse-distance weights\n  w_i = 1.0 / (1.0 + |date_diff_i|.days), normalize to sum to 1, and predict the\n  weighted average of their admissions.\n\n  Rationale: A single annual analogue point is sensitive to one noisy week. Averaging\n  the 3 closest observations to the anchor with inverse-distance weights reduces\n  variance while preserving the seasonal signal. Expected small MAE reduction on the\n  long-lag origins where a single off-week could shift the forecast by hundreds of\n  admissions.\n\nFallbacks:\n- 0 rows: predict 0.0\n- 1 row: predict that value\n- No rows within 21 days of anchor: median of all observations",
+  "prompt_sha256": "76d8a1d0e901dd273c6ce98f32f87572ec2dd151d6c14583f86befbc1364b66d",
+  "response_sha256": "140050b1e44eb0f6430e437bb951168491369ecb1de2072a7922d6f7cfb0af0d",
+  "code_sha256": "aa068fa16e5a48a00a386a1d81b688d3908abbcdbabfc002e69c5ceaf212c640",
+  "direction": {
+    "direction_id": "n010-d001",
+    "hypothesis": "A single annual analogue point is sensitive to one noisy week. Averaging the 3 closest observations to target_end_date - 364 days with inverse-distance weights reduces variance while preserving the seasonal signal. Expected small MAE reduction on the 7 long-lag origins where a single off-week could shift the forecast by hundreds of admissions.",
+    "implementation_instructions": "Read task.json and history.csv. Compute target_lag_days. If target_lag_days <= 14: prediction = last observed value (persistence, per Direction 1). If target_lag_days > 14: compute anchor = target_end_date - 364 days. Find all rows in history within 21 days of anchor. If none exist, fall back to median of all observations. If 1-3 exist, compute weights = 1.0 / (1.0 + abs(date_diff).days) for each, normalize weights to sum to 1, and prediction = weighted sum of their admissions. If more than 3 exist, take the 3 closest. Clip to nonnegative. Fallbacks: 0 rows -> 0.0; 1 row -> that value. Write to ./working/prediction.json.",
+    "rationale": "The parent's long-lag branch selects exactly one row (argmin |date - (target-364d)|). In the long_lag fixed input, the closest point is 2023-11-18 with value 3422. Adjacent weeks (e.g., 2023-11-11, 2023-11-25) are also in the history and likely similar in magnitude; averaging them reduces the impact of any single anomalous week without changing the seasonal logic.",
+    "title": "Weighted multi-point annual analogue for long-lag",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2023-11-18",
+        "2024-04-27",
+        "2023-04-29"
+      ],
+      "expected": "prediction is a weighted average of up to 3 observations near 2023-11-18 (anchor = 2024-11-16 minus 364d), with 3422 receiving the highest weight; result should be within 10% of 3422"
+    }
+  },
+  "direction_sha256": "16823bcdc95b77e382326bcd31ed852e3213d6c1952dbb73470aabd007490956",
+  "planning_parent_id": "n010",
+  "planning_sha256": "752fbd78000ef6088028264dbb23cb920878346d21b8bf5e5a7558afc9eb4392"
+}

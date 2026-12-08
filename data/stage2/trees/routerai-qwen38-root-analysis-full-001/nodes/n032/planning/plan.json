@@ -1,0 +1,62 @@
+{
+  "parent_id": "n032",
+  "context_sha256": "ab5b875c5a35f71bde3befaa693357ceecce4d6a2a2d54b07142c114d0280334",
+  "protocol_sha256": "f1d92ff700737caf8ba2cb995df7ddcaa297e6bdda38b096b72758216f744b4c",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n032-d000",
+      "hypothesis": "A single last-observation ratio is a noisy estimate of the YoY intensity factor. Averaging ratios from the last 5 observations with exponential weighting (half-life 2 weeks) reduces variance in the ratio estimate, yielding a more stable forecast on the 28 short-lag origins where the parent's single-point ratio can overshoot or undershoot due to weekly noise.",
+      "implementation_instructions": "For short-lag origins (lag_days ≤ 28):\n1. For each of the last K=min(5, len(df)) observations (oldest to newest), compute counterpart_date = obs_date - 364 days. Find admissions within ±14 days (widen to ±28 if empty). If found and mean > 0, compute ratio_i = obs_value / counterpart_mean.\n2. Assign exponential weights w_i = 0.5^((K-1-i)/2) where i=0 is oldest. If fewer than 2 valid ratios, fall back to the parent's single-point ratio (last obs only). If zero valid ratios, use persistence.\n3. weighted_ratio = sum(w_i * ratio_i) / sum(w_i).\n4. target_seasonal_date = target_end_date - 364 days. Find observations within ±14 days (widen to ±28). target_seasonal_ref = their mean. If none found or mean ≤ 0, use persistence.\n5. forecast = weighted_ratio * target_seasonal_ref. If not finite or negative, use persistence.\nFor long-lag origins (lag_days > 28): retain the parent's smoothed seasonal reference logic unchanged (±14d mean, ±28d, same-month±1, overall mean).",
+      "rationale": "In the short_lag fixed input, the last observation (2024-11-09, 2516) sits on a steep rise (287→261→548→1070→1440→2516). The single-point ratio 2516/2776≈0.906 is computed from one noisy point on an accelerating curve. Prior observations (1440, 1070, 548) each have their own YoY counterpart and ratio; pooling them with recency weighting gives a more robust intensity estimate that is less sensitive to a single week's deviation.",
+      "title": "Multi-point weighted ratio-scaled seasonal for short-lag",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09",
+          "2024-11-02",
+          "2024-10-26"
+        ],
+        "expected": "Forecast is positive and finite; weighted ratio is within [0.7, 1.2] (each individual ratio from these dates to their 364-day counterparts is near 1, so the weighted average stays in this band); forecast ≈ weighted_ratio × 4387, expected in range [3000, 5300]."
+      }
+    },
+    {
+      "direction_id": "n032-d001",
+      "hypothesis": "For long-lag origins (161–203 days), the last observation is from the prior spring. The parent uses an unscaled seasonal naive. If one season's peak is systematically higher than the previous season's peak, the next season is likely to follow that intensity trend. Scaling the seasonal reference by the ratio of the most recent complete season's peak to the prior season's peak captures this inter-season drift and should reduce MAE on the 7 long-lag origins.",
+      "implementation_instructions": "For long-lag origins (lag_days > 28):\n1. Identify the most recent complete flu season in the history: scan for the local maximum in admissions that is followed by a sustained decline (at least 4 consecutive weeks of decreasing values). Call this peak_recent and its date.\n2. Identify the prior season's peak: the local maximum in admissions preceding peak_recent's date by at least 100 days. Call this peak_prior.\n3. If both peaks found and peak_prior > 0: season_ratio = peak_recent / peak_prior. Clip season_ratio to [0.5, 2.0] to avoid extreme scaling.\n4. Compute seasonal reference as in parent: mean of observations within ±14 days of (target_end_date - 364d), widen to ±28, then same-month±1, then overall mean.\n5. forecast = seasonal_ref * season_ratio. If not finite or negative, use seasonal_ref unmodified.\nFallback: if either peak is not identifiable (e.g., history too short, no clear local max), use the parent's unscaled seasonal reference directly.\nFor short-lag origins: retain the multi-point weighted ratio approach from direction 1 (or parent's single-point ratio if direction 1 is not implemented).",
+      "rationale": "In the long_lag fixed input, the most recent season (2023-24) peaked well above 3422 (the seasonal reference at 2023-11-18), with values reaching 5911 in March 2024. The prior season (2022-23) peak is available in the 83-row history. If the 2023-24 peak exceeds the 2022-23 peak, the ratio > 1 suggests the 2024-25 season may also be elevated relative to the 2023-24 seasonal reference, justifying an upward adjustment to the naive seasonal forecast.",
+      "title": "Peak-ratio seasonal scaling for long-lag origins",
+      "check": {
+        "case_id": "long_lag",
+        "observation_dates": [
+          "2024-03-23",
+          "2023-11-18",
+          "2024-04-27"
+        ],
+        "expected": "Peak_recent is identified near 2024-03-23 (value 5911 or higher in that region); peak_prior is identified in the 2022-23 season from history; season_ratio is in [0.5, 2.0]; forecast = seasonal_ref (≈3422 from 2023-11-18) × season_ratio, expected in range [1700, 6800]."
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen/qwen3.8-27b",
+        "provider": "routerai",
+        "max_tokens": 8192,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "object",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "ab5b875c5a35f71bde3befaa693357ceecce4d6a2a2d54b07142c114d0280334",
+      "response_sha256": "53ec6fb8a57fbaea876031faae34f52a7ce01a779fb2e409289afb55f4882544",
+      "result_sha256": "e8a606145c63907a35bcea3eab1d2a55360351800c370a48b8513c61cf5dd3e6"
+    }
+  ]
+}

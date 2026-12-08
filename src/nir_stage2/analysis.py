@@ -132,6 +132,8 @@ def analyze_tree(
             "criteria": criteria,
         },
     }
+    if "resources" in tree:
+        report["resources"] = tree["resources"]
     if write:
         if tree.get("frozen"):
             raise ValueError("analysis cannot be added to an already frozen tree")

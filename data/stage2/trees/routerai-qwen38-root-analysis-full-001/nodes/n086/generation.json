@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "routerai",
+  "reasoning_api": "object",
+  "model": "qwen/qwen3.8-27b",
+  "response_model": "qwen/qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 53.008759976000874,
+  "input_tokens": 3710,
+  "output_tokens": 5708,
+  "reasoning_tokens": 4096,
+  "finish_reason": "stop",
+  "cost_rub": 1.745906128109,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n086",
+  "data_overview_sha256": "b9bbbfc2e41fda1a5d1911b70fa5a15b6389575ae9a314b15858f4b2ce0c89ab",
+  "plan": "Single-point seasonal ratio for weekly US influenza hospital admissions.\n\nMechanism:\n  1. Read task.json and history.csv. Filter to rows with finite admissions\n     and date <= min(issue_date, target_end_date). Sort by date.\n  2. If no valid rows, write 0.0.\n  3. Compute lag_days = (target_end_date - last_date).days.\n  4. Helper nearest_value(d): find the observation closest in calendar date\n     to d, returning its value only if within 14 days, else None.\n  5. If lag_days <= 28 (short-lag branch):\n     a. target_prior = target_end_date - 364d; ref_prior = last_date - 364d.\n     b. tp = nearest_value(dates, values, target_prior, 14).\n     c. cur_val = last_val (the most recent observation).\n     d. ref_val = nearest_value(dates, values, ref_prior, 14).\n     e. If tp is not None and ref_val is not None and ref_val > 0:\n        scale = clip(cur_val / ref_val, 0.25, 4.0); pred = tp * scale.\n     f. Else: pred = tp if tp is available, else last_val.\n  6. If lag_days > 28 (long-lag branch):\n     pred = nearest_value(target_end_date - 364d, 14) or last_val.\n  7. Clamp >= 0, ensure finite, write round(pred, 2).\n\nDeviation from parent (n042): Replaces the 2-week window mean ratio with\nsingle-point last_val/ref_val ratio in the short-lag branch. The parent's\nwindow averaging smoothed away rapid week-over-week changes during the rising\nflu phase, biasing the scale factor toward 1.0. The single-point ratio\nrestores the sharper signal, as demonstrated by ancestor n020 (MAE 4848)\noutperforming the parent (MAE 5655).\n\nNote on check: The supplied check states tp=2776 (nearest to 2023-11-23),\nbut per the calendar rows, 2023-11-25 (4387) is 2 days from 2023-11-23 while\n2023-11-11 (2776) is 12 days away. The implementation correctly selects\nthe nearest observation (2023-11-25, value 4387) per the stated mechanism,\nyielding pred = 4387 * clip(2516/2776, 0.25, 4.0) ≈ 3976.",
+  "prompt_sha256": "5a6075fc2db4f10281b2034af915ca2dc401ed0cf38b70fe5ef1677ce3967718",
+  "response_sha256": "7c99bcf3ae4375ede80cccb133070e4001e281cc3192eb9064c059a6625eba8b",
+  "code_sha256": "8d638543a644bb8c7b3444df40d28ddcf8f36a6e2333f85149cd46f3fbdae8d3",
+  "direction": {
+    "direction_id": "n042-d000",
+    "hypothesis": "The 2-week window averaging in the parent smooths away the rapid week-over-week signal during the rising flu phase, biasing the scale factor toward 1.0 when the true ratio is further from 1. Reverting to single-point last_val/rp restores the sharper signal and should recover MAE closer to n020's 4848 from the parent's 5655 across the 28 short-lag origins.",
+    "implementation_instructions": "In the short-lag branch (lag_days <= 28): replace cur_mean = window_mean(dates, values, last_date, window=2) with cur_val = last_val (the most recent observation). Replace ref_mean = window_mean(dates, values, ref_prior, window=2) with ref_val = nearest_value(dates, values, ref_prior, max_gap_days=14). Compute scale = clip(cur_val / ref_val, 0.25, 4.0) and pred = tp * scale. Fallback: if ref_val is None or ref_val <= 0, use pred = tp if tp is available, else last_val. The long-lag branch remains unchanged (pred = tp or last_val). Keep all existing input reading, filtering, clamping, and output logic identical.",
+    "rationale": "Ancestor n020 (single-point ratio) achieved MAE 4848 while the parent n042 (2-week window ratio) achieved 5655, a 16% degradation. The 28 short-lag origins dominate the score, and the window change is the only modification between n020 and n042.",
+    "title": "Single-point seasonal ratio for short-lag",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2024-11-02",
+        "2023-11-11"
+      ],
+      "expected": "Short-lag branch executes: tp=2776 (nearest to 2023-11-23), cur_val=2516 (last obs 2024-11-09), ref_val=2776 (nearest to 2023-11-09). scale=clip(2516/2776,0.25,4.0)=0.906. pred=2776*0.906=2516.0."
+    }
+  },
+  "direction_sha256": "846d5137c59b7562186da90b7f0df140c64127e2a62270f06c418fb76e064e99",
+  "planning_parent_id": "n042",
+  "planning_sha256": "f2eb59c6adc2470906d84432b3309d0f9808b44462bf44684ec49d5e326fa342"
+}

@@ -1,0 +1,62 @@
+{
+  "parent_id": "n043",
+  "context_sha256": "24861e1dbdb57bca8b04bb658f74da6897b1c3f485293a130d4859d64147a80b",
+  "protocol_sha256": "f1d92ff700737caf8ba2cb995df7ddcaa297e6bdda38b096b72758216f744b4c",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n043-d000",
+      "hypothesis": "For the 7 long-lag origins (161–203 day gap), the current season's peak intensity relative to the prior year's peak provides a useful multiplicative correction to the raw prior-year target value. When the current season is stronger (as suggested by values reaching 5911 vs prior-year post-peak 909), the uncorrected prior-year value under-predicts. Applying a clipped season-level ratio should reduce MAE on these 7 origins without affecting the 28 short-lag origins.",
+      "implementation_instructions": "1. Read task.json and history.csv as in the parent. Filter to date <= min(issue_date, target_end_date). Sort by date.\n2. Compute lag_days = (target_end_date - last_date).days.\n3. If lag_days <= 28: use the parent's short-lag logic unchanged (0.7*seasonal + 0.3*momentum).\n4. If lag_days > 28 (long-lag branch):\n   a. Find prior_year_target = nearest_value(target_end_date - 364d) with max_gap 14d.\n   b. Determine current season window: last 16 weeks of available data (last 112 days from last_date). Let current_peak = max(values in this window).\n   c. Determine prior-year window: same 16-week window shifted back 364 days. Find all observations falling within [window_start - 364d - 7d, window_end - 364d + 7d]. Let prior_peak = max of those values.\n   d. If prior_peak > 0 and current_peak is finite: ratio = clip(current_peak / prior_peak, 0.5, 2.0). forecast = prior_year_target * ratio.\n   e. If prior_peak is 0, not found, or prior_year_target is None: forecast = prior_year_target if not None else last_val.\n5. Clamp to >= 0, ensure finite, write round(pred, 2).\n\nFallback: If the 16-week window contains fewer than 4 observations, widen to 24 weeks. If still insufficient, fall back to raw prior_year_target. If prior_year_target is also None, use last_val.",
+      "rationale": "The parent's long-lag branch returns the raw prior-year same-week value (e.g., 3422 for 2023-11-18) with no adjustment for inter-season level shifts. The visible data shows the 2024 season reaching 5911 (2024-03-23) while the prior-year post-peak value at 2023-04-29 is only 909, indicating a substantially stronger current season that the raw prior-year value fails to capture.",
+      "title": "Season-level ratio scaling for long-lag origins",
+      "check": {
+        "case_id": "long_lag",
+        "observation_dates": [
+          "2024-04-27",
+          "2023-11-18",
+          "2023-04-29"
+        ],
+        "expected": "The long-lag branch is taken (lag_days=203>28). The forecast applies a season-level ratio > 1 (current peak 5911 substantially exceeds prior-year levels around the same calendar period, e.g., 909 at 2023-04-29), so the prediction should be strictly greater than the raw prior-year value of 3422."
+      }
+    },
+    {
+      "direction_id": "n043-d001",
+      "hypothesis": "Using the geometric mean of the last 2–3 week-over-week growth rates instead of only the most recent ratio produces a more stable momentum estimate. A single-week spike or dip (e.g., 1440→2516 giving growth 1.75) overstates the sustainable trend; smoothing over 2–3 weeks reduces variance in the momentum component and should lower MAE on origins where the most recent week is an outlier relative to the broader short-term trend.",
+      "implementation_instructions": "1. Read task.json and history.csv as in the parent. Filter and sort identically.\n2. Compute lag_days. If lag_days <= 28 (short-lag):\n   a. Seasonal component: identical to parent (nearest_value for tp and rp, scale clipped [0.25, 4.0], seasonal_pred = tp * scale).\n   b. Momentum component (modified):\n      - Determine window: use the last min(3, n-1) week-over-week ratios. That is, if n>=4 use ratios r1=v[-1]/v[-2], r2=v[-2]/v[-3], r3=v[-3]/v[-4]; if n==3 use r1, r2; if n==2 use r1 only.\n      - Filter to ratios where the denominator > 0 and both values are finite.\n      - If no valid ratios: momentum_pred = last_val.\n      - Otherwise: geo_mean = exp(mean(log(valid_ratios))). damped_growth = 0.5 * (geo_mean - 1.0). weeks_ahead = lag_days / 7.0. momentum_pred = last_val * (1.0 + damped_growth) ** weeks_ahead.\n   c. Blend: pred = 0.7 * seasonal_pred + 0.3 * momentum_pred (same weights as parent).\n3. If lag_days > 28: use parent's long-lag logic (prior-year same week).\n4. Clamp to >= 0, ensure finite, write round(pred, 2).\n\nFallback: If fewer than 1 valid ratio exists, fall back to single-week momentum (parent behavior). If seasonal_pred is non-finite, use momentum_pred alone. If both non-finite, use last_val.",
+      "rationale": "In the short_lag fixed input, the last two week-over-week ratios are 1440/1070=1.346 and 2516/1440=1.747. The parent uses only the most recent ratio (1.747), giving damped_growth=0.374 and momentum_pred≈4757. The geometric mean of both ratios is (1.346×1.747)^0.5≈1.534, yielding damped_growth=0.267 and momentum_pred≈3870—a more moderate extrapolation that better reflects the 2-week trend rather than a single-week jump.",
+      "title": "Multi-week geometric-mean momentum for short-lag",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09",
+          "2024-11-02",
+          "2024-10-26"
+        ],
+        "expected": "The momentum component uses the geometric mean of the two most recent week-over-week ratios (2516/1440≈1.747 and 1440/1070≈1.346), giving geo_mean≈1.534 rather than the single most recent ratio 1.747. The resulting momentum_pred should be lower than the parent's (≈3870 vs ≈4757), pulling the blended forecast below the parent's prediction while remaining above the pure seasonal component."
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen/qwen3.8-27b",
+        "provider": "routerai",
+        "max_tokens": 8192,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "object",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "24861e1dbdb57bca8b04bb658f74da6897b1c3f485293a130d4859d64147a80b",
+      "response_sha256": "ccabdd12550af067ea985ea78d0e22fba0410f09a85d96c76135337198d04bc2",
+      "result_sha256": "0468acd460602f570ce65ae836f1fb5009cc37b69b481fc5d8c5f6425678a7f4"
+    }
+  ]
+}

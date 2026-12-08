@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "routerai",
+  "reasoning_api": "object",
+  "model": "qwen/qwen3.8-27b",
+  "response_model": "qwen/qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 34.76733718700052,
+  "input_tokens": 2959,
+  "output_tokens": 3283,
+  "reasoning_tokens": 2083,
+  "finish_reason": "stop",
+  "cost_rub": 1.0421253792235,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n029",
+  "data_overview_sha256": "b9bbbfc2e41fda1a5d1911b70fa5a15b6389575ae9a314b15858f4b2ce0c89ab",
+  "plan": "Persistence for short-lag origins with season-intensity ratio scaling for long-lag origins.\n\nMechanism:\n- For short-lag origins (target_lag_days <= 14 and n_rows >= 4): Use persistence,\n  i.e., prediction = last observed admissions value. This replaces the parent's\n  linear trend extrapolation which was found to add noise relative to the simple\n  last-value forecast at 2-week lead times.\n- For long-lag origins (target_lag_days > 14) with sufficient history (n_rows >= 55):\n  1. Find the annual analogue A (closest observation to target_end_date - 364 days).\n  2. Compute season-intensity ratio: for each of the last 12 observations, find\n     the observation closest to (date - 364 days). If found within 4 days and\n     value > 0, compute ratio = current / prior. Collect all valid ratios.\n  3. If at least 3 valid ratios exist: ratio = clip(median(ratios), 0.5, 3.0).\n     Prediction = A * ratio.\n  4. If fewer than 3 valid ratios: fall back to A (unscaled annual analogue).\n- Fallbacks: n_rows == 0 -> 0.0; n_rows < 4 -> last value;\n  4 <= n_rows < 55 with long lag -> median.\n\nApplicability: Persistence is a stable predictor when the target is close to the\nlast observation (short lag). The linear trend fitted to 4-6 noisy weekly points\nwas found to degrade performance (n000 MAE 6332.71 vs n005 MAE 6353.98). The\nlong-lag branch retains the season-intensity ratio scaling to handle inter-seasonal\nintensity variation.\n\nDeviation from plan: None. The implementation follows the direction exactly.",
+  "prompt_sha256": "9638f8700285e8094f5ed21a3c59306995c9223566fb1db34f84fdf8ab3447c1",
+  "response_sha256": "deb0822dde5a4dc749885172aed79b4b039e7abe6b676072c8db501a6f73e98f",
+  "code_sha256": "8412df5b97e6ce3081d63bce05f733eb8631d06385e32d254f65a91d768d7077",
+  "direction": {
+    "direction_id": "n013-d001",
+    "hypothesis": "For a 14-day-ahead forecast, the most recent weekly observation is a more stable predictor than a linear trend fitted to 4-6 noisy points. Persistence should reduce MAE by approximately 20 points on the 28 short-lag origins.",
+    "implementation_instructions": "In the short-lag branch (target_lag_days <= 14 and n_rows >= 4), replace the polyfit-based linear trend extrapolation with persistence: set prediction = float(df['admissions'].iloc[-1]). Remove the n_window, polyfit, and slope-sign logic entirely. Keep the existing fallback for n_rows < 4 (last value). The long-lag branch remains as the parent's logic (or as modified by direction 1 if combined). Required inputs: history.csv (date, admissions), task.json (target_end_date). Fallback: if n_rows == 0 (empty history), output 0.0.",
+    "rationale": "n000 (persistence for all origins, MAE 6332.71) outperformed n005 (linear trend for short-lag, MAE 6353.98) by 21.27 MAE, implying linear trend extrapolation adds noise relative to the last observed value at 2-week lead.",
+    "title": "Replace linear trend with persistence for short-lag",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-10-26",
+        "2024-11-02",
+        "2024-11-09"
+      ],
+      "expected": "Prediction equals 2516, the last observed admissions value on 2024-11-09, with no trend extrapolation applied."
+    }
+  },
+  "direction_sha256": "55d19f17eafc81d34a33ae50e6cd08715d5976dd123eb9934fe117d28cf81c65",
+  "planning_parent_id": "n013",
+  "planning_sha256": "bcceab7c6a013be00d806689269be384e7cdd8a61247def40720d82efc759bef"
+}

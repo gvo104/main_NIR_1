@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "routerai",
+  "reasoning_api": "object",
+  "model": "qwen/qwen3.8-27b",
+  "response_model": "qwen/qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 43.386166199999934,
+  "input_tokens": 2753,
+  "output_tokens": 3360,
+  "reasoning_tokens": 2230,
+  "finish_reason": "stop",
+  "cost_rub": 1.0539002875115,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n012",
+  "data_overview_sha256": "b9bbbfc2e41fda1a5d1911b70fa5a15b6389575ae9a314b15858f4b2ce0c89ab",
+  "plan": "Damped Holt exponential smoothing for short-lag origins, with annual analogue\nfallback for long-lag origins.\n\nMechanism:\n- For short-lag origins (target_lag_days <= 14 and n_rows >= 6): Apply damped\n  Holt's method to the last min(10, n_rows) observations with alpha=0.5,\n  beta=0.3, phi=0.85. The forecast horizon H = round(target_lag_days / 7)\n  weeks. The damped trend prevents overshoot during deceleration and\n  undershoot during acceleration compared to a simple linear fit.\n- For long-lag origins (target_lag_days > 14): Use the annual analogue\n  (closest observation to target_end_date - 364 days). If fewer than 55 rows,\n  fall back to the median.\n- Fallbacks: If n_rows < 4, use last observed value. If n_rows in [4,5] with\n  short lag, use last observed value.\n\nDeviation from plan: None material. The implementation follows the plan exactly.",
+  "prompt_sha256": "c3b347655718cc05f4916874f7e3bc1c246334c0d338ae1372ef82517d254541",
+  "response_sha256": "4f998166ac8e7a0dedce35f800668771ec021b5f344f32f2176a465185b69292",
+  "code_sha256": "32750e94bfe804490beb5a8041156299d06a2845fc979d81cdecce5d66638a26",
+  "direction": {
+    "direction_id": "n005-d000",
+    "hypothesis": "Linear extrapolation on 6 points overshoots during deceleration and undershoots during acceleration of flu season. A damped Holt exponential smoothing (phi≈0.85) on the last 10 observations produces a forecast that adapts to current momentum while damping the trend, reducing MAE on the 28 short-lag origins where the parent's linear fit is most active.",
+    "implementation_instructions": "1. Read task.json and history.csv as before. Compute target_lag_days from last observation to target_end_date. 2. If target_lag_days <= 14 and n_rows >= 6: Extract last min(10, n_rows) admissions values. Initialize Holt's method: S[0]=y[0], T[0]=y[1]-y[0]. For t=1..n-1: S[t]=alpha*y[t]+(1-alpha)*(S[t-1]+T[t-1]); T[t]=beta*(S[t]-S[t-1])+(1-beta)*phi*T[t-1]. Use alpha=0.5, beta=0.3, phi=0.85. Forecast = S[n-1] + sum_{h=1}^{H} phi^h * T[n-1], where H=round(target_lag_days/7). 3. If target_lag_days > 14: keep parent's annual analogue logic (closest observation to target_end_date - 364 days). 4. Fallbacks: if n_rows < 4, use last observed value. If n_rows < 6 for short-lag, use last observed value. Clip prediction to max(0, result). 5. Write to ./working/prediction.json.",
+    "rationale": "The parent's MAE (6353.98) is slightly worse than the persistence baseline (6332.71), indicating the linear trend component adds net error. In the short_lag case, admissions accelerate from 287 to 2516 over 6 weeks; a linear fit extrapolates ~2975 for the target, but the true seasonal shape is convex (exponential-like), so a damped trend that captures recent acceleration without full linear extrapolation should track the actual trajectory more closely.",
+    "title": "Damped Holt trend for short-lag origins",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-02",
+        "2024-11-09",
+        "2024-10-26"
+      ],
+      "expected": "Forecast should be between 2516 (last observed) and 4500, reflecting damped acceleration. The damped trend forecast will be lower than the parent's linear extrapolation (~2975) because phi=0.85 dampens the trend component over 2-step horizon, but higher than the last value due to positive momentum."
+    }
+  },
+  "direction_sha256": "9362af762cbf060612f0bc1b9d7a3b76e5a728b5416ceeb58f5ce46578dc372a",
+  "planning_parent_id": "n005",
+  "planning_sha256": "d034329f5eb9790dc3bebf7c154b5ab214e3164ce8c4f7e02c42702f742c40c7"
+}

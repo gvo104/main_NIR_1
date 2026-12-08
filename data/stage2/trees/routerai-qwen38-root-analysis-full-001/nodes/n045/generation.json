@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "routerai",
+  "reasoning_api": "object",
+  "model": "qwen/qwen3.8-27b",
+  "response_model": "qwen/qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 28.68075901999873,
+  "input_tokens": 2992,
+  "output_tokens": 2469,
+  "reasoning_tokens": 1277,
+  "finish_reason": "stop",
+  "cost_rub": 0.819000066313,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n045",
+  "data_overview_sha256": "b9bbbfc2e41fda1a5d1911b70fa5a15b6389575ae9a314b15858f4b2ce0c89ab",
+  "plan": "Blended seasonal-persistence for long-lag origins in weekly US influenza\nhospital admissions forecasting.\n\nMechanism:\n  1. Read task.json and history.csv. Parse dates and admissions.\n  2. Filter to rows with finite admissions and date <= min(issue_date, target_end_date).\n  3. Sort by date. If no rows remain, write 0.0.\n  4. Compute lag_days = (target_end_date - last_date).days.\n  5. If lag_days <= 120: use persistence (pred = last_val).\n  6. If lag_days > 120: compute target_52w_ago = target_end_date - 364 days.\n     Find the observation nearest to target_52w_ago within a 14-day window.\n     If found, blend: pred = 0.5 * seasonal_anchor + 0.5 * last_val.\n     If not found, fall back to persistence (pred = last_val).\n  7. Clamp to >= 0, ensure finite, write round(pred, 2).\n\nRationale:\n  For short lags (<= 120 days), the last observation is fresh and persistence\n  is appropriate. For long lags (> 120 days), the last observation is from a\n  different season (e.g., spring data predicting fall/winter). The prior-year\n  seasonal anchor captures the seasonal level, but the last observation carries\n  information about the current season's overall magnitude. Blending 50/50\n  hedges between year-over-year level shifts and seasonal shape, which is\n  expected to reduce absolute error on the 7 long-lag origins (gaps 161-203 days)\n  when the current season's level differs from last year's.\n\nDeviation from parent: The parent uses pure seasonal anchor for long lags,\ndiscarding the last observation entirely. This implementation blends the\nseasonal anchor with the last observation at 50/50, following planner\ndirection n021-d001.",
+  "prompt_sha256": "07ad502cef4c5cb6302f0c1f1f04a7ee83cb56e08639b193de2fa85e161d94c1",
+  "response_sha256": "7268818b8710a78d93e97e40afb07be9867ebc1f8038e8e873d0b3bbc89ba242",
+  "code_sha256": "cd95167cb6d49a4b0a1cbdb8d0d36c228bfc22b6e2daf03e2caa81bb768e1cff",
+  "direction": {
+    "direction_id": "n021-d001",
+    "hypothesis": "For long-lag origins (7 of 35, gaps 161-203 days), blending the prior-year seasonal anchor with the last observation at 50/50 hedges between year-over-year level shifts and seasonal shape. The last observation carries information about the current season's magnitude that a pure prior-year lookup discards. Expected reduction in absolute error on the 7 long-lag origins when the current season's level differs from last year's.",
+    "implementation_instructions": "1. Read task.json and history.csv as in the parent. Filter to date <= min(issue_date, target_end_date), finite admissions, sort by date. 2. If n == 0, write 0.0. 3. Compute lag_days = (target_end_date - last_date).days. 4. If lag_days <= 120: use persistence (pred = last_val), same as parent. 5. If lag_days > 120: compute target_52w_ago = target_end_date - 364 days. Find the observation nearest to target_52w_ago within 14 days (same nearest_value logic as parent). If found, set seasonal_anchor to that value and pred = 0.5 * seasonal_anchor + 0.5 * last_val. If not found, set pred = last_val (fallback). 6. Clamp pred to max(0, pred). Ensure finite. Write round(pred, 2) to ./working/prediction.json. Fallback: if seasonal_anchor or last_val is non-finite, use 0.0.",
+    "rationale": "The long_lag fixed input shows the last observation (2024-04-27, value 2337) is from spring while the target is mid-November. The prior-year anchor (2023-11-18, value 3422) captures the seasonal level but ignores that the 2023-24 season may have a different overall magnitude than 2022-23. The parent uses only 3422, discarding the 2337 signal entirely.",
+    "title": "Blended seasonal-persistence for long-lag origins",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2024-04-20",
+        "2024-04-13"
+      ],
+      "expected": "seasonal_anchor = 3422 (from 2023-11-18, exact match to target_52w_ago), last_val = 2337. pred = 0.5*3422 + 0.5*2337 = 2879.5. Branch: prediction < 3422 (strictly less than the parent's pure seasonal output) and > 2337."
+    }
+  },
+  "direction_sha256": "2c64e83f066fec6b1efb1c2535a81f88c711ae6ccd940bc29fe2492419f16fe7",
+  "planning_parent_id": "n021",
+  "planning_sha256": "5f1d1e14e118e362fcdf50376ce0033b9625b62abb507d9ac2267e0f128cdd44"
+}

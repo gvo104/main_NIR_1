@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "routerai",
+  "reasoning_api": "object",
+  "model": "qwen/qwen3.8-27b",
+  "response_model": "qwen/qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 23.30696185299894,
+  "input_tokens": 3434,
+  "output_tokens": 2748,
+  "reasoning_tokens": 979,
+  "finish_reason": "stop",
+  "cost_rub": 0.916327042631,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n043",
+  "data_overview_sha256": "b9bbbfc2e41fda1a5d1911b70fa5a15b6389575ae9a314b15858f4b2ce0c89ab",
+  "plan": "Damped momentum blend with seasonal ratio for weekly US influenza hospital admissions.\n\nMechanism:\n  1. Read task.json and history.csv. Filter to rows with finite admissions\n     and date <= min(issue_date, target_end_date). Sort by date.\n  2. If no valid rows, write 0.0.\n  3. Compute lag_days = (target_end_date - last_date).days.\n  4. Helper nearest_value(d): find the observation closest in calendar date\n     to d, returning its value only if within 14 days, else None.\n  5. If lag_days <= 28 (short-lag branch):\n     a. Seasonal component:\n        - tp = nearest_value(target_end_date - 364 days)  [prior-year target week]\n        - rp = nearest_value(last_date - 364 days)         [prior-year reference week]\n        - If both found, rp > 0, and last_val is finite:\n          scale = clip(last_val / rp, 0.25, 4.0)\n          seasonal_pred = tp * scale\n        - Else: seasonal_pred = tp if tp is not None else last_val\n     b. Momentum component:\n        - If n >= 2 and prev_val > 0:\n          growth = last_val / prev_val\n          damped_growth = 0.5 * (growth - 1.0)\n          weeks_ahead = lag_days / 7.0\n          momentum_pred = last_val * (1.0 + damped_growth) ** weeks_ahead\n        - Else: momentum_pred = last_val\n     c. pred = 0.7 * seasonal_pred + 0.3 * momentum_pred\n  6. If lag_days > 28 (long-lag branch):\n     - pred = nearest_value(target_end_date - 364 days) if found else last_val\n  7. Clamp to >= 0, ensure finite, write round(pred, 2).\n\nRationale: In the short-lag case, the last few weeks may show strong acceleration\n(e.g., week-over-week ratios of 1.35 then 1.75). The parent's seasonal ratio\napplied to the prior-year target week may under-predict if the current season\ncontinues to outpace last year's trajectory. A damped momentum term (damping 0.5\non the most recent growth rate) adds a modest upward correction. The 0.7 weight\non the seasonal component guards against over-extrapolation on declining origins.\n\nFallback: If any intermediate value in the short-lag blend is non-finite, use\nseasonal_pred alone; if seasonal_pred is also non-finite, use last_val.",
+  "prompt_sha256": "fe5399a11f54bfad06783d316e197cc463ec90bc78ad436b8645ac95cf957dc6",
+  "response_sha256": "fd686741d158b8a77961f26cfd6d5f1bdea17ed2c37be2cf869f6b403a5c4677",
+  "code_sha256": "df30e48c4c92577d00ed9ba6dba66c999ed3ed23e2f56bc735f7f6fe6c5ae855",
+  "direction": {
+    "direction_id": "n020-d001",
+    "hypothesis": "Blending the parent's seasonal ratio forecast (weight 0.7) with a damped one-step momentum extrapolation (weight 0.3) captures the acceleration visible in the last 2-3 weeks that the single ratio partially misses, reducing under-prediction on rapidly rising origins while the 0.7 weight on the seasonal component guards against over-extrapolation on declining origins.",
+    "implementation_instructions": "1. Read task.json and history.csv as in the parent. Filter and sort. 2. If no valid rows, write 0.0. 3. Compute lag_days. 4. nearest_value helper as in parent. 5. If lag_days <= 28 (short-lag branch): a. Compute seasonal_pred exactly as parent: tp = nearest_value(target_end_date-364d); rp = nearest_value(last_date-364d); if both found and rp>0: scale=clip(last_val/rp,0.25,4.0); seasonal_pred=tp*scale; else seasonal_pred=tp or last_val. b. Compute momentum_pred: if n>=2: prev_val=values[-2]; growth=last_val/prev_val if prev_val>0 else 1.0; damped_growth=0.5*(growth-1.0); weeks_ahead=lag_days/7.0; momentum_pred=last_val*(1.0+damped_growth)**weeks_ahead. If n<2 or prev_val<=0: momentum_pred=last_val. c. pred=0.7*seasonal_pred+0.3*momentum_pred. 6. If lag_days > 28 (long-lag branch): pred = nearest_value(target_end_date-364d,14) or last_val (same as parent). 7. Clamp >=0, ensure finite, write round(pred,2). Fallback: if any intermediate value is non-finite, use seasonal_pred alone; if seasonal_pred is also non-finite, use last_val.",
+    "rationale": "In the short_lag case the last three weeks show strong acceleration (1070, 1440, 2516; week-over-week ratios 1.35 then 1.75). The parent's scale 2516/2776=0.906 applied to tp=4387 gives ~3976, which may under-predict if the current season continues to outpace last year's trajectory. A damped momentum term (damping 0.5 on the most recent growth rate) adds a modest upward correction.",
+    "title": "Damped momentum blend with seasonal ratio",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2024-11-02",
+        "2023-11-25"
+      ],
+      "expected": "Enters short-lag branch; seasonal_pred uses tp=4387 and rp=2776 giving ~3976; momentum_pred uses last_val=2516, prev_val=1440, damped_growth=0.375, weeks_ahead=2 giving ~4757; blended pred is in [4000, 4500]."
+    }
+  },
+  "direction_sha256": "96f065a30e58b51e7716003e2950c3328b41e1666f94f2d5bc75e6f4e237abde",
+  "planning_parent_id": "n020",
+  "planning_sha256": "44e06848b92be18ce900e005ffdb0191288a7385317e2aa861a79cee382cb87f"
+}

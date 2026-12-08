@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "routerai",
+  "reasoning_api": "object",
+  "model": "qwen/qwen3.8-27b",
+  "response_model": "qwen/qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 24.18284930900154,
+  "input_tokens": 3096,
+  "output_tokens": 3023,
+  "reasoning_tokens": 1493,
+  "finish_reason": "stop",
+  "cost_rub": 0.976673447607,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n071",
+  "data_overview_sha256": "b9bbbfc2e41fda1a5d1911b70fa5a15b6389575ae9a314b15858f4b2ce0c89ab",
+  "plan": "Momentum-damped seasonal ratio for short-lag origins.\n\nMechanism:\n- Computes S_target (seasonal reference for target week) as nearest observation\n  within ±14 days of (target_end_date - 364 days), expanding to ±28 if needed.\n- For short-lag origins (h <= 4 weeks):\n  a) ratio_1 = last_obs / ref_1 where ref_1 = nearest obs within ±14d of (last_obs_date - 364d)\n  b) ratio_2 = second_last_obs / ref_2 where ref_2 = nearest obs within ±14d of (second_last_obs_date - 364d)\n  c) If both valid and ratio_2 > 0: momentum = ratio_1 / ratio_2; damped = momentum ** 0.3;\n     adjusted_ratio = ratio_1 * damped; prediction = S_target * clip(adjusted_ratio, 0.3, 3.0)\n  d) If ratio_2 not available or zero: prediction = S_target * clip(ratio_1, 0.3, 3.0) (parent fallback)\n- For long-lag origins (h > 4 weeks): uses S_target directly (pure seasonal naive).\n\nApplicability:\n- Best for short-lag origins where the season is accelerating or decelerating\n  relative to last year's pace. The momentum term captures this relative acceleration.\n\nFallback hierarchy:\n1. If S_target not found within ±14 days, try ±28 days.\n2. If still not found, use mean of observations in target month ± 1 month.\n3. If that subset is empty, use overall mean.\n4. If ref_1 not found or zero, use S_target directly.\n5. If S_target is zero or not found, use overall mean.\n6. Ensure prediction is finite and nonnegative.\n\nDeviation from direction: None. Implemented as specified.",
+  "prompt_sha256": "15dd455d87cf22135ff8b052776e226087439cef364eebdc577f6c62e9e53dfe",
+  "response_sha256": "dbab0d0cec5867cd0a649594ebbc085646efcd2095cfd4f502ec7fee52e6a8d9",
+  "code_sha256": "968183c4efee91af94ee2090ed6010917a532d9cb4e532a9de1c271a0a64a305",
+  "direction": {
+    "direction_id": "n034-d001",
+    "hypothesis": "The ratio of consecutive YoY ratios (momentum) captures whether the current season is accelerating or decelerating relative to last year at the same phase. A damped momentum adjustment to the single-ratio prediction should reduce MAE on the 28 short-lag origins by correcting for phases where the season is strengthening faster than last year.",
+    "implementation_instructions": "Steps: 1) Load history.csv and task.json. 2) Compute h as in parent. 3) If h <= 4 (short-lag): a) Find S_target as in parent (nearest ±14d of target_end_date - 364d). b) Compute ratio_1 = last_obs / ref_1 where ref_1 = nearest obs within ±14d of (last_obs_date - 364d). c) Compute ratio_2 = second_last_obs / ref_2 where ref_2 = nearest obs within ±14d of (second_last_obs_date - 364d). d) If both ratios valid and ratio_2 > 0: momentum = ratio_1 / ratio_2; damped = momentum ** 0.3; adjusted_ratio = ratio_1 * damped; prediction = S_target * clip(adjusted_ratio, 0.3, 3.0). e) If ratio_2 not available or zero: prediction = S_target * clip(ratio_1, 0.3, 3.0) (parent fallback). 4) If h > 4: use parent's S_target logic. 5) Ensure finite nonnegative. Fallbacks: if S_target not found, use month-mean then overall mean. If ref_1 not found or zero, use S_target directly. Required inputs: history.csv, task.json only.",
+    "rationale": "The short_lag case shows recent values 1440→2516 (74% week-over-week growth) while the YoY ratio is only 0.906, indicating the current season is accelerating relative to last year's pace. The parent's single ratio (0.906) under-predicts because it does not account for this relative acceleration.",
+    "title": "Momentum-damped seasonal ratio for short-lag origins",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2024-11-02",
+        "2023-11-25"
+      ],
+      "expected": "Prediction should exceed the parent's 3975 (=4387*0.906) because momentum = ratio_1/ratio_2 > 1 (season accelerating vs last year), so adjusted_ratio > 0.906 and prediction = 4387 * clip(adjusted_ratio, 0.3, 3.0) > 3975."
+    }
+  },
+  "direction_sha256": "27a5d2e249aea0e9fed1d6bbebcdb78e402907d65b0a356072a4727a23036f9b",
+  "planning_parent_id": "n034",
+  "planning_sha256": "4cbabd6c13f51978a63e0682034e0477ae26194cae32af50d783b164ef4e4492"
+}

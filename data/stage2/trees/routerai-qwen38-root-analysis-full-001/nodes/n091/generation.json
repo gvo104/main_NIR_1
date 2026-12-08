@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "routerai",
+  "reasoning_api": "object",
+  "model": "qwen/qwen3.8-27b",
+  "response_model": "qwen/qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 48.83961709800133,
+  "input_tokens": 3004,
+  "output_tokens": 5352,
+  "reasoning_tokens": 3911,
+  "finish_reason": "stop",
+  "cost_rub": 1.615186247818,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n091",
+  "data_overview_sha256": "b9bbbfc2e41fda1a5d1911b70fa5a15b6389575ae9a314b15858f4b2ce0c89ab",
+  "plan": "Multi-week linear trend with horizon-aware damping for short-lag origins,\nwith seasonal-naive fallback for long-lag origins.\n\nMechanism:\n  1. Read task.json and history.csv. Parse dates and admissions.\n  2. Filter to rows with finite admissions and date <= min(issue_date, target_end_date).\n  3. Sort by date. If no rows remain, write 0.0.\n  4. Compute lag_days = (target_end_date - last_date).days.\n  5. If lag_days <= 120 (short-lag):\n     a. Take the last min(6, n) observations.\n     b. Assign x = 0, 1, 2, ... to these observations (weekly index).\n     c. Fit OLS linear regression y = a + b*x.\n     d. Compute x_target = (target_end_date - date_of_first_selected_obs).days / 7.\n     e. Apply damping: if b > 0, multiply b by 0.8; if b < 0, multiply b by 0.9.\n     f. pred = a + b_damped * x_target.\n     g. Fallback: if n < 3, use parent's momentum (last + 0.5*(last-prev) or last if n==1).\n  6. If lag_days > 120: use seasonal-naive (nearest observation to target_end_date - 364d\n     within 14-day window; fallback to last_val).\n  7. Clamp to >= 0, ensure finite, write round(pred, 2).\n\nRationale:\n  For short lags, a 6-point linear regression averages the trend over multiple weeks,\n  reducing variance from noisy individual weeks while preserving directional signal\n  during seasonal transitions. The asymmetric damping (0.8 for upward, 0.9 for downward)\n  accounts for the fact that admissions are bounded below by zero, so downward\n  extrapolation is less likely to overshoot.\n\nDeviation from parent: The parent uses a 2-point momentum (last + 0.5*(last-prev))\nwhich is sensitive to single-week noise. This replaces it with a multi-point regression\nthat provides a more robust trend estimate.",
+  "prompt_sha256": "d8510627c67a57bade7c5e4d8c80af83bd12d93f88dfbc0c9651e327d27bf863",
+  "response_sha256": "0699284a3ce71f9c98781935a9dc9ce3596945efaa8353ab04f9e8cf7c3356b4",
+  "code_sha256": "0d5ae8f780ebbe64671a9756524c8664f87d5d345ff8d3963925b7531cb8613d",
+  "direction": {
+    "direction_id": "n044-d001",
+    "hypothesis": "The parent's 2-point momentum (last + 0.5*(last-prev)) is sensitive to single-week noise and uses a fixed damping that does not account for the actual 2-week forecast horizon. A linear regression on the last 4-6 observations extrapolated to the target date with per-step damping provides a more robust trend estimate, reducing variance from noisy individual weeks while preserving directional signal during seasonal transitions.",
+    "implementation_instructions": "1. Read task.json and history.csv. Parse dates and admissions. Filter to date <= min(issue_date, target_end_date), finite values, sort by date. 2. Compute lag_days = (target_end_date - last_date).days. 3. If lag_days <= 120 (short-lag): (a) Take the last min(6, n) observations. (b) Assign x = 0, 1, 2, ... to these observations (weekly index). (c) Fit OLS linear regression y = a + b*x using numpy.polyfit or manual least squares. (d) Compute x_target = (target_end_date - date_of_first_selected_obs).days / 7. (e) pred = a + b * x_target. (f) Apply damping: if b > 0, multiply b by 0.8 (dampen upward extrapolation); if b < 0, multiply b by 0.9 (dampen downward less aggressively since admissions floor at 0). Recompute pred = a + b_damped * x_target. (g) Fallback: if n < 3, use parent's momentum (last + 0.5*(last-prev) or last if n==1). 4. If lag_days > 120: use parent's seasonal-naive (nearest to target-364d within 14 days, else last_val). 5. Clamp to >= 0, ensure finite, write round(pred, 2).",
+    "rationale": "In the short_lag case, the last 6 values (287, 261, 548, 1070, 1440, 2516) show a clear upward trend but with irregular step sizes (-26, +287, +522, +370, +1076). A 2-point momentum uses only the last noisy step (+1076), while a 6-point regression averages the trend, giving a more stable slope for the 2-week extrapolation.",
+    "title": "Multi-week linear trend with horizon-aware damping",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-10-26",
+        "2024-11-02",
+        "2024-11-09"
+      ],
+      "expected": "With n>=3, enters the regression branch. The 6-point slope is positive (upward trend), x_target ≈ 2.0 (two weeks after last obs), and the damped prediction is positive and finite, differing from the parent's 2-point momentum value of 3054."
+    }
+  },
+  "direction_sha256": "430f83607ed8173cefae67d5498dae4d3c20feb935c4011d8381bbf0a94cdfbb",
+  "planning_parent_id": "n044",
+  "planning_sha256": "056068342cdfd0f9b827de82988012f2e937ca234df748272c3a22a45e8f66a4"
+}

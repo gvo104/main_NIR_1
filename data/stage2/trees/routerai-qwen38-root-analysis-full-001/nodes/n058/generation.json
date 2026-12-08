@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "routerai",
+  "reasoning_api": "object",
+  "model": "qwen/qwen3.8-27b",
+  "response_model": "qwen/qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 28.423068977001094,
+  "input_tokens": 2706,
+  "output_tokens": 3440,
+  "reasoning_tokens": 2305,
+  "finish_reason": "stop",
+  "cost_rub": 1.073816440983,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n058",
+  "data_overview_sha256": "b9bbbfc2e41fda1a5d1911b70fa5a15b6389575ae9a314b15858f4b2ce0c89ab",
+  "plan": "Short-lag seasonal momentum adjustment.\n\nMechanism:\n- For short-lag origins (target_lag_days <= 14):\n  1. Compute d_t = target_end_date - 364 days and d_l = last_date - 364 days.\n  2. Find the nearest history rows to d_t and d_l by calendar date.\n  3. If both nearest rows are within 7 days of their respective target dates,\n     compute seasonal_delta = val_t - val_l and set\n     prediction = max(0, last_val + seasonal_delta).\n  4. If either prior-year date is missing or farther than 7 days, fall back\n     to the parent short-lag branch: linear trend on the last min(6, n_rows)\n     rows, using the last value if the fitted slope is negative or n_rows < 4.\n- For long-lag origins (target_lag_days > 14):\n  - n_rows >= 55: unscaled annual analogue (closest observation to target_end - 364d).\n  - 4 <= n_rows < 55: median of all admissions.\n  - n_rows < 4: last value.\n- If history is empty: write 0.0.\n\nAll operations are deterministic nearest-date lookups and final clipping.",
+  "prompt_sha256": "41c9e1383c0bf5c83e1951618089d1e38ca96d5980820f38decd57840a1781e4",
+  "response_sha256": "8e40357b5751a72eee502d8a8decbfce227116a0810cbc4e927a7d368f2caba2",
+  "code_sha256": "0e085d97b0c716d17970344bf7e00cdf162f364f67bdaa4c70cc1533d686bc38",
+  "direction": {
+    "direction_id": "n028-d000",
+    "hypothesis": "For target_lag_days <= 14, the prior-year change from the week matching the last observation to the target week captures seasonal acceleration or decay that a local 6-week linear fit can miss, especially when recent slope is flat or negative. Adding that seasonal delta to the last value should lower MAE on the 28 short-lag origins and reduce repeated last-value predictions when the prior-year delta is nonzero.",
+    "implementation_instructions": "Read task.json and history.csv; sort history by date. Let last_date, last_val, target_end, and target_lag_days = (target_end - last_date).days. If target_lag_days <= 14: compute d_t = target_end - 364 days and d_l = last_date - 364 days. Find the nearest history rows to d_t and d_l. If both are within 7 days and finite, set seasonal_delta = val_t - val_l and prediction = max(0, last_val + seasonal_delta). If either prior-year date is missing or farther than 7 days, fall back to the parent short-lag branch: linear trend on the last min(6, n_rows) rows, using the last value if the fitted slope is negative or if n_rows < 4. If history is empty, write 0.0. Use no learned training; all operations are deterministic nearest-date lookups and final clipping to a finite nonnegative number.",
+    "rationale": "In the fixed short_lag case, the parent short-lag branch uses only the last six weeks, but the released prior-year rows show 2023-11-11=2776 and 2023-11-25=4387, a +1611 seasonal ramp available at forecast time while last is 2024-11-09=2516.",
+    "title": "Short-lag seasonal momentum adjustment",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2023-11-25",
+        "2023-11-11"
+      ],
+      "expected": "target_lag=14, prior-year delta=4387-2776=1611, so the seasonal branch predicts max(0, 2516+1611)=4127."
+    }
+  },
+  "direction_sha256": "c4a0c48f0bbdfb732e0a950f1e30b6d822a7d1eb6267a6b9db092d00312d0c6f",
+  "planning_parent_id": "n028",
+  "planning_sha256": "6f8a1509ec5e78e72ed659f31c318d546f6354bfd334bda1e27f9491f10497a4"
+}

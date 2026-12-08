@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "routerai",
+  "reasoning_api": "object",
+  "model": "qwen/qwen3.8-27b",
+  "response_model": "qwen/qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 46.33898202000091,
+  "input_tokens": 3797,
+  "output_tokens": 3583,
+  "reasoning_tokens": 2368,
+  "finish_reason": "stop",
+  "cost_rub": 1.1634621294725,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n076",
+  "data_overview_sha256": "b9bbbfc2e41fda1a5d1911b70fa5a15b6389575ae9a314b15858f4b2ce0c89ab",
+  "plan": "Lag-adaptive blend of seasonal ratio and persistence for weekly US influenza hospital admissions.\n\nMechanism:\n- Computes h = (target_end_date - last_obs_date).days / 7.0 (horizon in weeks).\n- Computes S_target = nearest observation to (target_end_date - 364 days) within ±14, then ±28.\n- Computes S_recent = nearest observation to (last_obs_date - 364 days) within ±14, then ±28.\n- If both S_target > 0 and S_recent > 0:\n    raw_ratio = last_obs_value / S_recent, clipped to [0.3, 3.0]\n    seasonal_pred = S_target * raw_ratio\n    alpha determined by h: h<=2 -> 1.0, h<=4 -> 0.75, h<=8 -> 0.5, else 0.3\n    prediction = alpha * seasonal_pred + (1 - alpha) * last_obs_value\n- Fallbacks: if S_target not found or zero -> persistence (last_obs_value).\n             if S_recent not found or zero -> persistence (last_obs_value).\n             if len(df) == 0 -> prediction = 0.\n- Ensures finite nonnegative output.\n\nRationale:\nThe pure seasonal ratio (parent, MAE 6638) is worse than persistence (MAE 6333) and n007 (MAE 6252).\nThe seasonal ratio introduces net error, especially at long lags where the seasonal reference\nis computed from sparse prior-year data. By blending with persistence weighted by lag distance,\nwe preserve seasonal information when reliable (short lag, alpha close to 1) and defer to\npersistence when the seasonal reference is distant and uncertain (long lag, alpha close to 0).\n\nDeviation from direction: None. Implemented exactly as specified.",
+  "prompt_sha256": "8cf417b2ec61fd754b61ff282e0c876cd7d112cdefd2af2898c3aeee3b201599",
+  "response_sha256": "0befa3dfd8cb533ac2b7e8fc31b9f9f12296450fe33a7da0ee696466ccf696d2",
+  "code_sha256": "4da5bbfd80d52679d9d3f213c8c61b4d2fd69bb2aa55c58a4e2ade3259038b1e",
+  "direction": {
+    "direction_id": "n037-d000",
+    "hypothesis": "The parent's pure seasonal ratio (MAE 6638) is worse than the persistence baseline (MAE 6333) and n007 (MAE 6252), indicating the ratio introduces net error. Blending the seasonal-ratio prediction with the last observation's value, weighted by lag distance, preserves seasonal information when reliable (short lag) and defers to persistence when the seasonal reference is distant and uncertain (long lag). Expected effect: MAE improvement of 200-400 over the parent, approaching or beating n007.",
+    "implementation_instructions": "Read task.json and history.csv as in the parent. Compute h = (target_end_date - last_obs_date).days / 7.0. Compute S_target via find_nearest_value at target_end_date - 364 days (±14 then ±28). Compute S_recent via find_nearest_value at last_obs_date - 364 days (±14 then ±28). If both S_target > 0 and S_recent > 0: raw_ratio = last_obs_value / S_recent, clipped to [0.3, 3.0]. seasonal_pred = S_target * raw_ratio. Determine alpha: if h <= 2, alpha = 1.0; elif h <= 4, alpha = 0.75; elif h <= 8, alpha = 0.5; else alpha = 0.3. prediction = alpha * seasonal_pred + (1 - alpha) * last_obs_value. Fallbacks: if S_target not found or zero, use persistence (last_obs_value). If S_recent not found or zero, use persistence. If len(df) == 0, prediction = 0. Ensure finite nonnegative output. Required inputs: history.csv, task.json. No learned components; deterministic arithmetic only.",
+    "rationale": "The persistence baseline n000 achieves MAE 6332.71, which is 306 points better than the parent's 6638.43. The parent's seasonal ratio mechanism, despite being theoretically motivated, adds more error than it removes across the 35 origins. The 28 short-lag origins (14-day lag) should benefit from seasonal information, while the 7 long-lag origins (161-203 days) likely suffer from noisy or biased seasonal references computed from sparse prior-year data.",
+    "title": "Lag-adaptive blend of seasonal ratio and persistence",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2024-11-02",
+        "2024-10-26"
+      ],
+      "expected": "h = (2024-11-23 - 2024-11-09)/7 = 2.0, so alpha = 1.0. S_target = 4387 (2023-11-25), S_recent = 2776 (2023-11-11). ratio = 2516/2776 ≈ 0.906, clipped stays 0.906. seasonal_pred = 4387*0.906 ≈ 3975. prediction = 1.0*3975 + 0.0*2516 ≈ 3975. Branch: alpha=1.0, pure seasonal ratio output."
+    }
+  },
+  "direction_sha256": "98464e79e0af563918de864e14b0958435bb26757cfb7e7aa6e503f6b3c204ba",
+  "planning_parent_id": "n037",
+  "planning_sha256": "f29a82444ef53c7314f844ed7c4c62684de0ad480f7a7a5c0bf1cc315dd090ff"
+}

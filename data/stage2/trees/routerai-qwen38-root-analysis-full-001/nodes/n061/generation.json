@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "routerai",
+  "reasoning_api": "object",
+  "model": "qwen/qwen3.8-27b",
+  "response_model": "qwen/qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 16.362701952999487,
+  "input_tokens": 3003,
+  "output_tokens": 2009,
+  "reasoning_tokens": 1278,
+  "finish_reason": "stop",
+  "cost_rub": 0.6925577894235,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n061",
+  "data_overview_sha256": "b9bbbfc2e41fda1a5d1911b70fa5a15b6389575ae9a314b15858f4b2ce0c89ab",
+  "plan": "Exponentially weighted last-two persistence for short-lag origins.\n\nMechanism:\n- Read task.json for target_end_date and history.csv for observed admissions.\n- Compute target_lag_days = (target_end_date - last_observed_date).days.\n- If n_rows == 0: prediction = 0.0.\n- If target_lag_days <= 14 and n_rows >= 2:\n    prediction = 0.7 * last_value + 0.3 * second_last_value\n  This blends the most recent two observations with 70% recency weight,\n  reducing single-week noise during high-volatility flu ramp-up periods.\n- If n_rows == 1 or target_lag_days > 14:\n    prediction = last_value (pure persistence fallback).\n\nApplicability: During the flu season ramp-up, the last single weekly observation\ncarries high variance relative to the underlying trend. A 0.7/0.3 exponential\nblend of the last two values reduces single-week noise while retaining 70%\nrecency weight, expected to reduce MAE on short-lag origins by a small margin\nin periods of high week-to-week volatility.\n\nDeviation from parent: The parent used pure persistence (last value only) for\nshort-lag and season-intensity ratio scaling for long-lag. This direction\nreplaces the short-lag branch with a two-point blend and simplifies the\nlong-lag branch to pure persistence, following the direction's explicit\nimplementation instructions.",
+  "prompt_sha256": "c5b5af68d31e9019e4d0d3953d03b8f555be0b66857aaa0ccc08643ad2823823",
+  "response_sha256": "e60e32c91b0d0f3fd24cff1fd91399b05c88765a370487d8180170314ebc3d94",
+  "code_sha256": "8eacecca3a236a09bd86230444b816834d88491e996d72271c99a4091dc6fd29",
+  "direction": {
+    "direction_id": "n029-d001",
+    "hypothesis": "During the flu ramp-up, the last single weekly observation carries high variance relative to the underlying trend. A 0.7/0.3 exponential blend of the last two values reduces single-week noise while retaining 70% recency weight, expected to reduce MAE on the 28 short-lag origins by a small margin (roughly 10-50 points) in periods of high week-to-week volatility.",
+    "implementation_instructions": "Read task.json and history.csv. Compute target_lag_days = (target_end_date - last_date).days. If n_rows == 0, prediction = 0.0. If target_lag_days <= 14 and n_rows >= 2: prediction = 0.7 * float(df['admissions'].iloc[-1]) + 0.3 * float(df['admissions'].iloc[-2]). If n_rows == 1 or target_lag_days > 14: prediction = float(df['admissions'].iloc[-1]) (pure persistence fallback). Ensure prediction is finite and nonnegative. Write to ./working/prediction.json.",
+    "rationale": "The short_lag case shows the last two values are 2516 (2024-11-09) and 1440 (2024-11-02), a 75% week-over-week jump typical of early-season volatility. The parent's pure last-value forecast (2516) may overshoot if the jump was partly noise. The 0.7/0.3 blend gives 2193, a more central estimate. The parent's n005 experiment showed that fitting a line to 4-6 points adds noise, but a two-point blend is a minimal smoothing that preserves the recency bias that made persistence superior to the trend.",
+    "title": "Exponentially weighted last-two persistence for short-lag",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2024-11-02",
+        "2024-10-26"
+      ],
+      "expected": "Prediction equals 0.7*2516 + 0.3*1440 = 2193.2, taking the short-lag weighted branch since target_lag_days=14 and n_rows=111 >= 2."
+    }
+  },
+  "direction_sha256": "b7ca0898994457f4925bcc048ad10a4eceeaec5f6263901f5930865037814bfe",
+  "planning_parent_id": "n029",
+  "planning_sha256": "296949aa05b8dfc08b7292da137da04cbbdd75723a075f31fcb865f1b8903a4e"
+}

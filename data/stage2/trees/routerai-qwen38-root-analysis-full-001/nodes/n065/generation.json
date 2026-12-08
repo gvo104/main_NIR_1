@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "routerai",
+  "reasoning_api": "object",
+  "model": "qwen/qwen3.8-27b",
+  "response_model": "qwen/qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 47.33721065100144,
+  "input_tokens": 3532,
+  "output_tokens": 3076,
+  "reasoning_tokens": 1468,
+  "finish_reason": "stop",
+  "cost_rub": 1.011354232174,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n065",
+  "data_overview_sha256": "b9bbbfc2e41fda1a5d1911b70fa5a15b6389575ae9a314b15858f4b2ce0c89ab",
+  "plan": "Multi-year seasonal average with intensity scaling for long-lag forecasts.\n\nMechanism:\n- Compute lag_days = (target_end_date - last_obs_date).days\n- If lag_days <= 28: use persistence (last observed admissions value).\n- If lag_days > 28 (long-lag branch):\n  1. Compute seasonal_date = target_end_date - 364 days.\n  2. S_52 = all observations within ±21 days of seasonal_date.\n  3. S_104 = all observations within ±21 days of (seasonal_date - 364 days).\n  4. seasonal_base = mean of all admissions in S_52 ∪ S_104.\n     Fallback: if union is empty, use ±28-day nearest search, then month-mean, then overall mean.\n  5. current_peak = max admissions among observations with date > seasonal_date.\n  6. prior_peak = max admissions among observations with date in (seasonal_date - 364, seasonal_date].\n  7. If both peaks exist and prior_peak > 0:\n       intensity_ratio = clip(current_peak / prior_peak, 0.5, 2.0)\n       prediction = seasonal_base * intensity_ratio\n     Else: prediction = seasonal_base\n  8. If seasonal_base is 0, prediction = 0.\n\nDeviation from parent: Instead of using a single nearest observation as the seasonal anchor,\nwe average across all available years (S_52 ∪ S_104) to reduce variance in the base estimate.\nThis is particularly beneficial when one year's value is an outlier relative to the multi-year average.\nFor the 83-row histories (2022-10 to 2024-04), both S_52 and S_104 typically contain observations,\ngiving a 2-year average that is more stable than the parent's single-year anchor.",
+  "prompt_sha256": "10862516464602111c407818a7807636d0855e945691e13119b7a7a7288a472d",
+  "response_sha256": "84a78200445a65c32b2d31ce9f412055e3b3ce69a28249553ceec19ec901ce59",
+  "code_sha256": "0e60d3e19198156c01587fc7a647ca842ac295869a863078ed8c4402cc1d4b40",
+  "direction": {
+    "direction_id": "n031-d001",
+    "hypothesis": "The parent's seasonal naive uses a single year's value (52-week prior) as the base for long-lag forecasts, which is noisy because flu seasons vary in timing and shape. Averaging the seasonal anchor across all available years (2022 and 2023 for the 83-row histories) reduces variance in the base estimate. Combined with the existing peak-to-peak intensity ratio, this should improve long-lag accuracy by providing a more stable seasonal level. Expected effect: reduce MAE on the 7 long-lag origins by 5-10% when the single-year anchor is an outlier relative to the multi-year average.",
+    "implementation_instructions": "Steps: (1) Read history.csv and task.json. (2) Compute lag_days. (3) If lag_days > 28 (long-lag branch): (a) Compute seasonal_date = target_end_date - 364 days. (b) Find all observations within ±21 days of seasonal_date (call this set S_52). (c) Find all observations within ±21 days of seasonal_date - 364 days (i.e., 104 weeks prior; call this set S_104). (d) seasonal_base = mean of all admissions in S_52 ∪ S_104. If the union is empty, fall back to the parent's ±28-day search, then month-mean, then overall mean. (e) Compute current_peak = max admissions among observations with date > seasonal_date. Compute prior_peak = max admissions among observations with date in (seasonal_date - 364, seasonal_date]. (f) If both peaks exist and prior_peak > 0: intensity_ratio = clip(current_peak / prior_peak, 0.5, 2.0); prediction = seasonal_base * intensity_ratio. Else: prediction = seasonal_base. (4) If lag_days <= 28: use persistence (unchanged from parent). (5) Ensure finite nonnegative; write to ./working/prediction.json. Required inputs: ./input/history.csv, ./input/task.json. Fallback for zero denominators: if prior_peak == 0 or either peak window is empty, skip intensity scaling and use seasonal_base directly. If seasonal_base is 0, prediction = 0.",
+    "rationale": "The long_lag fixed input has 83 rows spanning 2022-10-01 to 2024-04-27, giving two full prior seasons. The calendar row 2023-11-18=3422 is the single-year anchor, but the 2022-11-19 value (available in history) provides a second reference. The parent discards this additional year of seasonal information.",
+    "title": "Multi-year seasonal average with intensity scaling for long-lag",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2023-11-18",
+        "2023-04-29",
+        "2024-04-27"
+      ],
+      "expected": "Long-lag branch activates (lag_days=203>28). seasonal_date=2023-11-18; S_52 contains 2023-11-18 (3422). S_104 targets 2022-11-20±21d; if a 2022 Nov observation exists in the 83-row history, seasonal_base = mean(3422, val_2022) ≠ 3422, confirming multi-year averaging differs from the parent's single-year anchor."
+    }
+  },
+  "direction_sha256": "4466dd5d86f2d297bab88fb0f22c7df0549350c79322bc55ef505cc1b295db3b",
+  "planning_parent_id": "n031",
+  "planning_sha256": "8922701a0f0f94aa2d184293df5048c523502ec8d8f8962833b2e742d95611b8"
+}

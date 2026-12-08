@@ -57,6 +57,7 @@ def main() -> None:
                     "tree": str(path),
                     "pilot_status": tree["pilot_status"],
                     **tree["summary"],
+                    **({"resources": tree["resources"]} if "resources" in tree else {}),
                 },
                 ensure_ascii=False,
             )

@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "routerai",
+  "reasoning_api": "object",
+  "model": "qwen/qwen3.8-27b",
+  "response_model": "qwen/qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 41.85477108099985,
+  "input_tokens": 2852,
+  "output_tokens": 3849,
+  "reasoning_tokens": 2953,
+  "finish_reason": "stop",
+  "cost_rub": 1.193405353283,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n015",
+  "data_overview_sha256": "b9bbbfc2e41fda1a5d1911b70fa5a15b6389575ae9a314b15858f4b2ce0c89ab",
+  "plan": "Smoothed multi-week seasonal reference for long-lag origins.\n\nMechanism:\n- For short-lag origins (lag_days <= 28): uses persistence (last observation),\n  which is most relevant when the last data point is from the same season.\n- For long-lag origins (lag_days > 28): instead of using a single point at the\n  52-week-prior date, averages all observations within ±14 days of the seasonal\n  date. This pools 3-4 weekly readings to reduce variance while preserving the\n  seasonal level signal.\n\nRationale: A single observation at the exact 52-week-prior date is a noisy\nestimate of the seasonal level. Averaging nearby weeks smooths week-to-week\nnoise in flu admissions while maintaining the seasonal anchor. This is most\nimpactful for long-lag origins where the seasonal value is the sole forecast\nsignal.\n\nFallback hierarchy for long-lag:\n1. Mean of observations within ±14 days of seasonal_date\n2. Mean of observations within ±28 days of seasonal_date\n3. Mean of observations in same month ± 1 month as target_end_date (any year)\n4. Overall mean of all admissions\n5. 0 if history is empty\n\nApplicability: Best when the seasonal pattern is stable year-over-year and\nweek-to-week noise is significant relative to seasonal level changes.",
+  "prompt_sha256": "685b0e18018fd5336563ff541a70f68915f8fee59592cf78bc0512a7a94a3a4b",
+  "response_sha256": "c5d4484edae4aaf94c6b9b80faa0b57e61b08bb7006bcdb9a9c21d50e516a0d1",
+  "code_sha256": "f512860bced6e3fc379723efd61664f4e6654b172dd86d0ab87db3030454166e",
+  "direction": {
+    "direction_id": "n006-d001",
+    "hypothesis": "A single observation at the exact 52-week-prior date is a noisy estimate of the seasonal level. Averaging all observations within ±14 days of the seasonal date reduces variance by pooling 3-4 weekly readings around the target week, yielding a more stable seasonal anchor. This refinement is most impactful for long-lag origins where the seasonal value is the sole forecast signal and a single noisy week could over- or under-shoot the true seasonal level.",
+    "implementation_instructions": "1. Read ./input/task.json for target_end_date. Read ./input/history.csv, parse dates, sort ascending. 2. Compute last_obs_date = max(history['date']). Compute lag_days = (target_end_date - last_obs_date).days. 3. If lag_days <= 28: prediction = float(last row admissions) (persistence, same as parent hybrid). 4. If lag_days > 28: compute seasonal_date = target_end_date - 364 days. Select all rows where |row_date - seasonal_date| <= 14 days. If at least one such row exists: prediction = mean of their admissions values. 5. Fallback if no rows within ±14 days: widen to ±28 days and take the mean of those. If still none, fall back to mean of observations in the same month ±1 month as target_end_date (any year). If that set is empty, use overall mean. If history is empty, prediction = 0. 6. Clamp to nonnegative finite. Write to ./working/prediction.json.",
+    "rationale": "In the long_lag fixed input, the calendar row 2023-11-18 has value 3422, but adjacent weeks in the same season likely differ by hundreds of admissions due to week-to-week noise in flu admissions. The parent's point estimate inherits this full noise, whereas a 3-4 week average smooths it while preserving the seasonal level signal.",
+    "title": "Smoothed multi-week seasonal reference for long-lag origins",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2023-11-18",
+        "2024-04-27",
+        "2024-04-20"
+      ],
+      "expected": "lag_days = (2024-11-16 - 2024-04-27).days = 203 > 28, so the smoothed seasonal branch is taken. seasonal_date = 2023-11-18. The prediction equals the mean of all history observations within ±14 days of 2023-11-18 (including the value 3422 on 2023-11-18), which must be a finite positive number distinct from the single-point value 3422 unless it is the only observation in the window."
+    }
+  },
+  "direction_sha256": "1031b35037d27bc8d684b92610015de5f96e11e59264c7ce0fa7a9891de2b992",
+  "planning_parent_id": "n006",
+  "planning_sha256": "9cd8795781cb9e3708133ebbff8cef7f1da97dec25b8041b459574501e50977d"
+}

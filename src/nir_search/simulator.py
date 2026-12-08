@@ -23,7 +23,7 @@ def boundary_pressure(policy: Policy, state: SearchState) -> dict[str, float]:
             probabilities[node.node_id]
             for node in state.nodes
             if node.depth < state.max_depth
-            and node.revealed_children == state.branch_factor
+            and node.revealed_children == state.child_limit(node)
         ),
     }
 
@@ -64,7 +64,10 @@ def simulate(
     events.append(record(0, None, root, None))
     for step in range(1, budget + 1):
         state = SearchState(
-            tuple(nodes.values()), source.branch_factor, source.max_depth
+            tuple(nodes.values()),
+            source.branch_factor,
+            source.max_depth,
+            root_branch_factor=source.root_branch_factor,
         )
         if not state.eligible:
             break
