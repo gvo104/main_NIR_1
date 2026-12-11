@@ -113,7 +113,7 @@ def evaluate_validation(
         "program": str(program.resolve()),
         "program_sha256": hashlib.sha256(code.encode("utf-8")).hexdigest(),
         "target": "wk inc flu hosp",
-        "location": "US",
+        "location": getattr(dataset, "location", "US"),
         "horizon": 1,
         "total_weeks": len(results),
         "successful_weeks": successes,

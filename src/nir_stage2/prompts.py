@@ -79,6 +79,8 @@ def build_data_overview(
         "validation_history_rows_max": max(len(fold.history) for fold in folds),
         "maximum_target_to_last_observation_lag_days": max(target_lags),
     }
+    if getattr(dataset, "location", "US") != "US":
+        overview["location"] = dataset.location
     if include_lag_counts:
         overview[TARGET_LAG_COUNTS] = [
             {"days": days, "weeks": weeks}
@@ -116,6 +118,14 @@ def build_data_overview(
         if include_root_analysis:
             overview[ROOT_ANALYSIS_HISTORIES] = histories
     return overview
+
+
+def task_contract(overview):
+    if overview.get("location", "US") == "06":
+        return TASK_CONTRACT.replace(
+            "weekly US influenza", "weekly California influenza"
+        )
+    return TASK_CONTRACT
 
 
 def render_data_overview(overview: Mapping[str, Any]) -> str:
@@ -157,7 +167,7 @@ def prompt_template(
         "\n\n".join(
             (
                 "# Problem and execution contract",
-                TASK_CONTRACT,
+                task_contract(data_overview),
                 "# Released data overview",
                 render_data_overview(data_overview),
                 (
@@ -251,7 +261,7 @@ def build_prompt(
         )
     sections = [
         "# Problem and execution contract",
-        TASK_CONTRACT,
+        task_contract(data_overview),
         "# Released data overview",
         render_data_overview(data_overview),
         "# Independent sample",

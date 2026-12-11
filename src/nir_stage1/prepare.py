@@ -1,4 +1,4 @@
-"""Extract a compact, immutable US series from a pinned FluSight source."""
+"""Extract compact, immutable regional series from a pinned FluSight source."""
 
 from __future__ import annotations
 
@@ -15,6 +15,10 @@ from .data import DATA_COLUMNS, LOCATION, TARGET, VintageDataset
 SOURCE_COMMIT = "d03574028ece110013c6284d3012ac4bef03ded7"
 SOURCE_SHA256 = "2524463c6b02791b4276054986287e747c8a8f6c99dfe59cf6d23ed67812f98d"
 FILTERED_SHA256 = "b84c1ec21a1632e18ab0ee381027a0ffa0955afb73ca0357bcb0aaca627a1e3b"
+REGION_SHA256 = {
+    "US": FILTERED_SHA256,
+    "06": "ff2430f72f7b9fe783a7829ad085ead65c74891465eeb51854ebc2b176fdfde7",
+}
 SOURCE_URL = (
     "https://raw.githubusercontent.com/cdcepi/FluSight-forecast-hub/"
     f"{SOURCE_COMMIT}/target-data/time-series.csv"
@@ -38,6 +42,8 @@ REQUIRED_SOURCE_COLUMNS = {
 
 def extract_us_vintages(
     source: io.BufferedIOBase,
+    *,
+    location: str = LOCATION,
 ) -> tuple[bytes, str, int, int]:
     source_digest = hashlib.sha256()
 
@@ -52,7 +58,7 @@ def extract_us_vintages(
     unique: dict[tuple[str, str], str] = {}
     identical_duplicates = 0
     for row in reader:
-        if row["location"] != LOCATION or row["target"] != TARGET:
+        if row["location"] != location or row["target"] != TARGET:
             continue
         key = (row["as_of"], row["target_end_date"])
         value = row["observation"]
@@ -64,7 +70,7 @@ def extract_us_vintages(
             unique[key] = value
     rows = sorted((as_of, target, value) for (as_of, target), value in unique.items())
     if not rows:
-        raise ValueError("FluSight source has no US hospitalization rows")
+        raise ValueError(f"FluSight source has no hospitalization rows for {location}")
 
     output = io.StringIO(newline="")
     writer = csv.writer(output, lineterminator="\n")
@@ -78,10 +84,16 @@ def extract_us_vintages(
     )
 
 
-def prepare(source: io.BufferedIOBase, *, data_dir: Path = DATA_DIR) -> dict:
-    filtered, source_sha256, rows, duplicate_rows = extract_us_vintages(source)
+def prepare(
+    source: io.BufferedIOBase, *, data_dir: Path = DATA_DIR, location: str = LOCATION
+) -> dict:
+    if location != LOCATION and data_dir == DATA_DIR:
+        data_dir = DATA_DIR / location
+    filtered, source_sha256, rows, duplicate_rows = extract_us_vintages(
+        source, location=location
+    )
     filtered_sha256 = hashlib.sha256(filtered).hexdigest()
-    if source_sha256 != SOURCE_SHA256 or filtered_sha256 != FILTERED_SHA256:
+    if source_sha256 != SOURCE_SHA256 or filtered_sha256 != REGION_SHA256.get(location):
         raise ValueError("pinned FluSight source or filtered output checksum mismatch")
     with tempfile.TemporaryDirectory(prefix="nir-stage1-") as temp_dir:
         temp_path = Path(temp_dir) / DATA_PATH.name
@@ -100,7 +112,7 @@ def prepare(source: io.BufferedIOBase, *, data_dir: Path = DATA_DIR) -> dict:
         "repository_license": "MIT",
         "repository_license_url": LICENSE_URL,
         "target": TARGET,
-        "location": LOCATION,
+        "location": location,
         "rows": rows,
         "source_matching_rows": rows + duplicate_rows,
         "discarded_identical_duplicates": duplicate_rows,
@@ -132,22 +144,29 @@ def load_verified_dataset(data_path: Path = DATA_PATH) -> VintageDataset:
     if (
         metadata.get("source_commit") != SOURCE_COMMIT
         or metadata.get("source_sha256") != SOURCE_SHA256
-        or metadata.get("filtered_sha256") != FILTERED_SHA256
-        or actual_sha256 != FILTERED_SHA256
+        or actual_sha256 != metadata.get("filtered_sha256")
+        or actual_sha256 != REGION_SHA256.get(metadata.get("location"))
     ):
         raise ValueError("stage 1 data provenance or checksum mismatch")
     dataset = VintageDataset.from_csv(data_path)
+    dataset.location = metadata.get("location", LOCATION)
     if len(dataset.snapshots) != metadata.get("vintages"):
         raise ValueError("stage 1 vintage count mismatch")
     return dataset
 
 
 def main() -> None:
+    import argparse
+
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--location", choices=("US", "06"), default="US")
+    args = parser.parse_args()
+    data_dir = DATA_DIR if args.location == "US" else DATA_DIR / args.location
     request = Request(SOURCE_URL, headers={"User-Agent": "nir-stage1-data-prep"})
     with urlopen(request, timeout=180) as response:
-        metadata = prepare(response)
+        metadata = prepare(response, data_dir=data_dir, location=args.location)
     print(
-        f"Prepared {metadata['rows']} US rows from {metadata['vintages']} vintages; "
+        f"Prepared {metadata['rows']} {metadata['location']} rows from {metadata['vintages']} vintages; "
         f"removed {metadata['discarded_identical_duplicates']} identical source duplicates; "
         f"{metadata['validation_weeks']} validation and "
         f"{metadata['test_weeks']} test weeks."

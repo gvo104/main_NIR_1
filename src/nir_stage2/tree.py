@@ -228,6 +228,24 @@ def validate_tree(tree_dir: str | Path, *, repo_root: str | Path | None = None) 
         if not isinstance(generator.get("reasoning_effort"), str):
             raise TreeValidationError("schema v3 reasoning effort is missing")
     limits = tree.get("limits", {})
+    location = tree.get("task", {}).get("location", "US")
+    if location not in ("US", "06"):
+        raise TreeValidationError("unsupported tree location")
+    if location == "06":
+        from nir_stage1.prepare import DATA_PATH, load_verified_dataset
+
+        data_path = DATA_PATH.parent / location / DATA_PATH.name
+        dataset = load_verified_dataset(data_path)
+        if dataset.location != location or sha256_file(data_path) != tree["task"].get(
+            "dataset_sha256"
+        ):
+            raise TreeValidationError("tree data provenance mismatch")
+        folds = dataset.folds("validation")
+        expected_baseline = math.fsum(
+            abs(fold.history[-1][1] - fold.truth) for fold in folds
+        ) / len(folds)
+    else:
+        expected_baseline = 6332.714285714285
     branch_factor = limits.get("branch_factor")
     max_depth = limits.get("max_depth")
     root_width = limits.get("root_branch_factor", branch_factor)
@@ -317,7 +335,7 @@ def validate_tree(tree_dir: str | Path, *, repo_root: str | Path | None = None) 
                     f"successful schema v2+ node has no prediction vector for {node_id}"
                 )
             if node_id == "n000" and not math.isclose(
-                float(mae), 6332.714285714285, rel_tol=0, abs_tol=1e-12
+                float(mae), expected_baseline, rel_tol=0, abs_tol=1e-12
             ):
                 raise TreeValidationError("root baseline MAE changed")
         elif validation.get("mae") is not None or validation.get("score") is not None:
@@ -380,9 +398,10 @@ def validate_tree(tree_dir: str | Path, *, repo_root: str | Path | None = None) 
             for validation in candidate_validations
             if validation.get("mae") is not None
         ]
+        baseline_mae = float(validation_by_id[tree["root_id"]]["mae"])
         best_candidate_mae = min(candidate_maes, default=None)
         beats_baseline = (
-            best_candidate_mae is not None and best_candidate_mae < 6332.714285714285
+            best_candidate_mae is not None and best_candidate_mae < baseline_mae
         )
         ready = (
             len(first_level_vectors) == root_width
@@ -395,7 +414,7 @@ def validate_tree(tree_dir: str | Path, *, repo_root: str | Path | None = None) 
             "unique_first_level_prediction_vectors": len(first_level_vectors),
             "unique_candidate_prediction_vectors": len(candidate_vectors),
             "best_candidate_mae": best_candidate_mae,
-            "baseline_mae": 6332.714285714285,
+            "baseline_mae": baseline_mae,
             "beats_baseline": beats_baseline,
         }
         if readiness != expected_readiness:

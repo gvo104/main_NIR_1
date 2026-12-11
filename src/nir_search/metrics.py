@@ -31,6 +31,11 @@ def budget_metrics(
         "actual_budget": len(actions),
         "best_node_id": final["best_node_id"],
         "best_mae": final["best_mae"],
+        "baseline_relative_improvement": (
+            (baseline_mae - final["best_mae"]) / baseline_mae
+            if baseline_mae > 0
+            else None
+        ),
         "oracle_gap": final["best_mae"] - oracle_mae,
         "beats_baseline": final["best_mae"] < baseline_mae,
         "found_optimum": final["best_mae"] == oracle_mae,

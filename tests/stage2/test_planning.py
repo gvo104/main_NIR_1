@@ -776,6 +776,51 @@ def test_full_root_analysis_profile_replays_wide_root_with_recorded_costs(tmp_pa
     assert trajectory["events"][-1]["resources"] == tree["resources"]
 
 
+def test_california_tree_resume_and_freeze(tmp_path):
+    from nir_stage1.prepare import DATA_PATH, load_verified_dataset
+    from nir_stage2.pipeline import _baseline_mae
+    from nir_stage2.prompts import build_data_overview
+
+    dataset = load_verified_dataset(DATA_PATH.parent / "06" / DATA_PATH.name)
+    cases = build_data_overview(dataset, include_control_cases=True)[CONTROL_CASES]
+    allowed_date = cases["short_lag"]["recent_rows"][-1]["date"]
+
+    class CaliforniaClient(ExpertClient):
+        def create(self, **kwargs):
+            result = super().create(**kwargs)
+            prompt = kwargs["messages"][0]["content"]
+            if prompt.startswith("# Planning contract"):
+                payload = json.loads(result.choices[0].message.content)
+                for direction in payload["directions"]:
+                    direction["check"]["observation_dates"] = [allowed_date]
+                result.choices[0].message.content = json.dumps(payload)
+            return result
+
+    class CaliforniaEvaluator(Evaluator):
+        def __call__(self, program, dataset, **kwargs):
+            report, path = super().__call__(program, dataset, **kwargs)
+            if program.parent.name == "n000":
+                report["mae"] = _baseline_mae(cfg)
+            return report, path
+
+    cfg = replace(expert_config(tmp_path, depth=2), location="06")
+    client = CaliforniaClient(lambda *_: None)
+    tree, directory = build(
+        tmp_path, cfg=cfg, client=client, evaluator=CaliforniaEvaluator()
+    )
+    assert tree["task"]["location"] == "06"
+    assert tree["readiness"]["baseline_mae"] == pytest.approx(525.7714285714286)
+    assert "California influenza" in client.plans[0]["messages"][0]["content"]
+    count = len(client.calls)
+    build(tmp_path, cfg=cfg, client=client, evaluator=CaliforniaEvaluator())
+    assert len(client.calls) == count
+    with pytest.raises(
+        BuildInfrastructureError, match="checkpoint data overview changed"
+    ):
+        build(tmp_path, cfg=replace(cfg, location="US"), client=client)
+    assert load_tree(freeze_tree(directory, destination_root=tmp_path / "frozen"))
+
+
 @pytest.mark.parametrize(
     ("failures", "triggers"),
     [

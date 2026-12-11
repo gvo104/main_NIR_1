@@ -53,6 +53,23 @@ BASELINE_PATH = ROOT / "scripts/stage1/baseline.py"
 BASELINE_MAE = 6332.714285714285
 
 
+def _data_path(config):
+    return (
+        DATA_PATH
+        if config.location == "US"
+        else DATA_PATH.parent / config.location / DATA_PATH.name
+    )
+
+
+def _baseline_mae(config):
+    if config.location == "US":
+        return BASELINE_MAE
+    folds = load_verified_dataset(_data_path(config)).folds("validation")
+    return math.fsum(abs(fold.history[-1][1] - fold.truth) for fold in folds) / len(
+        folds
+    )
+
+
 class BuildInfrastructureError(RuntimeError):
     """Tree construction stopped before a candidate response was received."""
 
@@ -121,11 +138,11 @@ def _initial_tree(
         "pilot_status": "RUNNING",
         "task": {
             "target": "wk inc flu hosp",
-            "location": "US",
+            "location": config.location,
             "horizon": 1,
             "split": "validation",
             "metric": "mae",
-            "dataset_sha256": sha256_file(DATA_PATH),
+            "dataset_sha256": sha256_file(_data_path(config)),
             "baseline_sha256": sha256_file(BASELINE_PATH),
         },
         "generator": {
@@ -229,7 +246,7 @@ def _evaluate(
 ) -> dict[str, Any]:
     report, report_path = evaluator(
         program,
-        load_verified_dataset(DATA_PATH),
+        load_verified_dataset(_data_path(config)),
         image=config.llm.executor_image,
         artifact_root=raw_root,
     )
@@ -303,11 +320,12 @@ def _create_root(
             evaluator=evaluator,
         )
         atomic_write_json(validation_path, validation)
+    baseline_mae = _baseline_mae(config)
     if validation.get("status") != "PASS" or not math.isclose(
-        float(validation.get("mae", math.inf)), BASELINE_MAE, rel_tol=0, abs_tol=1e-12
+        float(validation.get("mae", math.inf)), baseline_mae, rel_tol=0, abs_tol=1e-12
     ):
         raise BuildInfrastructureError(
-            f"baseline validation changed: expected MAE {BASELINE_MAE}, got {validation.get('mae')}"
+            f"baseline validation changed: expected MAE {baseline_mae}, got {validation.get('mae')}"
         )
     _upsert_node(
         tree,
@@ -586,7 +604,7 @@ def _build_tree(
     frozen_dir = ROOT / "data/stage2/trees" / tree_id
     if frozen_dir.exists():
         raise BuildInfrastructureError("a frozen tree cannot be resumed")
-    if not DATA_PATH.is_file() or not BASELINE_PATH.is_file():
+    if not _data_path(config).is_file() or not BASELINE_PATH.is_file():
         raise BuildInfrastructureError("stage 1 data or baseline is missing")
     schedule = expected_schedule(
         config.tree.branch_factor,
@@ -598,7 +616,9 @@ def _build_tree(
     ):
         raise BuildInfrastructureError("a frozen tree cannot be resumed")
     run_dir.mkdir(parents=True, exist_ok=True)
-    dataset = load_verified_dataset(DATA_PATH)
+    dataset = load_verified_dataset(_data_path(config))
+    if dataset.location != config.location:
+        raise BuildInfrastructureError("dataset location does not match configuration")
     starts_with_analysis = config.prompt.revision == ROOT_ANALYSIS_REVISION
     data_overview = build_data_overview(
         dataset,
@@ -902,20 +922,21 @@ def _build_tree(
         if validation.get("mae") is not None
     ]
     best_candidate_mae = min(candidate_maes, default=None)
+    baseline_mae = read_json(run_dir / "nodes/n000/validation.json")["mae"]
     ready = (
         len(first_level_vector_hashes) == config.tree.root_width
         and len(vector_hashes) >= config.tree.root_width
         and best_candidate_mae is not None
-        and best_candidate_mae < BASELINE_MAE
+        and best_candidate_mae < baseline_mae
     )
     tree["readiness"] = {
         "status": "READY" if ready else "NEEDS_REVISION",
         "unique_first_level_prediction_vectors": len(first_level_vector_hashes),
         "unique_candidate_prediction_vectors": len(vector_hashes),
         "best_candidate_mae": best_candidate_mae,
-        "baseline_mae": BASELINE_MAE,
+        "baseline_mae": baseline_mae,
         "beats_baseline": (
-            best_candidate_mae is not None and best_candidate_mae < BASELINE_MAE
+            best_candidate_mae is not None and best_candidate_mae < baseline_mae
         ),
     }
     _save_tree(run_dir, tree)

@@ -163,8 +163,11 @@ class Stage2Config:
     llm_workers: int = 1
     docker_workers: int = 1
     planner_expert: ExpertPlannerSettings | None = None
+    location: str = "US"
 
     def __post_init__(self):
+        if self.location not in ("US", "06"):
+            raise ConfigError("unsupported task location")
         _positive_int(self.llm_workers, "runtime.llm_workers")
         _positive_int(self.docker_workers, "runtime.docker_workers")
         if self.planner_expert is not None and (
@@ -283,4 +286,5 @@ def load_stage2_config(
         llm_workers=runtime.get("llm_workers", 1),
         docker_workers=runtime.get("docker_workers", 1),
         planner_expert=expert,
+        location=settings.get("task", {}).get("location", "US"),
     )
