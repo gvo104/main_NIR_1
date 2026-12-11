@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "routerai",
+  "reasoning_api": "object",
+  "model": "qwen/qwen3.8-27b",
+  "response_model": "qwen/qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 21.428092009000466,
+  "input_tokens": 3115,
+  "output_tokens": 1436,
+  "reasoning_tokens": 637,
+  "finish_reason": "stop",
+  "cost_rub": 0.5364746340167501,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n032",
+  "data_overview_sha256": "e505d4abe4bdef9e1cc6ac80e5b15a8e1c1953ece0eafcc320e8cd02b7061441",
+  "plan": "Two-week recency-prior shrinkage for weekly CA influenza hospital admissions.\n\nMechanism:\n- Read task.json for target_end_date and history.csv for observations.\n- Compute lag_days = (target_end_date - last_observed_date).days.\n- recent_level = median of the last min(2, n) admissions (captures current season level).\n- prior_level = admissions value from the nearest observation within 14 days of\n  (target_end_date - 364 days); if no such observation exists, fall back to recent_level.\n- Blend weight w = 0.9 if lag_days <= 28 (short lag, trust recent more),\n  else w = 0.7 (long lag, give more weight to prior-year seasonal signal).\n- prediction = w * recent_level + (1 - w) * prior_level.\n\nApplicability:\n- Short-lag origins (<=28 days): the recent level is a strong anchor since the\n  season is ongoing; the prior-year value adds seasonal context.\n- Long-lag origins (>28 days): the last observation may be from a very different\n  part of the season (e.g., spring when target is winter). The prior-year same-week\n  value provides a seasonal baseline, while the recent level prevents the forecast\n  from being dominated by a potentially mismatched prior-year value.\n\nThis approach avoids the parent's ratio-based extrapolation which can produce\nvalues far outside the range of available evidence. The weighted blend is bounded\nbetween the two inputs, guaranteeing the forecast stays within a reasonable range.\n\nDeviation from planner: None. The implementation follows the specified formula exactly.",
+  "prompt_sha256": "a7e7119eba1916c2915409446bf098dfdd2b84f02434a336e0378c0922130fad",
+  "response_sha256": "dac306f25c3e8b41a8b76208192672071d05522f31e12d62960cd5fab9fc2386",
+  "code_sha256": "4ce94591a20615302913d5f62242242714e6455d747094f4ea27455c60c5ccc6",
+  "direction": {
+    "direction_id": "n015-d000",
+    "hypothesis": "The parent multiplies the prior-year target by a 12-week ratio, which can extrapolate far outside the range of available evidence. A weighted average of a two-week recent level and the prior-year same-week value should lower MAE by preserving the current season level at 14-day lead and by damping unadjusted prior-year values at 161-203-day lead; expected when the current season is weaker or stronger than the prior year.",
+    "implementation_instructions": "Read ./input/task.json and ./input/history.csv; parse dates and sort by date. Create ./working. If no rows, write prediction 0. Let last_date be the last row and lag_days=(target_end_date-last_date).days. recent_level=median of the last min(2,n) admissions. prior_date=target_end_date-364 days; prior_level=admissions of the nearest row within 14 days of prior_date; if no such row, prior_level=recent_level. w=0.9 if lag_days<=28 else 0.7. prediction=w*recent_level+(1-w)*prior_level. If recent_level is unavailable, write 0. Clamp to finite nonnegative and write {\"prediction\": prediction} to ./working/prediction.json. Required inputs are the two released files only. No division is used; zero prior values are handled by blending, and missing prior falls back to recent_level.",
+    "rationale": "long_lag supplies recent 2024-04-27=151 and prior-year 2023-11-18=360 for a 203-day gap, so a recent anchor can prevent an unadjusted prior-year winter value from dominating; the ancestor MAE worsening from 516.0 to 797.0 supports avoiding the parent ratio.",
+    "title": "Two-week recency-prior shrinkage",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-20",
+        "2024-04-27",
+        "2023-11-18"
+      ],
+      "expected": "lag_days=203 selects w=0.7; recent_level=median(2024-04-20=154,2024-04-27=151)=152.5; prior_level=2023-11-18=360; prediction=0.7*152.5+0.3*360=214.75."
+    }
+  },
+  "direction_sha256": "b8a3ffb4465e19c7b6a801e4d409acdc9222b465c5567b7e9d3201f6e37fbf01",
+  "planning_parent_id": "n015",
+  "planning_sha256": "748b583b274525ff8858eec2dacbd6108780aeddf5a7d1715adcb265d68cfa26"
+}

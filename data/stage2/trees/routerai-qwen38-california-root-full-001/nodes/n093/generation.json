@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "routerai",
+  "reasoning_api": "object",
+  "model": "qwen/qwen3.8-27b",
+  "response_model": "qwen/qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 57.99493627099946,
+  "input_tokens": 3477,
+  "output_tokens": 4819,
+  "reasoning_tokens": 2987,
+  "finish_reason": "stop",
+  "cost_rub": 1.48128461942175,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n093",
+  "data_overview_sha256": "e505d4abe4bdef9e1cc6ac80e5b15a8e1c1953ece0eafcc320e8cd02b7061441",
+  "plan": "Long-lag multi-week prior-year anchor average.\n\nMechanism:\n- If lag_days <= 28 (short-lag):\n  Use the mean of the last min(4, n) observations, with fallback to last obs then 0.\n\n- If lag_days > 28 (long-lag / seasonal gap):\n  1. prior_target_date = target_end_date - 364 days.\n  2. Find ALL rows where |date - prior_target_date| <= 7 days.\n  3. If count >= 1: py_target_value = mean of their admissions.\n  4. If count == 0: expand to |date - prior_target_date| <= 21 days and use the single closest.\n  5. If still none or nonfinite or <= 0: use overall median fallback.\n  6. current_ref = median of last min(4, n) observations.\n  7. prior_ref_date = last_obs_date - 364 days.\n  8. Find closest history date within 7 days of prior_ref_date -> prior_ref_value.\n  9. If prior_ref_value is missing, nonfinite, <= 0, or < 30,\n     or if current_ref is nonfinite or <= 0: prediction = py_target_value.\n  10. Otherwise: raw = current_ref / prior_ref_value,\n      adj = 1 + 0.25 * (raw - 1), clip adj to [0.75, 1.25],\n      prediction = py_target_value * adj.\n  11. Clamp to finite nonnegative.\n\nKey difference from parent: Step 2-3 now uses a ±7 day window average instead of\na single closest observation. This provides a more stable seasonal anchor by\nsmoothing week-to-week noise in the prior season, reducing variance in long-lag\nforecasts particularly when the single closest point is an outlier relative to\nits neighbors.\n\nControl trace (target_end_date=2024-11-16, last_obs=2024-04-27, lag_days=203):\n- prior_target_date = 2023-11-18\n- Find all obs within ±7 days of 2023-11-18: at minimum 2023-11-18=360\n  (possibly also 2023-11-11 or 2023-11-25 if present in history)\n- py_target_value = mean of those (>= 360 if neighbors present, = 360 if only one)\n- current_ref = median([150, 178, 154, 151]) = 152.5\n- prior_ref_date = 2023-04-29, closest obs = 26 -> prior_ref_value = 26\n- prior_ref_value = 26 < 30 -> guard triggers, prediction = py_target_value",
+  "prompt_sha256": "d9e971a80d3023ecdd5ea81e9317fcdc43eb441fd8e97665ca63b8bd85eca7a1",
+  "response_sha256": "27ab95c6f5c65199418f396efc5bba2c8ddfd3b0cfb12df218d10b5369171009",
+  "code_sha256": "fd48d305b429b9b25d9fabdf74174b9421baf69ed6c3141c7c2bc75235b288de",
+  "direction": {
+    "direction_id": "n045-d001",
+    "hypothesis": "Averaging all prior-year observations within ±7 days of the target date (instead of using only the single closest observation) provides a more stable seasonal anchor by smoothing week-to-week noise in the prior season. Expected effect: reduces variance in long-lag forecasts, particularly when the single closest point is an outlier relative to its neighbors. Should improve or maintain long-lag MAE across the 7 gap origins.",
+    "implementation_instructions": "Modify only the py_target_value computation in the long-lag branch (lag_days > 28): 1) prior_target_date = target_end_date - 364 days. 2) Find all rows where |date - prior_target_date| <= 7 days. 3) If count >= 1: py_target_value = mean of their admissions. 4) If count == 0: expand to |date - prior_target_date| <= 21 days and use the single closest (existing fallback). 5) If still none or nonfinite or <= 0: use overall median fallback (unchanged). Keep steps 4-9 of the parent (current_ref, prior_ref_value, guard at 30, ratio scaling with clip [0.75,1.25]) unchanged. Required inputs: history.csv, task.json. Fallback: if no observations within 21 days of prior_target_date, use overall median of all admissions, else last observation, else 0.0.",
+    "rationale": "The parent selects a single observation closest to prior_target_date. In the long_lag control case, 2023-11-18=360 is used directly. The short_lag calendar_rows show 2023-11-11=231 and 2023-11-25=459 bracketing that period, indicating significant week-to-week variation in the prior season. A 3-week window average would be more robust to single-week anomalies.",
+    "title": "Long-lag multi-week prior-year anchor average",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2023-11-18",
+        "2024-04-27",
+        "2023-04-29"
+      ],
+      "expected": "The low-base guard triggers (prior_ref_value=26 < 30), so prediction equals the window-average py_target_value (mean of prior-year obs within ±7d of 2023-11-18), which is >= 360 if 2023-11-11 is also in this case's history, or exactly 360 if it is the only obs in the window. In all cases prediction is finite and nonnegative."
+    }
+  },
+  "direction_sha256": "fedad41ae25eeb8533795fd02df7e3f58f12e94b7f06cf48ae2006b914981173",
+  "planning_parent_id": "n045",
+  "planning_sha256": "38fc79113aa4ab96935f32a21250834ea3db476c4baa1ab8cb081b90d388b29a"
+}

@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "routerai",
+  "reasoning_api": "object",
+  "model": "qwen/qwen3.8-27b",
+  "response_model": "qwen/qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 23.745590602000448,
+  "input_tokens": 2754,
+  "output_tokens": 2730,
+  "reasoning_tokens": 1634,
+  "finish_reason": "stop",
+  "cost_rub": 0.8750239235595002,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n084",
+  "data_overview_sha256": "e505d4abe4bdef9e1cc6ac80e5b15a8e1c1953ece0eafcc320e8cd02b7061441",
+  "plan": "Short-lag two-week smoothed persistence for weekly CA flu admissions.\n\nMechanism:\n- Read task.json and history.csv, sort by date.\n- If n==0 or no finite admissions, write 0.\n- Compute lag_days = (target_end_date - last_date).days.\n- If lag_days <= 28:\n  - If n >= 2: prediction = 0.5 * last_val + 0.5 * second_last_val\n  - If n == 1: prediction = last_val\n- If lag_days > 28:\n  - prior_date = target_end_date - timedelta(364)\n  - Find the closest finite historical row to prior_date.\n  - If its date distance is <= 21 days: py_val = its admissions, else py_val = None.\n  - last_val = last finite admissions.\n  - If py_val is available: prediction = 0.7 * py_val + 0.3 * last_val.\n  - If py_val is not available: prediction = last_val (fallback).\n- Final safety: if prediction is not finite or negative, use median of finite admissions, else 0; clamp to max(0, prediction).\n\nApplicability: For short-lag origins (lag_days <= 28, 28 of 35 origins), the last\ntwo observations are close to the target date. Averaging the last two observations\nreduces single-week noise while retaining responsiveness to recent level changes.\nThis is more robust than pure persistence when week-to-week variability is high\nbut the underlying level is stable.\n\nDeviation from parent: The short-lag branch changes from pure persistence (last_val)\nto a two-week average (0.5*last + 0.5*second_last). The long-lag branch remains\nunchanged (0.7*py_val + 0.3*last_val with 21-day proximity check).",
+  "prompt_sha256": "4429fbaecf65ab4c7186701d10cd984f46152bf338d47640d4b24011a4f8ac10",
+  "response_sha256": "2e068cc74f6fd467eba9005735cb334e05bf5ebc1a6389885826180db4452b4e",
+  "code_sha256": "6a5c9b520314d77c6b3f39e31a1d6bef3ee7c373fa8775134bdccd29b2ab4f31",
+  "direction": {
+    "direction_id": "n041-d000",
+    "hypothesis": "Averaging the last two observations reduces single-week noise in the short-lag branch. Since 28 of 35 origins are short-lag, even a small per-origin MAE reduction dominates the overall score. Expected effect: lower MAE on short-lag origins where week-to-week variability is high but the underlying level is stable.",
+    "implementation_instructions": "Read task.json and history.csv as in parent. Sort by date, filter finite admissions. If n==0, write 0. Compute lag_days = (target_end_date - last_date).days. If lag_days <= 28: if n >= 2, prediction = 0.5 * last_val + 0.5 * second_last_val; else prediction = last_val. If lag_days > 28: keep parent logic (0.7*py_val + 0.3*last_val with 21-day proximity check, fallback to last_val). Final safety: clamp to max(0, prediction); if not finite, use median of finite admissions or 0. Required inputs: ./input/task.json, ./input/history.csv. Fallback: if fewer than 2 finite rows, use the single available value.",
+    "rationale": "The short_lag case shows recent values 89, 142 with large week-over-week swings (30→70→130→89→142). Pure persistence (142) captures the latest level but is sensitive to one noisy week. A two-week average (115.5) smooths this while retaining responsiveness, unlike the 3-week OLS slope (n003, MAE 541) or seasonal ratio (n008, MAE 589) which overfit or mis-scale.",
+    "title": "Short-lag two-week smoothed persistence",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-02",
+        "2024-11-09"
+      ],
+      "expected": "Short-lag branch taken (lag_days=14<=28); prediction equals 0.5*(89+142)=115.5"
+    }
+  },
+  "direction_sha256": "21bd9f048770761f3348630cb639a064781f5cc1e90ebb41f1975bbf875608e4",
+  "planning_parent_id": "n041",
+  "planning_sha256": "8bec1910150c9a625201f78e3ee63e033690212f4b3e487642f5a500e490a4ba"
+}

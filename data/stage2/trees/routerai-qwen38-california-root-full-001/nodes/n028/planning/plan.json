@@ -1,0 +1,85 @@
+{
+  "parent_id": "n028",
+  "context_sha256": "41eaeba83b77c6936659c8977ec61e73298b44f3f7ae3ff15a7c896c986c0d0f",
+  "protocol_sha256": "f1d92ff700737caf8ba2cb995df7ddcaa297e6bdda38b096b72758216f744b4c",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n028-d000",
+      "hypothesis": "The 50/50 blend with prior-year same-week value adds noise to short-lag forecasts. Ancestor n000 (persistence, MAE 525.77) and n005 (persistence for short-lag, MAE 516.05) both outperform the parent (MAE 549.7). Since 28 of 35 origins are short-lag, reverting to the last observation should reduce overall MAE by roughly 20-30 points.",
+      "implementation_instructions": "1. Read history.csv and task.json as before. 2. Compute gap_days = (target_end_date - last_observation_date).days. 3. If gap_days <= 28: set prediction = float(df['admissions'].iloc[-1]) (pure persistence, no blending). 4. If gap_days > 28: keep the parent's long-lag logic unchanged (max of ±21 days window with fallbacks). 5. Clamp to [0, inf), ensure finite, write to ./working/prediction.json. Fallback: if history is empty, prediction = 0.0.",
+      "rationale": "n005 achieved the best MAE in the path (516.05) using persistence for the short-lag branch, while the parent's blend (n028) degraded to 549.7. The prior-year value for a short-lag target (e.g., 459 for 2023-11-25 when last obs is 142) is often from a different seasonal phase magnitude, inflating the blend.",
+      "title": "Revert short-lag to pure persistence",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09",
+          "2024-11-02",
+          "2024-10-26"
+        ],
+        "expected": "prediction equals 142.0 (the last observation on 2024-11-09), not the parent's blend of 0.5*142 + 0.5*459 = 300.5"
+      }
+    },
+    {
+      "direction_id": "n028-d001",
+      "hypothesis": "Taking the max of prior-year observations within a window selects the single highest week, which is an upper bound rather than a central estimate of the target. Using the mean provides a more stable estimate. Ancestor n005 (mean of ±14-day window, MAE 516.05) outperformed n013 (max of ±21-day window, MAE 559.4) on the 7 long-lag origins.",
+      "implementation_instructions": "1. Read history.csv and task.json as before. 2. Compute gap_days = (target_end_date - last_observation_date).days. 3. If gap_days <= 28: prediction = float(df['admissions'].iloc[-1]) (persistence). 4. If gap_days > 28: compute cand = target_end_date - 364 days. Find all observations with |date - cand| <= 21 days. If any exist: prediction = mean of their admissions. Fallback 1: widen to ±35 days, take mean. Fallback 2: overall median of all admissions. Fallback 3: 0.0. 5. Clamp to [0, inf), ensure finite, write to ./working/prediction.json. Fallback for empty history: prediction = 0.0.",
+      "rationale": "n005 used the mean of prior-year observations within ±14 days and achieved the best path MAE (516.05). The parent's max approach (inherited from n013, MAE 559.4) overestimates because influenza peaks are sharp and the max captures the peak week while the target may fall on the shoulder.",
+      "title": "Mean prior-year window for long-lag",
+      "check": {
+        "case_id": "long_lag",
+        "observation_dates": [
+          "2023-11-18",
+          "2024-04-27",
+          "2024-04-20"
+        ],
+        "expected": "prediction equals the mean of admissions for all observations within ±21 days of 2023-11-18; this value is strictly less than or equal to 360 (the max in that window) and greater than 0"
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen/qwen3.8-27b",
+        "provider": "routerai",
+        "max_tokens": 8192,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "object",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "41eaeba83b77c6936659c8977ec61e73298b44f3f7ae3ff15a7c896c986c0d0f",
+      "response_sha256": "693ea2406df0463a15706e8a7d00ebb7b69e8d34cbf3579f94f2f8f73c4fdea0",
+      "result_sha256": "792a60832b303d113c853427891e9ae97cfea8303cbdf573475e5c1a9afd23af"
+    },
+    {
+      "directory": "attempts/0002",
+      "role": "primary",
+      "trigger": "primary_retry",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen/qwen3.8-27b",
+        "provider": "routerai",
+        "max_tokens": 8192,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "object",
+        "request_timeout": 300
+      },
+      "diagnostic": {
+        "reason": "response_format"
+      },
+      "prompt_sha256": "41eaeba83b77c6936659c8977ec61e73298b44f3f7ae3ff15a7c896c986c0d0f",
+      "response_sha256": "2d05cdd9ff169d7334d75d72bd0e84396cc9ae5289c8efdab48fbfd28ae773b7",
+      "result_sha256": "185c185a9e82ae8b13b1a7fa3854c3e7c3dc4884e7339d5329b39abf9a7f223c"
+    }
+  ]
+}

@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "routerai",
+  "reasoning_api": "object",
+  "model": "qwen/qwen3.8-27b",
+  "response_model": "qwen/qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 89.92364499199994,
+  "input_tokens": 2452,
+  "output_tokens": 4946,
+  "reasoning_tokens": 3898,
+  "finish_reason": "stop",
+  "cost_rub": 1.469257270624,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n006",
+  "data_overview_sha256": "e505d4abe4bdef9e1cc6ac80e5b15a8e1c1953ece0eafcc320e8cd02b7061441",
+  "plan": "Seasonal ratio scaling for weekly CA influenza hospital admissions.\n\nMechanism:\n- For short-lag origins (last observation within 28 days of target_end_date):\n  Compute a seasonal intensity ratio by comparing recent observations to their\n  prior-year counterparts (364 days earlier). The ratio scales the prior-year\n  target-week value to produce the forecast. Multiple recent reference points\n  are used (up to 3) and the median ratio is taken for robustness. The ratio\n  is clamped to [0.2, 5.0] to prevent extreme predictions from noisy references.\n- For long-lag origins (>28 days): use the nearest prior-year same-week\n  observation (within 7 days); if unavailable, use the overall median.\n- Fallback to persistence (last observed value) when the ratio mechanism\n  cannot be applied (missing references, zero denominators).\n\nApplicability: Best when the influenza season has a recognizable shape\n(rising, peak, or declining) and the current season's intensity relative to\nthe prior year is a stable ratio. This captures seasonal trajectory that\npure persistence ignores.\n\nDeviation from instructions: Uses median of up to 3 recent reference ratios\ninstead of a single ratio for robustness against noisy individual observations.",
+  "prompt_sha256": "34adf236c75b45379d03b66c4d6ce438f8fc3ea7eb2d5a1227888b1c1b12b163",
+  "response_sha256": "bababc5224f9801a60e42a6250a41ae90ae4ec36fb2e30ca2cdd6678fdd20a10",
+  "code_sha256": "ffc462ac22ff542a7f4c5070e21f1281000447b0695076075d2dfd52510d8748",
+  "direction": {
+    "direction_id": "n002-d000",
+    "hypothesis": "The current season's intensity relative to the prior year at the same calendar position is a stable ratio that can scale the prior-year target-week value to predict the current target. Expected effect: for short-lag origins where the season is building, this produces a prediction higher than pure persistence (which ignores the seasonal shape), reducing MAE when the target week is in the rising or peak phase. When the ratio is near 1, it converges to the prior-year value; when the season is weaker, it scales down appropriately.",
+    "implementation_instructions": "1. Read task.json to get target_end_date. Read history.csv, sort by date. 2. Compute lag_days = (target_end_date - last_obs_date).days. 3. If lag_days <= 28 (short lag): a) Compute prior_year_ref = last_obs_date - 364 days. Find the observation in history closest to prior_year_ref (within 14 days). Call its value 'ref_prior'. b) Compute prior_year_target = target_end_date - 364 days. Find the observation in history closest to prior_year_target (within 14 days). Call its value 'target_prior'. c) If both found and ref_prior > 0: ratio = last_value / ref_prior; prediction = target_prior * ratio. d) If ref_prior is 0 or not found, or target_prior not found: fall back to persistence (last_value). 4. If lag_days > 28 (long lag): a) Find observation closest to (target_end_date - 364 days) within 7 days. If found, use its value. b) Otherwise use median of all observations. 5. Clamp to [0, inf]. If no observations, output 0. Fallback for zero denominators: if ref_prior == 0, use persistence.",
+    "rationale": "In the short_lag case, the last observation (2024-11-09, value 142) is only 61% of the prior-year same-position value (2023-11-11, value 231), yet the prior-year target-week value (2023-11-25) is 459. Pure persistence outputs 142, discarding the seasonal shape information that suggests the target week should be substantially higher than the last observed week if the season follows a similar trajectory.",
+    "title": "Seasonal ratio scaling for short lag",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2023-11-11",
+        "2023-11-25"
+      ],
+      "expected": "Prediction equals 459 * (142/231) ≈ 282, which is strictly greater than the persistence value 142 and less than the prior-year target 459, confirming the seasonal ratio branch was taken."
+    }
+  },
+  "direction_sha256": "5099df9d6f973271739aade31bded8710847233d59e71b872ca21010f3384513",
+  "planning_parent_id": "n002",
+  "planning_sha256": "1f14e7c0b4d3b109c2af5591f3da0ed9598c03882df8db43664ae9a816f982bc"
+}

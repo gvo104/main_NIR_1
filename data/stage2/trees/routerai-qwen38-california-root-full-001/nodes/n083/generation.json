@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "routerai",
+  "reasoning_api": "object",
+  "model": "qwen/qwen3.8-27b",
+  "response_model": "qwen/qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 13.985517590001109,
+  "input_tokens": 3084,
+  "output_tokens": 1819,
+  "reasoning_tokens": 547,
+  "finish_reason": "stop",
+  "cost_rub": 0.6401476367715001,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n083",
+  "data_overview_sha256": "e505d4abe4bdef9e1cc6ac80e5b15a8e1c1953ece0eafcc320e8cd02b7061441",
+  "plan": "Long-lag prior-year dominant blend for weekly CA flu admissions.\n\nMechanism:\n- Read task.json and history.csv, sort by date.\n- If n==0 or no finite admissions, write 0.\n- Compute lag_days = (target_end_date - last_obs_date).days.\n- If lag_days <= 28 (short-lag branch, unchanged from parent):\n  - prior_target = target_end_date - 364 days\n  - Find all finite historical rows within 14 days of prior_target.\n  - If one or more exist: py_val = mean of their admissions.\n  - If py_val available: prediction = 0.8 * last_val + 0.2 * py_val.\n  - If no prior-year row within 14 days: prediction = last_val (persistence fallback).\n- If lag_days > 28 (long-lag branch, modified per direction n040-d001):\n  - prior_date = target_end_date - 364 days\n  - Find closest finite historical row to prior_date within 21 days.\n  - If found: py_val = its admissions.\n  - prediction = 0.7 * py_val + 0.3 * last_val.\n  - If no prior-year row within 21 days: prediction = last_val (persistence fallback).\n- Final safety: clamp to max(0, prediction); if not finite, use median of finite admissions or 0.\n\nApplicability: For long-lag origins (161-203 day gap), the last observation is from\nspring (end of flu season) while the target is in peak November. The spring value is\nfrom a different seasonal context and is a poor level indicator. Increasing the weight\non the prior-year same-week value from 0.5 to 0.7 should reduce error on these origins\nby anchoring more strongly to the directly comparable seasonal observation.\n\nCheck trace: target_end_date=2024-11-16, last_obs=2024-04-27 (151),\nprior_date=2023-11-18 (360), distance=0 days.\nprediction = 0.7*360 + 0.3*151 = 252.0 + 45.3 = 297.3. Confirmed.",
+  "prompt_sha256": "16bdf40adee127fac5bc4f704e041ce71c3bd173832267d7e2a43a9116784d55",
+  "response_sha256": "4bdcd88733543c835df75494235bcd1aa6333883c16b8559e5a6c67cf8f9a94f",
+  "code_sha256": "046b62ea671b273a7d1fa02886c04ef11003d9b16eb606e95ca66f559d00a12e",
+  "direction": {
+    "direction_id": "n040-d001",
+    "hypothesis": "For long-lag origins (161-203 day gap), the last observation is from spring (end of flu season, ~150) while the target is in peak November. The spring value is from a different seasonal context and is a poor level indicator. Increasing the weight on the prior-year same-week value (which directly encodes the seasonal position) from 0.5 to 0.7 should reduce error on these 7 origins.",
+    "implementation_instructions": "Read task.json and history.csv, sort by date. If n==0 or no finite admissions, write 0. Compute lag_days = (target_end_date - last_obs_date).days. If lag_days <= 28 (short-lag): unchanged from parent (0.8*last + 0.2*py_target with 14-day tolerance; fallback to last_val). If lag_days > 28 (long-lag): (1) Compute prior_date = target_end_date - 364 days. (2) Find the closest finite historical row to prior_date within 21 days. If found: py_val = its admissions. prediction = 0.7 * py_val + 0.3 * last_val. (3) If no prior-year row within 21 days: prediction = last_val (persistence fallback). Final safety: clamp to max(0, prediction); if not finite, use median of finite admissions or 0.",
+    "rationale": "In the long_lag case, last_val=151 (April, post-peak) and py_val=360 (November, peak). The parent's 50/50 blend gives 255.5, which is dragged down by the spring value. A 0.7/0.3 blend gives 0.7*360+0.3*151=297.3, closer to the prior-year peak level which is the most directly comparable observation for a November target.",
+    "title": "Long-lag prior-year dominant blend",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2024-04-20",
+        "2024-04-13"
+      ],
+      "expected": "prior_date = 2024-11-16 - 364 = 2023-11-18, which matches a calendar row (360). py_val=360, last_val=151. Prediction = 0.7*360 + 0.3*151 = 297.3. This is > 255.5 (parent's 50/50) and > last_val (151), confirming the prior-year dominant branch is taken."
+    }
+  },
+  "direction_sha256": "036bab881ea9c6be4f0f4dffc1c290f49d46d220c888e0769a8de3a5f556b17a",
+  "planning_parent_id": "n040",
+  "planning_sha256": "d5cdbfc6d1653c0f5e6c861b6e092ae50ad2c59bea794381d539d1bda3f73191"
+}

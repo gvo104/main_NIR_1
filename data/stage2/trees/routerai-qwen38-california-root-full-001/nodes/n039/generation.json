@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "debug",
+  "provider": "routerai",
+  "reasoning_api": "object",
+  "model": "qwen/qwen3.8-27b",
+  "response_model": "qwen/qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 33.579895008000676,
+  "input_tokens": 3574,
+  "output_tokens": 3296,
+  "reasoning_tokens": 2243,
+  "finish_reason": "stop",
+  "cost_rub": 1.0678273552375,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n039",
+  "data_overview_sha256": "e505d4abe4bdef9e1cc6ac80e5b15a8e1c1953ece0eafcc320e8cd02b7061441",
+  "plan": "Smooth prior-year estimate with 2-week window mean for weekly CA flu admissions.\n\nMechanism:\n- Read ./input/task.json and ./input/history.csv, sort by date.\n- If n == 0 or no finite admissions, write 0.\n- Compute lag_days = (target_end_date - last_obs_date).days.\n- If lag_days <= 28: prediction = last finite admissions (persistence).\n- If lag_days > 28 (long-lag / seasonal gap):\n  prior_date = target_end_date - timedelta(364)\n  Filter to rows with finite admissions.\n  Compute abs date difference from prior_date for each finite row.\n  Select all rows where abs_diff <= 14 days.\n  If count >= 1: prediction = mean of their admissions.\n  If count == 0: fallback to mean of last min(4, n) finite admissions, or 0 if none.\n- Final safety: clamp to [0, inf), use median fallback if non-finite.\n\nDeviation from parent: The parent used a single closest-point lookup with a 21-day\ntolerance and attempted to mask non-finite rows by assigning pd.Timedelta(days=10**6),\nwhich overflows. This direction replaces the single-point lookup with a 2-week window\nmean (±14 days) to reduce variance from week-to-week noise within the epidemic.\nThe overflow bug is fixed by filtering to finite rows before computing date differences,\nso no sentinel timedelta is needed.",
+  "prompt_sha256": "38ff5ccc64ee2eff9c179f83dfc457c941984981bfe1971c0f3e89f352310312",
+  "response_sha256": "834f55ce19c8b9370994a4175ff28162f0c6cd3c6662bf9d88bbac5ab6f2c795",
+  "code_sha256": "a45cb117bf891d94c14c047bfa3fbd01e16ff3b68010dff73ebe69db3253a2a1",
+  "direction": {
+    "direction_id": "n018-d001",
+    "hypothesis": "For the 7 long-lag origins, a single prior-year week's value is noisy (flu admissions vary week-to-week within the epidemic). Averaging all finite observations within ±14 days of the prior-year target date reduces variance and gives a more stable seasonal level. Expected effect: slightly lower MAE on the 7 long-lag origins (perhaps 10-30 points each) without affecting the 28 short-lag origins, yielding a small aggregate improvement over the single-point parent.",
+    "implementation_instructions": "1. Read inputs as in direction 1. 2. Short-lag (lag_days <= 28): prediction = last finite admissions (unchanged). 3. Long-lag (lag_days > 28): prior_date = target_end_date - 364 days. Filter to finite rows. Compute abs date difference from prior_date for each finite row. Select all rows where abs_diff <= 14 days. If count >= 1: prediction = mean of their admissions. If count == 0: fallback to mean of last min(4, n) finite admissions, or 0 if none. 4. Final safety: clamp to [0, inf), use median fallback if non-finite. Write to ./working/prediction.json. Deterministic, no randomness, well under 120s.",
+    "rationale": "The long_lag fixed input shows calendar_rows 2023-11-11 (231) and 2023-11-25 (459) bracketing the prior-date 2023-11-18 (360). A single point is 360, but the 3-week mean is ~350, smoothing the spike. Across 7 long-lag origins this averaging should reduce outlier sensitivity.",
+    "title": "Smooth prior-year estimate with 2-week window mean",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2024-04-20",
+        "2024-04-13"
+      ],
+      "expected": "lag_days=203 > 28, long-lag branch fires. prior_date=2023-11-18. Rows within ±14 days include 2023-11-18 (360) and neighbors like 2023-11-11 (231) and 2023-11-25 (459); prediction is their mean (~350), far above the persistence value of 151."
+    }
+  },
+  "direction_sha256": "8ce567773b1e9344850d1eb72893b43b09f5fcb314c92bec9b96476682adcec0",
+  "planning_parent_id": "n018",
+  "planning_sha256": "5c1e746c8b2783b8ae2b749f224708b78ce39b5aba00efd24315905b3423e8a5"
+}

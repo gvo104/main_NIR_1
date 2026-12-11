@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "routerai",
+  "reasoning_api": "object",
+  "model": "qwen/qwen3.8-27b",
+  "response_model": "qwen/qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 46.559878691999984,
+  "input_tokens": 2937,
+  "output_tokens": 3023,
+  "reasoning_tokens": 1843,
+  "finish_reason": "stop",
+  "cost_rub": 0.96378850156875,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n020",
+  "data_overview_sha256": "e505d4abe4bdef9e1cc6ac80e5b15a8e1c1953ece0eafcc320e8cd02b7061441",
+  "plan": "Short-lag latest-week persistence for one-week-ahead forecasting of weekly CA flu admissions.\n\nMechanism:\n- If lag_days <= 28 (short-lag / recent data):\n  Use the admissions value of the last observation (persistence).\n  The hypothesis is that when data is recent, the most recent week is the best\n  predictor of the next week, especially when the recent path is turning.\n  This replaces the parent's mean of last 4 observations.\n\n- If lag_days > 28 (long-lag / seasonal gap):\n  Retain the parent's level-adjusted seasonal index:\n  1. Compute prior_target_date = target_end_date - 364 days.\n  2. Find the observation closest to prior_target_date; if within 21 days, use it as py_target_val.\n  3. Define a prior-year window: all observations within [prior_target_date - 182d, prior_target_date + 182d].\n  4. Compute py_median = median of observations in that window.\n  5. Compute current_median = median of all observations in history.\n  6. If py_target_val > 0, py_median > 0, and window has >= 4 observations:\n       prediction = py_target_val * (current_median / py_median)\n  7. Fallback: py_target_val if available, else current_median, else 0.\n\nApplicability:\n- Short-lag: The last published week is closest to target_end_date and should dominate.\n- Long-lag: Last observation is stale; prior-year same-week provides seasonal anchor.\n\nControl check trace (target_end_date=2024-11-23, last_obs=2024-11-09, lag_days=14):\n- lag_days=14 <= 28, so short-lag branch is taken.\n- Last observation value = 142.\n- prediction = 142.",
+  "prompt_sha256": "5d0e464c9adad730530d743d65af1174b8776ab57a7c102a63eeaea456443665",
+  "response_sha256": "504e118445b5e6dbd237e086436cec9bed004fde15d4e61878ac29a6ad5514b2",
+  "code_sha256": "45ff92148fcc39f308b86c5dc250b86898ea40bec4274c78a7569808d1d6912f",
+  "direction": {
+    "direction_id": "n009-d000",
+    "hypothesis": "For the 28 origins with target_lag_days=14, the last published week is closest to target_end_date and should dominate a one-week-ahead point forecast. Replacing the parent's mean of the last four weeks with the last observation should reduce MAE when the recent path is turning, such as short_lag where 2024-11-09=142 follows 2024-10-19=70 and 2024-10-26=130.",
+    "implementation_instructions": "Modify the parent program only in the branch where lag_days=(target_end_date-last_obs_date).days is <=28. Read ./input/task.json and ./input/history.csv, sort by date, and compute lag_days. If history is empty, write prediction 0. If lag_days<=28 and n>=1, set prediction to the admissions value of the last row (2024-11-09 in the check case); if that value is not finite/nonnegative, set prediction to 0. If lag_days>28, retain the parent long-lag branch, including its closest prior-year anchor and zero-denominator fallbacks, or if implementing standalone use the closest prior-year observation within 21 days, else overall median, else 0. Clamp the final value to finite nonnegative.",
+    "rationale": "n000 persistence baseline has lower MAE (525.77) than n003 (541.11) and n009 (782.26), and short-lag origins are 28/35, so the parent's 4-week mean in the short-lag branch is a plausible source of excess error; the fixed short_lag case shows a volatile recent sequence 70,130,89,142.",
+    "title": "Short-lag latest-week persistence",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2024-10-26",
+        "2024-10-19"
+      ],
+      "expected": "Because target_lag_days=14 triggers the short-lag branch and the last released row is 2024-11-09 with admissions=142, the prediction is exactly 142."
+    }
+  },
+  "direction_sha256": "17b8760234e5371dce366538add1169cc3e3f7ad663c81d56133cc5cffcdc478",
+  "planning_parent_id": "n009",
+  "planning_sha256": "5c27dc4cecd0a9afe27b4f6349313e5a812c9e07aa51d13113b13f5d653aa98d"
+}

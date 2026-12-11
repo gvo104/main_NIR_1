@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "routerai",
+  "reasoning_api": "object",
+  "model": "qwen/qwen3.8-27b",
+  "response_model": "qwen/qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 29.47743122400061,
+  "input_tokens": 3557,
+  "output_tokens": 2586,
+  "reasoning_tokens": 658,
+  "finish_reason": "stop",
+  "cost_rub": 0.87223431034025,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n090",
+  "data_overview_sha256": "e505d4abe4bdef9e1cc6ac80e5b15a8e1c1953ece0eafcc320e8cd02b7061441",
+  "plan": "Multiplicative seasonal ratio for short-lag one-week-ahead forecasting of weekly CA flu admissions.\n\nMechanism:\n- If lag_days <= 28 (short-lag):\n  1. Set last to the last finite nonnegative admission; if unavailable, use median of last up to 3 finite nonnegative values, else 0.\n  2. Compute prior_target_date = target_end_date - 364 days, prior_base_date = target_end_date - 378 days.\n  3. Find closest observation to each date within 7 days.\n  4. If either match is missing, nonfinite, or prior_base_val <= 0, prediction = last.\n  5. Otherwise compute ratio = prior_target_val / prior_base_val, seasonal_factor = 1.0 + 0.25 * (ratio - 1.0), clip seasonal_factor to [0.75, 1.50].\n  6. prediction = last * seasonal_factor, clamped to finite nonnegative.\n\n- If lag_days > 28 (long-lag / seasonal gap):\n  Conservative contemporaneous seasonal index (unchanged from parent).\n\nRationale:\n  The parent adds 0.25*(prior_target - prior_base) as an absolute delta. When the current\n  season's baseline differs substantially from the prior year, an absolute delta may be\n  poorly calibrated. A ratio-based (proportional) adjustment scales the seasonal change\n  relative to the current level, adapting to the season's actual intensity.\n\nControl trace (target_end_date=2024-11-23, last_obs=2024-11-09, lag_days=14):\n- last = 142\n- prior_target_date = 2023-11-25, closest obs within 7d = 2023-11-25 (459)\n- prior_base_date = 2023-11-11, closest obs within 7d = 2023-11-11 (231)\n- ratio = 459 / 231 ≈ 1.987\n- seasonal_factor = 1.0 + 0.25 * (1.987 - 1.0) = 1.0 + 0.2468 ≈ 1.2468\n- clipped to [0.75, 1.50] → 1.2468\n- prediction = 142 * 1.2468 ≈ 177.0",
+  "prompt_sha256": "43bcf5ee92fa86c5daca4c562e508a9b1f6149b52f4df16318354955cfe1ff78",
+  "response_sha256": "0b5ad4ca50186a072de907b1b2fd259a4c641d78a878ae15481c55f2c9a7552f",
+  "code_sha256": "cb81bb16e4b4d247765e1035512341492b0415ba7d993be6a759eb75cab1d3bd",
+  "direction": {
+    "direction_id": "n044-d000",
+    "hypothesis": "Replacing the additive prior-year 14-day delta with a proportional (ratio-based) seasonal adjustment better captures seasonal acceleration when the current season's baseline differs from the prior year. Expected effect: more accurate forecasts on the 28 short-lag origins where level differences between seasons make absolute deltas less transferable.",
+    "implementation_instructions": "For lag_days <= 28 (short-lag): 1) Set last to the last finite nonnegative admission (fallback: median of last 3, else 0). 2) Compute prior_target_date = target_end_date - 364 days, prior_base_date = target_end_date - 378 days. 3) Find closest observation to each date within 7 days (same find_closest_obs logic). 4) If either is missing or prior_base_val <= 0, prediction = last. 5) Otherwise compute ratio = prior_target_val / prior_base_val, seasonal_factor = 1.0 + 0.25 * (ratio - 1.0), clip seasonal_factor to [0.75, 1.50]. 6) prediction = last * seasonal_factor, clamped to finite nonnegative. For lag_days > 28: keep the parent's long-lag branch unchanged. Required inputs: history.csv, task.json. Fallback: zero denominators (prior_base_val <= 0) trigger prediction = last.",
+    "rationale": "The parent adds 0.25*(prior_target - prior_base) = 57 to last=142, giving 199. But the prior-year base (231) is 63% higher than the current last (142), so the absolute delta of 228 (scaled to 57) may overstate the proportional acceleration. A ratio-based approach scales the seasonal change by the current level, yielding a prediction that adapts to the season's actual intensity.",
+    "title": "Multiplicative seasonal ratio for short-lag",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2023-11-25",
+        "2023-11-11"
+      ],
+      "expected": "prediction = 142 * (1 + 0.25*(459/231 - 1)) ≈ 142 * 1.247 ≈ 177, within range [150, 200]"
+    }
+  },
+  "direction_sha256": "17e12c000144bf6c017ece83a0ca7023354596bbea8e23786b4b0ea2ae26355f",
+  "planning_parent_id": "n044",
+  "planning_sha256": "b39b0f8db84a28b5037ae3163ccf9ef93bba601f50b615d841725741ebad8bf1"
+}

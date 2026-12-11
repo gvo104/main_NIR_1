@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "routerai",
+  "reasoning_api": "object",
+  "model": "qwen/qwen3.8-27b",
+  "response_model": "qwen/qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 57.41554402500151,
+  "input_tokens": 3262,
+  "output_tokens": 6198,
+  "reasoning_tokens": 4096,
+  "finish_reason": "stop",
+  "cost_rub": 1.8498336839125,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n033",
+  "data_overview_sha256": "e505d4abe4bdef9e1cc6ac80e5b15a8e1c1953ece0eafcc320e8cd02b7061441",
+  "plan": "Horizon-matched LightGBM lag-calendar model for weekly CA influenza hospital admissions.\n\nMechanism:\n- Determines the forecast lag (days between last observation and target_end_date).\n- Selects a horizon set H: H_short=[14] for lag<=28, H_long=[140,147,...,210] for lag>28.\n- Builds training samples by iterating over historical target dates t and horizons h in H.\n  For each (t, h), the cutoff is t-h (simulated issue date). Only rows <= cutoff are used.\n  Features encode the available information at forecast time: lag_days, recent rolling\n  statistics (last1, last2, median3, median8, median12), calendar features\n  (day_of_year, week, year), and prior-year values (prior1, prior2).\n- Fits a LightGBM (or GradientBoosting) regressor to predict admissions at t.\n- For the actual forecast, computes the same features with cutoff=last_date and h=actual_lag.\n- Fallback: median of last 3 observations if model fails or insufficient training data.\n\nApplicability: Best when the relationship between recent levels, seasonal position, and\nprior-year values is nonlinear and depends on the forecast horizon. The explicit lag_days\nfeature allows the model to learn different behavior for short vs long horizons. The\nprior-year features capture seasonal recurrence, while rolling statistics capture recent\ntrend. This should improve calibration across both 28 short-lag and 7 long-lag origins\ncompared to a single ratio approach.\n\nDeviation from planner: None significant. The implementation follows the planner direction\nfaithfully. The \"add all H\" fallback ensures sufficient training samples when the chosen\nhorizon bucket alone is insufficient.",
+  "prompt_sha256": "193f20272fceb5a17267399aa3893391ed8da739527ef653dc67183d9e68b7e8",
+  "response_sha256": "aa6de94c30a7321c04454ca64cf63ed0a11e413e4612ab3af787c5e706d0d9f1",
+  "code_sha256": "5841b1ae801828240c96dd115fd1193787c96ab4126b9117bed4db4a642a0504",
+  "direction": {
+    "direction_id": "n015-d001",
+    "hypothesis": "A supervised model can condition on the actual forecast lag, day-of-year, recent rolling levels, and prior-year same-week values, using both 14-day and 161-203-day training examples. Expected effect: better calibration across the 28 short and 7 long origins than a single ratio, especially when season intensity changes; if training examples for the current lag are insufficient, fallback to robust recent median.",
+    "implementation_instructions": "Read task/history; sort. Create ./working. Define H_short=[14] and H_long=list(range(140,211,7)); choose H by current lag bucket (<=28 vs >28). Build samples: for each historical target date t and h in H with at least 14 rows <= t-h, cutoff=t-h and use only rows <= cutoff; y=admissions at t. Features: lag_days=h; last1,last2,median3,median8,median12 of rows <=cutoff (missing replaced by overall median of rows <=cutoff, else 0); day_of_year, week, year of t; prior1=nearest row to t-364 within 14d among rows <=cutoff, missing=0; prior2=nearest to t-728 within 14d, missing=0. These features match the forecast horizon because they use only data available at simulated issue date t-h and encode h. If fewer than 30 samples, add all H; if still <10, skip model. Fit LGBMRegressor(n_estimators=200, learning_rate=0.05, max_depth=3, num_leaves=7, subsample=0.9, colsample_bytree=0.9, random_state=0, n_jobs=1, deterministic=True) or GradientBoostingRegressor if import fails. For target_end_date compute the same features with cutoff=last_date and h=lag_days; prior1=nearest target-364 within 14d. If prediction finite, use max(0,pred); otherwise fallback median of last 3 rows, or 0 if none. Write finite nonnegative prediction to ./working/prediction.json. No ratios are used; zero/missing prior features are safe.",
+    "rationale": "The released origins contain 28 with 14-day lag and 7 with 161-203-day lag, and short_lag/long_lag show different available rows (2024-11-09=142 vs 2024-04-27=151), so a model should explicitly use lag_days and recent features.",
+    "title": "Horizon-matched LightGBM lag-calendar model",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2023-11-25"
+      ],
+      "expected": "history_rows=111 and lag_days=14 select the short-horizon LightGBM branch; the forecast feature vector includes last1=142 from 2024-11-09, lag_days=14, and prior1=459 from 2023-11-25; output is finite and nonnegative."
+    }
+  },
+  "direction_sha256": "7a3424d7259b738580e6c40d28ed171e6a101425f7beaf9709e80217cf607752",
+  "planning_parent_id": "n015",
+  "planning_sha256": "748b583b274525ff8858eec2dacbd6108780aeddf5a7d1715adcb265d68cfa26"
+}

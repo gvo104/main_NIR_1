@@ -1,0 +1,85 @@
+{
+  "parent_id": "n044",
+  "context_sha256": "a35a48bd597b12a46220d8ae9eb89182a38189761836cdfbc64ca9bb93140c69",
+  "protocol_sha256": "f1d92ff700737caf8ba2cb995df7ddcaa297e6bdda38b096b72758216f744b4c",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n044-d000",
+      "hypothesis": "Replacing the additive prior-year 14-day delta with a proportional (ratio-based) seasonal adjustment better captures seasonal acceleration when the current season's baseline differs from the prior year. Expected effect: more accurate forecasts on the 28 short-lag origins where level differences between seasons make absolute deltas less transferable.",
+      "implementation_instructions": "For lag_days <= 28 (short-lag): 1) Set last to the last finite nonnegative admission (fallback: median of last 3, else 0). 2) Compute prior_target_date = target_end_date - 364 days, prior_base_date = target_end_date - 378 days. 3) Find closest observation to each date within 7 days (same find_closest_obs logic). 4) If either is missing or prior_base_val <= 0, prediction = last. 5) Otherwise compute ratio = prior_target_val / prior_base_val, seasonal_factor = 1.0 + 0.25 * (ratio - 1.0), clip seasonal_factor to [0.75, 1.50]. 6) prediction = last * seasonal_factor, clamped to finite nonnegative. For lag_days > 28: keep the parent's long-lag branch unchanged. Required inputs: history.csv, task.json. Fallback: zero denominators (prior_base_val <= 0) trigger prediction = last.",
+      "rationale": "The parent adds 0.25*(prior_target - prior_base) = 57 to last=142, giving 199. But the prior-year base (231) is 63% higher than the current last (142), so the absolute delta of 228 (scaled to 57) may overstate the proportional acceleration. A ratio-based approach scales the seasonal change by the current level, yielding a prediction that adapts to the season's actual intensity.",
+      "title": "Multiplicative seasonal ratio for short-lag",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09",
+          "2023-11-25",
+          "2023-11-11"
+        ],
+        "expected": "prediction = 142 * (1 + 0.25*(459/231 - 1)) ≈ 142 * 1.247 ≈ 177, within range [150, 200]"
+      }
+    },
+    {
+      "direction_id": "n044-d001",
+      "hypothesis": "Replacing the single last observation with an exponentially weighted average of the last 4 observations reduces sensitivity to single-week noise while preserving recency emphasis. Expected effect: lower MAE on short-lag origins where the final observation is an outlier relative to the recent trajectory, without sacrificing responsiveness to genuine level shifts.",
+      "implementation_instructions": "For lag_days <= 28 (short-lag): 1) Take the last min(4, n) observations. If n >= 4, apply weights [0.1, 0.2, 0.3, 0.4] (oldest to newest) to compute base. If n < 4, use equal weights on available observations. If all values are non-finite or negative, base = 0. 2) Compute prior_target_date = target_end_date - 364 days, prior_base_date = target_end_date - 378 days. 3) Find closest observation to each date within 7 days. 4) If either is missing, nonfinite, or <= 0, prediction = base. 5) Otherwise seasonal_add = 0.25 * (prior_target_val - prior_base_val), clipped to [-100, 100]. 6) prediction = base + seasonal_add, clamped to finite nonnegative. For lag_days > 28: keep the parent's long-lag branch unchanged. Required inputs: history.csv, task.json. Fallback: if n == 0, prediction = 0.0.",
+      "rationale": "The parent uses last=142 as the base, but the preceding week was 89 (a 60% drop) and the one before was 130. The last observation may reflect a transient spike. A recency-weighted average (weights 0.1, 0.2, 0.3, 0.4 for obs[-4] through obs[-1]) gives base ≈ 116.5, which is more representative of the recent level. Adding the same seasonal delta (57) yields ≈ 173.5, a more conservative and potentially more accurate forecast.",
+      "title": "Recency-weighted base with prior-year delta",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-10-19",
+          "2024-11-02",
+          "2024-11-09"
+        ],
+        "expected": "base = 0.1*70 + 0.2*130 + 0.3*89 + 0.4*142 = 116.5; prediction = 116.5 + 57 = 173.5, within range [150, 195]"
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen/qwen3.8-27b",
+        "provider": "routerai",
+        "max_tokens": 8192,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "object",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "a35a48bd597b12a46220d8ae9eb89182a38189761836cdfbc64ca9bb93140c69",
+      "response_sha256": "b0d10316275a5c807251d97342aeae031748e7138202e2c0fe6b8c1941a2e6c3",
+      "result_sha256": "cb245f34661e61d15a25f10ab141dd195c595cd57272e69d61176326e68b197d"
+    },
+    {
+      "directory": "attempts/0002",
+      "role": "primary",
+      "trigger": "primary_retry",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen/qwen3.8-27b",
+        "provider": "routerai",
+        "max_tokens": 8192,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "object",
+        "request_timeout": 300
+      },
+      "diagnostic": {
+        "reason": "response_format"
+      },
+      "prompt_sha256": "a35a48bd597b12a46220d8ae9eb89182a38189761836cdfbc64ca9bb93140c69",
+      "response_sha256": "07943812eaba1afdc12538621311108d98f3901da6c5a21ff7f1cdb58653d59c",
+      "result_sha256": "b60d78178471863e78fd69b7731993a481bd609cc78bb081a87bb9551fdb318e"
+    }
+  ]
+}

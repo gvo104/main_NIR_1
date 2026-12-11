@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "routerai",
+  "reasoning_api": "object",
+  "model": "qwen/qwen3.8-27b",
+  "response_model": "qwen/qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 28.461921951000477,
+  "input_tokens": 3625,
+  "output_tokens": 3084,
+  "reasoning_tokens": 885,
+  "finish_reason": "stop",
+  "cost_rub": 1.01198935948825,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n091",
+  "data_overview_sha256": "e505d4abe4bdef9e1cc6ac80e5b15a8e1c1953ece0eafcc320e8cd02b7061441",
+  "plan": "Recency-weighted base with prior-year delta for one-week-ahead forecasting of weekly CA flu admissions.\n\nMechanism:\n- If lag_days <= 28 (short-lag):\n  1. Take the last min(4, n) observations. If n >= 4, apply weights [0.1, 0.2, 0.3, 0.4]\n     (oldest to newest) to compute base. If n < 4, use equal weights on available observations.\n     If all values are non-finite or negative, base = 0.\n  2. Compute prior_target_date = target_end_date - 364 days, prior_base_date = target_end_date - 378 days.\n  3. Find closest observation to each date within 7 days.\n  4. If either is missing, nonfinite, or <= 0, prediction = base.\n  5. Otherwise seasonal_add = 0.25 * (prior_target_val - prior_base_val), clipped to [-100, 100].\n  6. prediction = base + seasonal_add, clamped to finite nonnegative.\n\n- If lag_days > 28 (long-lag / seasonal gap):\n  Conservative contemporaneous seasonal index (unchanged from parent).\n\nControl trace (target_end_date=2024-11-23, last_obs=2024-11-09, lag_days=14):\n- Last 4 observations: 70, 130, 89, 142\n- base = 0.1*70 + 0.2*130 + 0.3*89 + 0.4*142 = 116.5\n- prior_target_date = 2023-11-23, closest obs within 7d = 2023-11-25 (459)\n- prior_base_date = 2023-11-09, closest obs within 7d = 2023-11-11 (231)\n- seasonal_add = 0.25 * (459 - 231) = 57.0, within [-100, 100]\n- prediction = 116.5 + 57.0 = 173.5",
+  "prompt_sha256": "3005fa363d2e5ceb713e39dcd2ca92304a35248e717a941ba4731331818f8f24",
+  "response_sha256": "f46730d5e32ad1bff978d50446a20c69b972ec9ee1eaee8fa7099f3484eaaa9c",
+  "code_sha256": "f3ea91752691640f426997a7d669a687a70e4cdec339387701d6b0cb2343f24d",
+  "direction": {
+    "direction_id": "n044-d001",
+    "hypothesis": "Replacing the single last observation with an exponentially weighted average of the last 4 observations reduces sensitivity to single-week noise while preserving recency emphasis. Expected effect: lower MAE on short-lag origins where the final observation is an outlier relative to the recent trajectory, without sacrificing responsiveness to genuine level shifts.",
+    "implementation_instructions": "For lag_days <= 28 (short-lag): 1) Take the last min(4, n) observations. If n >= 4, apply weights [0.1, 0.2, 0.3, 0.4] (oldest to newest) to compute base. If n < 4, use equal weights on available observations. If all values are non-finite or negative, base = 0. 2) Compute prior_target_date = target_end_date - 364 days, prior_base_date = target_end_date - 378 days. 3) Find closest observation to each date within 7 days. 4) If either is missing, nonfinite, or <= 0, prediction = base. 5) Otherwise seasonal_add = 0.25 * (prior_target_val - prior_base_val), clipped to [-100, 100]. 6) prediction = base + seasonal_add, clamped to finite nonnegative. For lag_days > 28: keep the parent's long-lag branch unchanged. Required inputs: history.csv, task.json. Fallback: if n == 0, prediction = 0.0.",
+    "rationale": "The parent uses last=142 as the base, but the preceding week was 89 (a 60% drop) and the one before was 130. The last observation may reflect a transient spike. A recency-weighted average (weights 0.1, 0.2, 0.3, 0.4 for obs[-4] through obs[-1]) gives base ≈ 116.5, which is more representative of the recent level. Adding the same seasonal delta (57) yields ≈ 173.5, a more conservative and potentially more accurate forecast.",
+    "title": "Recency-weighted base with prior-year delta",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-10-19",
+        "2024-11-02",
+        "2024-11-09"
+      ],
+      "expected": "base = 0.1*70 + 0.2*130 + 0.3*89 + 0.4*142 = 116.5; prediction = 116.5 + 57 = 173.5, within range [150, 195]"
+    }
+  },
+  "direction_sha256": "b782874d7f1459c217e14bd290e3bcd77778e0680bd2449ef6154daac0e298de",
+  "planning_parent_id": "n044",
+  "planning_sha256": "b39b0f8db84a28b5037ae3163ccf9ef93bba601f50b615d841725741ebad8bf1"
+}

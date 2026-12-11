@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "routerai",
+  "reasoning_api": "object",
+  "model": "qwen/qwen3.8-27b",
+  "response_model": "qwen/qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 57.71180449399981,
+  "input_tokens": 3546,
+  "output_tokens": 5069,
+  "reasoning_tokens": 3315,
+  "finish_reason": "stop",
+  "cost_rub": 1.55303712993,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n044",
+  "data_overview_sha256": "e505d4abe4bdef9e1cc6ac80e5b15a8e1c1953ece0eafcc320e8cd02b7061441",
+  "plan": "Short-lag prior-year 14-day seasonal delta for one-week-ahead forecasting of weekly CA flu admissions.\n\nMechanism:\n- If lag_days <= 28 (short-lag):\n  1. Set last to the last finite nonnegative admission; if unavailable, use median of last up to 3 finite nonnegative values, else 0.\n  2. Compute prior_target_date = target_end_date - 364 days, prior_base_date = target_end_date - 378 days.\n  3. Find closest observation to each date within 7 days.\n  4. If either match is missing, nonfinite, or <= 0, prediction = last.\n  5. Otherwise seasonal_add = 0.25 * (prior_target_value - prior_base_value), clipped to [-100, 100].\n  6. prediction = last + seasonal_add, clamped to finite nonnegative.\n\n- If lag_days > 28 (long-lag / seasonal gap):\n  Conservative contemporaneous seasonal index (unchanged from parent).\n\nControl trace (target_end_date=2024-11-23, last_obs=2024-11-09, lag_days=14):\n- last = 142\n- prior_target_date = 2023-11-23, closest obs within 7d = 2023-11-25 (459)\n- prior_base_date = 2023-11-09, closest obs within 7d = 2023-11-11 (231)\n- seasonal_add = 0.25 * (459 - 231) = 57, within [-100, 100]\n- prediction = 142 + 57 = 199.0",
+  "prompt_sha256": "c0580ab0d538dd4e430405c75da3adcbb66beffe7ebd71e7b415381729acaf8b",
+  "response_sha256": "b6263e1fda84d7f558e2cb4caa5cdb4534a0a04d5fa37c7b75a020c2e2232742",
+  "code_sha256": "053f7f862b93c9a5a70ddd234687f1e0fe358cb8ab2dc33580c8631cca2b2e57",
+  "direction": {
+    "direction_id": "n021-d000",
+    "hypothesis": "Twenty-eight of 35 validation origins are 14-day short-lag, so the short-lag branch dominates MAE. The parent's last-4 mean discards phase-specific seasonal acceleration. Adding a shrunken prior-year 14-day change from target-378 to target-364 to the latest observation should improve forecasts when the season is rising or falling at the same calendar phase.",
+    "implementation_instructions": "Modify only the parent's lag_days <= 28 branch. Read task.json and history.csv, sort by date, and compute lag_days = target_end_date - last_obs_date using calendar dates. If n == 0, output 0. Otherwise set last to the last finite nonnegative admission; if unavailable, use the median of the last up to 3 finite nonnegative values, else 0. Compute prior_target_date = target_end_date - timedelta(days=364) and prior_base_date = target_end_date - timedelta(days=378). In history, find the closest observation to each date within 7 days. If either match is missing, nonfinite, or <= 0, prediction = last. Otherwise seasonal_add = 0.25 * (prior_target_value - prior_base_value), clip seasonal_add to [-100, 100], and prediction = last + seasonal_add. Clamp prediction to a finite nonnegative number. Leave the parent long-lag branch unchanged. The method is deterministic and uses no randomization.",
+    "rationale": "short_lag calendar rows show 2023-11-11=231 and 2023-11-25=459, a +228 prior-year 14-day increase, while recent 2024-11-09=142; the parent's last-4 mean would be 107.75, which is stale for a rising phase.",
+    "title": "Short-lag prior-year 14-day seasonal delta",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2023-11-25",
+        "2023-11-11"
+      ],
+      "expected": "Branch lag_days <= 28 is taken; prior_target 2023-11-25=459, prior_base 2023-11-11=231, last 2024-11-09=142, so seasonal_add=57 and prediction is 199.0."
+    }
+  },
+  "direction_sha256": "b82cca27c1b1e49758cf495e65525595a35f0342a46e3b816c62bc7a279f994f",
+  "planning_parent_id": "n021",
+  "planning_sha256": "7bf2dd89566685ec38fdd3a009a17f1384294eacf0ec9a1946fa98a6b0328215"
+}

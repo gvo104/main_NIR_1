@@ -1,0 +1,122 @@
+{
+  "parent_id": "n000",
+  "context_sha256": "3e20431a156a0d4af4c92ac46444d3e4f776e1a628ba31c61dd1efe3b3f7bcb3",
+  "protocol_sha256": "f1d92ff700737caf8ba2cb995df7ddcaa297e6bdda38b096b72758216f744b4c",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n000-d000",
+      "hypothesis": "Primary signal is the admission count nearest target_end-364 days. Expected effect: high winter forecast when target is Nov/Dec and recent data are old; plausible for long_lag and acceptable short_lag baseline. Assumption: the nearest previous-year week is a representative season.",
+      "implementation_instructions": "Parse date,admissions and target_end. cand=target_end-364d. If a row exists within 7 days of cand, output that row's admissions; choose closest date, ties later. Minimum: one prior-year week. Fallback: median of rows within 28d of cand, else overall median, else 0. Short_lag maps to 2023-11-25=459; long_lag maps to 2023-11-18=360. No future dates.",
+      "rationale": "long_lag has 2023-11-18=360 while last 2024-04-27=151, so prior-year November is more relevant to 2024-11-16.",
+      "title": "Same-week prior-year analogue",
+      "check": {
+        "case_id": "long_lag",
+        "observation_dates": [
+          "2023-11-18"
+        ],
+        "expected": "target_end-364=2023-11-18; exact/nearest analogue branch returns 360."
+      }
+    },
+    {
+      "direction_id": "n000-d001",
+      "hypothesis": "Primary signal is the most recent observed level. Expected effect: short 14d forecast continues latest value; plausible for short_lag. Assumption: the last week is close to target week and no sudden seasonal jump.",
+      "implementation_instructions": "Compute lag_days=(target_end-last_date).days. If lag_days<=28 and n>=1, output last admissions. If n=0, output 0. If lag_days>28, spring/summer level is not target season; fallback to nearest prior-year same-week value within 7d, else overall median. Minimum: one observation for short branch.",
+      "rationale": "short_lag recent_rows end at 2024-11-09=142, only 14 days before target 2024-11-23.",
+      "title": "Latest observation persistence",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09"
+        ],
+        "expected": "lag_days=14<=28; persistence branch returns last value 142."
+      }
+    },
+    {
+      "direction_id": "n000-d002",
+      "hypothesis": "Primary signal is the short-term slope from the last three observations. Expected effect: adds a small positive momentum adjustment for short_lag when the recent path is upward. Plausible for short_lag only. Assumption: the last three weekly points estimate near-term trend.",
+      "implementation_instructions": "If lag_days<=28 and n>=3, take last three rows as x=0,1,2 and fit OLS y=a+b*x. Forecast at x=2+lag_days/7. If n<3, use available mean. If lag_days>28, do not extrapolate across seasonal gap; fallback to nearest prior-year same-week value, else overall median. Minimum: three rows for trend branch.",
+      "rationale": "short_lag recent_rows 2024-10-26=130, 2024-11-02=89, 2024-11-09=142 have positive OLS slope despite the dip.",
+      "title": "Recent 3-week OLS trend",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-10-26",
+          "2024-11-02",
+          "2024-11-09"
+        ],
+        "expected": "y=130,89,142; mean=120.33, Sxy=12, Sxx=2, b=6, a=114.33, x=4; forecast=138.33."
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen/qwen3.8-27b",
+        "provider": "routerai",
+        "max_tokens": 8192,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "object",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "3e20431a156a0d4af4c92ac46444d3e4f776e1a628ba31c61dd1efe3b3f7bcb3",
+      "response_sha256": "49bef52986d1e96b5940356b5578164d1bc2ef4fe339ac984c7b4918e10c16bd",
+      "result_sha256": "f3a895e1734874e606ab3be414dfc637a27c9c23785484cf5635105217a0cd29"
+    },
+    {
+      "directory": "attempts/0002",
+      "role": "primary",
+      "trigger": "primary_retry",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen/qwen3.8-27b",
+        "provider": "routerai",
+        "max_tokens": 8192,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "object",
+        "request_timeout": 300
+      },
+      "diagnostic": {
+        "reason": "response_format"
+      },
+      "prompt_sha256": "3e20431a156a0d4af4c92ac46444d3e4f776e1a628ba31c61dd1efe3b3f7bcb3",
+      "response_sha256": "b7783ffc4820fb481d2b7ea884cd65b58fb415427676e0cb9a217581928b14d6",
+      "result_sha256": "9633e3d51cccb6e5e15d9bc56007980614e17ce2af7b02753052e0d6f7e86b2a"
+    },
+    {
+      "directory": "attempts/0003",
+      "role": "expert",
+      "trigger": "planning_failure",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen/qwen3.8-27b@provider=streamlake&allow_fallbacks=false",
+        "provider": "routerai",
+        "max_tokens": 16384,
+        "temperature": 1.0,
+        "reasoning_effort": "high",
+        "reasoning_api": "object",
+        "request_timeout": 300
+      },
+      "diagnostic": {
+        "reason": "response_format",
+        "message": "check must reference distinct observation dates shown in the released case"
+      },
+      "prompt_sha256": "1af972f4c034b4fd248e6523c951fbd9225b3319a66614e73368690acf5d054d",
+      "response_sha256": "b8026a58ca823b5c620f8553dee726bffb923351ef1fba6778329413c1ecfd33",
+      "result_sha256": "012fa234978b589762f3b26149ae5a13877a426c3547ee561420b335483dbde2"
+    }
+  ],
+  "data_analysis": "Observed: weekly nonnegative CA flu admissions show strong winter peaks and low spring/summer. Short_lag issue 2024-11-13 has data through 2024-11-09, 14d before target; recent 30,30,70,130,89,142 and prior-year Nov 231,459. Long_lag issue 2024-11-06 has data through 2024-04-27, 203d before target; recent spring 150-181, prior-year Nov 360 and prior spring 26. Observed facts: seasonal gap, two issue dates, lag regimes. Hypotheses: recent momentum helps only when last obs within ~28d; same-season prior-year evidence is more useful for long lag; peak magnitude varies by season so scaling/trend may matter. Need test whether exact week, latest value, or recent trend dominate."
+}

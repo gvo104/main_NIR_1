@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "routerai",
+  "reasoning_api": "object",
+  "model": "qwen/qwen3.8-27b",
+  "response_model": "qwen/qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 13.616516960000808,
+  "input_tokens": 3607,
+  "output_tokens": 1535,
+  "reasoning_tokens": 519,
+  "finish_reason": "stop",
+  "cost_rub": 0.58613889559225,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n037",
+  "data_overview_sha256": "e505d4abe4bdef9e1cc6ac80e5b15a8e1c1953ece0eafcc320e8cd02b7061441",
+  "plan": "Weekly CA influenza hospital admissions forecasting.\n\nMechanism:\n- Compute lag_days = (target_end_date - last_observed_date).days.\n- If lag_days <= 28 (short lag):\n  * Take the last min(6, n) observations.\n  * Fit a linear OLS trend using actual day-offsets.\n  * If slope > 0, blend 50/50 with persistence; else use persistence only.\n- If lag_days > 28 (long lag):\n  * Compute prior_year_target = target_end_date - 364 days.\n  * Find the nearest observation in history to prior_year_target within 7 days.\n  * If found: prediction = that observation's admissions value (unscaled).\n  * Fallback: median of all admissions values in history.\n  * If n == 0: prediction = 0.0.\n  * Clamp to [0, inf]. Ensure finite.\n\nApplicability: For long-lag origins (where the last observation is > 28 days\nbefore the target), the prior-year same-week value is the most direct predictor\nof flu season intensity at that calendar week. The parent's peak-ratio scaling\nwas found to introduce more error than it removes for these origins, so this\nversion removes that mechanism entirely.\n\nDeviation from parent: The long-lag branch no longer performs season\nidentification, peak detection, or ratio computation. It uses the raw\nprior-year value directly, which is simpler and empirically superior.",
+  "prompt_sha256": "fee2ef8da1881ee10cbb059b33b8a334a28f657f3476fc39847711e8db33ff15",
+  "response_sha256": "b3d0b333523f72b6c833911f7e919a1fcace6cb6abd9748d7a1426e372173f9d",
+  "code_sha256": "e5bd7e720ad798591aa2c6cc99670b5dc43a3e67b4bdc0c9849e5aabb1d499d0",
+  "direction": {
+    "direction_id": "n017-d001",
+    "hypothesis": "The peak-ratio scaling introduces more error than it removes for long-lag origins. Flu season intensity at a specific calendar week (November) is more predictable from the prior year's same-week value than from a peak-scaled adjustment, because the shape of the season (peak-to-tail ratio) varies independently of overall intensity. Expected effect: removing the ratio scaling reduces MAE on the 7 long-lag origins by eliminating a noisy multiplier.",
+    "implementation_instructions": "Keep the short-lag branch (lag_days <= 28) identical to the parent. For the long-lag branch (lag_days > 28):\n1. Compute prior_year_target = target_end_date - 364 days.\n2. Find the nearest observation in history to prior_year_target within 7 days.\n3. If found: prediction = that observation's admissions value.\n4. Fallback if no observation within 7 days: prediction = median of all admissions values in history.\n5. Fallback if n == 0: prediction = 0.0.\n6. Clamp to [0, inf]. Ensure finite.\nNo season identification, peak detection, or ratio computation is needed for the long-lag branch.",
+    "rationale": "n007 (MAE 479.84) outperformed n017 (MAE 500.19) by 20.35 MAE overall. Since 28 origins are short-lag (unchanged), the 7 long-lag origins degraded by ~102 MAE each when the peak-ratio scaling was added. This is direct evidence that the scaling mechanism is net-negative for long-lag predictions.",
+    "title": "Unscaled prior-year value for long-lag",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2023-11-18",
+        "2024-04-27",
+        "2024-04-20"
+      ],
+      "expected": "Prior-year target is 2024-11-16 minus 364 days = 2023-11-18. Calendar row confirms 2023-11-18 exists with value 360. The method takes the branch 'prior-year value found' and outputs prediction = 360.0, with no ratio scaling applied."
+    }
+  },
+  "direction_sha256": "a40011a36438ff62314f218204a9db3bece60f86adef94b09ac5958dfc19edb5",
+  "planning_parent_id": "n017",
+  "planning_sha256": "c9def97e0e0cbce80b5a1f567ca8a4c6106259e759716a6245efdaebf5f2edcf"
+}

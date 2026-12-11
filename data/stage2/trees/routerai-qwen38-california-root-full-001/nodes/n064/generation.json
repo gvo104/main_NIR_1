@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "routerai",
+  "reasoning_api": "object",
+  "model": "qwen/qwen3.8-27b",
+  "response_model": "qwen/qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 19.990209904999574,
+  "input_tokens": 2715,
+  "output_tokens": 1416,
+  "reasoning_tokens": 635,
+  "finish_reason": "stop",
+  "cost_rub": 0.5126943246067501,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n064",
+  "data_overview_sha256": "e505d4abe4bdef9e1cc6ac80e5b15a8e1c1953ece0eafcc320e8cd02b7061441",
+  "plan": "Seasonal naive (single nearest prior-year) for long-lag weekly CA influenza hospital admissions.\n\nMechanism:\n- For short-lag origins (last observation within 28 days of target_end_date):\n  Use persistence - the last observed admissions value as the forecast.\n- For long-lag origins (>28 days):\n  1. Compute prior_year_target = target_end_date - 364 days.\n  2. Find the nearest observation in history within 7 days of prior_year_target\n     (earlier date wins ties).\n  3. If found, prediction = that observation's admissions value.\n  4. Fallback if not found: use the median of all admissions in history.\n  5. Fallback if history is empty: prediction = 0.\n- Clip to finite nonnegative.\n\nApplicability: Best when the last observation is close to the target date\n(persistence captures recent level) or when a single prior-year same-week\nobservation is available (seasonal naive avoids the aggregation bias of\nmulti-year medians that are sensitive to atypical peaks or troughs in any\nsingle year).\n\nDeviation from instructions: None. Implements the direction exactly as specified.",
+  "prompt_sha256": "36a8f39088980efc4660798d5ff66e889776967b00d170d420885c968a5e2b04",
+  "response_sha256": "f953676a16fd9a6b9f4fd67fa8a90654801cf7236e964430c66c9ecaf929405e",
+  "code_sha256": "d140e5a2abdb4c1de7af97782b9e2a78758e2c15594d186c6508c6a28b0f1129",
+  "direction": {
+    "direction_id": "n031-d000",
+    "hypothesis": "The multi-year median for long-lag aggregates a small number of prior-year same-week values (often only 1-2) and is sensitive to atypical peaks or troughs in any single year. A single nearest prior-year value (seasonal naive) avoids this aggregation bias. Expected effect: reduces long-lag MAE by removing the median's sensitivity to outlier years, recovering the n014-level performance (516 vs 544). Applies to the 7 long-lag origins (161-203 day gap).",
+    "implementation_instructions": "Replace the long-lag branch (>28 day gap) as follows: (1) Compute prior_year_target = target_end_date - 364 days. (2) Find the nearest observation in history within 7 days of prior_year_target (earlier date wins ties). (3) If found, prediction = that observation's admissions value. (4) Fallback if not found: use the median of all admissions in history. (5) Fallback if history is empty: prediction = 0. Keep the short-lag branch (<=28 days) unchanged as persistence (last observed value). Clip to nonnegative finite.",
+    "rationale": "The parent (n031, MAE 544.03) regressed from n014 (MAE 516.03) solely due to the long-lag mechanism change from seasonal naive to multi-year median. Since both use identical persistence for the 28 short-lag origins, the 28-point MAE increase is entirely attributable to the 7 long-lag origins, indicating the median is worse in this regime.",
+    "title": "Revert long-lag to seasonal naive (single nearest prior-year)",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2023-11-18",
+        "2024-04-27",
+        "2024-04-20"
+      ],
+      "expected": "The long-lag branch activates (gap 203 days > 28). prior_year_target = 2024-11-16 - 364d = 2023-11-18. Nearest observation within 7 days is 2023-11-18 with value 360. Prediction equals 360."
+    }
+  },
+  "direction_sha256": "0a55fe0bd365b38fbb0d7f1f042a230719facb8baec9313d58fa0bdb98763cc7",
+  "planning_parent_id": "n031",
+  "planning_sha256": "1870daf9f17a6d59f30edf3595db4792ad4cba82104e5be90d3d60f58f482a0e"
+}

@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "routerai",
+  "reasoning_api": "object",
+  "model": "qwen/qwen3.8-27b",
+  "response_model": "qwen/qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 71.03115397700003,
+  "input_tokens": 3073,
+  "output_tokens": 5810,
+  "reasoning_tokens": 4096,
+  "finish_reason": "stop",
+  "cost_rub": 1.73472784009525,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n021",
+  "data_overview_sha256": "e505d4abe4bdef9e1cc6ac80e5b15a8e1c1953ece0eafcc320e8cd02b7061441",
+  "plan": "Conservative contemporaneous seasonal index for one-week-ahead forecasting of weekly CA flu admissions.\n\nMechanism:\n- If lag_days <= 28 (short-lag):\n  Use the mean of the last min(4, n) observations, with fallback to last obs then 0.\n\n- If lag_days > 28 (long-lag / seasonal gap):\n  1. prior_target_date = target_end_date - 364 days (preserves day-of-week).\n  2. Find the closest history date within 21 days -> py_target_val.\n  3. If none or py_target_val <= 0, fallback to overall median (if finite positive),\n     else last obs (if finite nonnegative), else 0.\n  4. Form current_window = last min(4, n) observations.\n  5. Form prior_window = all observations within 21 days of each (current_window_date - 364d).\n  6. If len(current_window) >= 4, len(prior_window) >= 4,\n     median(prior_window) > 0, and median(current_window) > 0:\n         raw = median(current_window) / median(prior_window)\n         adj = 1 + 0.25 * (raw - 1)\n         adj = clip(adj, 0.75, 1.25)\n         prediction = py_target_val * adj\n  7. If any prerequisite fails, prediction = py_target_val.\n  8. Clamp to finite nonnegative.\n\nKey difference from parent: Instead of using a +/-182-day window around prior_target_date and the\noverall history median (which mixes unrelated seasons and can produce unstable long-lag forecasts),\nthis uses the contemporaneous ratio between the current recent weeks and their prior-year same-calendar\ncounterparts. The 0.25 shrinkage factor and [0.75, 1.25] clip make the adjustment conservative,\npreserving the seasonal anchor while incorporating current-season level information.\n\nControl trace (target_end_date=2024-11-16, last_obs=2024-04-27, lag_days=203):\n- prior_target_date = 2023-11-18, closest obs = 360 -> py_target_val = 360\n- current_window = last 4: [150, 178, 154, 151], median = 152.5\n- prior_window dates: 2023-04-07, 2023-04-14, 2023-04-21, 2023-04-28 (each +/- 21d)\n  Union covers ~2023-03-17 to 2023-05-19, contains >= 4 observations (e.g., 2023-04-29=26)\n- prior_median > 0, cur_median > 0 -> raw = 152.5 / prior_median\n- adj = 1 + 0.25*(raw-1), clipped to [0.75, 1.25]\n- prediction = 360 * adj, in [270, 450]",
+  "prompt_sha256": "c4d3e9d48a5b5a7fc2f322c5aa8d72bdff8c5ed59d12a227397595f5eecfa739",
+  "response_sha256": "a81510389bbdaf2003ba2f0ccfd43cbf78a0848b8b31d398eb386608018ba0d8",
+  "code_sha256": "5ea47aae3cf08f7aec5fb50f3f2cfbbfe1dbcf96ad1f1abae3a2c697657f6716",
+  "direction": {
+    "direction_id": "n009-d001",
+    "hypothesis": "For the 7 origins with target lag >160 days, the prior-year same-week anchor is useful, but the parent's all-history median ratio mixes unrelated seasons and can produce unstable long-lag forecasts. A clipped and shrunken ratio from the current released recent weeks to the prior-year same calendar weeks should keep the seasonal anchor while using the current-season information the parent discards, reducing extreme long-lag MAE when interannual intensity is uncertain.",
+    "implementation_instructions": "Read task.json and history.csv; sort by date. If n==0 write 0. If lag_days<=28, retain the parent short-lag mean of last min(4,n) observations, with fallback to last obs then 0. If lag_days>28: prior_target_date=target_end_date-364d; choose the closest history date within 21 days as py_target_val. If none or py_target_val<=0, fallback to overall median if finite positive, else last obs if finite nonnegative, else 0. Otherwise form current_window as the last min(4,n) observations and prior_window as all observations within 21 days of each current_window date minus 364 days. If len(current_window)>=4 and len(prior_window)>=4 and median(prior_window)>0 and median(current_window)>0, raw=median(current_window)/median(prior_window); adj=1+0.25*(raw-1); clip adj to [0.75,1.25]; prediction=py_target_val*adj. If any prerequisite fails, prediction=py_target_val. Clamp the final value to finite nonnegative.",
+    "rationale": "long_lag has last released observation 2024-04-27=151, target_end_date=2024-11-16 (lag 203), and released prior-year rows 2023-11-18=360 and 2023-04-29=26; the parent instead uses current_median over all 83 rows and a plus/minus 182-day window around 2023-11-18.",
+    "title": "Conservative contemporaneous seasonal index",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2023-11-18",
+        "2024-04-27",
+        "2023-04-29"
+      ],
+      "expected": "Because target_end_date-364d matches released row 2023-11-18=360, the long-lag branch uses py_target_val=360; with the current 2024-04-27 recent window and prior 2023-04-29 same-season row, the adjusted forecast is 360 times a clipped factor in [0.75,1.25], so the output is finite and in [270,450]."
+    }
+  },
+  "direction_sha256": "ae16e0b26bc9889b471a18bf8e9eaa4881c3772e72ea572334e243e884970549",
+  "planning_parent_id": "n009",
+  "planning_sha256": "5c27dc4cecd0a9afe27b4f6349313e5a812c9e07aa51d13113b13f5d653aa98d"
+}

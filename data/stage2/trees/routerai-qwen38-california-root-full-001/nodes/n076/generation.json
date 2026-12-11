@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "routerai",
+  "reasoning_api": "object",
+  "model": "qwen/qwen3.8-27b",
+  "response_model": "qwen/qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 37.039673072998994,
+  "input_tokens": 3011,
+  "output_tokens": 2994,
+  "reasoning_tokens": 1591,
+  "finish_reason": "stop",
+  "cost_rub": 0.9592153651437502,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n076",
+  "data_overview_sha256": "e505d4abe4bdef9e1cc6ac80e5b15a8e1c1953ece0eafcc320e8cd02b7061441",
+  "plan": "Weekly CA influenza hospital admissions forecasting.\n\nMechanism:\n- Compute lag_days = (target_end_date - last_observed_date).days.\n- If lag_days <= 28 (short lag):\n  * Compute parent_short: OLS trend on last min(6,n) rows blended with persistence.\n  * Compute seasonal_pred: prior-year target value scaled by ratio of current\n    latest value to prior-year same-phase value (capped to [0.5, 2.0]).\n  * Final = 0.5 * parent_short + 0.5 * seasonal_pred.\n- If lag_days > 28 (long lag):\n  * Use raw prior-year same-week value (unchanged from parent).\n- Fallbacks: empty history -> 0.0; missing prior-year rows or zero denominator -> parent_short.\n\nApplicability: The seasonal scaling captures season-to-season intensity variation\nat the short-lag horizon by anchoring on the prior-year target week and adjusting\nfor the current season's relative strength at the same calendar phase. This is\ndistinct from the long-lag peak-ratio mechanism because it uses only a local\nsame-phase anchor, not whole-season peaks.",
+  "prompt_sha256": "fcb1db1280528cecdb1b8bc946dd6161d31eadda94e9526d7590b3498ba25c4e",
+  "response_sha256": "4bcb3b0a919f41b9951ef0a8fab9da06e36416228b205e15a4cec701549d69d0",
+  "code_sha256": "90ad5123fb23e38e2fd1e7929a0fefb26f3ae408046c0aaee9f2d5a2fc01b3a0",
+  "direction": {
+    "direction_id": "n037-d000",
+    "hypothesis": "At the measured 14-day lead time, the prior-year target week contains the calendar-seasonal level, but absolute flu severity varies season-to-season. Scaling the prior-year target by the current latest week relative to the prior-year same latest week should improve short-lag origins when the current season is stronger or weaker than the previous one. It also makes each forecast depend on two prior-year calendar rows plus the latest observation, reducing repeated persistence-style outputs. This is distinct from the n017 long-lag peak-ratio mechanism because it uses only a local same-phase anchor at the 14-day horizon, not whole-season peaks.",
+    "implementation_instructions": "Start from the parent program. Keep the empty-history behavior (prediction 0.0) and the long-lag lag_days > 28 branch unchanged. For lag_days <= 28: first compute parent_short exactly as in the parent: use the last min(6, n) rows, fit an OLS line against day offsets from the first date in that window, and if finite slope > 0 return 0.5*trend + 0.5*last_value, otherwise return last_value; if any numeric step fails, return last_value. Then set prior_target_date = target_end_date - 364 days and prior_current_date = last_date - 364 days. Find the nearest released row to prior_target_date within 7 days and the nearest released row to prior_current_date within 7 days. If either row is missing, or if the prior_current_value is nonpositive or nonfinite, set seasonal_pred = parent_short. Otherwise compute ratio = last_value / prior_current_value, cap ratio to [0.5, 2.0] for stability, and set seasonal_pred = prior_target_value * ratio. Clamp seasonal_pred to a finite nonnegative value. Final short-lag prediction = 0.5*parent_short + 0.5*seasonal_pred. If the final value is nonfinite, fall back to parent_short, then last_value. Finally clamp to [0, infinity] and write the JSON output. Fallbacks: missing history -> 0.0; missing prior-year rows or zero denominator -> parent_short; nonfinite coefficients -> parent_short/last_value.",
+    "rationale": "The short_lag fixed input releases 2023-11-25=459 and 2023-11-11=231 while the current latest value is 2024-11-09=142, so the parent's short-lag branch discards a direct prior-year target and a same-phase level anchor.",
+    "title": "Seasonally scaled prior-year short-lag forecast",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2023-11-25",
+        "2023-11-11",
+        "2024-11-09"
+      ],
+      "expected": "The seasonal branch is active: 2023-11-25=459 and 2023-11-11=231 are found, current last 2024-11-09=142, ratio=142/231, seasonal candidate=459*142/231, and the written forecast is a finite nonnegative blend differing from pure persistence."
+    }
+  },
+  "direction_sha256": "06c033f716fc0f1d34491936c688d9442a5e8295eb3b523d27f04b2b0354ba09",
+  "planning_parent_id": "n037",
+  "planning_sha256": "214ddeb1b9943415c1526475777bb8222d96b5bb926490dac6c6d58725775e12"
+}

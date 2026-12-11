@@ -1,0 +1,107 @@
+{
+  "parent_id": "n022",
+  "context_sha256": "fd252d6872c883ab90fddc689e5b9de543848172a188d8e859cef0cc711f6836",
+  "protocol_sha256": "f1d92ff700737caf8ba2cb995df7ddcaa297e6bdda38b096b72758216f744b4c",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n022-d000",
+      "hypothesis": "For the 14-day-lag origins, a prior-year multiplier computed from one season can be noisy; using the median of all available prior-year multipliers for the same last-to-target window should reduce ratio variance and improve short-lag MAE when two or more historical multipliers exist.",
+      "implementation_instructions": "Read task.json and history.csv, filter dates <= issue_date, sort by date. If no rows, write 0. Let last_date and last_val be the final row, and gap = target_end_date - last_date. For gap > 28: candidate = target_end_date - 364 days; use the nearest released observation within 7 days, tie later; if none, use the median of rows within 28 days of candidate; if none, use the overall median; if none, use 0. For gap <= 28: for offsets y=1,2,... while last_date - 364*y >= first_date - 7 days, find the nearest observation within 7 days of last_date - 364*y and of target_end_date - 364*y, tie later. If both exist and the denominator value is > 0, store the finite positive ratio target_val / last_val. If no ratios are stored, predict last_val. Otherwise compute the median stored ratio; if 0.25 <= median_ratio <= 4.0, predict last_val * median_ratio, otherwise predict last_val. Ensure the final value is finite and nonnegative; replace nonfinite or negative values with 0 before writing the required prediction file.",
+      "rationale": "28 of 35 validation origins have target_lag_days 14, so the parent's short-lag ratio dominates MAE, and the fixed short_lag case contains the 2023-11-11=231 and 2023-11-25=459 prior-year pair.",
+      "title": "Multi-year seasonal-ratio short-lag",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09",
+          "2023-11-11",
+          "2023-11-25"
+        ],
+        "expected": "short_lag enters the multi-year ratio branch and stores the 2023 ratio 459/231 approx 1.99; the output is finite nonnegative, and if that is the only stored ratio it equals 142*459/231 approx 282."
+      }
+    },
+    {
+      "direction_id": "n022-d001",
+      "hypothesis": "For the 161-203-day lag origins, the parent's single previous-year nearest week can be noisy; taking the median of all released weeks in the same seasonal window across available years should give a more stable prior-year winter forecast and reduce long-lag MAE.",
+      "implementation_instructions": "Read task.json and history.csv, filter dates <= issue_date, sort by date. If no rows, write 0. Let gap = target_end_date - last_date. For gap <= 28: use the parent short-lag logic: find nearest observations within 7 days of last_date - 364 days and target_end_date - 364 days, tie later; if both exist, the first denominator is > 0, and the ratio is within 0.2 to 5.0, predict last_val * ratio; otherwise predict last_val. For gap > 28: for offsets y=1,2,... while target_end_date - 364*y >= first_date - 7 days, collect all admissions whose dates are within 7 days of that candidate. If any values are collected, predict their median. If none are collected, fall back in order to the median within 28 days of target_end_date - 364 days, then the overall median, then 0. Ensure the final value is finite and nonnegative; replace nonfinite or negative values with 0 before writing the required prediction file.",
+      "rationale": "7 of 35 validation origins have long lags, and the fixed long_lag case provides 2023-11-18=360, within 2 days of target_py=2023-11-16, showing a usable prior-year seasonal anchor.",
+      "title": "Multi-year seasonal median long-lag",
+      "check": {
+        "case_id": "long_lag",
+        "observation_dates": [
+          "2023-11-18"
+        ],
+        "expected": "long_lag enters the multi-year seasonal-median branch and stores 2023-11-18=360 as an in-window value; the output is finite nonnegative and equals 360 if that is the only stored value."
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen/qwen3.8-27b",
+        "provider": "routerai",
+        "max_tokens": 8192,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "object",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "fd252d6872c883ab90fddc689e5b9de543848172a188d8e859cef0cc711f6836",
+      "response_sha256": "6355ca048d7738c31d97ebca4f081ff3797ade264cdafcd350ca7d28f6061986",
+      "result_sha256": "f05ed42f1493b0fc93a91c993b23431a6bc7c99b96d94d302604fa8c550a0088"
+    },
+    {
+      "directory": "attempts/0002",
+      "role": "primary",
+      "trigger": "primary_retry",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen/qwen3.8-27b",
+        "provider": "routerai",
+        "max_tokens": 8192,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "object",
+        "request_timeout": 300
+      },
+      "diagnostic": {
+        "reason": "response_format"
+      },
+      "prompt_sha256": "fd252d6872c883ab90fddc689e5b9de543848172a188d8e859cef0cc711f6836",
+      "response_sha256": "54bbb447f996f607193703884a62f8a642d7d32f5faa87cd6c455309dab2c8f3",
+      "result_sha256": "9d0fa079a4dae3291139c124535580609ea0d00cc5db28ee162b318770a46869"
+    },
+    {
+      "directory": "attempts/0003",
+      "role": "expert",
+      "trigger": "planning_failure",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen/qwen3.8-27b@provider=streamlake&allow_fallbacks=false",
+        "provider": "routerai",
+        "max_tokens": 16384,
+        "temperature": 1.0,
+        "reasoning_effort": "high",
+        "reasoning_api": "object",
+        "request_timeout": 300
+      },
+      "diagnostic": {
+        "reason": "response_format",
+        "message": "planner must return a directions object"
+      },
+      "prompt_sha256": "269fa430d461ed6dc1705adedde4a10af140fb6857bf023ff7fd070e4ee53f4f",
+      "response_sha256": "4144363d9fcb3db240d8b0d1a32fbf9a5876fe42ad77bbc71b7cbf792131d4c0",
+      "result_sha256": "f9c56f08570e8c5a34cfdc82bebaf7bc16ded7747f88f25914eae3c4c535bde1"
+    }
+  ]
+}

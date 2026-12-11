@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "routerai",
+  "reasoning_api": "object",
+  "model": "qwen/qwen3.8-27b",
+  "response_model": "qwen/qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 13.308865888000582,
+  "input_tokens": 2832,
+  "output_tokens": 1470,
+  "reasoning_tokens": 457,
+  "finish_reason": "stop",
+  "cost_rub": 0.532861856241,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n041",
+  "data_overview_sha256": "e505d4abe4bdef9e1cc6ac80e5b15a8e1c1953ece0eafcc320e8cd02b7061441",
+  "plan": "Long-lag prior-year-weighted blend for weekly CA flu admissions.\n\nMechanism:\n- Read task.json and history.csv, sort by date.\n- If n==0 or no finite admissions, write 0.\n- Compute lag_days = (target_end_date - last_date).days.\n- If lag_days <= 28: prediction = last finite admissions (pure persistence).\n- If lag_days > 28:\n  - prior_date = target_end_date - timedelta(364)\n  - Find the closest finite historical row to prior_date.\n  - If its date distance is <= 21 days: py_val = its admissions, else py_val = None.\n  - last_val = last finite admissions.\n  - If py_val is available: prediction = 0.7 * py_val + 0.3 * last_val.\n  - If py_val is not available: prediction = last_val (fallback).\n- Final safety: if prediction is not finite or negative, use median of finite admissions, else 0; clamp to max(0, prediction).\n\nApplicability: For long-lag origins (161-203 day gap), the last released observation\nis from spring while the target falls in peak flu season (Nov). The prior-year\nsame-week value is far more seasonally informative than a spring observation.\nShifting the blend weight from 50/50 to 70/30 in favor of the prior-year value\nanchors the forecast closer to the seasonally relevant level, reducing MAE on\nlong-lag origins.\n\nDeviation from parent: The long-lag blend weight changes from 0.5/0.5 to 0.7/0.3\nin favor of the prior-year value. The short-lag branch remains pure persistence.",
+  "prompt_sha256": "feff5d23ddb3e7ce56842a05e1ddb1540543a7de8190c242933cad60ae3140f3",
+  "response_sha256": "facb54465be36a4e3955e149e9bae7a605af5650252f87d58b1c481517bf5f23",
+  "code_sha256": "a1a279b00a19fd3e1a03714a34d7dc1d74ce80c100927b2d188ed1b54fecc22c",
+  "direction": {
+    "direction_id": "n019-d001",
+    "hypothesis": "For long-lag origins (161–203 day gap), the last released observation is from spring while the target falls in peak flu season (Nov). The prior-year same-week value is far more seasonally informative than a spring observation. Shifting the blend weight from 50/50 to 70/30 in favor of the prior-year value should reduce MAE on the seven long-lag origins by anchoring the forecast closer to the seasonally relevant level.",
+    "implementation_instructions": "Read task.json and history.csv as in the parent. Compute lag_days = (target_end_date - last_obs_date).days. If lag_days <= 28: keep the parent's short-lag logic unchanged (pure persistence: prediction = last_val). If lag_days > 28: (1) Compute prior_target = target_end_date - 364 days. (2) Find the closest finite historical row to prior_target. If its date distance is ≤ 21 days: py_val = its admissions. (3) If py_val is available: prediction = 0.7 * py_val + 0.3 * last_val. (4) If py_val is not available: prediction = last_val (fallback). Final safety: if prediction is not finite or negative, use median of finite admissions, else 0; clamp to max(0, prediction).",
+    "rationale": "In the long_lag fixed input, the last observation is 151 (Apr 27, spring) and the prior-year target-week value is 360 (Nov 18, peak season). The parent's 50/50 blend gives 255.5, which is pulled well below the prior-year peak. Since the target week is in the same seasonal position as the prior-year value (mid-November), the prior-year value should carry more weight.",
+    "title": "Long-lag prior-year-weighted blend",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2024-04-20",
+        "2024-04-13"
+      ],
+      "expected": "Branch: lag_days=203 > 28, prior-year row 2023-11-18 (360) is exactly at prior_target distance 0 ≤ 21, so py_val=360. Prediction = 0.7*360 + 0.3*151 = 297.3, which is strictly greater than the parent's 255.5 and strictly less than py_val 360."
+    }
+  },
+  "direction_sha256": "c0c199e80420d8285fd86a664e281bb3ba7cd22541562da1a641450e69a4cddd",
+  "planning_parent_id": "n019",
+  "planning_sha256": "4f6f57ed701871cf8b3c494b573b41a344ef48f56bd4cbe61c8de378829a7027"
+}

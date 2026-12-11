@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "routerai",
+  "reasoning_api": "object",
+  "model": "qwen/qwen3.8-27b",
+  "response_model": "qwen/qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 60.18505494999954,
+  "input_tokens": 3044,
+  "output_tokens": 5471,
+  "reasoning_tokens": 4096,
+  "finish_reason": "stop",
+  "cost_rub": 1.6403840356475,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n046",
+  "data_overview_sha256": "e505d4abe4bdef9e1cc6ac80e5b15a8e1c1953ece0eafcc320e8cd02b7061441",
+  "plan": "Multi-year seasonal-ratio short-lag with persistence fallback for weekly CA influenza hospital admissions.\n\nMechanism:\n- Compute gap_days = (target_end_date - last_observation_date).days\n- If gap_days <= 28 (short-lag):\n  - For y = 1, 2, 3, ... while last_date - 364*y >= first_date - 7 days:\n    - Find nearest observation to (last_date - 364*y) within 7 days (tie later)\n    - Find nearest observation to (target_end_date - 364*y) within 7 days (tie later)\n    - If both found and denominator > 0, store ratio = target_val / last_val\n  - If no ratios stored, predict last_val (persistence)\n  - Otherwise, compute median of stored ratios\n  - If 0.25 <= median_ratio <= 4.0, predict last_val * median_ratio\n  - Otherwise, predict last_val (persistence)\n- If gap_days > 28 (long-lag):\n  - Use prior-year same-week analogue (target_end_date - 364 days),\n    finding the nearest observation within 7 days (ties broken toward later date).\n    Fallback chain: median within 28 days of candidate, overall median, 0.\n\nApplicability: For short-lag origins where the epidemic is in a ramp-up or decline phase,\nusing the median of all available prior-year week-over-week ratios reduces the variance\nof the single-year ratio estimate, leading to more stable short-horizon forecasts.\n\nDeviation from parent: Instead of using only the y=1 prior-year ratio, this implementation\ncollects ratios from all available prior years and uses their median, as specified by the\nplanner direction. The ratio bounds are tightened from [0.2, 5.0] to [0.25, 4.0] per the\nplanner.",
+  "prompt_sha256": "c9710e2db05041fdda3b681fb767566d082f8b74c095c89ddc3d0b3929cbf306",
+  "response_sha256": "6b7b4a70b3017590c99b9db26a376c19d879b58c4c2511b9c3b94f89b082010c",
+  "code_sha256": "5abee5eb9156bead04ee5b316111630b57e162e9db2f31a13888adede5b6e3e2",
+  "direction": {
+    "direction_id": "n022-d000",
+    "hypothesis": "For the 14-day-lag origins, a prior-year multiplier computed from one season can be noisy; using the median of all available prior-year multipliers for the same last-to-target window should reduce ratio variance and improve short-lag MAE when two or more historical multipliers exist.",
+    "implementation_instructions": "Read task.json and history.csv, filter dates <= issue_date, sort by date. If no rows, write 0. Let last_date and last_val be the final row, and gap = target_end_date - last_date. For gap > 28: candidate = target_end_date - 364 days; use the nearest released observation within 7 days, tie later; if none, use the median of rows within 28 days of candidate; if none, use the overall median; if none, use 0. For gap <= 28: for offsets y=1,2,... while last_date - 364*y >= first_date - 7 days, find the nearest observation within 7 days of last_date - 364*y and of target_end_date - 364*y, tie later. If both exist and the denominator value is > 0, store the finite positive ratio target_val / last_val. If no ratios are stored, predict last_val. Otherwise compute the median stored ratio; if 0.25 <= median_ratio <= 4.0, predict last_val * median_ratio, otherwise predict last_val. Ensure the final value is finite and nonnegative; replace nonfinite or negative values with 0 before writing the required prediction file.",
+    "rationale": "28 of 35 validation origins have target_lag_days 14, so the parent's short-lag ratio dominates MAE, and the fixed short_lag case contains the 2023-11-11=231 and 2023-11-25=459 prior-year pair.",
+    "title": "Multi-year seasonal-ratio short-lag",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2023-11-11",
+        "2023-11-25"
+      ],
+      "expected": "short_lag enters the multi-year ratio branch and stores the 2023 ratio 459/231 approx 1.99; the output is finite nonnegative, and if that is the only stored ratio it equals 142*459/231 approx 282."
+    }
+  },
+  "direction_sha256": "013eec1600ae50a5a1f2f03502e4172d32c11d861efe797095a41fa311d7faac",
+  "planning_parent_id": "n022",
+  "planning_sha256": "376bdca77c4bbbf798e823e702f4f496c96abddc8be3ebf71c33facb4582bb5e"
+}

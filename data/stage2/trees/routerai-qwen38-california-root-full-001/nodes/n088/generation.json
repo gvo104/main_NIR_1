@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "routerai",
+  "reasoning_api": "object",
+  "model": "qwen/qwen3.8-27b",
+  "response_model": "qwen/qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 46.561333229999946,
+  "input_tokens": 3478,
+  "output_tokens": 5835,
+  "reasoning_tokens": 4096,
+  "finish_reason": "stop",
+  "cost_rub": 1.760108747254,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n088",
+  "data_overview_sha256": "e505d4abe4bdef9e1cc6ac80e5b15a8e1c1953ece0eafcc320e8cd02b7061441",
+  "plan": "Long-lag multi-year seasonal anchor for one-week-ahead forecasting of weekly CA flu admissions.\n\nMechanism:\n- If lag_days <= 28 (short-lag / recent data):\n  Use the admissions value of the last observation (persistence).\n\n- If lag_days > 28 (long-lag / seasonal gap):\n  1. For each year offset in [364, 728, 1092] days (1, 2, 3 years prior):\n     a. Compute prior_date = target_end_date - timedelta(days=offset)\n     b. Define ±21-day window around prior_date\n     c. Collect all history observations with dates in this window\n     d. If count >= 1, record the median of those observations as that year's anchor\n  2. Collect all available year-anchors into a list (typically 2 entries for 83+ row histories)\n  3. py_anchor = median of the year-anchor list (if non-empty); else fallback to current_median\n  4. For level scaling, use ±182d window around the most recent prior year (offset=364)\n     to avoid mixing different seasonal intensities in the denominator\n  5. Apply level scaling: prediction = py_anchor * (current_median / py_median) if conditions met\n  6. Fallback: if no prior-year observations found in any window, use current_median\n\nDeviation from parent:\n  The parent used only the most recent prior year's ±21d window median as the seasonal anchor,\n  discarding the second (and third) prior year's information entirely. This version collects\n  anchors from ALL available prior years (up to 3) and takes the median across them, reducing\n  variance in the seasonal estimate. For the 7 long-lag origins with 161-203 day gaps, a single\n  prior-year peak can be atypically high or low; the median across 2+ years is more robust.\n\nControl check trace (target_end_date=2024-11-16, last_obs=2024-04-27, lag_days=203):\n  - lag_days=203 > 28, so long-lag branch is taken.\n  - Year 1 (offset=364): prior_date = 2023-11-17, window [2023-10-27, 2023-12-08]\n    Contains 2023-11-18 (360) and neighbors → anchor_1 = median of those observations\n  - Year 2 (offset=728): prior_date = 2022-11-17, window [2022-10-27, 2022-12-08]\n    Contains observations from the 2022 season → anchor_2 = median of those\n  - Year 3 (offset=1092): prior_date = 2021-11-17, window [2021-10-27, 2021-12-08]\n    No observations (history starts 2022-10-01) → no anchor\n  - py_anchor = median([anchor_1, anchor_2]) — differs from parent's single-year median\n  - Level scaling: ±182d around 2023-11-17 → [2023-05-18, 2024-05-19]\n  - prediction = py_anchor * (current_median / py_median), a finite nonnegative value.",
+  "prompt_sha256": "7a9a28a47981a4af408e6a2bb1bb108e43b049824ebc4866e66513b242e7f5db",
+  "response_sha256": "b95255819a68d4bda5966ae3fee2e9be5861de67977cf0b8f333857969205628",
+  "code_sha256": "be31bd1b7197988cc31ff011cbf5ec248f77dda6fa31022150be00d9e42f936b",
+  "direction": {
+    "direction_id": "n043-d000",
+    "hypothesis": "Using observations from all available prior years (not just the most recent) in the ±21-day anchor window reduces variance in the seasonal estimate. For the 7 long-lag origins, a single prior-year peak can be atypically high or low; the median across 2+ years is more robust. Expected effect: modest MAE reduction on the 7 long-lag origins (161-203 day gaps), translating to a small overall improvement.",
+    "implementation_instructions": "Modify the long-lag branch (lag_days > 28) as follows:\n1. For each year offset in [364, 728, 1092] days (i.e., 1, 2, 3 years prior):\n   a. Compute prior_date = target_end_date - timedelta(days=offset)\n   b. Define ±21-day window around prior_date\n   c. Collect all history observations with dates in this window\n   d. If count >= 1, record the median of those observations as that year's anchor\n2. Collect all available year-anchors into a list (typically 2 entries for 83+ row histories)\n3. py_anchor = median of the year-anchor list (if list non-empty); else fallback to current_median\n4. For level scaling, use the same ±182d window logic as the parent but applied to the most recent prior year only (to avoid mixing different seasonal intensities in the denominator)\n5. Apply level scaling: prediction = py_anchor * (current_median / py_median) if conditions met, else py_anchor\n6. Fallback: if no prior-year observations found in any window, use current_median\n\nRequired inputs: history.csv (date, admissions), task.json (target_end_date). No new external data needed.\n\nFallback for missing prerequisites: if the anchor list is empty (no prior-year observations in any ±21d window), set py_anchor = current_median. If py_median is 0 or window_len < 4, skip level scaling and use py_anchor directly. If prediction is not finite or negative, clamp to 0.",
+    "rationale": "History spans from 2022-10-01 to 2024-04-27 (83 rows at the first origin), meaning for a November 2024 target, observations from both November 2023 and November 2022 are available. The parent uses only the most recent prior year's ±21d window median, discarding the second prior year's information entirely.",
+    "title": "Long-lag multi-year seasonal anchor",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2023-11-18",
+        "2023-04-29"
+      ],
+      "expected": "Long-lag branch taken (lag=203>28). Year-1 anchor window [2023-10-28, 2023-12-09] contains 2023-11-18 (360) and neighbors. Year-2 anchor window [2022-10-22, 2022-12-03] contains observations from the 2022 season. py_anchor = median of both year-anchors, which differs from parent's single-year median. Prediction is finite and nonnegative."
+    }
+  },
+  "direction_sha256": "bdea57a25a58f21307385e16cbb1a414ebc59f02d6c2238253ad3ae757a8b40b",
+  "planning_parent_id": "n043",
+  "planning_sha256": "0c67f2e753712b18b3a40c905f7b5a34b4c44edf28250f6f37853978e43b1ba5"
+}

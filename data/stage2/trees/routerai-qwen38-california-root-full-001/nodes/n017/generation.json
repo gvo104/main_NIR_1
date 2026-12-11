@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "routerai",
+  "reasoning_api": "object",
+  "model": "qwen/qwen3.8-27b",
+  "response_model": "qwen/qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 68.00185476700062,
+  "input_tokens": 2938,
+  "output_tokens": 5900,
+  "reasoning_tokens": 4096,
+  "finish_reason": "stop",
+  "cost_rub": 1.7532490426165,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n017",
+  "data_overview_sha256": "e505d4abe4bdef9e1cc6ac80e5b15a8e1c1953ece0eafcc320e8cd02b7061441",
+  "plan": "Weekly CA influenza hospital admissions forecasting with seasonal peak ratio\nscaling for long-lag origins.\n\nMechanism:\n- Compute lag_days = (target_end_date - last_observed_date).days.\n- If lag_days <= 28 (short lag):\n  * Take the last min(6, n) observations.\n  * Fit a linear OLS trend using actual day-offsets.\n  * If slope > 0, blend 50/50 with persistence; else use persistence only.\n- If lag_days > 28 (long lag):\n  * Identify the most recent flu season: scan backward from the last date,\n    find the contiguous block where admissions > baseline (10th percentile\n    of all values, or 50 if n < 20). Peak = current_peak.\n  * Identify the prior season: continue scanning backward past off-season\n    values (<= baseline). A gap > 42 days between consecutive observations\n    also marks a definitive season boundary. The next contiguous block of\n    values > baseline is the prior season. Peak = prior_peak.\n  * If both peaks found and prior_peak > 0: ratio = current_peak / prior_peak,\n    clamped to [0.5, 2.0].\n  * Find the prior-year target-week observation (nearest to target_end_date\n    - 364 days within 7 days).\n  * If found: prediction = prior_year_value * ratio.\n  * Fallback: if prior-year value not found within 7 days, use median * ratio.\n  * If peaks cannot be determined (insufficient history), fall back to\n    prior-year value or median (parent's original logic).\n\nApplicability: Flu season intensity shows partial year-to-year persistence.\nScaling the prior-year target-week value by the ratio of the most recent\nseason's peak to the prior season's peak adjusts for inter-season intensity\nchanges, improving the 7 long-lag origins where a single prior-year point\nignores seasonal magnitude shifts.\n\nDeviation: Since the data has no gaps > 7 days (confirmed by the problem\nstatement), the gap > 42 days condition serves as a safeguard but the\nprimary season boundary detection relies on values dropping below baseline.",
+  "prompt_sha256": "b7ea8abd0618186968c213ca65bc581359c90e6e49bca91eac23a5ebfa7d1f55",
+  "response_sha256": "cb7e58258301138523c474e4022b23d23ff98dff7a26c6451541773ee4f4ae72",
+  "code_sha256": "15d7aa04614088e8be4243fc55dcfa406740a7ab552312dfd5717623bbf51db4",
+  "direction": {
+    "direction_id": "n007-d001",
+    "hypothesis": "Flu season intensity shows partial year-to-year persistence. Scaling the prior-year target-week value by the ratio of the most recent season's peak to the prior season's peak adjusts for inter-season intensity changes, improving the 7 long-lag origins where a single prior-year point ignores seasonal magnitude shifts.",
+    "implementation_instructions": "Replace the long-lag branch (lag_days > 28) as follows: (1) Identify the most recent flu season in history: scan from the last date backward, find the contiguous block where admissions > baseline (baseline = 10th percentile of all values, or 50 if n < 20). The peak of this block is current_peak. (2) Identify the prior season: continue scanning backward past the gap (any gap > 42 days marks a season boundary). The peak of that block is prior_peak. (3) If both peaks are found and prior_peak > 0: ratio = current_peak / prior_peak, clamped to [0.5, 2.0]. (4) Find the prior-year target-week observation as the parent does (nearest to target_end_date - 364d within 7 days). (5) If found: prediction = prior_year_value * ratio. (6) Fallbacks: if prior-year value not found within 7 days, use median * ratio. If peaks cannot be determined (e.g., insufficient history), use the parent's original logic (prior-year value or median). All other code remains unchanged.",
+    "rationale": "The long_lag case has target_end_date 2024-11-16 with last observation 2024-04-27 (value 151, end-of-season). The prior-year value 2023-11-18 is 360, but if the 2023-24 season peaked higher or lower than 2022-23, the raw prior-year value is miscalibrated.",
+    "title": "Seasonal peak ratio scaling for long lag",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2023-11-18",
+        "2024-04-27"
+      ],
+      "expected": "The prior-year value 360 (2023-11-18) is found within 7 days of the 364-day target. The 2023-24 season peak and 2022-23 season peak are both identifiable from the 83-row history, so the ratio branch executes and prediction = 360 * clamped_ratio, which differs from the parent's unadjusted 360 unless the ratio is exactly 1.0."
+    }
+  },
+  "direction_sha256": "ba07aad5a9017d256051fe7111c4cf0a73ee82e7f92adba1fb4a9fd339a51def",
+  "planning_parent_id": "n007",
+  "planning_sha256": "3eafc266cf5b3132db57f4d8fe56fdc9a2618f149c40e71219ba1411370073c4"
+}

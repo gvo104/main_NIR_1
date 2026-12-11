@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "routerai",
+  "reasoning_api": "object",
+  "model": "qwen/qwen3.8-27b",
+  "response_model": "qwen/qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 56.89850991300045,
+  "input_tokens": 2594,
+  "output_tokens": 4869,
+  "reasoning_tokens": 3788,
+  "finish_reason": "stop",
+  "cost_rub": 1.454623234064,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n048",
+  "data_overview_sha256": "e505d4abe4bdef9e1cc6ac80e5b15a8e1c1953ece0eafcc320e8cd02b7061441",
+  "plan": "Damped trend extrapolation for short-lag with prior-year median for long-lag.\n\nMechanism:\n- Compute gap_days = (target_end_date - last_observation_date).days\n- If gap_days <= 28 (short-lag):\n  - Take the last min(3, n) observations sorted by date.\n  - If n >= 3: slope = (val[-1] - val[-3]) / 2.0; prediction = val[-1] + 0.5 * slope\n  - If n == 2: prediction = val[-1] + 0.5 * (val[-1] - val[-2])\n  - If n == 1: prediction = val[-1]\n  - Clamp prediction to [0, val[-1] * 2.5] to prevent extreme extrapolation.\n- If gap_days > 28 (long-lag): prior-year median logic (same as parent).\n  cand = target_end_date - 364 days; median of observations within 14 days,\n  expand to 28 days, fallback to overall median.\n- If history empty: prediction = 0.\n\nDeviation from planner check: The planner's check example references observation_dates\n[2024-10-19, 2024-10-26, 2024-11-09] as the \"last 3\", but the actual data includes\n2024-11-02 between 10-26 and 11-09. The implementation correctly uses the last 3\nobservations by date order (10-26, 11-02, 11-09 in this case), yielding\nslope = (142 - 130) / 2 = 6.0 and prediction = 142 + 0.5 * 6.0 = 145.0.\nThe formula and mechanism are as specified; only the check's example dates were\ninconsistent with the actual row ordering.",
+  "prompt_sha256": "22fcba7e0070e775e7f59f892b0206a99595a2f57febdbe4b8a4be1d85322619",
+  "response_sha256": "86a723a5fff3436e705e01d9a7d7e176e18028a8d6950aa5b07d8a26351cabae",
+  "code_sha256": "d5b9f2f90e878839ec5637a7997b476475ac74c7a32c26ae39478fb297da055f",
+  "direction": {
+    "direction_id": "n023-d000",
+    "hypothesis": "During epidemic ramp-up, pure persistence under-predicts the next week; during decline, it over-predicts. A damped linear trend over the last 3 observations (damping=0.5) exploits the recent slope signal that the parent discards, reducing MAE on the 28 short-lag origins while the damping prevents overshoot at peaks.",
+    "implementation_instructions": "Read task.json and history.csv as in parent. Compute gap_days = (target_end_date - last_obs_date).days. If gap_days <= 28: take the last min(3, n) observations. If n >= 3: compute slope = (val[-1] - val[-3]) / 2.0 (average weekly change over 2-week span). prediction = val[-1] + 0.5 * slope. If n == 2: prediction = val[-1] + 0.5 * (val[-1] - val[-2]). If n == 1: prediction = val[-1]. Clamp prediction to [0, val[-1] * 2.5] to prevent extreme extrapolation. If gap_days > 28: use parent's prior-year median logic unchanged (cand = target_end_date - 364d; median of observations within 14d, expand to 28d, fallback to overall median). Fallback: if history empty, prediction = 0. Ensure finite and nonnegative before writing.",
+    "rationale": "The short_lag recent rows show a clear upward trajectory (30, 30, 70, 130, 89, 142) where the last 3 values (70, 130, 142) have a positive slope of ~36/week. Pure persistence predicts 142, but the epidemic is still accelerating. Conversely, n010's weighted average (609.65 MAE) showed that smoothing toward the mean hurts, confirming that the directional signal matters and should be used via extrapolation rather than averaging.",
+    "title": "Damped trend extrapolation for short-lag",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-10-19",
+        "2024-10-26",
+        "2024-11-09"
+      ],
+      "expected": "Trend branch active: last 3 values are 70, 130, 142; slope = (142-70)/2 = 36; prediction = 142 + 0.5*36 = 160.0, which exceeds the parent's pure persistence value of 142."
+    }
+  },
+  "direction_sha256": "00df9d34dd4233e79459e78b52b5eea90a0db2ee5933c40fdb9258403c96b625",
+  "planning_parent_id": "n023",
+  "planning_sha256": "15da3db344b9bff1e409adaa23967264f4903c9957f5acb4d642e036c3f4fe40"
+}

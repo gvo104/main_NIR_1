@@ -1,0 +1,61 @@
+{
+  "parent_id": "n043",
+  "context_sha256": "2b35bd88c05a3ef3ccc9f8ae4209aa61db0e543371601e82f6a2184bcbc4ecc4",
+  "protocol_sha256": "f1d92ff700737caf8ba2cb995df7ddcaa297e6bdda38b096b72758216f744b4c",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n043-d000",
+      "hypothesis": "Using observations from all available prior years (not just the most recent) in the ±21-day anchor window reduces variance in the seasonal estimate. For the 7 long-lag origins, a single prior-year peak can be atypically high or low; the median across 2+ years is more robust. Expected effect: modest MAE reduction on the 7 long-lag origins (161-203 day gaps), translating to a small overall improvement.",
+      "implementation_instructions": "Modify the long-lag branch (lag_days > 28) as follows:\n1. For each year offset in [364, 728, 1092] days (i.e., 1, 2, 3 years prior):\n   a. Compute prior_date = target_end_date - timedelta(days=offset)\n   b. Define ±21-day window around prior_date\n   c. Collect all history observations with dates in this window\n   d. If count >= 1, record the median of those observations as that year's anchor\n2. Collect all available year-anchors into a list (typically 2 entries for 83+ row histories)\n3. py_anchor = median of the year-anchor list (if list non-empty); else fallback to current_median\n4. For level scaling, use the same ±182d window logic as the parent but applied to the most recent prior year only (to avoid mixing different seasonal intensities in the denominator)\n5. Apply level scaling: prediction = py_anchor * (current_median / py_median) if conditions met, else py_anchor\n6. Fallback: if no prior-year observations found in any window, use current_median\n\nRequired inputs: history.csv (date, admissions), task.json (target_end_date). No new external data needed.\n\nFallback for missing prerequisites: if the anchor list is empty (no prior-year observations in any ±21d window), set py_anchor = current_median. If py_median is 0 or window_len < 4, skip level scaling and use py_anchor directly. If prediction is not finite or negative, clamp to 0.",
+      "rationale": "History spans from 2022-10-01 to 2024-04-27 (83 rows at the first origin), meaning for a November 2024 target, observations from both November 2023 and November 2022 are available. The parent uses only the most recent prior year's ±21d window median, discarding the second prior year's information entirely.",
+      "title": "Long-lag multi-year seasonal anchor",
+      "check": {
+        "case_id": "long_lag",
+        "observation_dates": [
+          "2023-11-18",
+          "2023-04-29"
+        ],
+        "expected": "Long-lag branch taken (lag=203>28). Year-1 anchor window [2023-10-28, 2023-12-09] contains 2023-11-18 (360) and neighbors. Year-2 anchor window [2022-10-22, 2022-12-03] contains observations from the 2022 season. py_anchor = median of both year-anchors, which differs from parent's single-year median. Prediction is finite and nonnegative."
+      }
+    },
+    {
+      "direction_id": "n043-d001",
+      "hypothesis": "When the last observation is substantially below the level-scaled prior-year same-week value (ratio < 0.7), the current season may still be in its build-up phase and the next week is likely to be higher than the last published value. Blending the last observation with the scaled prior-year value (60/40 weight) in this regime captures the expected upward trajectory. Expected effect: reduces error on short-lag origins where the season is still ramping, with no change to origins where the current value is already near or above the seasonal expectation.",
+      "implementation_instructions": "Modify the short-lag branch (lag_days <= 28) as follows:\n1. Compute last_val = admissions of the last observation\n2. Compute prior_target_date = target_end_date - 364 days\n3. Find the history observation closest in date to prior_target_date (within ±21 days). Call its value py_val. If no observation found, skip to step 7 (use last_val)\n4. Compute py_median: median of observations in ±182-day window around prior_target_date. If fewer than 4 observations or py_median <= 0, skip to step 7\n5. Compute current_median: median of all history admissions. If current_median <= 0, skip to step 7\n6. Compute scaled_py = py_val * (current_median / py_median). Compute ratio = last_val / scaled_py (guard: if scaled_py == 0, skip to step 7)\n   - If ratio < 0.7: prediction = 0.6 * last_val + 0.4 * scaled_py\n   - Else: prediction = last_val\n7. If any step was skipped (no prior-year data, zero denominators): prediction = last_val\n8. Clamp: if prediction is not finite or < 0, set to 0. If prediction > 0 and last_val == 0, set prediction = 0 (avoid inventing signal from zero)\n\nRequired inputs: history.csv, task.json. The prior-year observation must exist in history (available for 83+ row histories spanning 2+ years).\n\nFallback: if prior_target_date falls before the first history date, or no observations exist in the ±21d or ±182d windows, or any denominator is zero, use last_val (identical to parent behavior).",
+      "rationale": "In the short_lag case, the last observation (142 on 2024-11-09) is well below the prior-year same-week value (459 on 2023-11-25). Even after level scaling by the current/prior median ratio, the scaled prior-year value likely exceeds the last observation, indicating the season is still building. The parent discards this seasonal-position signal entirely in the short-lag branch.",
+      "title": "Short-lag seasonal-ratio blend",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09",
+          "2023-11-25",
+          "2023-11-11"
+        ],
+        "expected": "Short-lag branch (lag=14<=28). last_val=142. Prior-year window around 2023-11-25 contains 2023-11-25 (459) and 2023-11-11 (231). py_val≈459 (closest to 2023-11-25). scaled_py = 459*(current_median/py_median). ratio = 142/scaled_py. If ratio < 0.7, prediction = 0.6*142 + 0.4*scaled_py > 142. If ratio >= 0.7, prediction = 142. Either way, finite nonnegative."
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen/qwen3.8-27b",
+        "provider": "routerai",
+        "max_tokens": 8192,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "object",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "2b35bd88c05a3ef3ccc9f8ae4209aa61db0e543371601e82f6a2184bcbc4ecc4",
+      "response_sha256": "9f9be2f9367a3ee1ffb525df83493d9f5ca649bd32a9e5ff1fa9fdf48908a050",
+      "result_sha256": "bb90b92d823926da3b58cd7846f99d10c9204508f5731ddc11e0a23cb6ecefc7"
+    }
+  ]
+}

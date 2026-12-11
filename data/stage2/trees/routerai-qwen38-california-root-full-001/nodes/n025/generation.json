@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "routerai",
+  "reasoning_api": "object",
+  "model": "qwen/qwen3.8-27b",
+  "response_model": "qwen/qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 42.8083492859987,
+  "input_tokens": 2658,
+  "output_tokens": 3994,
+  "reasoning_tokens": 2865,
+  "finish_reason": "stop",
+  "cost_rub": 1.2174603790635,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n025",
+  "data_overview_sha256": "e505d4abe4bdef9e1cc6ac80e5b15a8e1c1953ece0eafcc320e8cd02b7061441",
+  "plan": "Damped seasonal ratio scaling for long-lag origins in weekly CA influenza hospital admissions.\n\nMechanism:\n- Compute gap_days = (target_end_date - last_observation_date).days\n- If gap_days <= 28: use persistence (last observation's admissions value)\n- If gap_days > 28:\n  1. Compute seasonal baseline: cand = target_end_date - 364 days.\n     Find all history rows with |date - cand| <= 14 days.\n     - If count >= 1: seasonal_baseline = median of those admissions\n     - If count == 0: fall back to median within 28 days of cand, then overall median\n  2. Compute recent_median = median of last min(8, len(df)) admissions\n  3. Compute prior_season_date = last_obs_date - 364 days.\n     Find prior_season_median = median of rows within ±21 days of prior_season_date.\n     If no rows found, prior_season_median = 0.\n  4. If prior_season_median > 0:\n       ratio = recent_median / prior_season_median\n       ratio = clamp(ratio, 0.5, 3.0)\n       scale = ratio ** 0.3\n       prediction = seasonal_baseline * scale\n     Else:\n       prediction = seasonal_baseline\n  5. Clamp to max(0, prediction). Ensure finite.\n\nRationale: When the gap is large, the prior-year same-week value may be biased if the\ncurrent season intensity differs from last year. Scaling by a damped ratio of recent\nactivity to the prior-year same-season activity (raised to power 0.3 for damping)\nadjusts for intensity shifts while remaining conservative.\n\nNo material deviation from the planner direction.",
+  "prompt_sha256": "22bc4cb639421e272cbafa730888708b8b01cc50ea1e7e08897fbe3f62847bd4",
+  "response_sha256": "d8ee3ea3f9b4fb1c9b4757210b66b9169e5ad4fea50b20573914c195abc74f00",
+  "code_sha256": "09f6ac29122860191b8a00536ddcdceda919eedafb11b0c20591ec098358c08f",
+  "direction": {
+    "direction_id": "n011-d001",
+    "hypothesis": "When gap > 28 days, the prior-year same-week value may be biased if the current season intensity differs from last year. Scaling the prior-year value by a damped ratio (current_recent_median / prior_year_same_season_median)^0.3 should reduce MAE on long-lag origins where the two seasons differ substantially in intensity.",
+    "implementation_instructions": "Read task.json and history.csv as in parent. Compute gap_days. If gap_days <= 28: use persistence (last observation) as in parent. If gap_days > 28: (1) Compute seasonal baseline as in parent: cand = target_end - 364d, median of rows within ±14d of cand (fallback ±28d, then overall median). (2) Compute recent_median = median of last min(8, len(df)) admissions. (3) Compute prior_season_date = last_obs_date - 364d. Find prior_season_median = median of rows within ±21d of prior_season_date. If no rows found, prior_season_median = 0. (4) If prior_season_median > 0: ratio = recent_median / prior_season_median; ratio = min(max(ratio, 0.5), 3.0); scale = ratio ** 0.3; prediction = seasonal_baseline * scale. Else: prediction = seasonal_baseline. Clamp to max(0, prediction). Ensure finite before writing.",
+    "rationale": "The long_lag fixed input shows recent spring-2024 values around 150-181 while the prior-year same-season point (2023-04-29) is only 26, indicating the current season is running far stronger. The prior-year winter value (2023-11-18 = 360) likely underestimates the 2024-25 winter peak. The parent uses the raw prior-year median without any adjustment for the intensity shift.",
+    "title": "Damped seasonal ratio scaling for long-lag origins",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2023-04-29",
+        "2023-11-18"
+      ],
+      "expected": "recent_median ≈ 164.5, prior_season_median = 26 (from 2023-04-29), ratio ≈ 6.3 clamped to 3.0, scale = 3.0^0.3 ≈ 1.39. Seasonal baseline ≈ 360. Prediction ≈ 360 * 1.39 ≈ 500, which exceeds the unadjusted parent value of ~360."
+    }
+  },
+  "direction_sha256": "85c77d2c91b334a216b04d54589c2239a8d52e66572c0218da1f8d57d50c8dfc",
+  "planning_parent_id": "n011",
+  "planning_sha256": "8a7084ab184ceb5193b9855da8caac58eb8795005e333a4bcbe29a4bfd007570"
+}

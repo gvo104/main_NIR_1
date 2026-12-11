@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "routerai",
+  "reasoning_api": "object",
+  "model": "qwen/qwen3.8-27b",
+  "response_model": "qwen/qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 47.44182989500041,
+  "input_tokens": 3572,
+  "output_tokens": 4660,
+  "reasoning_tokens": 3051,
+  "finish_reason": "stop",
+  "cost_rub": 1.442001377531,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n045",
+  "data_overview_sha256": "e505d4abe4bdef9e1cc6ac80e5b15a8e1c1953ece0eafcc320e8cd02b7061441",
+  "plan": "Long-lag low-base guard for prior-year anchor.\n\nMechanism:\n- If lag_days <= 28 (short-lag):\n  Use the mean of the last min(4, n) observations, with fallback to last obs then 0.\n\n- If lag_days > 28 (long-lag / seasonal gap):\n  1. prior_target_date = target_end_date - 364 days.\n  2. Find closest history date within 21 days -> py_target_value.\n  3. If py_target_value is missing, nonfinite, or <= 0, fallback to overall\n     finite positive median, else last finite nonnegative value, else 0.\n  4. current_ref = median of last min(4, n) observations.\n  5. prior_ref_date = last_obs_date - 364 days.\n  6. Find closest history date within 7 days of prior_ref_date -> prior_ref_value.\n  7. If prior_ref_value is missing, nonfinite, <= 0, or < 30,\n     or if current_ref is nonfinite or <= 0: prediction = py_target_value.\n  8. Otherwise: raw = current_ref / prior_ref_value,\n     adj = 1 + 0.25 * (raw - 1), clip adj to [0.75, 1.25],\n     prediction = py_target_value * adj.\n  9. Clamp to finite nonnegative.\n\nKey difference from parent: The parent used a union window (all obs within 21 days of\neach current_window_date - 364d) requiring >= 4 observations. This version uses a single\nprior_ref_date (last_obs_date - 364d) with a 7-day search window, and adds a low-base guard:\nif prior_ref_value < 30, scaling is suppressed entirely. This avoids unstable ratios when\nthe prior-year reference is near zero (e.g., 26 in the control case).\n\nControl trace (target_end_date=2024-11-16, last_obs=2024-04-27, lag_days=203):\n- prior_target_date = 2023-11-18, closest obs = 360 -> py_target_value = 360\n- current_ref = median([150, 178, 154, 151]) = 152.5\n- prior_ref_date = 2023-04-29, closest obs = 26 -> prior_ref_value = 26\n- prior_ref_value = 26 < 30 -> guard triggers, prediction = 360.0",
+  "prompt_sha256": "71f7fa993fa2893630a5508913135ec897b5a6e6a76c6dd8cb47202b7d1eca9d",
+  "response_sha256": "e194d5a692318577fb65891e3f0bccdc7fa55f7dfa121c3184eb513a8b8aa79a",
+  "code_sha256": "6064592c51f81a9676d8ef73ab961f0e3ec97a2a7676b7d132f7854db29bfa02",
+  "direction": {
+    "direction_id": "n021-d001",
+    "hypothesis": "The seven gap origins with 160-203 day lead times need a stable seasonal anchor. The parent's ratio scaling can be unstable when the prior-year contemporaneous base is near zero. Suppressing the scale when that prior-year reference is below 30 preserves the prior-year target and should reduce inflated long-lag errors.",
+    "implementation_instructions": "Modify only the parent's lag_days > 28 branch. Read task.json and history.csv, sort by date, and compute lag_days = target_end_date - last_obs_date. If n == 0, output 0. Compute prior_target_date = target_end_date - timedelta(days=364) and take the closest history observation within 21 days as py_target_value. If py_target_value is missing, nonfinite, or <= 0, fallback to the overall finite positive median, else the last finite nonnegative value, else 0. Otherwise compute current_ref as the median of the last up to 4 observations. Compute prior_ref_date = last_obs_date - timedelta(days=364) and take the closest history observation within 7 days as prior_ref_value. If prior_ref_value is missing, nonfinite, <= 0, or < 30, or if current_ref is nonfinite or <= 0, prediction = py_target_value. Otherwise raw = current_ref / prior_ref_value, adj = 1 + 0.25 * (raw - 1), clip adj to [0.75, 1.25], and prediction = py_target_value * adj. Clamp prediction to a finite nonnegative number. Leave the parent short-lag branch unchanged. Scaling is performed only when prior_ref_value >= 30, so zero denominators are avoided.",
+    "rationale": "long_lag rows show 2024-04-27=151 next to prior-year 2023-04-29=26, while the prior-year target 2023-11-18=360; a ratio based on 26 is a low, noisy denominator.",
+    "title": "Long-lag low-base guard for prior-year anchor",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2023-04-29",
+        "2023-11-18"
+      ],
+      "expected": "Branch lag_days > 28 is taken; py_target 2023-11-18=360 and prior_ref 2023-04-29=26 is below 30, so the low-base guard suppresses scaling and prediction is 360.0."
+    }
+  },
+  "direction_sha256": "5205ea4ead813837360c29a8177f1e979fdc0c694c86bea046823576a3e73664",
+  "planning_parent_id": "n021",
+  "planning_sha256": "7bf2dd89566685ec38fdd3a009a17f1384294eacf0ec9a1946fa98a6b0328215"
+}

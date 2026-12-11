@@ -1,0 +1,64 @@
+{
+  "parent_id": "n026",
+  "context_sha256": "8b434700325005036010041c680191d7fe559b0b38cb7dc3881d9b646156a0ad",
+  "protocol_sha256": "f1d92ff700737caf8ba2cb995df7ddcaa297e6bdda38b096b72758216f744b4c",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n026-d000",
+      "hypothesis": "When gap > 28, the parent's single prior-year ±14 window is a noisy, target-specific but easily repeated winter estimate. Using all released 52-week-offset matches around target_end_date across 2022 and 2023, weighted toward the nearest offset, should reduce long-lag MAE by averaging multiple seasonal cycles while making each target date produce a distinct forecast.",
+      "implementation_instructions": "Read task.json and history.csv, filter date <= issue_date, sort by date. If empty, prediction=0. Compute gap=(target_end_date-last_obs_date).days. If gap <=28, keep parent persistence. If gap >28: for y=1,2,3 while target_end_date-364*y >= first_date, candidate=target_end_date-364*y; add every row with abs(date-candidate)<=14 to pool with weight=0.5**(y-1). If pool empty, repeat with <=28. If still empty, fallback to overall median. If weighted sum >0, prediction=sum(weight*admissions)/sum(weight); else median. Clamp finite nonnegative. Zero-denominator fallback: if no pool rows or sum weights is 0, use median; if median is NaN, use 0.",
+      "rationale": "long_lag has last obs 2024-04-27, gap 203, and released 2023-11-18=360; parent uses only target-364, discarding other 52-week-offset November rows in the 83-row history.",
+      "title": "Multi-year 52-week seasonal analog for long lag",
+      "check": {
+        "case_id": "long_lag",
+        "observation_dates": [
+          "2023-11-18"
+        ],
+        "expected": "gap 203 > 28 takes the long-lag branch; 2023-11-18 equals 2024-11-16 minus 364 days, so it enters the weighted seasonal pool and the forecast is a weighted mean, not overall median."
+      }
+    },
+    {
+      "direction_id": "n026-d001",
+      "hypothesis": "For gap <= 28, pure persistence ignores the historical change from the last-observation week to the target week, so forecasts can repeat the last value and miss seasonal turns. Adding a small clipped correction from the prior-year change between last_obs_date and target_end_date should improve short-lag MAE during rising/falling winter weeks while retaining the fresh last observation as the main level.",
+      "implementation_instructions": "Read task.json and history.csv, filter date <= issue_date, sort. If empty, prediction=0. gap=(target_end_date-last_obs_date).days. If gap >28, keep parent long-lag branch. If gap <=28: base=last admissions. target_cand=target_end_date-364d; last_cand=last_obs_date-364d. For each candidate choose the nearest history date within 14 days, ties to earlier date; if none, within 28 days; if none, fallback to base. If both found, delta=target_value-last_value. adjustment=0.25*delta. cap=0.25*base if base>0 else 5.0; clip adjustment to [-cap,cap]. prediction=base+adjustment. If any value is NaN, skip correction and use base. Clamp finite nonnegative. Zero/missing fallback: missing prior-year candidate, empty history, or nonfinite result uses parent persistence or 0 if base is nonfinite.",
+      "rationale": "short_lag shows 2024-11-09=142 and released prior-year 2023-11-11=231 to 2023-11-25=459, a positive seasonal transition parent discards; ancestor n012 shows recent smoothing hurts, so the base remains persistence.",
+      "title": "Short-lag persistence plus prior-year transition correction",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09",
+          "2023-11-11",
+          "2023-11-25"
+        ],
+        "expected": "gap 14 takes short branch; the 364-day prior-year target date is 2023-11-25=459 and the 364-day prior-year last-observation date is 2023-11-11=231, delta=228, clipped adjustment +35.5, prediction 177.5."
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "expert",
+      "trigger": "stagnation",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen/qwen3.8-27b@provider=streamlake&allow_fallbacks=false",
+        "provider": "routerai",
+        "max_tokens": 16384,
+        "temperature": 1.0,
+        "reasoning_effort": "high",
+        "reasoning_api": "object",
+        "request_timeout": 300
+      },
+      "diagnostic": {
+        "reason": "repeated_predictions",
+        "ancestor_id": "n005"
+      },
+      "prompt_sha256": "b184908cc095730e4a40bb87c4f58e50d339483e9dded7216d858feef2ce890c",
+      "response_sha256": "c6fefa508dbe353c103f25460ccda3e591c8243bdf49af7c905bd698f07c9386",
+      "result_sha256": "20d438e2bcfc0478243abdb4c42514ec7518a39689ca4c31a1786ab85a239eea"
+    }
+  ]
+}

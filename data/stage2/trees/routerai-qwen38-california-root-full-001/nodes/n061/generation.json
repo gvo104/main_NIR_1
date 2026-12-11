@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "routerai",
+  "reasoning_api": "object",
+  "model": "qwen/qwen3.8-27b",
+  "response_model": "qwen/qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 114.71380661900002,
+  "input_tokens": 2643,
+  "output_tokens": 5059,
+  "reasoning_tokens": 4096,
+  "finish_reason": "stop",
+  "cost_rub": 1.50899782615725,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n061",
+  "data_overview_sha256": "e505d4abe4bdef9e1cc6ac80e5b15a8e1c1953ece0eafcc320e8cd02b7061441",
+  "plan": "Annual ISO-week median for stale long-lag influenza forecasting.\n\nMechanism:\n1. Read history.csv and task.json.\n2. Sort by date; filter to date <= issue_date if present.\n3. Compute gap_days = (target_end_date - last_observation_date).days.\n4. If gap_days <= 28: prediction = last observed admissions (persistence).\n5. If gap_days > 28:\n   a. target_week = ISO week number of target_end_date.\n   b. Find all history rows whose ISO week == target_week.\n   c. If any exist: prediction = median of their admissions.\n   d. Else, for offset in [1,2,3,4]: find rows with circular week distance <= offset.\n      Use median of first nonempty set.\n   e. If still empty: median of all admissions.\n   f. If no finite values: 0.\n6. Clamp to [0, inf), ensure finite. Write to ./working/prediction.json.\n\nRationale:\nThe parent uses a +/-14-day window around target_end_date - 364 days, assuming\nthe immediately prior year is the best seasonal analogue and discarding the\nmulti-year weekly season and the exact target ISO week. This implementation\ninstead uses the exact target ISO week across all available years, producing\na robust, target-week-specific seasonal level. This gives different forecasts\nfor different long-lag target weeks and leverages multi-year data when available,\ndirectly addressing the repeated-predictions problem of the prior-year-only window.\n\nDeviation from parent: Replaced the prior-year-only +/-14-day window with a\nmulti-year ISO-week median, which is more robust and target-week-specific.",
+  "prompt_sha256": "6305fd85287eb47c3e7b41c05c573d261a869e12df02456d85cf8829754dec3a",
+  "response_sha256": "61554c34deb9a8079e8302eb4826bb87dc25cf53c6d5133f12237b10228acb99",
+  "code_sha256": "4f12989f6f89f844d45450615ae3ea5229afcfa06132e5f8cd53bb8601e16def",
+  "direction": {
+    "direction_id": "n029-d001",
+    "hypothesis": "When gap_days > 28, the parent uses only a +/-14-day window around target_end-364, assuming the immediately prior year is the best seasonal analogue and discarding the multi-year weekly season and the exact target ISO week. A median annual ISO-week curve should reduce long-lag MAE by giving a robust, target-week-specific seasonal level and by producing different forecasts for different long-lag target weeks, directly addressing repeated predictions.",
+    "implementation_instructions": "Read ./input/task.json and ./input/history.csv; sort by date. If issue_date is present, keep rows with date <= issue_date. If no rows remain, write 0. Let last_date and last_val be the final row and gap_days=(target_end_date-last_date).days. If gap_days <= 28: prediction=last_val. Else: target_week=int(target_end_date.isocalendar()[1]); for each history date compute week=int(date.isocalendar()[1]). Candidate rows are rows with week==target_week. If any exist, prediction=median(admissions). Else for offset in 1,2,3,4, select rows with min(abs(week-target_week),52-abs(week-target_week))<=offset; use the median of the first nonempty offset. If still empty, prediction=median(all admissions). If no finite admissions exist, prediction=0. Clamp to 0 and require finite. Write ./working/prediction.json with the prediction number. Deterministic and O(rows).",
+    "rationale": "The supplied long_lag case has last observed 2024-04-27=151, target 2024-11-16, gap 203, and calendar row 2023-11-18=360, a same-week seasonal level that an annual ISO-week median can use instead of persistence or a prior-year-only window.",
+    "title": "Annual ISO-week median for stale long-lag forecasts",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2023-11-18",
+        "2024-04-27"
+      ],
+      "expected": "gap_days=203 from 2024-04-27 to 2024-11-16 selects the annual ISO-week branch; the target ISO-week candidate set includes 2023-11-18 (360), so the output is a finite nonnegative median-based seasonal forecast, not the last observed 151."
+    }
+  },
+  "direction_sha256": "afc85ac65269bf2cb197eaa24a0bf41191a728accb643f84bbbff75663ff2f94",
+  "planning_parent_id": "n029",
+  "planning_sha256": "8687350ff916d8b0a85830b84416c8f1bbe3a6a454ae2f6b2d91718843da931c"
+}

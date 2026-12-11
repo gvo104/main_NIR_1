@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "routerai",
+  "reasoning_api": "object",
+  "model": "qwen/qwen3.8-27b",
+  "response_model": "qwen/qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 17.638770756000667,
+  "input_tokens": 2790,
+  "output_tokens": 1897,
+  "reasoning_tokens": 1206,
+  "finish_reason": "stop",
+  "cost_rub": 0.648104894151,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n014",
+  "data_overview_sha256": "e505d4abe4bdef9e1cc6ac80e5b15a8e1c1953ece0eafcc320e8cd02b7061441",
+  "plan": "Persistence short-lag, seasonal naive long-lag for weekly CA influenza hospital admissions.\n\nMechanism:\n- For short-lag origins (last observation within 28 days of target_end_date):\n  Use persistence - the last observed admissions value as the forecast.\n  This removes the noise from the parent's ratio scaling mechanism, which\n  was too noisy for weekly flu admissions with high week-to-week variance.\n- For long-lag origins (>28 days): use the nearest prior-year same-week\n  observation (within 7 days); if unavailable, use the overall median.\n- Fallback: if history is empty, prediction = 0.\n\nApplicability: Best when the last observation is close to the target date\n(persistence captures recent level) or when a clear seasonal pattern exists\n(prior-year same-week captures annual recurrence).\n\nDeviation from instructions: None. Implements the direction exactly as specified.",
+  "prompt_sha256": "63ad097602c26074bebf4f1eb610c943e269bf03366c4a34e2831600bbd27509",
+  "response_sha256": "4187424ba5716f40f42211d96b9b585f112fda40695ae7db186256b1c78d5eff",
+  "code_sha256": "34ec8ba4b9e9b448c3defcb02f82a3e8c678c1d55ee49e44c3a2108e80b65eb8",
+  "direction": {
+    "direction_id": "n006-d000",
+    "hypothesis": "The parent's individual-week ratio mechanism (median of up to 3 ratios) is too noisy for weekly flu admissions, which have high week-to-week variance. Reverting short-lag to persistence (last observed value) removes this noise source while retaining the parent's reasonable long-lag seasonal naive. Expected effect: MAE improves from ~585 toward ~516 (n002 level) on the 28 short-lag origins where the ratio mechanism is active.",
+    "implementation_instructions": "Read task.json for target_end_date and history.csv. Parse dates, sort by date. Compute lag_days = (target_end_date - last_observed_date).days. If lag_days <= 28: prediction = last observed admissions value (persistence). If lag_days > 28: compute prior_year_target = target_end_date - 364 days; find the observation in history closest to prior_year_target within 7 days; if found, prediction = that value; else prediction = median of all admissions. Fallback: if history is empty, prediction = 0. Clamp to [0, inf]. Write to ./working/prediction.json.",
+    "rationale": "Ancestor n002 (persistence) achieved MAE 516.03; the parent's ratio scaling regressed to 584.70. The 28 short-lag origins (14-day lag) are where the ratio mechanism operates, and the regression is concentrated there. The long-lag mechanism (prior-year same-week) is unchanged and was not the source of the regression.",
+    "title": "Persistence short-lag, seasonal naive long-lag",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2024-11-02",
+        "2024-10-26"
+      ],
+      "expected": "Lag is 14 days (2024-11-23 minus 2024-11-09), which is <= 28, so the short-lag persistence branch is taken. Prediction equals the last observed value, 142.0."
+    }
+  },
+  "direction_sha256": "451d570ba80267f1a333a6a312ddd257c6800900eafa8e78d93fcfbb483adab6",
+  "planning_parent_id": "n006",
+  "planning_sha256": "a31fcfbbe82724feae68ff88a15c08f07c5ad79c2eb6efa69d5b5b7ef128d2d7"
+}

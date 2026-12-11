@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "routerai",
+  "reasoning_api": "object",
+  "model": "qwen/qwen3.8-27b",
+  "response_model": "qwen/qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 70.34091509499922,
+  "input_tokens": 2735,
+  "output_tokens": 4464,
+  "reasoning_tokens": 3310,
+  "finish_reason": "stop",
+  "cost_rub": 1.34994414129575,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n009",
+  "data_overview_sha256": "e505d4abe4bdef9e1cc6ac80e5b15a8e1c1953ece0eafcc320e8cd02b7061441",
+  "plan": "Level-adjusted seasonal index for one-week-ahead forecasting of weekly CA flu admissions.\n\nMechanism:\n- If lag_days > 28 (long-lag / seasonal gap):\n  1. Compute prior_target_date = target_end_date - 364 days (preserves day-of-week).\n  2. Find the observation closest to prior_target_date; if within 21 days, use it as py_target_val.\n  3. Define a prior-year window: all observations within [prior_target_date - 182d, prior_target_date + 182d].\n  4. Compute py_median = median of observations in that window.\n  5. Compute current_median = median of all observations in history.\n  6. If py_target_val > 0, py_median > 0, and window has >= 4 observations:\n       prediction = py_target_val * (current_median / py_median)\n     This level-ratio corrects for interannual intensity shifts.\n  7. Fallback: py_target_val if available, else current_median.\n\n- If lag_days <= 28 (short-lag):\n  Use the mean of the last min(4, n) observations as a simple recent-level baseline.\n\nApplicability:\n- Long-lag: Last observation is stale (e.g., spring data when target is in peak flu season).\n  The prior-year same-week provides the correct seasonal anchor; the level ratio adjusts\n  for overall intensity differences between the current and prior seasons.\n- Short-lag: Data is recent enough that a simple level estimate suffices.\n\nControl check trace (target_end_date=2024-11-16, last_obs=2024-04-27, lag_days=203):\n- prior_target_date = 2023-11-18, closest obs value = 360\n- Prior-year window [2023-05-19, 2024-05-19] contains ~52 observations from history\n- level_ratio = current_median / py_median (expected in [0.5, 2.0])\n- prediction = 360 * level_ratio, expected in [180, 720]",
+  "prompt_sha256": "51ba9a83ad6f1516083b76d9287817696a5c452142bede6efc6a3b893db7ef2c",
+  "response_sha256": "caa6616aa3f3ebc1baa44006a1b3f77a54e9448dc14dcbcbe2f0cd28acca6ec2",
+  "code_sha256": "b198633c2fc9eb93913b0ef44190d83f746a3ef1e72b3a675c6cfa0eeb7f33e0",
+  "direction": {
+    "direction_id": "n003-d001",
+    "hypothesis": "The raw prior-year same-week value assumes the current season has the same overall intensity as the prior year. Scaling it by the ratio of current overall median to prior-year overall median accounts for interannual level shifts, which should reduce error on the 7 long-lag origins where the last observation is 161-203 days stale and the raw prior-year value may be mis-scaled.",
+    "implementation_instructions": "1. Read ./input/task.json and ./input/history.csv. Sort by date. 2. Compute lag_days = (target_end_date - last_obs_date).days. 3. If lag_days > 28: (a) prior_target_date = target_end_date - timedelta(days=364). (b) Find observation closest to prior_target_date; call it py_target_val. If none within 21 days, fall to fallback. (c) Determine the prior-year window: all observations in history whose dates fall within [prior_target_date - 182 days, prior_target_date + 182 days]. Call their median py_median. (d) Compute current_median = median of all observations in history. (e) If py_target_val > 0 and py_median > 0 and len(prior-year window) >= 4: level_ratio = current_median / py_median; prediction = py_target_val * level_ratio. (f) Fallback (if prerequisites not met): prediction = py_target_val if available, else current_median. 4. If lag_days <= 28: prediction = mean of last 4 observations (simple recent-level baseline). 5. Clamp to max(0, prediction). Ensure finite; if not, use current_median. 6. Write to ./working/prediction.json.",
+    "rationale": "In the long_lag case, the last observation (2024-04-27, value 151) is from spring while the target (2024-11-16) is in peak flu season. The prior-year same-week (2023-11-18, value 360) is the right seasonal anchor, but if the 2024 season is milder or more intense overall, the raw 360 will be biased. A level adjustment using the ratio of current to prior-year medians corrects this.",
+    "title": "Level-adjusted seasonal index for long-lag",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2023-11-18",
+        "2023-04-29"
+      ],
+      "expected": "Method enters the lag_days>28 branch, finds prior-year target at 2023-11-18 (value 360), computes a level_ratio from current and prior-year medians, and produces a forecast within the range [0.5*360, 2*360] = [180, 720]."
+    }
+  },
+  "direction_sha256": "f0066d06cb11629007f215e3ccaac1e5931c9fb39547fa317733b7fe845419d7",
+  "planning_parent_id": "n003",
+  "planning_sha256": "3ffeb5cfeea4e1cd930d1868204fc9e0224c8a17fae5b6b4f8cdc73fc274c385"
+}

@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "routerai",
+  "reasoning_api": "object",
+  "model": "qwen/qwen3.8-27b",
+  "response_model": "qwen/qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 22.630488918000083,
+  "input_tokens": 2452,
+  "output_tokens": 2073,
+  "reasoning_tokens": 1358,
+  "finish_reason": "stop",
+  "cost_rub": 0.6809400136825,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n004",
+  "data_overview_sha256": "e505d4abe4bdef9e1cc6ac80e5b15a8e1c1953ece0eafcc320e8cd02b7061441",
+  "plan": "Regime-aware forecast for weekly CA influenza hospital admissions.\n\nMechanism:\n- Compute gap_days = (target_end_date - last_observation_date).days\n- If gap_days <= 28: use persistence (last observation's admissions value)\n- If gap_days > 28: use prior-year same-week analogue (target_end_date - 364 days),\n  finding the nearest observation within 7 days (ties broken toward later date).\n  Fallback chain: median within 28 days of candidate, overall median, 0.\n\nApplicability: For short-lag origins (gap <= 28 days), the most recent observation\nis the strongest signal since it reflects current epidemic dynamics. For long-lag\norigins (gap > 28 days), recent data is stale and the prior-year same-week value\nprovides a seasonally relevant baseline.\n\nNo material deviation from the planner direction.",
+  "prompt_sha256": "20810f0df03d7223259a156df0d59055f2527d197571029cf118cfa79ac9421a",
+  "response_sha256": "b4ff9c5d72cfeae7ac550c68a2812e77c75efb266b7358ebb1f7e231017fa169",
+  "code_sha256": "8800a083ec159cdeaf182f675e5d42aa3ca4c9c825f5bddad9520987750a734b",
+  "direction": {
+    "direction_id": "n001-d000",
+    "hypothesis": "The parent applies the prior-year analogue to all 35 origins, but 28 have only a 14-day gap where the last observation is the strongest signal. Switching to persistence (last observation) when gap ≤ 28 days should recover the baseline's advantage on those origins while retaining the seasonal benefit on the 7 long-lag origins. Expected MAE improvement primarily from the 28 short-lag origins.",
+    "implementation_instructions": "1. Read ./input/task.json for target_end_date and ./input/history.csv (parse dates, sort ascending). 2. Compute gap_days = (target_end_date - last_observation_date).days. 3. If gap_days <= 28: prediction = float(last_observation_admissions). 4. If gap_days > 28: compute cand = target_end_date - 364 days; find observation nearest to cand within 7 days (ties broken toward later date); prediction = that observation's admissions. 5. Fallback chain for step 4: if no obs within 7 days, use median of obs within 28 days of cand; if none, use overall median; if history empty, prediction = 0. 6. Clamp: if prediction is not finite or < 0, set to 0. 7. Write {\"prediction\": prediction} to ./working/prediction.json.",
+    "rationale": "The persistence baseline (n000) achieved MAE 525.77 while the parent (n001) achieved 896.86. Since 28 of 35 origins have a 14-day lag, the parent's prior-year value is systematically worse than the last observation on the majority of origins, dragging up the overall MAE.",
+    "title": "Regime-aware: persistence for short-lag, prior-year for long-lag",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2024-11-02",
+        "2024-10-26"
+      ],
+      "expected": "Gap from last obs (2024-11-09) to target (2024-11-23) is 14 days ≤ 28, so the branch selects persistence: prediction equals 142.0 (the admissions value on 2024-11-09)."
+    }
+  },
+  "direction_sha256": "35f88676a6b349bbcbe6c598b32fa35977361d7bbf47b19955d409ad7ee5d4e7",
+  "planning_parent_id": "n001",
+  "planning_sha256": "e57a8e09060f257823e290ebf7c2e94c65446b0d98511c50ea9db0e044eca58e"
+}

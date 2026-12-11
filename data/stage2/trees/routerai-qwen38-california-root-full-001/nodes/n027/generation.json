@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "routerai",
+  "reasoning_api": "object",
+  "model": "qwen/qwen3.8-27b",
+  "response_model": "qwen/qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 36.84069112299949,
+  "input_tokens": 2905,
+  "output_tokens": 3807,
+  "reasoning_tokens": 2695,
+  "finish_reason": "stop",
+  "cost_rub": 1.17744543534475,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n027",
+  "data_overview_sha256": "e505d4abe4bdef9e1cc6ac80e5b15a8e1c1953ece0eafcc320e8cd02b7061441",
+  "plan": "Seasonal ratio scaling for short-lag origins.\n\nMechanism:\n1. Read history.csv and task.json.\n2. Compute gap_days = (target_end_date - last_obs_date).days.\n3. If gap_days <= 28 (short-lag):\n   a. target_cand = target_end_date - 364 days\n   b. Find observation in history nearest to target_cand → prior_target_val\n   c. recent_cand = last_obs_date - 364 days\n   d. Find observation nearest to recent_cand → prior_recent_val\n   e. If prior_recent_val > 0: ratio = prior_target_val / prior_recent_val\n      prediction = last_obs * ratio\n   f. Fallback (prior_recent_val == 0): prediction = last_obs (persistence)\n4. If gap_days > 28 (long-lag):\n   a. Use ±14-day prior-year window mean around target_end_date - 364\n   b. Fallback: ±28-day window mean\n   c. Fallback: overall median\n   d. Fallback for empty history: 0\n5. Clamp to [0, inf). Write to ./working/prediction.json.\n\nApplicability:\n- Short-lag origins: The ratio captures intra-seasonal trajectory (ramp-up or\n  decay) that persistence misses. When the season is growing or declining,\n  scaling the last observation by the prior-year ratio projects the expected\n  level at the target date.\n- Long-lag origins: Recent data is stale; rely on prior-year seasonal signal\n  via window mean.\n\nCheck trace:\n- target_end_date = 2024-11-23, last_obs_date = 2024-11-09, gap = 14 days\n- target_cand = 2023-11-24, nearest obs = 2023-11-25 (459)\n- recent_cand = 2023-11-09, nearest obs = 2023-11-11 (231)\n- ratio = 459/231 ≈ 1.987, prediction = 142 * 1.987 ≈ 282.1",
+  "prompt_sha256": "6ed0eeff77d4bcc29c817d2392d97344cec3577f545185a2f33831f9e393e6a3",
+  "response_sha256": "721611b37582feac8ad9554d4858c83de220e0fb3cb18a978b61ea1d8af045fc",
+  "code_sha256": "9d3bade081f7412a86f5b2a2eda23eb06af07bea5c908fd758bd3185b79bd4c2",
+  "direction": {
+    "direction_id": "n012-d001",
+    "hypothesis": "The ratio of the prior-year target-week value to the prior-year recent-week value captures the intra-seasonal trajectory (ramp-up or decay). Scaling the last observation by this ratio should improve MAE when the season is changing direction, which persistence misses entirely. Expected benefit on short-lag origins where the season is in a growth or decline phase.",
+    "implementation_instructions": "Read history.csv and task.json. Compute gap_days. If gap_days <= 28: (1) Compute target_cand = target_end_date - 364 days; find the observation in history nearest to target_cand (by absolute date difference) → prior_target_val. (2) Compute recent_cand = last_obs_date - 364 days; find the observation nearest to recent_cand → prior_recent_val. (3) If prior_target_val and prior_recent_val both exist and prior_recent_val > 0: ratio = prior_target_val / prior_recent_val; prediction = last_obs * ratio. (4) Fallback: if either prior-year observation is missing or prior_recent_val == 0, use persistence (last_obs). If gap_days > 28: use ±14-day prior-year window mean around target_end_date - 364; fallback ±28; fallback overall median. Fallback for empty history: 0. Clamp to [0, inf). Write to ./working/prediction.json.",
+    "rationale": "In the short_lag fixed input, prior-year values at the target period (2023-11-25: 459) and recent period (2023-11-11: 231) show a ~2× increase over two weeks, indicating a steep seasonal ramp. Persistence at 142 ignores this trajectory; ratio scaling would project ~282, better matching the expected seasonal level at the target date.",
+    "title": "Seasonal ratio scaling for short-lag",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2023-11-25",
+        "2023-11-11"
+      ],
+      "expected": "target_cand = 2023-11-24, nearest obs is 2023-11-25 (459); recent_cand = 2023-11-09, nearest obs is 2023-11-11 (231); ratio = 459/231 ≈ 1.99; prediction = 142 × 1.99 ≈ 282, which is greater than the persistence value 142."
+    }
+  },
+  "direction_sha256": "50e50b9ec7bd2b7556c4a1a0b4db29a0a0aa78b6538372ae1b9b404d1e144990",
+  "planning_parent_id": "n012",
+  "planning_sha256": "2974116d49bd4fc7c2590ed92a35014053cce92f67e2565d01f8f68d0ee2ecb5"
+}

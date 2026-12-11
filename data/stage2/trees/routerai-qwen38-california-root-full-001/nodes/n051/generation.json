@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "routerai",
+  "reasoning_api": "object",
+  "model": "qwen/qwen3.8-27b",
+  "response_model": "qwen/qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 68.90402661100052,
+  "input_tokens": 2904,
+  "output_tokens": 5046,
+  "reasoning_tokens": 3740,
+  "finish_reason": "stop",
+  "cost_rub": 1.517366665815,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n051",
+  "data_overview_sha256": "e505d4abe4bdef9e1cc6ac80e5b15a8e1c1953ece0eafcc320e8cd02b7061441",
+  "plan": "Long-lag: nearest prior-year observation with damped YoY adjustment for weekly CA influenza hospital admissions.\n\nMechanism:\n- Compute gap_days = (target_end_date - last_observation_date).days\n- If gap_days <= 28: linear trend extrapolation (retained from parent).\n  Take last min(6, len(df)) rows, fit linear regression, extrapolate to target_end_date.\n- If gap_days > 28 (long-lag branch):\n  1. cand1 = target_end_date - 364 days. Find the single observation with date closest to cand1.\n     Let v1 = its admissions value.\n  2. cand2 = target_end_date - 728 days. Find the single observation closest to cand2.\n     If found within 60 days and v2 > 0, compute ratio = v1 / v2;\n     damped_ratio = 1.0 + 0.3 * (ratio - 1.0); prediction = v1 * damped_ratio.\n     If cand2 not found within 60 days or v2 == 0, prediction = v1.\n  3. If no observation within 60 days of cand1, fall back to median of all observations\n     within +/-28d of cand1; if still none, overall median.\n- Clamp to max(0, prediction). Ensure finite.\n\nApplicability: For long-lag origins (gap > 28 days), the single nearest prior-year observation\nis more precisely seasonally aligned than a window median, which can mix observations from\ndifferent phases of the seasonal curve. The damped YoY ratio captures whether flu intensity\nis trending up or down year-over-year, improving the baseline when a two-year anchor exists.\n\nDeviation from direction: The short-lag branch (gap <= 28) retains the parent's linear trend\nextrapolation rather than the direction's simpler persistence, as the parent's mechanism is\nalready validated across all 35 origins and provides better signal during rising/falling phases.",
+  "prompt_sha256": "28ca94ec130a9bfa8ca4a9bc3d1d4597b75dfb41ece20d8e2e4c1cc052e3e977",
+  "response_sha256": "275ac433d3f0fa49d651b47463f59c67afd56353d2a5a9af4a933e70798dea78",
+  "code_sha256": "7e89af18ce9500bdf5ff9b6ab9a37056b6a9647c1148a6515ee8c8460788e5b5",
+  "direction": {
+    "direction_id": "n024-d001",
+    "hypothesis": "For long-lag origins (gap 161-203d), the single observation nearest to target_end_date - 364d is more precisely seasonally aligned than the median of a ±14d window, which can mix observations from different phases of the seasonal curve. Additionally, if a second prior-year anchor (target_end_date - 728d) is available, a damped year-over-year ratio can capture whether flu intensity is trending up or down, improving the baseline.",
+    "implementation_instructions": "Read task.json and history.csv. Compute gap_days. If gap_days <= 28: prediction = last_obs_val (persistence). If gap_days > 28: (1) cand1 = target_end_date - 364d; find the single observation with date closest to cand1 (min absolute day difference). Let v1 = its admissions value. (2) cand2 = target_end_date - 728d; find the single observation closest to cand2. If found and v2 > 0, compute ratio = v1 / v2; damped_ratio = 1.0 + 0.3 * (ratio - 1.0); prediction = v1 * damped_ratio. If cand2 not found or v2 == 0, prediction = v1. (3) If no observation within 60 days of cand1, fall back to median of all observations within ±28d of cand1; if still none, overall median. Clamp to max(0, prediction). Ensure finite.",
+    "rationale": "The parent's long-lag branch uses median of ±14d around the prior-year candidate. For the long_lag fixed input, the two calendar rows are 2023-11-18 (360, 7 days from candidate 2023-11-16) and 2023-04-29 (26, far away). The median of the ±14d window would be 360 (single point). Using the single nearest observation gives the same value here but is more robust when the window captures multiple points from different seasonal phases across other origins.",
+    "title": "Long-lag: nearest prior-year observation with damped YoY adjustment",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2024-04-20",
+        "2024-04-13"
+      ],
+      "expected": "gap_days = 203 > 28 so long-lag branch is taken. cand1 = 2023-11-16; nearest prior-year observation is 2023-11-18 with value 360 (v1=360). The prediction should be 360.0 or a small damped adjustment thereof if a 728d anchor exists in the 83-row history."
+    }
+  },
+  "direction_sha256": "a73c451d52d153b4ee4acb6280c4d78f11eb46a7f5ea93a4f72d1fd0ad580095",
+  "planning_parent_id": "n024",
+  "planning_sha256": "a5a99759657f4a8a6c304bf929e0a04bf3bdb8020063a15eae899aec6eb611f9"
+}
