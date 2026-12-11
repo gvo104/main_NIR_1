@@ -229,9 +229,9 @@ def validate_tree(tree_dir: str | Path, *, repo_root: str | Path | None = None) 
             raise TreeValidationError("schema v3 reasoning effort is missing")
     limits = tree.get("limits", {})
     location = tree.get("task", {}).get("location", "US")
-    if location not in ("US", "06"):
+    if location not in ("US", "06", "36"):
         raise TreeValidationError("unsupported tree location")
-    if location == "06":
+    if location != "US":
         from nir_stage1.prepare import DATA_PATH, load_verified_dataset
 
         data_path = DATA_PATH.parent / location / DATA_PATH.name

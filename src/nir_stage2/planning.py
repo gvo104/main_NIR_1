@@ -539,7 +539,9 @@ def _expert_entry(protocol, stagnation, history, *, manual=False):
             "temperature": expert.temperature if expert.send_temperature else None,
             "reasoning_effort": expert.reasoning_effort,
         }
-        model = expert.routed_model
+        model = (
+            expert.routed_model if protocol["provider"] == "routerai" else expert.model
+        )
     entry = {
         "directory": f"attempts/{len(history) + 1:04d}",
         "role": role,
@@ -998,9 +1000,14 @@ def validate_planning_tree(directory: Path, tree: dict):
         raise ValueError("planner template checksum mismatch")
     revision = tree["prompt"].get("revision", "current")
     if "expert" in metadata:
-        if revision != ROOT_ANALYSIS_REVISION or metadata["provider"] != "routerai":
+        if revision != ROOT_ANALYSIS_REVISION or metadata["provider"] not in (
+            "routerai",
+            "litellm",
+        ):
             raise ValueError("unexpected expert-planner settings")
-        ExpertPlannerSettings(**metadata["expert"])
+        expert = ExpertPlannerSettings(**metadata["expert"])
+        if (metadata["provider"] == "routerai") != (expert.endpoint is not None):
+            raise ValueError("expert endpoint does not match provider")
     check_planner_instruction(
         (directory / "planner_template.md").read_text(encoding="utf-8"), revision
     )

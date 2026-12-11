@@ -121,9 +121,11 @@ def build_data_overview(
 
 
 def task_contract(overview):
-    if overview.get("location", "US") == "06":
+    names = {"06": "California", "36": "New York"}
+    location = overview.get("location", "US")
+    if location in names:
         return TASK_CONTRACT.replace(
-            "weekly US influenza", "weekly California influenza"
+            "weekly US influenza", f"weekly {names[location]} influenza"
         )
     return TASK_CONTRACT
 

@@ -18,6 +18,7 @@ FILTERED_SHA256 = "b84c1ec21a1632e18ab0ee381027a0ffa0955afb73ca0357bcb0aaca627a1
 REGION_SHA256 = {
     "US": FILTERED_SHA256,
     "06": "ff2430f72f7b9fe783a7829ad085ead65c74891465eeb51854ebc2b176fdfde7",
+    "36": "24bfe9a2f6cc14e5d70c8973d36973cc34493a40e547954b9a5a0b39d0134057",
 }
 SOURCE_URL = (
     "https://raw.githubusercontent.com/cdcepi/FluSight-forecast-hub/"
@@ -159,7 +160,7 @@ def main() -> None:
     import argparse
 
     parser = argparse.ArgumentParser()
-    parser.add_argument("--location", choices=("US", "06"), default="US")
+    parser.add_argument("--location", choices=tuple(REGION_SHA256), default="US")
     args = parser.parse_args()
     data_dir = DATA_DIR if args.location == "US" else DATA_DIR / args.location
     request = Request(SOURCE_URL, headers={"User-Agent": "nir-stage1-data-prep"})

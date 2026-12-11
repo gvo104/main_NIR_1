@@ -821,6 +821,73 @@ def test_california_tree_resume_and_freeze(tmp_path):
     assert load_tree(freeze_tree(directory, destination_root=tmp_path / "frozen"))
 
 
+def test_new_york_litellm_expert_fallback_and_resume(tmp_path):
+    from nir_stage1.prepare import DATA_PATH, load_verified_dataset
+    from nir_stage2.pipeline import _baseline_mae
+    from nir_stage2.prompts import build_data_overview
+
+    dataset = load_verified_dataset(DATA_PATH.parent / "36" / DATA_PATH.name)
+    cases = build_data_overview(dataset, include_control_cases=True)[CONTROL_CASES]
+    allowed_date = cases["short_lag"]["recent_rows"][-1]["date"]
+
+    class NewYorkClient(ExpertClient):
+        def create(self, **kwargs):
+            result = super().create(**kwargs)
+            prompt = kwargs["messages"][0]["content"]
+            if (
+                prompt.startswith("# Planning contract")
+                and result.choices[0].message.content
+            ):
+                payload = json.loads(result.choices[0].message.content)
+                for direction in payload["directions"]:
+                    direction["check"]["observation_dates"] = [allowed_date]
+                result.choices[0].message.content = json.dumps(payload)
+            return result
+
+    class NewYorkEvaluator(Evaluator):
+        def __call__(self, program, dataset, **kwargs):
+            report, path = super().__call__(program, dataset, **kwargs)
+            if program.parent.name == "n000":
+                report["mae"] = _baseline_mae(cfg)
+            if program.parent.name == "n001":
+                for fold in report["folds"]:
+                    fold["prediction"] = 0.0
+            return report, path
+
+    env = tmp_path / ".env"
+    env.write_text(
+        "lite_llm_token=fixture-private-key\nserver_address=https://fixture.invalid/v1\n"
+    )
+    cfg = load_stage2_config(
+        env_file=env,
+        settings_file=ROOT
+        / "config/stage2/prompt-root-analysis-new-york-litellm-pilot.toml",
+        repo_root=tmp_path,
+    )
+    cfg = replace(cfg, llm_workers=1, docker_workers=1)
+    client = NewYorkClient(lambda number, _: ("stop", "") if number == 1 else None)
+    tree, directory = build(
+        tmp_path, cfg=cfg, client=client, evaluator=NewYorkEvaluator()
+    )
+    assert tree["task"]["location"] == "36"
+    assert tree["readiness"]["baseline_mae"] == pytest.approx(370.45714285714286)
+    assert "New York influenza" in client.plans[0]["messages"][0]["content"]
+    assert client.plans[0]["model"] == client.plans[1]["model"] == "qwen3.8-27b"
+    assert client.plans[0]["reasoning_effort"] == "low"
+    assert client.plans[1]["reasoning_effort"] == "high"
+    assert client.plans[1]["max_tokens"] == 16384
+    stagnation = read_json(directory / "nodes/n001/planning/plan.json")
+    assert stagnation["attempts"][0]["trigger"] == "stagnation"
+    assert stagnation["attempts"][0]["request"]["model"] == "qwen3.8-27b"
+    assert stagnation["attempts"][0]["request"]["reasoning_effort"] == "high"
+    assert tree["resources"]["total"]["cost_rub"] is None
+    assert tree["resources"]["total"]["cost_rub_coverage"] == 0
+    count = len(client.calls)
+    build(tmp_path, cfg=cfg, client=client, evaluator=NewYorkEvaluator())
+    assert len(client.calls) == count
+    assert load_tree(freeze_tree(directory, destination_root=tmp_path / "frozen"))
+
+
 @pytest.mark.parametrize(
     ("failures", "triggers"),
     [
