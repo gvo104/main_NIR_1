@@ -874,12 +874,13 @@ def test_new_york_litellm_expert_fallback_and_resume(tmp_path):
     assert "New York influenza" in client.plans[0]["messages"][0]["content"]
     assert client.plans[0]["model"] == client.plans[1]["model"] == "qwen3.8-27b"
     assert client.plans[0]["reasoning_effort"] == "low"
-    assert client.plans[1]["reasoning_effort"] == "high"
-    assert client.plans[1]["max_tokens"] == 16384
+    assert client.plans[0]["max_tokens"] == 16384
+    assert client.plans[1]["reasoning_effort"] == "xhigh"
+    assert client.plans[1]["max_tokens"] == 32768
     stagnation = read_json(directory / "nodes/n001/planning/plan.json")
     assert stagnation["attempts"][0]["trigger"] == "stagnation"
     assert stagnation["attempts"][0]["request"]["model"] == "qwen3.8-27b"
-    assert stagnation["attempts"][0]["request"]["reasoning_effort"] == "high"
+    assert stagnation["attempts"][0]["request"]["reasoning_effort"] == "xhigh"
     assert tree["resources"]["total"]["cost_rub"] is None
     assert tree["resources"]["total"]["cost_rub_coverage"] == 0
     count = len(client.calls)
