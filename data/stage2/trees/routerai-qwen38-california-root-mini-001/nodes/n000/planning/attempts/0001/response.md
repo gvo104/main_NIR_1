@@ -1,0 +1,38 @@
+{
+  "data_analysis": "Observed: strong annual seasonality with winter peaks (2022-23:~3160, 2023-24:~1810) and summer troughs (~20-50). Two distinct lag regimes: 28 origins at 14-day lag (recent data available) and 7 at 161-203 days (spring data, forecasting into next winter). Short-lag recent rows show rising fall trend (30→142). Long-lag ends in spring (151) far from winter target. Assumptions to test: (1) annual analogue reliability—2023-11-25=459 vs 2023-11-18=360 suggest moderate year-over-year similarity; (2) recent persistence validity—last value 142 may under-predict winter peak; (3) seasonal shape consistency—spring tail values similar across years (151 vs 156) but peaks differ 75%, so amplitude scaling is non-uniform. The 14-day lag dominates scoring (28/35 origins).",
+  "directions": [
+    {
+      "title": "Annual Analogue (same week last year)",
+      "hypothesis": "Primary signal: value at same calendar position in prior flu season. Expected effect: captures seasonal timing and magnitude; most reliable when target is in a season well-represented in history. Best in both lag regimes, especially long_lag where recent data is from a different season.",
+      "rationale": "In short_lag, 2023-11-25=459 is 2 days from target 2024-11-23; in long_lag, 2023-11-18=360 is 2 days from target 2024-11-16. Both calendar_rows confirm close calendar matches exist in history.",
+      "implementation_instructions": "Step 1: Parse target_end_date from task.json. Step 2: Compute target_date_last_year = target_end_date - 364 days (52 weeks). Step 3: Find the row in history.csv whose date is closest to target_date_last_year (min |date_diff|). Step 4: If min |date_diff| <= 21 days, forecast = that row's admissions. Step 5 (fallback): if no row within 21 days, take the mean of all rows within 42 days of target_date_last_year. Step 6 (final fallback): if history does not extend back 364 days, find the closest observation to the same ISO week number in the earliest available year and use that value. Calendar alignment: all comparisons use actual calendar dates from history.csv, never row offsets. The forecast is a single scalar written to prediction.json. Deterministic: no randomness. Runtime < 1s.",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": ["2023-11-25", "2024-11-09"],
+        "expected": "Target 2024-11-23 minus 364d = 2023-11-25. History contains 2023-11-25 with admissions=459. |date_diff|=0 days ≤ 21, so forecast=459. Verify: 459 is finite, nonnegative. The last recent observation 2024-11-09=142 confirms we are in the rising phase, consistent with a November winter value in the hundreds."
+      }
+    },
+    {
+      "title": "Recent Persistence (last observation)",
+      "hypothesis": "Primary signal: the most recent observed admission count. Expected effect: captures current level and short-term momentum. Best in short_lag (14-day gap, data is fresh and in-season). In long_lag the last value is from spring and under-represents winter, so this model will be biased low but remains a valid nonnegative baseline.",
+      "rationale": "In short_lag, the last 6 weeks show 30,30,70,130,89,142—a clear rising trend into flu season. The last value 142 reflects the current trajectory. In long_lag, the last value 151 (2024-04-27) is a spring tail value, far below winter levels.",
+      "implementation_instructions": "Step 1: Read history.csv, sort by date ascending. Step 2: Take the last row's admissions value as the forecast. Step 3: If the last row's date is more than 60 days before target_end_date (long_lag regime), the forecast is still the last value but note it is a spring baseline. No additional adjustment is made (keep model simple and interpretable). Fallback: if history has only 1 row, use that row's value. If history is empty (should not occur per task spec), output 0. Calendar alignment: no calendar computation needed beyond reading the last row. The model is agnostic to target_end_date except for the 60-day diagnostic. Deterministic, O(n) in history length, runtime < 1s.",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": ["2024-11-09", "2024-11-02"],
+        "expected": "Last row is 2024-11-09 with admissions=142. Forecast=142. Verify: 142 is finite, nonnegative. The previous row 2024-11-02=89 confirms the series is in the data (not a typo). The 14-day gap from 2024-11-09 to target 2024-11-23 means this is a one-week-ahead forecast using the freshest available data. In long_lag, the same logic yields 151 (from 2024-04-27), which is a spring value and will under-predict the November target."
+      }
+    },
+    {
+      "title": "Seasonal Shape Scaling (amplitude ratio)",
+      "hypothesis": "Primary signal: the ratio of the current season's observed magnitude to the prior season at the same calendar positions, applied to scale the prior season's value at the target week. Expected effect: corrects for year-to-year amplitude changes while preserving seasonal timing. Best in long_lag where the annual analogue alone may be biased if season intensity shifts. Also useful in short_lag as a cross-check.",
+      "rationale": "Spring tail values are similar across years (2024-04-27=151 vs 2023-04-29=26 in long_lag calendar_rows shows 26, but full history shows 2023-04-29=26 and 2024-04-27=151—wait, the calendar_rows for long_lag shows 2023-04-29=26 which is the summer trough, not spring tail). The 2023-24 peak (~1810) vs 2022-23 peak (~3160) shows ~57% amplitude ratio at peak, but spring values are similar, indicating non-uniform scaling. The ratio approach uses overlapping observed periods to estimate a local scaling factor.",
+      "implementation_instructions": "Step 1: Identify the two most recent flu seasons in history (season = Sep 1 through May 31 of the following year). Step 2: For the target week, find its position within the season (day-of-season). Step 3: Find the corresponding week in the prior season (same day-of-season, prior year). Call this value V_prior. Step 4: Compute the amplitude ratio R = mean of (current_season_value / prior_season_value) over all weeks where both seasons have observed data AND both values are > 0. Use only weeks within ±6 weeks of the target's day-of-season for a local ratio. Step 5: Forecast = V_prior * R. Fallback: if fewer than 3 overlapping weeks exist, use R=1.0 (reduces to annual analogue). If no prior season data exists, fall back to the last observed value. Calendar alignment: all dates are calendar dates; season boundaries are fixed (Sep 1 – May 31). The ratio is computed from observed data only, no future information. Deterministic, runtime < 1s.",
+      "check": {
+        "case_id": "long_lag",
+        "observation_dates": ["2023-11-18", "2024-04-27", "2023-04-29"],
+        "expected": "Target 2024-11-16 is in 2024-25 season. Prior season value at same position: 2023-11-18=360. Overlapping spring weeks: 2024-04-27=151 vs 2023-04-29=26 (from calendar_rows). But 26 is summer trough, not spring tail—need to check full history: 2023-04-29=26 is indeed in history. The ratio 151/26≈5.8 is an outlier. Using ±6 weeks around target's day-of-season (Nov 16 ≈ day 76 of Sep1 season), the overlapping weeks in November 2023 vs November 2024 (not yet observed in long_lag) are unavailable. Fallback triggers: R=1.0, forecast=360. Verify: 360 is finite, nonnegative, matches annual analogue."
+      }
+    }
+  ]
+}

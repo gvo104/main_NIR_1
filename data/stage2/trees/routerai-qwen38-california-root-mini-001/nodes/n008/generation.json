@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "routerai",
+  "reasoning_api": "object",
+  "model": "qwen/qwen3.8-27b",
+  "response_model": "qwen/qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 48.748882115000015,
+  "input_tokens": 2529,
+  "output_tokens": 3165,
+  "reasoning_tokens": 2160,
+  "finish_reason": "stop",
+  "cost_rub": 0.98409322729575,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n008",
+  "data_overview_sha256": "e505d4abe4bdef9e1cc6ac80e5b15a8e1c1953ece0eafcc320e8cd02b7061441",
+  "plan": "Seasonal Naive with Lag-Adaptive Persistence Blend for weekly California influenza hospital admissions.\n\nMechanism:\n1. Compute the seasonal target date as target_end_date minus 364 days (one calendar year, 52 weeks).\n2. Find the closest historical observation to the seasonal target date.\n   - If within 14 days, use that observation's value directly.\n   - If within 21 days (but >14), use the median of all observations in that 21-day window.\n   - If no observations within 21 days, use the median of all observations in the same\n     calendar month as target_end_date from any year in history.\n   - If still no rows, fall back to the last observed value.\n3. Blend with the last observed value using a lag-adaptive weight:\n   - lag_days <= 21: w_recent = 0.7\n   - 21 < lag_days <= 60: w_recent = 0.3\n   - lag_days > 60: w_recent = 0.0\n4. forecast = w_recent * last_obs_value + (1 - w_recent) * seasonal_value\n5. Clamp to nonnegative; if not finite, fall back to last_obs_value.\n\nApplicability: Best for long-lag origins (161-203 days) where the same week last year\nprovides a direct and accurate predictor without unreliable trend extrapolation, and for\nshort-lag origins where blending captures both the seasonal baseline and any year-specific\ndeviation.\n\nNo material deviation from the planned mechanism.",
+  "prompt_sha256": "e6e8db2a9735f73a652182a562bb3e8a03b61fa6afbd46fb6782f409b723c2a1",
+  "response_sha256": "a323ba1163aa107bcbfe0fe32afbce2f982b0ef2f08bce71dc94d751a1631e6b",
+  "code_sha256": "79b8caffc0dc1a2cbb3eb03cd8a49d29f97fefaf2757e201c34a1dece9510539",
+  "direction": {
+    "direction_id": "n003-d000",
+    "hypothesis": "Flu admissions repeat annually with strong seasonality. For long-lag origins (161-203 days), the same calendar week last year is a direct and accurate predictor, while the parent's 6-week trend extrapolation over 23-29 weeks is unreliable. For short-lag origins (14 days), blending the seasonal value with the last observation captures both the seasonal baseline and any year-specific deviation. Expected MAE reduction primarily from the 7 long-lag origins where the parent is most damaged.",
+    "implementation_instructions": "1. Read ./input/task.json for target_end_date; read ./input/history.csv, parse dates, sort by date. 2. Compute last_obs_date = df['date'].iloc[-1]; lag_days = (target_end_date - last_obs_date).days. 3. Compute seasonal_target_date = target_end_date - pd.Timedelta(days=364). Find the row in df whose date is closest to seasonal_target_date (min absolute difference). If that difference is <= 14 days, set seasonal_value = that row's admissions. Otherwise, take all rows within 21 days of seasonal_target_date and set seasonal_value = their median. If no rows exist within 21 days, set seasonal_value = median of all observations in the same calendar month as target_end_date from any year in history. If still no rows, set seasonal_value = last_obs_value (fallback). 4. Compute blend weight w_recent: if lag_days <= 21, w_recent = 0.7; elif lag_days <= 60, w_recent = 0.3; else w_recent = 0.0. 5. forecast = w_recent * last_obs_value + (1 - w_recent) * seasonal_value. 6. Clamp: forecast = max(0.0, forecast). If not finite, forecast = max(0.0, last_obs_value). 7. Write {'prediction': float(forecast)} to ./working/prediction.json.",
+    "rationale": "In the long_lag case, the last observation (2024-04-27) is 151 admissions and the target is 2024-11-16. The same week last year (2023-11-18) had 360 admissions. The parent's linear trend extrapolates from a spring level over ~29 weeks, which cannot reach the correct autumn magnitude. The seasonal value is directly observable in history and requires no extrapolation.",
+    "title": "Seasonal Naive with Lag-Adaptive Persistence Blend",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2023-11-18",
+        "2024-04-27"
+      ],
+      "expected": "lag_days=203 so w_recent=0, forecast equals seasonal_value=360 (the 2023-11-18 observation, within 2 days of target-364=2023-11-18). Output should be 360.0."
+    }
+  },
+  "direction_sha256": "f67de79b917e0f9a8645bafcd1e1defdd019c6d27a69fb9983e54116a28c9a09",
+  "planning_parent_id": "n003",
+  "planning_sha256": "b5c14695e8df61e7fe12350a590c804b26da89e393eb8579b77fe22b8085c305"
+}
