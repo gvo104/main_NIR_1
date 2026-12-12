@@ -12,6 +12,8 @@ from nir_stage2.resources import resource_groups
 
 
 def boundary_pressure(policy: Policy, state: SearchState) -> dict[str, float]:
+    if not getattr(policy, "supports_pressure", True):
+        return None
     probabilities = policy.probabilities(state, state.nodes)
     return {
         "depth": sum(
@@ -68,6 +70,7 @@ def simulate(
             source.branch_factor,
             source.max_depth,
             root_branch_factor=source.root_branch_factor,
+            budget=budget,
         )
         if not state.eligible:
             break

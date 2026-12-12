@@ -19,7 +19,7 @@ from .comparison import code_provenance, trajectory_seed
 from .config import ROOT, ComparisonConfig, load_config
 from .metrics import budget_metrics, summarize
 from .policies import DETERMINISTIC_POLICIES, make_policy
-from .reporting import write_csv, write_json
+from .reporting import pressure, write_csv, write_json
 from .simulator import simulate
 from .tree_source import check_compatible, load_tree
 
@@ -55,7 +55,11 @@ def aggregate_orders(summaries: list[dict]) -> list[dict]:
                 "mae_p90": percentile(maes, 0.9),
                 "mae_max": max(maes),
                 **{
-                    name: statistics.mean(row[name] for row in rows)
+                    name: (
+                        statistics.mean(row[name] for row in rows)
+                        if all(row[name] is not None for row in rows)
+                        else None
+                    )
                     for name in (
                         "oracle_gap_mean",
                         "beats_baseline_mean",
@@ -119,7 +123,7 @@ def write_sensitivity_report(
     ]
     for row in rows:
         lines.append(
-            f"| {row['mode']} | {row['policy']} | {row['budget']} | {row['mae_mean']:.2f} | {row['mae_min']:.2f}–{row['mae_max']:.2f} | {row['found_optimum_mean']:.2%} | {row['depth_pressure_mean']:.2%} | {row['width_pressure_mean']:.2%} |"
+            f"| {row['mode']} | {row['policy']} | {row['budget']} | {row['mae_mean']:.2f} | {row['mae_min']:.2f}–{row['mae_max']:.2f} | {row['found_optimum_mean']:.2%} | {pressure(row['depth_pressure_mean'])} | {pressure(row['width_pressure_mean'])} |"
         )
     lines.extend(
         [
@@ -251,63 +255,83 @@ def run_sensitivity(
                         )
                         for seed in seeds:
                             derived = trajectory_seed(tree.tree_id, name, seed)
-                            result = simulate(
-                                source,
-                                make_policy(
-                                    name, epsilon=config.epsilon, c_puct=config.c_puct
-                                ),
-                                budget=max(config.budgets),
-                                rng=Random(derived),
-                            )
-                            identity = {
-                                "tree_id": tree.tree_id,
-                                "order_id": order_id,
-                                "mode": mode,
-                                "order_seed": order_seed,
-                                "policy": name,
-                                "seed": seed,
-                            }
-                            compact_events = [
-                                {
-                                    k: v
-                                    for k, v in e.items()
-                                    if k not in {"visits", "revealed_children"}
-                                }
-                                for e in result["events"]
-                            ]
-                            trajectories.write(
-                                (
-                                    json.dumps(
-                                        {
-                                            **identity,
-                                            "derived_seed": derived,
-                                            **result,
-                                            "events": compact_events,
-                                        },
-                                        allow_nan=False,
-                                        separators=(",", ":"),
-                                    )
-                                    + "\n"
-                                ).encode()
-                            )
-                            count += 1
-                            for budget in config.budgets:
-                                row = {
-                                    **identity,
-                                    **budget_metrics(
-                                        result,
-                                        budget,
-                                        baseline_mae=source.nodes[source.root_id].mae,
-                                        oracle_mae=source.oracle_mae,
+                            for run_budget in (
+                                config.budgets
+                                if name == "bg_mcts"
+                                else (max(config.budgets),)
+                            ):
+                                result = simulate(
+                                    source,
+                                    make_policy(
+                                        name,
+                                        epsilon=config.epsilon,
+                                        c_puct=config.c_puct,
+                                        adaptive=config.adaptive,
                                     ),
+                                    budget=run_budget,
+                                    rng=Random(derived),
+                                )
+                                identity = {
+                                    "tree_id": tree.tree_id,
+                                    "order_id": order_id,
+                                    "mode": mode,
+                                    "order_seed": order_seed,
+                                    "policy": name,
+                                    "seed": seed,
                                 }
-                                if writer is None:
-                                    writer = csv.DictWriter(
-                                        runs_file, fieldnames=list(row)
-                                    )
-                                    writer.writeheader()
-                                writer.writerow(row)
-                                rows.append(row)
+                                if name == "bg_mcts":
+                                    identity["planned_budget"] = run_budget
+                                compact_events = [
+                                    {
+                                        k: v
+                                        for k, v in e.items()
+                                        if k not in {"visits", "revealed_children"}
+                                    }
+                                    for e in result["events"]
+                                ]
+                                trajectories.write(
+                                    (
+                                        json.dumps(
+                                            {
+                                                **identity,
+                                                "derived_seed": derived,
+                                                **result,
+                                                "events": compact_events,
+                                            },
+                                            allow_nan=False,
+                                            separators=(",", ":"),
+                                        )
+                                        + "\n"
+                                    ).encode()
+                                )
+                                count += 1
+                                for budget in (
+                                    (run_budget,)
+                                    if name == "bg_mcts"
+                                    else config.budgets
+                                ):
+                                    row = {
+                                        **{
+                                            k: v
+                                            for k, v in identity.items()
+                                            if k != "planned_budget"
+                                        },
+                                        **budget_metrics(
+                                            result,
+                                            budget,
+                                            baseline_mae=source.nodes[
+                                                source.root_id
+                                            ].mae,
+                                            oracle_mae=source.oracle_mae,
+                                        ),
+                                    }
+                                    if writer is None:
+                                        writer = csv.DictWriter(
+                                            runs_file, fieldnames=list(row)
+                                        )
+                                        writer.writeheader()
+                                    writer.writerow(row)
+                                    rows.append(row)
                 all_summaries.extend(
                     {"order_id": order_id, "mode": mode, "order_seed": order_seed, **r}
                     for r in summarize(rows)

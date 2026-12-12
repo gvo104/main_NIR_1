@@ -18,11 +18,14 @@ def budget_metrics(
     ]
     pressure = {}
     for kind in ("depth", "width"):
+        unavailable = any(event["boundary_pressure"] is None for event in actions)
         values = [
             (event["boundary_pressure"] or {}).get(kind, 0.0) for event in actions
         ]
-        pressure[f"{kind}_pressure_sum"] = sum(values)
-        pressure[f"{kind}_pressure_mean"] = statistics.mean(values) if values else 0.0
+        pressure[f"{kind}_pressure_sum"] = None if unavailable else sum(values)
+        pressure[f"{kind}_pressure_mean"] = (
+            None if unavailable else (statistics.mean(values) if values else 0.0)
+        )
         pressure[f"{kind}_first_step"] = next(
             (event["step"] for event, value in zip(actions, values) if value > 0), None
         )
@@ -101,7 +104,11 @@ def summarize(rows: list[dict]) -> list[dict]:
                 "tree_count": 1,
                 "run_count": len(runs),
                 **{
-                    mean_key(key): statistics.mean(row[key] for row in runs)
+                    mean_key(key): (
+                        statistics.mean(row[key] for row in runs)
+                        if all(row[key] is not None for row in runs)
+                        else None
+                    )
                     for key in SUMMARY_MEANS
                 },
                 "best_mae_median": statistics.median(row["best_mae"] for row in runs),
@@ -123,7 +130,11 @@ def summarize(rows: list[dict]) -> list[dict]:
                 "tree_count": len(trees),
                 "run_count": sum(row["run_count"] for row in trees),
                 **{
-                    mean_key(key): statistics.mean(row[mean_key(key)] for row in trees)
+                    mean_key(key): (
+                        statistics.mean(row[mean_key(key)] for row in trees)
+                        if all(row[mean_key(key)] is not None for row in trees)
+                        else None
+                    )
                     for key in SUMMARY_MEANS
                 },
                 "best_mae_median": None,
