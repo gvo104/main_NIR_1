@@ -24,6 +24,7 @@ class SearchState:
     branch_factor: int
     max_depth: int
     root_branch_factor: int | None = None
+    budget: int | None = None
 
     def child_limit(self, node: ObservedNode) -> int:
         if node.depth == 0 and self.root_branch_factor is not None:

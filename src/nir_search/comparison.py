@@ -87,6 +87,7 @@ def run_comparison(
             "child_order": "stored",
             "diagnostics": "unmasked_probability_mass",
             "deterministic_policies": sorted(DETERMINISTIC_POLICIES),
+            "budget_conditioned_policies": ["bg_mcts"],
         },
     }
     destination.mkdir(parents=True, exist_ok=False)
@@ -99,39 +100,55 @@ def run_comparison(
                     seeds = (None,) if name in DETERMINISTIC_POLICIES else config.seeds
                     for seed in seeds:
                         derived = trajectory_seed(tree.tree_id, name, seed)
-                        result = simulate(
-                            tree,
-                            make_policy(
-                                name, epsilon=config.epsilon, c_puct=config.c_puct
-                            ),
-                            budget=max(config.budgets),
-                            rng=Random(derived),
+                        budgets = (
+                            config.budgets
+                            if name == "bg_mcts"
+                            else (max(config.budgets),)
                         )
-                        identity = {
-                            "tree_id": tree.tree_id,
-                            "policy": name,
-                            "seed": seed,
-                        }
-                        file.write(
-                            json.dumps(
-                                {**identity, "derived_seed": derived, **result},
-                                allow_nan=False,
-                                separators=(",", ":"),
+                        for run_budget in budgets:
+                            result = simulate(
+                                tree,
+                                make_policy(
+                                    name,
+                                    epsilon=config.epsilon,
+                                    c_puct=config.c_puct,
+                                    adaptive=config.adaptive,
+                                ),
+                                budget=run_budget,
+                                rng=Random(derived),
                             )
-                            + "\n"
-                        )
-                        for budget in config.budgets:
-                            rows.append(
-                                {
-                                    **identity,
-                                    **budget_metrics(
-                                        result,
-                                        budget,
-                                        baseline_mae=tree.nodes[tree.root_id].mae,
-                                        oracle_mae=tree.oracle_mae,
-                                    ),
-                                }
+                            identity = {
+                                "tree_id": tree.tree_id,
+                                "policy": name,
+                                "seed": seed,
+                            }
+                            if name == "bg_mcts":
+                                identity["planned_budget"] = run_budget
+                            file.write(
+                                json.dumps(
+                                    {**identity, "derived_seed": derived, **result},
+                                    allow_nan=False,
+                                    separators=(",", ":"),
+                                )
+                                + "\n"
                             )
+                            slices = (
+                                (run_budget,) if name == "bg_mcts" else config.budgets
+                            )
+                            for budget in slices:
+                                rows.append(
+                                    {
+                                        "tree_id": tree.tree_id,
+                                        "policy": name,
+                                        "seed": seed,
+                                        **budget_metrics(
+                                            result,
+                                            budget,
+                                            baseline_mae=tree.nodes[tree.root_id].mae,
+                                            oracle_mae=tree.oracle_mae,
+                                        ),
+                                    }
+                                )
                     file.flush()
                     progress(
                         f"{tree.tree_id}: {name} completed ({len(seeds)} trajectories)"
@@ -142,7 +159,8 @@ def run_comparison(
         write_report(destination / "report.md", experiment_id, summary)
         manifest["status"] = "COMPLETE"
         manifest["trajectory_count"] = sum(
-            1 if name in DETERMINISTIC_POLICIES else len(config.seeds)
+            (1 if name in DETERMINISTIC_POLICIES else len(config.seeds))
+            * (len(config.budgets) if name == "bg_mcts" else 1)
             for tree in trees
             for name in config.policies
         )

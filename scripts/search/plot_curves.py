@@ -20,8 +20,11 @@ def main():
     with args.trajectories.open(encoding="utf-8") as file:
         for line in file:
             run = json.loads(line)
+            policy = run["policy"]
+            if "planned_budget" in run:
+                policy = f"{policy} (budget {run['planned_budget']})"
             for event in run["events"]:
-                values[(run["tree_id"], run["policy"], event["step"])].append(
+                values[(run["tree_id"], policy, event["step"])].append(
                     event["best_mae"]
                 )
     tree_ids = {key[0] for key in values}

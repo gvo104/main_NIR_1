@@ -21,11 +21,15 @@ def write_csv(path: Path, rows: list[dict]) -> None:
         writer.writerows(rows)
 
 
+def pressure(value):
+    return "—" if value is None else f"{value:.2%}"
+
+
 def write_report(path: Path, experiment_id: str, summary: list[dict]) -> None:
     lines = [
         f"# Сравнение политик: {experiment_id}",
         "",
-        "Срезы получены из префиксов одних и тех же траекторий. Root входит в best-so-far и не расходует бюджет.",
+        "Для BG-MCTS каждый бюджет имеет собственные траектории; для остальных политик срезы получены из префиксов. Root входит в best-so-far и не расходует бюджет.",
         "",
         "| Политика | Бюджет | Средний MAE | Oracle gap | P(лучше baseline) | P(оптимум) | Давление глубины | Давление ширины |",
         "|---|---:|---:|---:|---:|---:|---:|---:|",
@@ -36,8 +40,8 @@ def write_report(path: Path, experiment_id: str, summary: list[dict]) -> None:
         lines.append(
             f"| {row['policy']} | {row['budget']} | {row['best_mae_mean']:.4f} | "
             f"{row['oracle_gap_mean']:.4f} | {row['beats_baseline_mean']:.2%} | "
-            f"{row['found_optimum_mean']:.2%} | {row['depth_pressure_mean']:.2%} | "
-            f"{row['width_pressure_mean']:.2%} |"
+            f"{row['found_optimum_mean']:.2%} | {pressure(row['depth_pressure_mean'])} | "
+            f"{pressure(row['width_pressure_mean'])} |"
         )
     lines.extend(
         [
@@ -60,7 +64,7 @@ def write_report(path: Path, experiment_id: str, summary: list[dict]) -> None:
             "",
             "## Интерпретация",
             "",
-            "Greedy и FUTS детерминированы и выполняются один раз на дерево. Для Random и ε-greedy частоты оцениваются по seeds; повторы одного дерева не являются независимыми деревьями исследования.",
+            "Greedy, FUTS и BG-MCTS детерминированы. Для стохастических политик частоты оцениваются по seeds; повторы одного дерева не являются независимыми деревьями исследования.",
             "",
             "Давление ограничения — средняя вероятность выбрать недоступный узел при снятии маски доступности на наблюдаемом состоянии. Глубина относится к листьям, ширина — к внутренним узлам с исчерпанными продолжениями. Эти показатели не доказывают, каким был бы результат с дополнительными LLM-продолжениями.",
             "",
