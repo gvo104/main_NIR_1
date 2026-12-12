@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "routerai",
+  "reasoning_api": "object",
+  "model": "qwen/qwen3.8-27b",
+  "response_model": "qwen/qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 50.65395300599994,
+  "input_tokens": 3430,
+  "output_tokens": 4589,
+  "reasoning_tokens": 2775,
+  "finish_reason": "stop",
+  "cost_rub": 1.416025962637,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n070",
+  "data_overview_sha256": "e505d4abe4bdef9e1cc6ac80e5b15a8e1c1953ece0eafcc320e8cd02b7061441",
+  "plan": "Seasonal-ratio scaled linear OLS trend for weekly CA influenza hospital admissions.\n\nMechanism:\n- Compute lag_days = (target_end_date - last_observed_date).days.\n- If lag_days <= 28 (short lag):\n  * Take the last min(6, n) observations.\n  * If any y <= 0 or window size < 3, fall back to persistence (last_value).\n  * Otherwise fit y = a + b*x via np.polyfit where x is day-offset from the\n    first date in the window.\n  * If b > 0:\n    - pred_trend = a + b * x_target, clamped to >= 0.\n    - Find prior-year same-week: search for an observation within ±7 days of\n      (target_end_date - 364 days). If found and value > 0, compute\n      seasonal_ratio = mean(last 3 weeks' admissions) / prior_year_value,\n      clamped to [0.3, 3.0]. Scale pred_trend by this ratio.\n    - If prior-year same-week not found or its value is 0, use unadjusted\n      pred_trend (parent behavior).\n    - Compute R2 of the linear fit.\n    - Blend weight w = 0.3 + 0.4 * clamp(R2, 0, 1).\n    - prediction = w * pred_trend_adjusted + (1 - w) * last_value.\n  * If b <= 0: prediction = last_value.\n  * If polyfit raises or produces non-finite values: prediction = last_value.\n- If lag_days > 28 (long lag):\n  * Use the nearest prior-year same-week observation (target_end_date - 364 days)\n    within 7 days; if none found, use the overall median.\n- Clamp final prediction to [0, inf].\n- Fallback: any exception yields last_value (or 0 if n==0).\n\nApplicability: During flu season onset, the current season's severity may differ\nsubstantially from the prior year. Scaling the linear trend by the ratio of the\ncurrent 3-week mean to the prior-year same-week value adjusts for this level\nshift, reducing over-prediction when the current season runs below last year\nand vice versa.\n\nDeviation from parent (n034): Adds seasonal-ratio scaling to the trend component\nin the short-lag branch. When the prior-year same-week observation is available\nand positive, the trend prediction is multiplied by the clamped ratio before\nblending with persistence. The long-lag branch and all other logic remain\nidentical to the parent.",
+  "prompt_sha256": "6730fab19af1dd01eed5ecb989f2343b0cc87abdbc74b8c7ae5e19898e3bf97e",
+  "response_sha256": "eea95abdb2654d786a848cb72c7c7a1bf8257bfaf938a1f993cdf9e3adfb6179",
+  "code_sha256": "a6490e1878ea5e889648b0e9fab1ec87fad2e4d6e3e0c88d72ae51839ff3643a",
+  "direction": {
+    "direction_id": "n034-d000",
+    "hypothesis": "The parent's linear trend on the last 6 weeks captures within-season momentum but ignores year-to-year severity differences. Scaling the trend component by the ratio of the current 3-week mean to the prior-year same-week value should improve accuracy when the current season runs at a different level than last year, particularly when the ratio deviates substantially from 1.",
+    "implementation_instructions": "Steps: (1) Compute lag_days as in parent. If lag_days <= 28, proceed with short-lag logic. (2) Fit linear OLS on last min(6,n) weeks as in parent to get pred_trend and last_value. (3) Find prior-year same-week: search for an observation within ±7 days of (target_end_date - 364 days). If found and value > 0, compute seasonal_ratio = mean(last 3 weeks' admissions) / prior_year_value, clamped to [0.3, 3.0]. (4) Scale: pred_trend_adjusted = pred_trend * seasonal_ratio, clamped to >= 0. (5) Compute R2 and blend weight w = 0.3 + 0.4*clamp(R2,0,1) as in parent. (6) prediction = w * pred_trend_adjusted + (1-w) * last_value. (7) If slope <= 0, prediction = last_value (same as parent). (8) Fallback: if prior-year same-week not found, or its value is 0, or any step raises an exception, use the parent's unadjusted prediction (w * pred_trend + (1-w) * last_value). (9) For long-lag (lag_days > 28), use parent's logic unchanged (prior-year same-week within 7 days, else median). Required inputs: history.csv, task.json. All values must be finite and nonnegative in output.",
+    "rationale": "In the short_lag fixed input, the last observed value is 142 (2024-11-09) while the prior-year same-week (2023-11-25) is 459, a ratio of ~0.31. The parent's unadjusted linear trend would extrapolate the upward slope of (30,30,70,130,89,142) forward without accounting for this large seasonal-level difference, likely over-predicting relative to a season running far below last year's peak.",
+    "title": "Seasonal-ratio scaled trend for short-lag",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2024-11-02",
+        "2023-11-25"
+      ],
+      "expected": "The seasonal ratio (mean of 2024-11-02 and 2024-11-09 values 89,142 plus 2024-10-26 value 130, mean=120.3, divided by 2023-11-25 value 459) is ~0.26, clamped to 0.3. The trend component is scaled down by 0.3x relative to the parent, so the final prediction should be lower than the parent's unadjusted blend, reflecting the much weaker current season."
+    }
+  },
+  "direction_sha256": "b9f9aa4c4eb050971a1653b7eb556afd1f7c61aaaa18f58f5d14a1b7914c509e",
+  "planning_parent_id": "n034",
+  "planning_sha256": "b0ed1a0609e159c35bd18393781a610ef553226a4d8a874915f33b89c1f71469"
+}

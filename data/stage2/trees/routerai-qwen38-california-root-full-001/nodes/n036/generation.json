@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "routerai",
+  "reasoning_api": "object",
+  "model": "qwen/qwen3.8-27b",
+  "response_model": "qwen/qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 88.56379749199914,
+  "input_tokens": 3793,
+  "output_tokens": 5990,
+  "reasoning_tokens": 4096,
+  "finish_reason": "stop",
+  "cost_rub": 1.81704429574525,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n036",
+  "data_overview_sha256": "e505d4abe4bdef9e1cc6ac80e5b15a8e1c1953ece0eafcc320e8cd02b7061441",
+  "plan": "Weekly CA influenza hospital admissions forecasting with median point-wise\nseasonal ratio scaling for long-lag origins.\n\nMechanism:\n- Compute lag_days = (target_end_date - last_observed_date).days.\n- If lag_days <= 28 (short lag):\n  * Take the last min(6, n) observations.\n  * Fit a linear OLS trend using actual day-offsets.\n  * If slope > 0, blend 50/50 with persistence; else use persistence only.\n- If lag_days > 28 (long lag):\n  * Determine baseline (10th percentile, or 50 if n < 20).\n  * Identify current season: contiguous block from the end where values > baseline.\n  * Identify prior season: scan backward past off-season values to find the next\n    contiguous block where values > baseline.\n  * For each date in the current season, find the nearest prior-season observation\n    within 7 days of (current_date - 364 days). Compute point-wise ratios.\n  * If at least 3 valid ratios: median_ratio = median, clamped to [0.3, 3.0].\n  * Find prior-year target-week value (nearest to target_end_date - 364 days within 7 days).\n  * If found and median_ratio computed: prediction = prior_year_value * median_ratio.\n  * Fallbacks: prior-year value alone, median current season * ratio, or median all values.\n\nApplicability: The peak-to-peak ratio is a noisy single-point estimator of inter-season\nintensity change. Using the median of all point-wise ratios at matching calendar positions\nbetween current and prior seasons provides a more robust scaling factor, reducing variance\nin the long-lag prediction where peak noise or asymmetric seasonal shapes distort the ratio.\n\nDeviation: The \"within 7 days\" matching is interpreted as within 7 days of the corresponding\ncalendar position (date - 364 days) in the prior season, since the two seasons are\napproximately one year apart in absolute time. This aligns with the check example where\n2024-04-27 matches 2023-04-29 (2 days apart in calendar position).",
+  "prompt_sha256": "681e19ee84fa136d4e955a974fcf9dd34907a2294930f628de9ecf6544c719ea",
+  "response_sha256": "b3b0d1879a218996ae3619b695c2a58720ffdb5b685dcbcb5271c9a848510869",
+  "code_sha256": "c72cb3d22b05fb40070dea5de61bae65b268583beda9bef63bf6453c75908237",
+  "direction": {
+    "direction_id": "n017-d000",
+    "hypothesis": "Peak-to-peak ratio is a noisy single-point estimator of inter-season intensity change. Using the median of all point-wise ratios at matching calendar positions between current and prior seasons provides a more robust scaling factor, reducing variance in the long-lag prediction. Expected effect: lower MAE on the 7 long-lag origins where peak noise or asymmetric seasonal shapes distort the peak ratio.",
+    "implementation_instructions": "Keep the short-lag branch (lag_days <= 28) identical to the parent. For the long-lag branch (lag_days > 28):\n1. Determine baseline as before (10th percentile, or 50 if n<20).\n2. Identify current season: contiguous block from the end where values > baseline. Record its dates and values.\n3. Identify prior season: scan backward past off-season values to find the next contiguous block where values > baseline. Record its dates and values.\n4. For each date in the current season, find the nearest prior-season observation within 7 days (by calendar date). If found, compute ratio_i = current_value_i / prior_value_i (only if prior_value_i > 0).\n5. If at least 3 valid ratios exist: median_ratio = median of all valid ratios, clamped to [0.3, 3.0].\n6. Find prior-year target-week value: nearest observation to target_end_date - 364 days within 7 days.\n7. If prior-year value found and median_ratio computed: prediction = prior_year_value * median_ratio.\n8. Fallback if prior-year value not found: prediction = median(current_season_values) * median_ratio.\n9. Fallback if fewer than 3 valid ratios: prediction = prior_year_value (no scaling).\n10. Fallback if no prior-year value and no valid ratios: prediction = median(all_values).\n11. Clamp to [0, inf]. Ensure finite.",
+    "rationale": "The parent's long-lag method increased overall MAE from 479.84 (n007) to 500.19, implying the peak-ratio scaling hurt the 7 long-lag origins by ~102 MAE each. The long_lag case shows 2023-04-29=26 vs 2024-04-27=151, a 6x point-wise ratio, while the peak ratio may be very different—indicating the peak is not representative of the overall seasonal intensity shift.",
+    "title": "Median point-wise seasonal ratio for long-lag",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2024-04-20",
+        "2023-04-29"
+      ],
+      "expected": "Point-wise ratio at April position is 151/26 ≈ 5.8 (clamped to 3.0). With other matching positions likely also >1, median_ratio will be clamped at 3.0. Prediction = 360 * 3.0 = 1080, which exceeds the prior-year value of 360, confirming the branch takes the scaled path with clamping active."
+    }
+  },
+  "direction_sha256": "49354dd0ce7f76a3b1e5fbc9300157f9146e4318896eeafd74414d98e03a0beb",
+  "planning_parent_id": "n017",
+  "planning_sha256": "c9def97e0e0cbce80b5a1f567ca8a4c6106259e759716a6245efdaebf5f2edcf"
+}

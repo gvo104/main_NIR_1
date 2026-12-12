@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "routerai",
+  "reasoning_api": "object",
+  "model": "qwen/qwen3.8-27b",
+  "response_model": "qwen/qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 29.73870524099948,
+  "input_tokens": 3019,
+  "output_tokens": 2344,
+  "reasoning_tokens": 1163,
+  "finish_reason": "stop",
+  "cost_rub": 0.7812288954827501,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n062",
+  "data_overview_sha256": "e505d4abe4bdef9e1cc6ac80e5b15a8e1c1953ece0eafcc320e8cd02b7061441",
+  "plan": "Short-lag robust level via 3-week median for weekly CA influenza hospital admissions.\n\nMechanism:\n- For short-lag origins (lag_days <= 28):\n  - L_robust = median of the last min(3, n) admissions values (robust level estimate)\n  - P = admissions closest to (target_end_date - 364 days) within 7 days\n  - S = admissions closest to (last_date - 364 days) within 7 days\n  - If P missing: prediction = L_robust\n  - If S missing or S <= 0: prediction = 0.75*L_robust + 0.25*P\n  - Else: r = L_robust/S clipped to [0.25, 4.0], r_s = 1 + 0.25*(r-1),\n    seasonal = P * r_s, prediction = 0.75*L_robust + 0.25*seasonal\n- For long-lag origins (>28 days): seasonal naive (prior year same week),\n  fallback to median.\n- Fallback: empty history -> 0.\n\nRationale: The last single observation is susceptible to weekly noise. Replacing L\nwith the median of the last 3 observations yields a more stable level estimate,\nreducing MAE on short-lag origins where a single anomalous week would otherwise\npull the 0.75-weighted level term off the true trajectory.\n\nDeviation from parent: Only the level estimate L changes from last_value to\nmedian of last 3 values. All other logic (P, S, ratio, blend weights, long-lag\nbranch, fallbacks) is identical to the parent.",
+  "prompt_sha256": "24df4b3280a2cbf82c0055afc60db1c7fe43ef68cd39a90642c09225b18975a4",
+  "response_sha256": "c44e74a8d89e3da8f1b40886d50ddfeb5f9e6384e372546b43c541f94d857363",
+  "code_sha256": "1314b06449f842849eed8cda47a5c8281221ced58e3b36c4e34c557e39b6406a",
+  "direction": {
+    "direction_id": "n030-d000",
+    "hypothesis": "The last single observation is susceptible to weekly noise (e.g., the dip from 130 to 89 in the short_lag recent rows). Replacing L with the median of the last 3 observations yields a more stable level estimate, reducing MAE on short-lag origins (28 of 35) where a single anomalous week would otherwise pull the 0.75-weighted level term off the true trajectory.",
+    "implementation_instructions": "1. Load history.csv and task.json as in the parent. 2. Compute lag_days = (target_end_date - last_date).days. 3. If lag_days <= 28 (short-lag branch): set L_robust = median of the last min(3, n) admissions values (use np.median on the tail of the admissions column). 4. Compute P and S exactly as in the parent (find_nearest_obs with max_days=7). 5. If P missing: prediction = L_robust. 6. If S missing or S <= 0: prediction = 0.75*L_robust + 0.25*P. 7. Otherwise: r = L_robust/S clipped to [0.25, 4.0]; r_s = 1 + 0.25*(r-1); seasonal = P * r_s; prediction = 0.75*L_robust + 0.25*seasonal. 8. Long-lag branch (>28 days): unchanged from parent (seasonal naive with median fallback). 9. Fallback: empty history → 0. Clamp prediction to >= 0 and finite. Required inputs: history.csv, task.json. No new external data needed.",
+    "rationale": "In the short_lag fixed input, the last six values are 30, 30, 70, 130, 89, 142. The week 2024-11-02 (89) is a clear dip relative to its neighbours (130, 142). The parent uses L=142 directly; a 3-week median (130, 89, 142 → 130) would be less sensitive to a single-week spike or dip, giving a more representative current-season level for the 0.75-weighted term.",
+    "title": "Short-lag robust level via 3-week median",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-10-26",
+        "2024-11-02",
+        "2024-11-09"
+      ],
+      "expected": "L_robust = median(130, 89, 142) = 130; prediction uses 0.75*130 + 0.25*seasonal where seasonal is computed with r = 130/231 clipped, r_s = 1+0.25*(130/231-1); final prediction is between 190 and 210."
+    }
+  },
+  "direction_sha256": "ba9e7cec3d2bcbd800fb3e81045562d8579846fc8f0c708df4a6e149c747e1b7",
+  "planning_parent_id": "n030",
+  "planning_sha256": "5cce398f6eba2922b5b13c42d001807442f6d6ff781433025c223b953bcbc74d"
+}

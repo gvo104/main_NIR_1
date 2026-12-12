@@ -13,7 +13,7 @@ from .prompts import (
     LAG_AWARE_REVISIONS,
     ROOT_ANALYSIS_HISTORIES,
     TARGET_LAG_COUNTS,
-    TASK_CONTRACT,
+    task_contract,
     _fenced_block,
     render_data_overview,
 )
@@ -65,7 +65,7 @@ def build_root_planner_prompt(*, overview, count, instruction):
                 instruction,
                 f"K = {count}",
                 "# Task",
-                TASK_CONTRACT,
+                task_contract(overview),
                 "# Released inputs",
                 _released_inputs(overview, lag_counts=True, control_cases=True),
                 *(
@@ -123,7 +123,7 @@ def build_planner_prompt(
                 instruction,
                 f"K = {count}",
                 "# Task",
-                TASK_CONTRACT,
+                task_contract(overview),
                 "# Released inputs",
                 released_inputs,
                 "# Ancestor path ending at the selected parent",

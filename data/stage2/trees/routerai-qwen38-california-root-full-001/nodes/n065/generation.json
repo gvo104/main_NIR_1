@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "routerai",
+  "reasoning_api": "object",
+  "model": "qwen/qwen3.8-27b",
+  "response_model": "qwen/qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 35.01107727100134,
+  "input_tokens": 2627,
+  "output_tokens": 1383,
+  "reasoning_tokens": 313,
+  "finish_reason": "stop",
+  "cost_rub": 0.49961515443125,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n065",
+  "data_overview_sha256": "e505d4abe4bdef9e1cc6ac80e5b15a8e1c1953ece0eafcc320e8cd02b7061441",
+  "plan": "Two-week average for short-lag persistence, with multi-year seasonal median for long-lag.\n\nMechanism:\n- For short-lag origins (last observation within 28 days of target_end_date):\n  Use the mean of the last two observed admissions values. This reduces the\n  variance of the forecast estimator compared to pure persistence, since a\n  single week may represent an upward or downward spike relative to the\n  underlying level. Fallback: if only 1 row exists, use that single value\n  (reduces to persistence). If 0 rows, prediction = 0.\n- For long-lag origins (>28 days): build a candidate set by iterating k=1,2,...\n  computing candidate_date = target_end_date - 364*k, and for each candidate date\n  finding the nearest history row within 7 days (earlier date wins ties). Include\n  the admissions value if found. Stop when candidate_date is earlier than the\n  first history date. Prediction = median of all candidate admissions (average of\n  two middle values for even count).\n  If candidate set is empty, fall back to nearest prior-year target within 7 days;\n  if that is missing, use median of all admissions; if history is empty, 0.\n- Clip to finite nonnegative.\n\nApplicability: Best when the last observation is close to the target date\n(2-week average captures recent level while smoothing single-week noise) or when\nmultiple prior-year same-week observations are available (median provides a more\nstable seasonal level than a single year's value, reducing sensitivity to\natypical peaks).\n\nDeviation from instructions: None. Implements the direction exactly as specified.",
+  "prompt_sha256": "b8cefb1cbd7ff3ea06eed15161ac88275e050e833eb58bd4f958aa4a40f9020c",
+  "response_sha256": "dd705a909f9d167892f5a7b4d9300951211f8fff81ad51422e417091d430ee36",
+  "code_sha256": "6dd538f92d18e49ff18fc55143efd146e4a765e9f8ae5b6881ae3d91f9357d35",
+  "direction": {
+    "direction_id": "n031-d001",
+    "hypothesis": "Weekly flu admissions have high week-to-week variance. The last single observation may be an upward or downward spike relative to the underlying level. Averaging the last two observations reduces the variance of the forecast estimator. Expected effect: modest MAE reduction on the 28 short-lag origins by smoothing single-week noise, while still tracking recent level closely (2-week window is short enough to follow trends).",
+    "implementation_instructions": "Modify the short-lag branch (<=28 day gap): (1) If history has at least 2 rows, prediction = mean of the last two admissions values. (2) Fallback if only 1 row: prediction = that single value (reduces to persistence). (3) Fallback if 0 rows: prediction = 0. Keep the long-lag branch unchanged from the parent (multi-year seasonal median). Clip to nonnegative finite.",
+    "rationale": "In the short_lag case, the last two values are 89 and 142 (a 53-unit swing in one week). Pure persistence outputs 142, which may overstate the level if 142 is a spike. The 2-week average (115.5) is a more stable estimate of the current level. The parent discards the second-most-recent observation entirely, which carries information about the current level.",
+    "title": "Two-week average for short-lag persistence",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2024-11-02",
+        "2024-10-26"
+      ],
+      "expected": "The short-lag branch activates (gap 14 days <= 28). Last two observations are 2024-11-09 (142) and 2024-11-02 (89). Prediction = (142 + 89) / 2 = 115.5."
+    }
+  },
+  "direction_sha256": "ffe698048b5d51667fa831e395c84495f2799152afd2664047acb54afeb451b0",
+  "planning_parent_id": "n031",
+  "planning_sha256": "1870daf9f17a6d59f30edf3595db4792ad4cba82104e5be90d3d60f58f482a0e"
+}

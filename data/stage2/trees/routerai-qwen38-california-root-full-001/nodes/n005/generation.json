@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "routerai",
+  "reasoning_api": "object",
+  "model": "qwen/qwen3.8-27b",
+  "response_model": "qwen/qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 61.41814808899926,
+  "input_tokens": 2523,
+  "output_tokens": 4925,
+  "reasoning_tokens": 4096,
+  "finish_reason": "stop",
+  "cost_rub": 1.46674204559025,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n005",
+  "data_overview_sha256": "e505d4abe4bdef9e1cc6ac80e5b15a8e1c1953ece0eafcc320e8cd02b7061441",
+  "plan": "Multi-week prior-year window for long-lag seasonal estimate.\n\nMechanism:\n1. Compute gap_days = (target_end_date - last_observation_date).days.\n2. If gap_days <= 28: use persistence (last observation's admissions value).\n3. If gap_days > 28: compute cand = target_end_date - 364 days, then take\n   the mean of all observations within ±14 days of cand.\n   Fallback: widen to ±28 days and take mean; if still none, use overall\n   median; if history empty, prediction = 0.\n4. Clamp to nonnegative finite.\n\nApplicability:\n- Short-lag origins (gap <= 28 days): recent data is fresh, so the last\n  observation is a reasonable point forecast (persistence).\n- Long-lag origins (gap > 28 days): recent data is stale (months old),\n  so we rely on the prior-year seasonal signal. Averaging a ±14-day window\n  around the same-week-last-year date reduces variance compared to the\n  parent's single-nearest-week pick, smoothing out single-week anomalies.\n\nDeviation from parent: The parent always selects the single nearest\nobservation to target_end_date - 364 (within 7 days). This version adds\na persistence branch for short-lag origins and replaces the single-point\nseasonal estimate with a window mean (±14 days), directly targeting the\nvariance reduction hypothesis for the 7 long-lag origins.",
+  "prompt_sha256": "66ead0ddc43d336ceceed47f01fedfccdb2ba1b1313a4b400e309bd8574daa05",
+  "response_sha256": "8cd0c3eca2fef0b340b8df59df47b4d6f061bf5107ce19143f8b3bf75692aaa8",
+  "code_sha256": "de5e3149443e760283741d634b38db44dbfb4ef8f78538ca2f5c0a6e7ad73869",
+  "direction": {
+    "direction_id": "n001-d001",
+    "hypothesis": "For the 7 long-lag origins, the parent uses a single prior-year week which is a noisy point estimate of the seasonal level. Averaging all prior-year observations within ±14 days of the target-minus-364 date reduces variance and gives a more stable seasonal anchor. Expected effect: lower MAE on the 7 long-lag origins by smoothing out single-week anomalies in the prior-year data.",
+    "implementation_instructions": "1. Read ./input/task.json and ./input/history.csv (parse dates, sort ascending). 2. Compute gap_days = (target_end_date - last_observation_date).days. 3. If gap_days <= 28: prediction = float(last_observation_admissions) (persistence, same as direction 1). 4. If gap_days > 28: compute cand = target_end_date - 364 days. Define window as all observations where |obs_date - cand| <= 14 days. If window has ≥ 1 observation: prediction = float(mean of admissions in window). 5. Fallback: if no obs within 14 days, widen to 28 days and take mean; if still none, use overall median; if history empty, prediction = 0. 6. Clamp: if not finite or < 0, set to 0. 7. Write {\"prediction\": prediction} to ./working/prediction.json.",
+    "rationale": "The parent's prior-year logic picks exactly one observation (nearest to target−364 within 7 days). A single week's influenza admissions can be an outlier relative to the surrounding seasonal peak. The 7 long-lag origins rely entirely on this seasonal signal since recent data is 5+ months stale, so reducing its variance directly improves their contribution to overall MAE.",
+    "title": "Multi-week prior-year window for long-lag seasonal estimate",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2023-11-18",
+        "2024-04-27",
+        "2024-04-20"
+      ],
+      "expected": "Gap from last obs (2024-04-27) to target (2024-11-16) is 203 days > 28, so the seasonal branch activates. cand = 2023-11-17; the 14-day window [2023-11-03, 2023-12-01] captures 2023-11-18 (admissions=360). Prediction is the mean of all window observations, which includes 360 and any other rows in that range from the 83-row history."
+    }
+  },
+  "direction_sha256": "9df58eadcfd9a8858023d8437694a7d20bc7a5f5123dd636f32418b42be101b3",
+  "planning_parent_id": "n001",
+  "planning_sha256": "e57a8e09060f257823e290ebf7c2e94c65446b0d98511c50ea9db0e044eca58e"
+}

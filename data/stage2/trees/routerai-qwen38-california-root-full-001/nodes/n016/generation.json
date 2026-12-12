@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "routerai",
+  "reasoning_api": "object",
+  "model": "qwen/qwen3.8-27b",
+  "response_model": "qwen/qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 80.17922833299963,
+  "input_tokens": 2857,
+  "output_tokens": 4463,
+  "reasoning_tokens": 3004,
+  "finish_reason": "stop",
+  "cost_rub": 1.35524897954875,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n016",
+  "data_overview_sha256": "e505d4abe4bdef9e1cc6ac80e5b15a8e1c1953ece0eafcc320e8cd02b7061441",
+  "plan": "Log-linear trend extrapolation blended with persistence for weekly CA influenza\nhospital admissions (short-lag branch), with prior-year same-week for long lag.\n\nMechanism:\n- Compute lag_days = (target_end_date - last_observed_date).days.\n- If lag_days <= 28 (short lag):\n  * Take the last min(6, n) observations.\n  * If any y <= 0, fall back to persistence (last_value).\n  * Otherwise fit log(1+y) vs x (day-offsets from first date in window) via\n    np.polyfit(x, log(1+y), 1).\n  * If slope_log > 0:\n    - pred_exp = exp(intercept_log + slope_log * x_target) - 1, clamped to >= 0.\n    - Compute R2 of the log-linear fit.\n    - Blend weight w = 0.3 + 0.4 * R2 (range 0.3-0.7).\n    - prediction = w * pred_exp + (1 - w) * last_value.\n  * If slope_log <= 0: prediction = last_value.\n  * If polyfit raises or produces non-finite values: prediction = last_value.\n- If lag_days > 28 (long lag):\n  * Use the nearest prior-year same-week observation (target_end_date - 364 days)\n    within 7 days; if none found, use the overall median.\n- Clamp final prediction to [0, inf].\n\nApplicability: Influenza admissions grow approximately exponentially during the\nrising phase. A log-linear fit captures this acceleration, producing higher\npredictions than a linear blend when growth is rapid and sustained, reducing\nunder-prediction during steep uptrends.\n\nDeviation from parent: Replaces the linear OLS trend in the short-lag branch\nwith a log-linear fit on log(1+y), blended with persistence using an R2-weighted\ncoefficient. All other logic (long-lag branch, clamping, output) remains\nidentical to the parent.",
+  "prompt_sha256": "56acf14bc6cefb8f46d3ce9dded8821b0f255ec2bed0ffb832de14633c2067a0",
+  "response_sha256": "fd66688f756efe324f10fd656d11ea5913e8da605be1c19301ae46288d1f2317",
+  "code_sha256": "a650af27f9736a2baeb38b7b627730e2950db946e51e3a036bb85464a53ae0e4",
+  "direction": {
+    "direction_id": "n007-d000",
+    "hypothesis": "Influenza admissions grow approximately exponentially during the rising phase. A log-linear fit on log(1+y) captures this acceleration, producing higher predictions than the parent's linear blend when growth is rapid and sustained. Expected benefit: reduced under-prediction during steep uptrends across the 28 short-lag origins.",
+    "implementation_instructions": "Replace the short-lag branch (lag_days <= 28) as follows: (1) Take the last min(6, n) observations. (2) Compute x = day-offsets from first date in window, y = admissions. (3) If any y <= 0, fall back to the parent's linear-trend logic unchanged. (4) Otherwise fit log(1+y) vs x via np.polyfit(x, log(1+y), 1). If slope_log > 0: pred_exp = exp(intercept_log + slope_log * x_target) - 1, clamped to [0, inf]. Compute R2 of the log-linear fit. Blend weight w = 0.3 + 0.4 * R2 (so w ranges 0.3–0.7, favoring the exponential prediction when fit is good). prediction = w * pred_exp + (1-w) * last_value. If slope_log <= 0: prediction = last_value (same as parent). (5) Fallback: if polyfit raises or produces non-finite values, use last_value. All other logic (long-lag branch, clamping, output) remains identical to the parent.",
+    "rationale": "The short_lag recent rows show 30, 30, 70, 130, 89, 142 — values roughly doubling every 2–3 weeks, a pattern consistent with exponential growth that a linear fit on raw values systematically underestimates at the target horizon.",
+    "title": "Log-linear trend for short-lag rising phase",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-10-26",
+        "2024-11-02",
+        "2024-11-09"
+      ],
+      "expected": "Log-linear slope is positive and R2 > 0.7, so the blended prediction exceeds 190 (parent's linear blend yields ~164), confirming the exponential model captures the visible doubling pattern."
+    }
+  },
+  "direction_sha256": "fb60b133f83181e02c7497ce453ba389f6a58f0fc3304e7d28aa91be16fc33b8",
+  "planning_parent_id": "n007",
+  "planning_sha256": "3eafc266cf5b3132db57f4d8fe56fdc9a2618f149c40e71219ba1411370073c4"
+}

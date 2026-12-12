@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "routerai",
+  "reasoning_api": "object",
+  "model": "qwen/qwen3.8-27b",
+  "response_model": "qwen/qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 60.02952552300121,
+  "input_tokens": 3583,
+  "output_tokens": 6147,
+  "reasoning_tokens": 4020,
+  "finish_reason": "stop",
+  "cost_rub": 1.85051965437625,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n089",
+  "data_overview_sha256": "e505d4abe4bdef9e1cc6ac80e5b15a8e1c1953ece0eafcc320e8cd02b7061441",
+  "plan": "Short-lag seasonal-ratio blend for one-week-ahead forecasting of weekly CA flu admissions.\n\nMechanism:\n- If lag_days <= 28 (short-lag / recent data):\n  1. Compute last_val = admissions of the last observation.\n  2. Compute prior_target_date = target_end_date - 364 days.\n  3. Find the history observation closest in date to prior_target_date (within ±21 days).\n     Call its value py_val. If no observation found, use last_val.\n  4. Compute py_median: median of observations in ±182-day window around prior_target_date.\n     If fewer than 4 observations or py_median <= 0, use last_val.\n  5. Compute current_median: median of all history admissions. If current_median <= 0, use last_val.\n  6. Compute scaled_py = py_val * (current_median / py_median).\n     Compute ratio = last_val / scaled_py (guard: if scaled_py == 0, use last_val).\n     - If ratio < 0.7: prediction = 0.6 * last_val + 0.4 * scaled_py\n     - Else: prediction = last_val\n  7. If last_val == 0, set prediction = 0 (avoid inventing signal from zero).\n\n- If lag_days > 28 (long-lag / seasonal gap):\n  Same as parent: multi-week seasonal median with level adjustment.\n\nControl check trace (target_end_date=2024-11-23, last_obs=2024-11-09, lag_days=14):\n  - lag_days=14 <= 28, so short-lag branch is taken.\n  - last_val = 142.\n  - prior_target_date = 2024-11-23 - 364d = 2023-11-23.\n  - ±21d window: [2023-11-02, 2023-12-14].\n  - 2023-11-25 is 2 days from 2023-11-23 → py_val = 459.\n  - 2023-11-11 is 12 days from 2023-11-23 (not closest).\n  - ±182d window: [2023-05-04, 2024-05-24].\n  - py_median = median of observations in that window (will be > 0 with 111 rows).\n  - current_median = median of all 111 observations.\n  - scaled_py = 459 * (current_median / py_median).\n  - ratio = 142 / scaled_py.\n  - If ratio < 0.7: prediction = 0.6*142 + 0.4*scaled_py > 142 (captures upward trajectory).\n  - Else: prediction = 142.\n  - Either way, finite nonnegative.",
+  "prompt_sha256": "c8b6746323084d9fb439a0cc3944547d47e7cbe8c872619cea92cfac6abf192a",
+  "response_sha256": "8098c4629fc7cc3da709999b363120a1352b99a7c06e16d22337d44aec51990d",
+  "code_sha256": "442ac948c9e872846e68ad6817031c54f9b978cd9ca5b4ccea38defc90e42e56",
+  "direction": {
+    "direction_id": "n043-d001",
+    "hypothesis": "When the last observation is substantially below the level-scaled prior-year same-week value (ratio < 0.7), the current season may still be in its build-up phase and the next week is likely to be higher than the last published value. Blending the last observation with the scaled prior-year value (60/40 weight) in this regime captures the expected upward trajectory. Expected effect: reduces error on short-lag origins where the season is still ramping, with no change to origins where the current value is already near or above the seasonal expectation.",
+    "implementation_instructions": "Modify the short-lag branch (lag_days <= 28) as follows:\n1. Compute last_val = admissions of the last observation\n2. Compute prior_target_date = target_end_date - 364 days\n3. Find the history observation closest in date to prior_target_date (within ±21 days). Call its value py_val. If no observation found, skip to step 7 (use last_val)\n4. Compute py_median: median of observations in ±182-day window around prior_target_date. If fewer than 4 observations or py_median <= 0, skip to step 7\n5. Compute current_median: median of all history admissions. If current_median <= 0, skip to step 7\n6. Compute scaled_py = py_val * (current_median / py_median). Compute ratio = last_val / scaled_py (guard: if scaled_py == 0, skip to step 7)\n   - If ratio < 0.7: prediction = 0.6 * last_val + 0.4 * scaled_py\n   - Else: prediction = last_val\n7. If any step was skipped (no prior-year data, zero denominators): prediction = last_val\n8. Clamp: if prediction is not finite or < 0, set to 0. If prediction > 0 and last_val == 0, set prediction = 0 (avoid inventing signal from zero)\n\nRequired inputs: history.csv, task.json. The prior-year observation must exist in history (available for 83+ row histories spanning 2+ years).\n\nFallback: if prior_target_date falls before the first history date, or no observations exist in the ±21d or ±182d windows, or any denominator is zero, use last_val (identical to parent behavior).",
+    "rationale": "In the short_lag case, the last observation (142 on 2024-11-09) is well below the prior-year same-week value (459 on 2023-11-25). Even after level scaling by the current/prior median ratio, the scaled prior-year value likely exceeds the last observation, indicating the season is still building. The parent discards this seasonal-position signal entirely in the short-lag branch.",
+    "title": "Short-lag seasonal-ratio blend",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2023-11-25",
+        "2023-11-11"
+      ],
+      "expected": "Short-lag branch (lag=14<=28). last_val=142. Prior-year window around 2023-11-25 contains 2023-11-25 (459) and 2023-11-11 (231). py_val≈459 (closest to 2023-11-25). scaled_py = 459*(current_median/py_median). ratio = 142/scaled_py. If ratio < 0.7, prediction = 0.6*142 + 0.4*scaled_py > 142. If ratio >= 0.7, prediction = 142. Either way, finite nonnegative."
+    }
+  },
+  "direction_sha256": "ece3225d6811895196871a880f47e8730c4dea203d1aa3da5f1d0ff6a57401fc",
+  "planning_parent_id": "n043",
+  "planning_sha256": "0c67f2e753712b18b3a40c905f7b5a34b4c44edf28250f6f37853978e43b1ba5"
+}

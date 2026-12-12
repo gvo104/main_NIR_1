@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "routerai",
+  "reasoning_api": "object",
+  "model": "qwen/qwen3.8-27b",
+  "response_model": "qwen/qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 35.541147103000185,
+  "input_tokens": 2559,
+  "output_tokens": 2807,
+  "reasoning_tokens": 2032,
+  "finish_reason": "stop",
+  "cost_rub": 0.8872341978142501,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n009",
+  "data_overview_sha256": "e505d4abe4bdef9e1cc6ac80e5b15a8e1c1953ece0eafcc320e8cd02b7061441",
+  "plan": "Weighted Recent Average with Seasonal Fallback for weekly California influenza hospital admissions.\n\nMechanism:\n- For short lags (lag_days <= 28): computes a linearly-weighted average of the last 6 observations\n  (or fewer if unavailable), with the most recent observation receiving the highest weight.\n  This stays bounded within the range of recent observations, avoiding overshoot/undershoot\n  from noisy linear extrapolation.\n- For long lags (lag_days > 28): falls back to the same-week-last-year value (364 days prior),\n  searching for the closest observation within 14 days. If not found, uses median of observations\n  within 21 days. If still not found, uses median of last 12 observations.\n\nApplicability: Best when recent observations are from the same season (short lag) or when\na reliable seasonal anchor exists (long lag). The weighted average captures mild directional\ndrift without the instability of full linear extrapolation.\n\nNo material deviation from the planned mechanism.",
+  "prompt_sha256": "51203eb02d4d3f77b98dd6c213d67f3f4ca273976aa59c17f23cf725146a4fee",
+  "response_sha256": "7360b09aee6e30812d1289fbd24c3c46ea336a3f21082585530ffcd77e519f6f",
+  "code_sha256": "525a1ef313cfe0545c10bc00ce63ff899a4da928f9758dae531d52fc8f984875",
+  "direction": {
+    "direction_id": "n003-d001",
+    "hypothesis": "A linearly-weighted average of the last 6 observations (most recent weighted highest) estimates the current admission level and mild direction without the instability of full linear extrapolation. It stays bounded within the range of recent observations, avoiding the overshoot/undershoot that a fitted trend produces when the slope is noisy. For long lags where recent values are from a different season, fall back to the same-week-last-year value. Expected to outperform the parent because it never extrapolates beyond the observed range on short lags, and uses the correct seasonal anchor on long lags.",
+    "implementation_instructions": "1. Read ./input/task.json for target_end_date; read ./input/history.csv, parse dates, sort by date. 2. Compute last_obs_date = df['date'].iloc[-1]; lag_days = (target_end_date - last_obs_date).days. 3. If lag_days <= 28: take last min(6, len(df)) observations as y. Compute weights w = np.arange(1, len(y)+1, dtype=float). forecast = np.dot(w, y) / np.sum(w). This is the weighted recent average. 4. If lag_days > 28: compute seasonal_target_date = target_end_date - pd.Timedelta(days=364). Find the row closest to seasonal_target_date within 14 days. If found, forecast = that row's admissions. If not found, take rows within 21 days of seasonal_target_date and use their median. If none, forecast = median of last 12 observations. 5. Clamp: forecast = max(0.0, forecast). If not finite, forecast = max(0.0, df['admissions'].iloc[-1]). 6. Write {'prediction': float(forecast)} to ./working/prediction.json.",
+    "rationale": "The short_lag recent rows (30, 30, 70, 130, 89, 142) show a rising but noisy pattern. The parent's linear fit extrapolates beyond 142 based on the slope, which is sensitive to the single jump from 30 to 130. A weighted average (weights 1-6) gives ~101, staying within the observed range and reflecting the upward drift without overshooting. The persistence baseline (525 MAE) uses only the last value and ignores the broader recent context.",
+    "title": "Weighted Recent Average with Seasonal Fallback",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-10-26",
+        "2024-11-02",
+        "2024-11-09"
+      ],
+      "expected": "lag_days=14 (<=28), so weighted average of last 6 values [30,30,70,130,89,142] with weights [1..6]: (30+60+210+520+445+852)/21 = 2117/21 ≈ 100.8. Forecast should be approximately 100.8, within the observed range [30,142]."
+    }
+  },
+  "direction_sha256": "9edf1e19f505f88c57e772dcf740820de058456fae5f5f91cd11dfa876ecc488",
+  "planning_parent_id": "n003",
+  "planning_sha256": "b5c14695e8df61e7fe12350a590c804b26da89e393eb8579b77fe22b8085c305"
+}

@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "routerai",
+  "reasoning_api": "object",
+  "model": "qwen/qwen3.8-27b",
+  "response_model": "qwen/qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 21.70820264699978,
+  "input_tokens": 3298,
+  "output_tokens": 1877,
+  "reasoning_tokens": 379,
+  "finish_reason": "stop",
+  "cost_rub": 0.66584866348,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n092",
+  "data_overview_sha256": "e505d4abe4bdef9e1cc6ac80e5b15a8e1c1953ece0eafcc320e8cd02b7061441",
+  "plan": "Short-lag persistence with trend guard.\n\nMechanism:\n- If lag_days <= 28 (short-lag):\n  prediction = float(df['admissions'].iloc[-1])  (the last observation, i.e., persistence)\n  Fallback: if not finite or < 0, use 0.0.\n\n- If lag_days > 28 (long-lag / seasonal gap):\n  1. prior_target_date = target_end_date - 364 days.\n  2. Find closest history date within 21 days -> py_target_value.\n  3. If py_target_value is missing, nonfinite, or <= 0, fallback to overall\n     finite positive median, else last finite nonnegative value, else 0.\n  4. current_ref = median of last min(4, n) observations.\n  5. prior_ref_date = last_obs_date - 364 days.\n  6. Find closest history date within 7 days of prior_ref_date -> prior_ref_value.\n  7. If prior_ref_value is missing, nonfinite, <= 0, or < 30,\n     or if current_ref is nonfinite or <= 0: prediction = py_target_value.\n  8. Otherwise: raw = current_ref / prior_ref_value,\n     adj = 1 + 0.25 * (raw - 1), clip adj to [0.75, 1.25],\n     prediction = py_target_value * adj.\n  9. Clamp to finite nonnegative.\n\nKey difference from parent: The short-lag branch (lag_days <= 28) now uses the\nlast observation directly (persistence) instead of the mean of the last 4.\nRationale: flu admissions in active seasons exhibit momentum; the last observation\ncaptures the current level better than a 4-week average when the series is trending.\nThe long-lag branch is unchanged from the parent.\n\nControl trace (target_end_date=2024-11-23, last_obs=2024-11-09, lag_days=14):\n- lag_days = 14 <= 28 -> short-lag branch\n- prediction = float(df['admissions'].iloc[-1]) = 142.0\n- 142.0 is finite and >= 0 -> prediction = 142.0 (matches expected)",
+  "prompt_sha256": "9bfb6e3bf6c33290b33454ad7b49e08581415da56e654194544b296284c9474f",
+  "response_sha256": "cdf43840671348780b0f51628f32d5811a1a463e9c7f2cf7c9fb90e8a85b617c",
+  "code_sha256": "e5083a891eceff952928087f34153db3faadbb6d3e3c6dcb98c2e50b79ec9b1c",
+  "direction": {
+    "direction_id": "n045-d000",
+    "hypothesis": "Using the last observation as the short-lag base (persistence) outperforms the mean-of-4 because flu admissions in active seasons exhibit momentum; the mean lags the current level. Expected effect: reduces short-lag MAE by ~10-20 points per origin across the 28 short-lag origins, improving overall MAE from ~781 toward ~600.",
+    "implementation_instructions": "Replace the short-lag branch (lag_days <= 28) as follows: 1) prediction = float(df['admissions'].iloc[-1]) (the last observation). 2) If not finite or < 0, fallback to 0.0. Keep the long-lag branch unchanged from the parent (prior-year anchor with low-base guard at threshold 30). Required inputs: history.csv (date, admissions columns), task.json (target_end_date). Fallback: if n==0, prediction=0.0. No new dependencies needed.",
+    "rationale": "The persistence baseline (n000) achieves MAE 525.77 versus the parent's 781.01. Since 28 of 35 origins are short-lag (14-day gap), the parent's mean-of-last-4 short-lag branch is the dominant error source. The last observation captures the current level better than a 4-week average when the series is trending.",
+    "title": "Short-lag persistence with trend guard",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2024-11-02",
+        "2024-10-26"
+      ],
+      "expected": "Prediction equals 142.0 (the last observation on 2024-11-09), not the mean of last 4 which would be 107.75."
+    }
+  },
+  "direction_sha256": "20f429bf8be0d83bba68a52e517729d83958ae3445b4ebbb530c6521906b0363",
+  "planning_parent_id": "n045",
+  "planning_sha256": "38fc79113aa4ab96935f32a21250834ea3db476c4baa1ab8cb081b90d388b29a"
+}

@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "routerai",
+  "reasoning_api": "object",
+  "model": "qwen/qwen3.8-27b",
+  "response_model": "qwen/qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 62.01428690600005,
+  "input_tokens": 3816,
+  "output_tokens": 6379,
+  "reasoning_tokens": 4096,
+  "finish_reason": "stop",
+  "cost_rub": 1.9248331212825,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n075",
+  "data_overview_sha256": "e505d4abe4bdef9e1cc6ac80e5b15a8e1c1953ece0eafcc320e8cd02b7061441",
+  "plan": "Weekly CA influenza hospital admissions forecasting with seasonal-ratio short-lag nowcast.\n\nMechanism:\n- Compute lag_days = (target_end_date - last_observed_date).days.\n- If lag_days <= 28 (short lag):\n  * Compute target_prior = target_end_date - 364 days.\n  * Find anchor value: exact history date match for target_prior; else linear\n    interpolation between nearest before/after within 42 days; else nearest overall;\n    else last_value.\n  * For the last min(4, n) rows, compute ref = row_date - 364 days. Find a history\n    date within 7 days of ref. If matched prior value > 0, add row_value/prior_value\n    to the ratio list.\n  * If any ratios exist: ratio = median(ratios) clamped to [0.5, 2.0]; else ratio = 1.\n  * seasonal = anchor * ratio\n  * prediction = 0.5 * last_value + 0.5 * seasonal\n- If lag_days > 28 (long lag):\n  * Retain parent's median point-wise seasonal ratio scaling approach with baseline\n    detection, contiguous season blocks, and point-wise ratio matching.\n\nApplicability: The short-lag branch exploits the fact that when the last observation\nis within 4 weeks of the target, the prior-year value at the target calendar position\nscaled by recent seasonal ratios provides a strong seasonal signal. Blending 50/50\nwith the last observed value adds robustness against ratio noise from a small number\nof matched pairs.\n\nDeviation: The \"within 7 days\" matching uses absolute calendar distance between the\nreference date (row_date - 364) and any history date. Since 364 days = 52 weeks\npreserves Saturday alignment, this is the natural interpretation.",
+  "prompt_sha256": "3f129d9a6d2f99b48f5fb7facfd1fb6ad744db0805ea6522b16775deeca8d957",
+  "response_sha256": "3497007d2946a12a342ad2bb1e2458cb51418242b6e1dd14705f879c7c58d74e",
+  "code_sha256": "206cbc7598f678773a244cf0b36086dc3c0e246126db89d21d2eccbd302c8de0",
+  "direction": {
+    "direction_id": "n036-d001",
+    "hypothesis": "For the 28 short-lag origins, the prior-year target week scaled by the median of the last 4 recent-to-prior-year weekly ratios should outperform the 6-week additive trend when recent values are noisy but seasonally informative. Expected benefit is concentrated on the short-lag origins that dominate the MAE.",
+    "implementation_instructions": "Standalone program: read ./input/task.json and ./input/history.csv; sort by date; write ./working/prediction.json. If n=0 predict 0. Compute last_date, last_value, lag=(target_end_date-last_date).days. If lag<=28: target_prior=target_end_date-364 days. Anchor: exact history date if present; else interpolate between nearest before/after within 42 days; else nearest overall; else last_value. Ratios: for the last min(4,n) rows, ref=row_date-364 days; find a history date within 7 days of ref; if matched prior value>0 add row_value/prior_value. If any ratios exist, ratio=median clamped to [0.5,2.0]; else ratio=1. seasonal=anchor*ratio; prediction=0.5*last_value+0.5*seasonal. If lag>28 retain a parent-style long branch: compute baseline=50 if n<20 else 10th percentile, current/prior contiguous blocks above baseline, matched point ratios with zero denominators skipped, median ratio clamped to [0.5,2.0], prior-year target nearest within 7 days of target_end_date-364 days, prediction=prior_year_value*ratio with fallbacks prior_year_value, median current block*ratio, median all values, 0. Clip all predictions to [0,10000]; nonfinite to 0. Deterministic and fast.",
+    "rationale": "The short_lag fixed input contains exact 364-day pairs 2024-11-23 to 2023-11-25=459 and 2024-11-09 to 2023-11-11=231, providing a local seasonal ratio and target anchor that the parent short-lag trend discards.",
+    "title": "Seasonal-ratio short-lag nowcast",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2023-11-25",
+        "2023-11-11"
+      ],
+      "expected": "lag=14 enters the <=28 branch; exact 364-day pairs 2024-11-23 to 2023-11-25=459 and 2024-11-09 to 2023-11-11=231 make the seasonal-ratio path active, so the forecast is positive and not equal to persistence 142."
+    }
+  },
+  "direction_sha256": "df885981aa8a2149863d861b0d27195290c6e9e1626a8776bf7da97a18d8ce19",
+  "planning_parent_id": "n036",
+  "planning_sha256": "ab5490ddaf3b141d7f32a4a8976e875fe5fcc69b59dd906f2143a54f0db4144a"
+}

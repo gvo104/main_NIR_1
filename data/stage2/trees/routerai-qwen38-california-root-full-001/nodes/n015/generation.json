@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "routerai",
+  "reasoning_api": "object",
+  "model": "qwen/qwen3.8-27b",
+  "response_model": "qwen/qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 55.82786870799919,
+  "input_tokens": 2988,
+  "output_tokens": 4616,
+  "reasoning_tokens": 3331,
+  "finish_reason": "stop",
+  "cost_rub": 1.403221180647,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n015",
+  "data_overview_sha256": "e505d4abe4bdef9e1cc6ac80e5b15a8e1c1953ece0eafcc320e8cd02b7061441",
+  "plan": "Aggregate seasonal ratio with 12-week window for weekly CA influenza hospital admissions.\n\nMechanism:\n- For short-lag origins (last observation within 28 days of target_end_date):\n  1. Find the prior-year target-week value (target_end_date - 364 days, nearest obs within 14 days).\n  2. Take up to 12 most recent observations as the \"current\" window.\n  3. For each observation in that window, find its prior-year counterpart (364 days earlier, nearest obs within 14 days).\n  4. Collect (current, prior) pairs where prior > 0.\n  5. If at least 4 valid pairs: ratio = median(current_values) / median(prior_values), clamped to [0.1, 5.0].\n     prediction = prior_year_target_value * ratio.\n  6. If fewer than 4 valid pairs: fall back to persistence (last observed value).\n- For long-lag origins (>28 days): use nearest prior-year same-week observation (within 7 days); if unavailable, use overall median.\n- Fallback for empty history: prediction = 0.\n\nApplicability: Best when the influenza season has a recognizable shape and the current season's\nintensity relative to the prior year is a stable ratio. The 12-week median aggregation\nreduces variance compared to using individual weekly ratios, providing a more stable\nintensity estimate.\n\nDeviation from parent: Instead of computing individual ratios for up to 3 recent weeks and\ntaking their median, this implementation aggregates the median of current values and the\nmedian of prior values separately over a 12-week window, then computes the ratio from those\ntwo medians. This reduces per-week noise by a factor of roughly sqrt(12) per side.",
+  "prompt_sha256": "4123ae9b9d1f0a63f8e3b60e4a4b3650aa39e41694878a89d4a616839e66da3e",
+  "response_sha256": "08fd8f43a584ee6f1d52dfb59d6094bbc386b7e1cc8b27e3d2d4b845c554da39",
+  "code_sha256": "c925d2c7fca5376b55f82a59f70b8bd96d409aab05fedf54f65f7277d101218e",
+  "direction": {
+    "direction_id": "n006-d001",
+    "hypothesis": "The parent's ratio concept (scale prior-year target by current/prior intensity) is sound but its 3-week individual ratio is too noisy. Using a 12-week median for both numerator and denominator reduces variance by a factor of roughly sqrt(12) per side, yielding a stable intensity ratio. Expected effect: captures the true seasonal intensity shift (current season is clearly milder than prior year in the short_lag case: recent values 30-142 vs prior-year 459) without the per-week noise that hurt the parent.",
+    "implementation_instructions": "Read task.json and history.csv as before. Compute lag_days. If lag_days <= 28: (1) prior_year_target = target_end_date - 364 days; find nearest observation within 14 days; if not found, fall back to persistence (last value). (2) Build a 12-week window ending at the last observed date: take up to 12 most recent observations. (3) For each observation in that window, compute its prior-year date (364 days earlier) and find the nearest observation within 14 days in history. (4) Collect all (current_value, prior_value) pairs where prior_value > 0. (5) If at least 4 valid pairs exist: ratio = median(current_values) / median(prior_values); clamp ratio to [0.1, 5.0]; prediction = prior_year_target_value * ratio. (6) If fewer than 4 valid pairs: fall back to persistence (last observed value). If lag_days > 28: same as parent (prior-year same-week within 7 days, else median). Fallback for empty history: prediction = 0. Clamp final to [0, inf].",
+    "rationale": "In the short_lag case, recent admissions (30, 30, 70, 130, 89, 142) are far below the prior-year target-week value of 459, indicating a milder season. The parent's 3-ratio median cannot reliably estimate this ~0.3 intensity ratio from individual weeks. A 12-week median ratio would be more stable and better calibrated.",
+    "title": "Aggregate seasonal ratio with 12-week window",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2024-10-05",
+        "2023-11-25"
+      ],
+      "expected": "Lag is 14 days, entering the short-lag aggregate ratio branch. The prior-year target (2023-11-25) has value 459. The 12-week window of current observations (ending 2024-11-09) will be compared to their 364-day-prior counterparts. Given current values are well below prior-year levels, the ratio will be < 1.0, producing a prediction substantially below 459 but above 0, in the range [50, 300]."
+    }
+  },
+  "direction_sha256": "5222c4ec4048a8f4954529d3046d902fbf65d7bb25667e5a9fa34f56db52f757",
+  "planning_parent_id": "n006",
+  "planning_sha256": "a31fcfbbe82724feae68ff88a15c08f07c5ad79c2eb6efa69d5b5b7ef128d2d7"
+}

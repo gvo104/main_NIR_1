@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "routerai",
+  "reasoning_api": "object",
+  "model": "qwen/qwen3.8-27b",
+  "response_model": "qwen/qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 54.32949410399851,
+  "input_tokens": 2822,
+  "output_tokens": 4644,
+  "reasoning_tokens": 3199,
+  "finish_reason": "stop",
+  "cost_rub": 1.4033126433755,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n055",
+  "data_overview_sha256": "e505d4abe4bdef9e1cc6ac80e5b15a8e1c1953ece0eafcc320e8cd02b7061441",
+  "plan": "Short-lag persistence plus prior-year transition correction.\n\nMechanism:\n1. Read history.csv and task.json. Filter date <= issue_date, sort.\n2. If empty, prediction = 0.\n3. Compute gap_days = (target_end_date - last_obs_date).days.\n4. If gap_days > 28: use parent long-lag branch (prior-year window mean).\n5. If gap_days <= 28:\n   a. base = last observation value (persistence).\n   b. target_cand = target_end_date - 364 days\n   c. last_cand = last_obs_date - 364 days\n   d. For each candidate, find nearest history date within 14 days\n      (ties to earlier date); if none, widen to 28 days; if still none,\n      fallback to base (skip correction).\n   e. If both found: delta = target_value - last_value\n   f. adjustment = 0.25 * delta\n   g. cap = 0.25 * base if base > 0 else 5.0\n   h. Clip adjustment to [-cap, cap]\n   i. prediction = base + adjustment\n   j. If any value is NaN, skip correction and use base.\n6. Clamp to [0, inf). Write {\"prediction\": value} to ./working/prediction.json.\n\nRationale:\nOn short-lag origins, pure persistence ignores the historical seasonal\ntransition from the last-observation week to the target week. By looking\nat what happened in the prior year between the same two calendar positions,\nwe can add a small clipped correction that captures rising/falling trends\nduring winter season transitions. The correction is capped at 25% of the\nbase to avoid over-correction.\n\nCheck trace:\n- target_end_date = 2024-11-23, last_obs_date = 2024-11-09\n- gap_days = 14 <= 28, short-lag branch\n- base = 142\n- target_cand = 2023-11-25, found 459\n- last_cand = 2023-11-11, found 231\n- delta = 228, adjustment = 0.25*228 = 57\n- cap = 0.25*142 = 35.5, clipped adjustment = 35.5\n- prediction = 142 + 35.5 = 177.5",
+  "prompt_sha256": "ceb9aaf832c90aa3293b6a79af46044067f8cd5996dabb3db858ac60b4b2f377",
+  "response_sha256": "ba73eb39feff3388fedc4858cd11b6f63421537f2b7d509f8a45f4857598f382",
+  "code_sha256": "4a81e4597b9e9f51381f471f26d2d0d760f77fffc8228a59669f0248b0dbef76",
+  "direction": {
+    "direction_id": "n026-d001",
+    "hypothesis": "For gap <= 28, pure persistence ignores the historical change from the last-observation week to the target week, so forecasts can repeat the last value and miss seasonal turns. Adding a small clipped correction from the prior-year change between last_obs_date and target_end_date should improve short-lag MAE during rising/falling winter weeks while retaining the fresh last observation as the main level.",
+    "implementation_instructions": "Read task.json and history.csv, filter date <= issue_date, sort. If empty, prediction=0. gap=(target_end_date-last_obs_date).days. If gap >28, keep parent long-lag branch. If gap <=28: base=last admissions. target_cand=target_end_date-364d; last_cand=last_obs_date-364d. For each candidate choose the nearest history date within 14 days, ties to earlier date; if none, within 28 days; if none, fallback to base. If both found, delta=target_value-last_value. adjustment=0.25*delta. cap=0.25*base if base>0 else 5.0; clip adjustment to [-cap,cap]. prediction=base+adjustment. If any value is NaN, skip correction and use base. Clamp finite nonnegative. Zero/missing fallback: missing prior-year candidate, empty history, or nonfinite result uses parent persistence or 0 if base is nonfinite.",
+    "rationale": "short_lag shows 2024-11-09=142 and released prior-year 2023-11-11=231 to 2023-11-25=459, a positive seasonal transition parent discards; ancestor n012 shows recent smoothing hurts, so the base remains persistence.",
+    "title": "Short-lag persistence plus prior-year transition correction",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2023-11-11",
+        "2023-11-25"
+      ],
+      "expected": "gap 14 takes short branch; the 364-day prior-year target date is 2023-11-25=459 and the 364-day prior-year last-observation date is 2023-11-11=231, delta=228, clipped adjustment +35.5, prediction 177.5."
+    }
+  },
+  "direction_sha256": "5bc6d4fccbb30c5c7391ad6bd05da9767cd74ffcf93ed88c4b072fd87e72f9b6",
+  "planning_parent_id": "n026",
+  "planning_sha256": "1becd2c1ea11945c1c485160a4e7b66104c3c41e2b590326c78283da644d5805"
+}

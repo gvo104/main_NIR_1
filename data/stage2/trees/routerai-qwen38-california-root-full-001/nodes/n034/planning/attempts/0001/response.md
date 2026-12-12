@@ -1,0 +1,26 @@
+{
+  "directions": [
+    {
+      "title": "Seasonal-ratio scaled trend for short-lag",
+      "hypothesis": "The parent's linear trend on the last 6 weeks captures within-season momentum but ignores year-to-year severity differences. Scaling the trend component by the ratio of the current 3-week mean to the prior-year same-week value should improve accuracy when the current season runs at a different level than last year, particularly when the ratio deviates substantially from 1.",
+      "rationale": "In the short_lag fixed input, the last observed value is 142 (2024-11-09) while the prior-year same-week (2023-11-25) is 459, a ratio of ~0.31. The parent's unadjusted linear trend would extrapolate the upward slope of (30,30,70,130,89,142) forward without accounting for this large seasonal-level difference, likely over-predicting relative to a season running far below last year's peak.",
+      "implementation_instructions": "Steps: (1) Compute lag_days as in parent. If lag_days <= 28, proceed with short-lag logic. (2) Fit linear OLS on last min(6,n) weeks as in parent to get pred_trend and last_value. (3) Find prior-year same-week: search for an observation within ±7 days of (target_end_date - 364 days). If found and value > 0, compute seasonal_ratio = mean(last 3 weeks' admissions) / prior_year_value, clamped to [0.3, 3.0]. (4) Scale: pred_trend_adjusted = pred_trend * seasonal_ratio, clamped to >= 0. (5) Compute R2 and blend weight w = 0.3 + 0.4*clamp(R2,0,1) as in parent. (6) prediction = w * pred_trend_adjusted + (1-w) * last_value. (7) If slope <= 0, prediction = last_value (same as parent). (8) Fallback: if prior-year same-week not found, or its value is 0, or any step raises an exception, use the parent's unadjusted prediction (w * pred_trend + (1-w) * last_value). (9) For long-lag (lag_days > 28), use parent's logic unchanged (prior-year same-week within 7 days, else median). Required inputs: history.csv, task.json. All values must be finite and nonnegative in output.",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": ["2024-11-09", "2024-11-02", "2023-11-25"],
+        "expected": "The seasonal ratio (mean of 2024-11-02 and 2024-11-09 values 89,142 plus 2024-10-26 value 130, mean=120.3, divided by 2023-11-25 value 459) is ~0.26, clamped to 0.3. The trend component is scaled down by 0.3x relative to the parent, so the final prediction should be lower than the parent's unadjusted blend, reflecting the much weaker current season."
+      }
+    },
+    {
+      "title": "Harmonic seasonal regression for long-lag",
+      "hypothesis": "The parent's long-lag branch uses a single prior-year point (or median fallback), discarding the full seasonal structure visible in 83+ rows of history. A harmonic regression with annual and semi-annual Fourier terms plus a linear trend, fitted on all available observations, should produce more accurate long-horizon forecasts by capturing the seasonal shape and any interannual trend.",
+      "rationale": "In the long_lag fixed input, the history spans 2022-10-01 to 2024-04-27 (83 rows, ~1.6 years), containing a full fall-2022 through spring-2024 cycle. The prior-year same-week for target 2024-11-16 is 2023-11-18 (value 360), but the spring-2024 level (~150-180) is far above spring-2023 (26 at 2023-04-29), suggesting this year's season may differ in amplitude from last year's. A harmonic model fitted on all data can capture this interannual shift.",
+      "implementation_instructions": "Steps: (1) Compute lag_days. If lag_days > 28, enter long-lag branch. (2) Assign t = (date - first_date).days / 7.0 to each observation (week index from start). (3) Construct design matrix X with columns: [1, t, cos(2πt/52), sin(2πt/52), cos(4πt/52), sin(4πt/52)]. (4) Fit y = X @ beta via numpy.linalg.lstsq. (5) Compute t_target = (target_end_date - first_date).days / 7.0 and construct x_target = [1, t_target, cos(2πt_target/52), sin(2πt_target/52), cos(4πt_target/52), sin(4πt_target/52)]. (6) pred_harmonic = x_target @ beta, clamped to >= 0. (7) Compute R2 of the harmonic fit. If R2 < 0 or n < 60, fall back to parent's long-lag logic (prior-year same-week within 7 days, else median). (8) If R2 >= 0, blend: prediction = 0.6 * pred_harmonic + 0.4 * prior_year_value (where prior_year_value is the nearest observation to target_end_date - 364 days within 14 days; if not found, use median). (9) Fallback: any exception or non-finite result yields parent's long-lag prediction. (10) For short-lag (lag_days <= 28), use parent's logic unchanged. Required inputs: history.csv, task.json. Deterministic, no randomness.",
+      "check": {
+        "case_id": "long_lag",
+        "observation_dates": ["2024-04-27", "2023-11-18", "2023-04-29"],
+        "expected": "With 83 rows (n >= 60) the harmonic model engages. The fitted model should produce a positive prediction for the November target. The blend with prior-year value 360 (2023-11-18) yields a prediction in the range [100, 450], differing from the parent's raw 360 due to the harmonic trend component reflecting the elevated spring-2024 level (151 at 2024-04-27) versus spring-2023 (26 at 2023-04-29)."
+      }
+    }
+  ]
+}

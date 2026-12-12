@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "routerai",
+  "reasoning_api": "object",
+  "model": "qwen/qwen3.8-27b",
+  "response_model": "qwen/qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 29.5717880659995,
+  "input_tokens": 3284,
+  "output_tokens": 2258,
+  "reasoning_tokens": 736,
+  "finish_reason": "stop",
+  "cost_rub": 0.7697503230560001,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n035",
+  "data_overview_sha256": "e505d4abe4bdef9e1cc6ac80e5b15a8e1c1953ece0eafcc320e8cd02b7061441",
+  "plan": "Damped seasonal-ratio adjustment for long-lag weekly CA influenza hospital\nadmissions forecasting.\n\nMechanism:\n- Compute lag_days = (target_end_date - last_observed_date).days.\n- If lag_days <= 28 (short lag):\n  * Log-linear trend extrapolation blended with persistence (same as parent).\n- If lag_days > 28 (long lag):\n  1. prior_year_target = target_end_date - 364 days.\n     Locate nearest observation to prior_year_target within 7 days.\n     If found, base_pred = that observation's value.\n     If not found, base_pred = median of all observations.\n  2. last_obs_date, last_obs_value = last row in history.\n     prior_same_point_date = last_obs_date - 364 days.\n     Locate nearest observation to prior_same_point_date within 14 days.\n  3. If prior_same_point found and its value > 0:\n       ratio = last_obs_value / prior_same_point_value\n       If 0.5 <= ratio <= 2.0: prediction = base_pred * ratio\n       Else: prediction = base_pred\n     If prior_same_point not found or value <= 0: prediction = base_pred\n- Clamp final prediction to [0, inf].\n\nApplicability: When the current season's level at the last observed calendar\npoint differs from the prior year's level at the same point by a moderate\nfactor (0.5–2.0x), scaling the prior-year target-week value by that ratio\ncorrects for inter-season intensity differences. The damped ratio gate\nprevents extreme ratios (e.g., 5.8x) from distorting the forecast, leaving\nthose cases at the prior-year base.\n\nDeviation from parent: Adds the damped seasonal-ratio adjustment in the\nlong-lag branch. The short-lag branch remains identical to the parent.",
+  "prompt_sha256": "27fdafe5bebc5548f122088518930c4860ded3c65e470bea5bbe5a978c6cdfa4",
+  "response_sha256": "db42bb383d329bba3b8d6eca50e9d3ab41242564f0a2bca4df24d42c547f0433",
+  "code_sha256": "df70c82adf64a38c30e10b94b4ac38e99d2a692eec4255511fbc7d478a2aa04c",
+  "direction": {
+    "direction_id": "n016-d001",
+    "hypothesis": "When the current season's level at the last observed calendar point differs from the prior year's level at the same point by a moderate factor (0.5–2.0x), scaling the prior-year target-week value by that ratio corrects for inter-season intensity differences, reducing error on the 7 long-lag origins.",
+    "implementation_instructions": "Read task.json and history.csv. Compute lag_days. If lag_days > 28: (1) Find prior_year_target = target_end_date - 364d. Locate nearest observation to prior_year_target within 7 days; if none, use median as base_pred. (2) Find last_obs_date and last_obs_value. Locate nearest observation to (last_obs_date - 364d) within 14 days; if found and its value > 0, compute ratio = last_obs_value / prior_same_point_value. (3) If 0.5 <= ratio <= 2.0: prediction = base_pred * ratio. Else: prediction = base_pred. (4) If no prior_same_point found or its value <= 0: prediction = base_pred (no adjustment). If lag_days <= 28: use linear OLS trend blended with persistence (same as direction 1). Clamp to [0, inf]. Fallback: any missing prerequisite (zero denominator, no observation in window) yields base_pred unchanged.",
+    "rationale": "In the long_lag case, last observation 2024-04-27=151 while prior-year same-point 2023-04-29=26 (ratio 5.8, extreme); the prior-year target 2023-11-18=360 is used directly. A damped ratio gated to [0.5, 2.0] would leave this case unchanged but adjust cases where seasons track at different but comparable intensities.",
+    "title": "Damped seasonal-ratio adjustment for long-lag",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2023-11-18",
+        "2023-04-29"
+      ],
+      "expected": "Ratio = 151/26 = 5.8 exceeds upper bound 2.0; damped-ratio branch NOT taken; prediction equals base_pred = 360 (prior-year same-week value at 2023-11-18)."
+    }
+  },
+  "direction_sha256": "3db8e59219204d6c1cb67a8fb6b621edcc474fd2ae83c3215708680068caedda",
+  "planning_parent_id": "n016",
+  "planning_sha256": "0f910db9a823b8ab53d10ee17b73034a875adb39a0fe984788e0df9f1a855388"
+}

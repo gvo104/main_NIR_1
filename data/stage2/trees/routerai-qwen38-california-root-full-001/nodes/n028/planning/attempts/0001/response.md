@@ -1,0 +1,24 @@
+[
+  {
+    "title": "Trend-gated seasonal blend",
+    "hypothesis": "The unconditional 50/50 blend (n028, MAE 549.7) underperforms pure persistence (n000, MAE 525.77) because it pulls the forecast toward a prior-year level that mismatches the current season during flat or declining periods. Gating the blend on a positive 4-week trend slope (>20 admissions/week) preserves persistence for most short-lag origins while still capturing ramp-up acceleration when it is genuinely present. Expected effect: MAE improvement of 10-20 points by eliminating the net-negative blend on flat/declining weeks.",
+    "rationale": "The persistence baseline n000 (MAE 525.77) outperforms the current parent n028 (MAE 549.7) by 24 points. Since 28 of 35 origins are short-lag, the 50/50 blend is net negative on average. The short_lag fixed input shows a sharp ramp (30→142 over 5 weeks) where the blend would help, but many other short-lag origins likely have flat or declining trends where it hurts.",
+    "implementation_instructions": "1. Read history.csv and task.json. Compute gap_days = (target_end_date - last_obs_date).days.\n2. If gap_days > 28: use the parent's long-lag branch unchanged (max within ±21 days of target-364, widen to ±35, then median, then 0).\n3. If gap_days <= 28:\n   a. Take the last 4 observations. If fewer than 4 exist, fall back to persistence (last_obs).\n   b. Compute the OLS slope of admissions vs. week index (0,1,2,3) over those 4 points.\n   c. If slope > 20: compute cand = target_end_date - 364 days. Find nearest observation within 60 days of cand. If found: prediction = 0.4 * last_obs + 0.6 * prior_year_val. If not found: prediction = last_obs.\n   d. If slope <= 20: prediction = last_obs (persistence).\n4. Clamp to [0, inf). Ensure finite. Write to ./working/prediction.json.\nFallback: if history is empty, prediction = 0. If slope computation fails (e.g., all same value), treat slope as 0 and use persistence.",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": ["2024-10-19", "2024-10-26", "2024-11-02", "2024-11-09"],
+      "expected": "The 4-week slope over [70, 130, 89, 142] is approximately 29 > 20, so the blend branch activates. The prediction is strictly greater than the last observation (142), specifically 0.4*142 + 0.6*459 ≈ 332."
+    }
+  },
+  {
+    "title": "Prior-year ratio adjustment",
+    "hypothesis": "The parent discards the relative strength of the current season versus the prior year. By computing the ratio of recent observations to their prior-year counterparts and applying it to the prior-year target-week value, the forecast adapts to whether the current season is weaker (ratio < 1) or stronger (ratio > 1) than last year. This produces a seasonally-aware level estimate that is fundamentally different from a fixed-weight blend of two absolute values. Expected effect: reduced over-forecasting in weak seasons and under-forecasting in strong seasons across the 28 short-lag origins.",
+    "rationale": "In the short_lag fixed input, recent values (30-142) are substantially lower than the prior-year calendar values (231, 459). The parent's 50/50 blend (≈300) likely over-forecasts because it treats the prior-year level as equally valid. A ratio-based approach would scale the prior-year target down to match the current season's relative weakness.",
+    "implementation_instructions": "1. Read history.csv and task.json. Compute gap_days = (target_end_date - last_obs_date).days.\n2. If gap_days > 28: use the parent's long-lag branch unchanged.\n3. If gap_days <= 28:\n   a. For each of the last 4 observations (date_i, value_i), compute prior_date_i = date_i - 364 days. Find the nearest observation in history within ±14 days of prior_date_i. If found and its value > 0, record ratio_i = value_i / prior_value_i.\n   b. If at least 2 valid ratios exist: avg_ratio = mean(valid_ratios). Otherwise, fall back to persistence (last_obs).\n   c. Compute cand = target_end_date - 364 days. Find nearest observation within 60 days of cand. If not found, fall back to persistence.\n   d. seasonal_estimate = avg_ratio * prior_year_target_val.\n   e. prediction = 0.5 * last_obs + 0.5 * seasonal_estimate.\n4. Clamp to [0, inf). Ensure finite. Write to ./working/prediction.json.\nFallback: if fewer than 2 valid ratios or no prior-year target found, prediction = last_obs. If history is empty, prediction = 0.",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": ["2024-11-09", "2023-11-11", "2023-11-25"],
+      "expected": "The ratio for 2024-11-09 (142) vs. nearest prior-year 2023-11-11 (231) is ≈ 0.615. The seasonal estimate is 0.615 * 459 ≈ 282 (well below 459). The final prediction ≈ 0.5*142 + 0.5*282 ≈ 212, which is less than the parent's ≈ 300 blend, reflecting the current season's weaker relative strength."
+    }
+  }
+]

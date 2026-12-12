@@ -42,7 +42,7 @@ class ForecastFold:
 class VintageDataset:
     def __init__(self, snapshots: dict[date, dict[date, int]]) -> None:
         if not snapshots:
-            raise DataError("no US influenza hospitalization vintages found")
+            raise DataError("no influenza hospitalization vintages found")
         self.snapshots = snapshots
         self.ordered_vintages = sorted(
             snapshots, key=lambda as_of: (release_date(as_of), as_of)

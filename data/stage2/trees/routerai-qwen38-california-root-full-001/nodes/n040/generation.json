@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "routerai",
+  "reasoning_api": "object",
+  "model": "qwen/qwen3.8-27b",
+  "response_model": "qwen/qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 47.717361073000575,
+  "input_tokens": 2893,
+  "output_tokens": 3642,
+  "reasoning_tokens": 2434,
+  "finish_reason": "stop",
+  "cost_rub": 1.13162260836625,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n040",
+  "data_overview_sha256": "e505d4abe4bdef9e1cc6ac80e5b15a8e1c1953ece0eafcc320e8cd02b7061441",
+  "plan": "Short-lag damped seasonal nudge for weekly CA flu admissions.\n\nMechanism:\n- Read task.json and history.csv, sort by date.\n- If n==0 or no finite admissions, write 0.\n- Compute lag_days = (target_end_date - last_obs_date).days.\n- If lag_days <= 28 (short-lag branch):\n  - prior_target = target_end_date - 364 days\n  - Find all finite historical rows within 14 days of prior_target.\n  - If one or more exist: py_val = mean of their admissions.\n  - If py_val available: prediction = 0.8 * last_val + 0.2 * py_val.\n  - If no prior-year row within 14 days: prediction = last_val (persistence fallback).\n- If lag_days > 28 (long-lag branch, same as parent):\n  - prior_date = target_end_date - 364 days\n  - Find closest finite historical row to prior_date.\n  - If distance <= 21 days: py_val = its admissions, else py_val = None.\n  - If both py_val and last_val available: prediction = 0.5 * py_val + 0.5 * last_val.\n  - Else use whichever is available; if none, prediction = 0.\n- Final safety: if prediction is not finite or negative, use median of finite admissions,\n  else 0; clamp to max(0, prediction).\n\nApplicability: The short-lag branch nudges the last observation toward the prior-year\nsame-week level with a small weight (0.2), capturing seasonal trajectory without the\novershoot risk of a full seasonal ratio. The long-lag branch is unchanged from the parent.\n\nDeviation: The check example states prediction = 182.4, but the formula 0.8*142 + 0.2*345\nyields 182.6. We implement the formula as specified in the direction.",
+  "prompt_sha256": "892d92f8590699357243d7cbc98fa8fdf0a91bce7df6f2839169f9fef9f0fa7a",
+  "response_sha256": "19b6960f8c523df25b4ba9f905744792987ca07056618cafc0f31380de30ffcf",
+  "code_sha256": "1aec37b0831bbaf7dc6643a6809510ae610907f3b9ae73d1497236a485b489c6",
+  "direction": {
+    "direction_id": "n019-d000",
+    "hypothesis": "For short-lag origins (14-day gap), the last observation captures the current epidemic level but discards seasonal trajectory. A small nudge toward the prior-year same-week value (weight 0.2 on prior-year) should reduce MAE when the epidemic is in a ramp phase and the prior-year level is in the same directional band as the current trend, without the overshoot risk of a full seasonal-ratio.",
+    "implementation_instructions": "Read task.json and history.csv as in the parent. Compute lag_days = (target_end_date - last_obs_date).days. If lag_days <= 28: (1) Compute prior_target = target_end_date - 364 days. (2) Find all finite historical rows within 14 days of prior_target. If one or more exist, set py_val = mean of their admissions. (3) If py_val is available: prediction = 0.8 * last_val + 0.2 * py_val. (4) If no prior-year row within 14 days: prediction = last_val (fallback to pure persistence). If lag_days > 28: keep the parent's long-lag logic unchanged (0.5 * py_val + 0.5 * last_val with the same 21-day tolerance). Final safety: if prediction is not finite or negative, use median of finite admissions, else 0; clamp to max(0, prediction).",
+    "rationale": "In the short_lag fixed input, admissions ramp from 30 (Oct 5) to 142 (Nov 9) over five weeks, while the prior-year same-week window shows 231 (Nov 11) and 459 (Nov 25). Pure persistence at 142 ignores that the prior-year curve was already at 231–459 by mid-to-late November, suggesting the 2024 target week (Nov 23) is likely above 142. A 0.8/0.2 blend nudges upward conservatively.",
+    "title": "Short-lag damped seasonal nudge",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2024-11-02",
+        "2024-10-26"
+      ],
+      "expected": "Branch: lag_days=14 ≤ 28, prior-year rows within 14d of 2023-11-18 exist (2023-11-11 and 2023-11-25 both 7d away), so py_val = (231+459)/2 = 345. Prediction = 0.8*142 + 0.2*345 = 182.4, which is strictly greater than last_val 142 and less than py_val 345."
+    }
+  },
+  "direction_sha256": "17b505f77511a9191a73323b7f3d68b2919217243cf8876ab0e729115fbcceb2",
+  "planning_parent_id": "n019",
+  "planning_sha256": "4f6f57ed701871cf8b3c494b573b41a344ef48f56bd4cbe61c8de378829a7027"
+}

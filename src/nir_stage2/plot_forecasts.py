@@ -210,7 +210,11 @@ def plot_forecasts(
     tree_dir = tree_dir.resolve()
     tree = validate_tree(tree_dir)
     tree_id = validate_tree_id(tree["tree_id"])
-    if tree["task"].get("dataset_sha256") != sha256_file(DATA_PATH):
+    location = tree["task"].get("location", "US")
+    data_path = (
+        DATA_PATH if location == "US" else DATA_PATH.parent / location / DATA_PATH.name
+    )
+    if tree["task"].get("dataset_sha256") != sha256_file(data_path):
         raise ValueError("tree and local validation dataset have different checksums")
     if node_id == tree["root_id"]:
         raise ValueError(
@@ -224,7 +228,7 @@ def plot_forecasts(
     if output.is_relative_to(tree_dir):
         raise ValueError("write forecast artifacts outside the input tree")
 
-    dataset = load_verified_dataset(DATA_PATH)
+    dataset = load_verified_dataset(data_path)
     folds = dataset.folds("validation")
     truth = [fold.truth for fold in folds]
     candidate, source = _candidate_forecast(

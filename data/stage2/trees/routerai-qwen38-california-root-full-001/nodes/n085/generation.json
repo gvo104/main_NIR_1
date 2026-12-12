@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "routerai",
+  "reasoning_api": "object",
+  "model": "qwen/qwen3.8-27b",
+  "response_model": "qwen/qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 42.864841241998874,
+  "input_tokens": 2953,
+  "output_tokens": 4353,
+  "reasoning_tokens": 3011,
+  "finish_reason": "stop",
+  "cost_rub": 1.32945649011175,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n085",
+  "data_overview_sha256": "e505d4abe4bdef9e1cc6ac80e5b15a8e1c1953ece0eafcc320e8cd02b7061441",
+  "plan": "Long-lag prior-year-only with severity ratio damp for weekly CA flu admissions.\n\nMechanism:\n- Read task.json and history.csv, sort by date, filter finite.\n- If n==0 or no finite admissions, write 0.\n- Compute lag_days = (target_end_date - last_obs_date).days.\n- If lag_days <= 28: prediction = last_val (pure persistence).\n- If lag_days > 28:\n  - prior_date = target_end_date - 364d\n  - Find closest finite historical row to prior_date within 21d -> py_target\n  - Find closest finite historical row to (last_obs_date - 364d) within 21d -> py_last\n  - If py_target is available:\n    - If py_last is available and py_last > 0:\n      - ratio = last_val / py_last\n      - damped_ratio = sqrt(ratio)  (geometric mean of ratio and 1)\n      - prediction = py_target * 0.5 * (1 + damped_ratio)\n    - Else (py_last missing or 0): prediction = py_target\n  - If py_target not available: prediction = last_val\n- Final safety: clamp to max(0, prediction); if not finite, use median or 0.\n\nApplicability: For long-lag origins (161-203 day gap), the last released observation\nis from spring while the target falls in peak flu season (Nov). The prior-year\nsame-week value is far more seasonally informative. The damped severity ratio\nadjusts for year-to-year epidemic intensity by scaling the prior-year target\nby the geometric mean of (last_val/py_last) and 1, which anchors the forecast\nto the seasonal peak while gently adjusting for relative severity.\n\nDeviation from parent: Replaces the fixed 0.7/0.3 blend with a data-driven\nseverity-ratio damp. When the current season's spring value is much higher\nthan the prior year's spring, the forecast is scaled up proportionally (but\ndamped via geometric mean). When they are similar, the forecast stays close\nto the prior-year target. This avoids over-reliance on a seasonally irrelevant\nspring value while still reflecting potentially more severe seasons.",
+  "prompt_sha256": "3f9c81c508b01b54c6c59ea25c5e91ad5b0c3a137de93c2e1be8c46fbff5f2d5",
+  "response_sha256": "62c4d775c3c34ec5ab01c95b28e2c6785dd9fb901fd163f8c858e0c801c82303",
+  "code_sha256": "4855bbedb636d65b699cc759fb1bb6fce1e75a31edbf01e2c456c715a110e26b",
+  "direction": {
+    "direction_id": "n041-d001",
+    "hypothesis": "For long-lag origins (161-203 day gap), the spring observation has minimal predictive power for November flu admissions. A damped severity-ratio approach—scaling the prior-year target by the geometric mean of (last_val/py_last) and 1—anchors the forecast to the seasonal peak while gently adjusting for year-to-year epidemic intensity. Expected effect: lower MAE on the 7 long-lag origins by reducing over-reliance on a seasonally irrelevant spring value.",
+    "implementation_instructions": "Read task.json and history.csv as in parent. Sort, filter finite. If n==0, write 0. Compute lag_days. If lag_days <= 28: prediction = last_val (unchanged). If lag_days > 28: prior_date = target_end_date - 364d. Find closest row to prior_date within 21d → py_target. Also find closest row to (last_obs_date - 364d) within 21d → py_last. If py_target is available: if py_last is available and py_last > 0: ratio = last_val / py_last; damped_ratio = sqrt(ratio) (geometric mean of ratio and 1); prediction = py_target * 0.5 * (1 + damped_ratio). Else (py_last missing or 0): prediction = py_target. If py_target not available: prediction = last_val. Fallback for zero denominators: if py_last is 0 or missing, skip the ratio and use py_target directly. Final safety: clamp to max(0, prediction); if not finite, use median or 0.",
+    "rationale": "The long_lag case shows last_val=151 (April) vs py_target=360 (Nov 18) and py_last=26 (Apr 29 prior year). The raw ratio 151/26=5.8 is extreme, but a damped version (geometric mean with 1) gives sqrt(5.8)≈2.4, yielding forecast≈360*0.5*(1+2.4)≈612, which is more moderate than the parent's 0.7*360+0.3*151=315 while still reflecting a potentially more severe season.",
+    "title": "Long-lag prior-year-only with severity ratio damp",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2023-11-18",
+        "2023-04-29"
+      ],
+      "expected": "Long-lag branch (lag_days=203>28); py_target=360 (2023-11-18), py_last=26 (2023-04-29), ratio=151/26, damped_ratio=sqrt(151/26)≈2.41, prediction=360*0.5*(1+2.41)≈614"
+    }
+  },
+  "direction_sha256": "e0266a5450c752332fb4439797855b5b292cedcd0a465c30cb139a1efc0aa9a5",
+  "planning_parent_id": "n041",
+  "planning_sha256": "8bec1910150c9a625201f78e3ee63e033690212f4b3e487642f5a500e490a4ba"
+}

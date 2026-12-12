@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "routerai",
+  "reasoning_api": "object",
+  "model": "qwen/qwen3.8-27b",
+  "response_model": "qwen/qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 65.58569420299955,
+  "input_tokens": 2445,
+  "output_tokens": 3090,
+  "reasoning_tokens": 2010,
+  "finish_reason": "stop",
+  "cost_rub": 0.95967267878625,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n007",
+  "data_overview_sha256": "e505d4abe4bdef9e1cc6ac80e5b15a8e1c1953ece0eafcc320e8cd02b7061441",
+  "plan": "Linear trend extrapolation blended with persistence for weekly CA influenza\nhospital admissions.\n\nMechanism:\n- Compute lag_days = (target_end_date - last_observed_date).days.\n- If lag_days <= 28 (short lag):\n  * Take the last min(6, n) observations.\n  * If the window has >= 3 points, fit a linear OLS trend using actual\n    day-offsets from the first date in the window as x and admissions as y.\n  * Extrapolate the trend line to x_target = (target_end_date - first_date_in_window).days.\n  * If the slope b > 0 (upward trend), blend 50/50 with persistence (last value).\n  * If b <= 0 (flat or declining), use persistence only to avoid aggressive\n    downward extrapolation.\n  * If fewer than 3 points in the window, fall back to persistence.\n- If lag_days > 28 (long lag):\n  * Use the nearest prior-year same-week observation (target_end_date - 364 days)\n    within 7 days; if none found, use the overall median.\n- Clamp final prediction to [0, inf].\n\nApplicability: Captures upward momentum during the rising phase of influenza\nseason that pure persistence ignores, while limiting downside risk when the\ntrend is flat or declining.\n\nDeviation: x-values use actual day-offsets from the window's first date rather\nthan fixed 0,7,14,... to remain consistent with x_target computed from real\ndates, guarding against any irregular spacing.",
+  "prompt_sha256": "36b565f7bad8c128b71ecc47b6b6fc726e782b495d32c313580b063648710f42",
+  "response_sha256": "ee0d71afe4d15f872664a56f6ca6545df027a58956ee189277ccdc19b1bf0132",
+  "code_sha256": "de7b73d72270b3cb91d2c7ca38d07404e3dd8a867d142e449d7245a5ed010f79",
+  "direction": {
+    "direction_id": "n002-d001",
+    "hypothesis": "Weekly influenza admissions during the rising phase exhibit positive momentum; a linear trend fitted to the last 6 weeks extrapolated to the target date captures this acceleration that pure persistence ignores. Blending 50/50 with persistence dampens overshoot when the trend reverses. Expected effect: for short-lag origins in the rising phase, the prediction exceeds persistence and tracks the true upward trajectory; for flat or declining phases, the blend stays close to persistence, limiting downside risk.",
+    "implementation_instructions": "1. Read task.json and history.csv as before. Compute lag_days. 2. If lag_days <= 28 (short lag): a) Take the last min(6, n) observations. b) If n >= 3: assign x = 0, 7, 14, ... (weeks from the first of the window) and y = admissions values. Fit OLS line y = a + b*x using numpy.polyfit(x, y, 1). Compute x_target = (target_end_date - first_date_in_window).days. trend_pred = a + b * x_target. Clamp trend_pred to >= 0. c) persistence = last_value. d) If b > 0 (upward trend): prediction = 0.5 * trend_pred + 0.5 * persistence. If b <= 0: prediction = persistence (do not extrapolate downward trends aggressively). e) If n < 3: prediction = persistence. 3. If lag_days > 28 (long lag): same as parent (prior-year same-week within 7 days, else median). 4. Clamp to [0, inf]. If no observations, output 0. Fallback: if numpy.polyfit fails or produces non-finite values, use persistence.",
+    "rationale": "In the short_lag case, the last six values (30, 30, 70, 130, 89, 142) show a clear upward trend with a positive linear slope of approximately 3.25 admissions/week. Extrapolating 2 weeks forward gives ~184, well above the persistence value of 142. The parent's pure persistence discards this momentum signal entirely.",
+    "title": "Linear trend extrapolation blended with persistence",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2024-10-26",
+        "2024-10-19"
+      ],
+      "expected": "With last 6 values (30,30,70,130,89,142) the slope is positive (~3.25/wk), so the upward-trend branch is taken. Prediction = 0.5*~184 + 0.5*142 ≈ 163, which is strictly greater than persistence (142), confirming the trend branch activated."
+    }
+  },
+  "direction_sha256": "845d3e7bd678ef075f7f3e48e97794f10e91209cac1c8306319890f727636dbd",
+  "planning_parent_id": "n002",
+  "planning_sha256": "1f14e7c0b4d3b109c2af5591f3da0ed9598c03882df8db43664ae9a816f982bc"
+}

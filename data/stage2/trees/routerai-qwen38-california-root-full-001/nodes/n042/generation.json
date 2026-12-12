@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "routerai",
+  "reasoning_api": "object",
+  "model": "qwen/qwen3.8-27b",
+  "response_model": "qwen/qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 36.82320350500049,
+  "input_tokens": 3030,
+  "output_tokens": 2713,
+  "reasoning_tokens": 1301,
+  "finish_reason": "stop",
+  "cost_rub": 0.882981180939,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n042",
+  "data_overview_sha256": "e505d4abe4bdef9e1cc6ac80e5b15a8e1c1953ece0eafcc320e8cd02b7061441",
+  "plan": "Short-lag mean-reversion blend for one-week-ahead forecasting of weekly CA flu admissions.\n\nMechanism:\n- If lag_days <= 28 (short-lag / recent data):\n  prediction = 0.7 * last_val + 0.3 * recent_mean\n  where last_val is the last observation's admissions and recent_mean is the mean\n  of the last min(4, n) observations. This convex combination pulls extreme\n  last-week values toward the recent level, capturing mild mean-reversion.\n  Fallback: if n == 1, prediction = last_val (no window to average).\n\n- If lag_days > 28 (long-lag / seasonal gap):\n  Retain the parent's level-adjusted seasonal index:\n  1. Compute prior_target_date = target_end_date - 364 days.\n  2. Find the observation closest to prior_target_date; if within 21 days, use it as py_target_val.\n  3. Define a prior-year window: all observations within [prior_target_date - 182d, prior_target_date + 182d].\n  4. Compute py_median = median of observations in that window.\n  5. Compute current_median = median of all observations in history.\n  6. If py_target_val > 0, py_median > 0, and window has >= 4 observations:\n       prediction = py_target_val * (current_median / py_median)\n  7. Fallback: py_target_val if available, else current_median, else 0.\n\nApplicability:\n- Short-lag: When data is recent, blend the last observation with the recent mean\n  to capture mild mean-reversion without over-extrapolating.\n- Long-lag: Last observation is stale; prior-year same-week provides seasonal anchor.\n\nControl check trace (target_end_date=2024-11-23, last_obs=2024-11-09, lag_days=14):\n- lag_days=14 <= 28, so short-lag branch is taken.\n- last_val = 142\n- recent 4 values = [70, 130, 89, 142], recent_mean = 107.75\n- prediction = 0.7*142 + 0.3*107.75 = 99.4 + 32.325 = 131.725\n- 107.75 < 131.725 < 142 ✓",
+  "prompt_sha256": "97d4d7a00748ced8e17635b7259465e81cf76f462acd1550210b945a8f500bb9",
+  "response_sha256": "8808d712be8503e88308f11bbf11d050db4f63130c3f33dad2b31e740664cc13",
+  "code_sha256": "30e256bd046049a471fea046e34f2de47a5718ba42749693758f4a139b3fefef",
+  "direction": {
+    "direction_id": "n020-d000",
+    "hypothesis": "Weekly CA flu admissions exhibit slight mean-reversion at the 1-week horizon. Blending the last observation (weight 0.7) with the mean of the last 4 observations (weight 0.3) pulls extreme last-week values toward the recent level, reducing MAE versus pure persistence. Expected benefit is largest when the last observation deviates from the preceding 3-week average.",
+    "implementation_instructions": "Read task.json and history.csv as in the parent. Compute lag_days = (target_end_date - last_obs_date).days. If lag_days <= 28 (short-lag branch): let last_val = admissions of the last row. Let recent_window = last min(4, n) admissions values. recent_mean = mean(recent_window). prediction = 0.7 * last_val + 0.3 * recent_mean. Fallback: if n == 1, prediction = last_val (no window to average). If n == 0, prediction = 0. If lag_days > 28 (long-lag branch): retain the parent's level-adjusted seasonal index logic unchanged (prior_target_date = target_end_date - 364d, find closest obs within 21d, compute ±182d window median, scale by current_median/py_median, fallback to py_target_val or current_median). Clamp prediction to [0, inf] and ensure finite. Write to ./working/prediction.json.",
+    "rationale": "The parent (pure persistence, MAE 517.28) improved over n000 (mean of last 4, MAE 525.77), showing the process is close to a random walk but not perfectly so. n003 (OLS 3-week trend extrapolation, MAE 541.11) worsened performance, confirming that extrapolating away from the recent level is harmful. A convex combination between the two extremes captures the mild mean-reversion without over-extrapolating.",
+    "title": "Short-lag mean-reversion blend",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2024-11-02",
+        "2024-10-26"
+      ],
+      "expected": "Short-lag branch taken (lag_days=14<=28). last_val=142, recent 4 values=[70,130,89,142], recent_mean=107.75. prediction=0.7*142+0.3*107.75=131.73, which is strictly between 107.75 and 142."
+    }
+  },
+  "direction_sha256": "2baee822c53317c08284a202609b8f6a1a8406b827894a60e1d9e41b164ed9c3",
+  "planning_parent_id": "n020",
+  "planning_sha256": "d43f222d83e8aadc2614f299b1ccaf3ad9867f7eeb5be4e94e570b184dcd6a98"
+}

@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "routerai",
+  "reasoning_api": "object",
+  "model": "qwen/qwen3.8-27b",
+  "response_model": "qwen/qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 26.500028816000395,
+  "input_tokens": 2411,
+  "output_tokens": 2723,
+  "reasoning_tokens": 1789,
+  "finish_reason": "stop",
+  "cost_rub": 0.85741734832325,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n004",
+  "data_overview_sha256": "e505d4abe4bdef9e1cc6ac80e5b15a8e1c1953ece0eafcc320e8cd02b7061441",
+  "plan": "Short-lag persistence branch for weekly California influenza hospital admissions.\n\nMechanism: When the latest released observation is within 21 days of target_end_date,\nthe current level (latest value) is a stronger short-horizon signal than the previous-year\nsame week. For longer gaps (> 21 days), we fall back to the 52-week analogue approach.\n\nThis addresses the parent's weakness: when recent data is available (lag <= 21 days),\nthe 52-week analogue can be in a different seasonal phase and produce poor forecasts.\nFor example, at target_end_date=2024-11-23, the latest observation (2024-11-09, value=142)\nis much more informative than the 52-week analogue (2023-11-25, value=459).\n\nFallback chain for long-lag (>21 days):\n1. Closest observation within ±7 days of analogue_date (target_end_date - 364d)\n2. Median of observations in the same calendar month of the prior year\n3. Overall median of all history\n\nNo randomness; deterministic.",
+  "prompt_sha256": "b700365eb02e0f3c14268c34bbd75bd48f690e0f4513f8605f5e3018e511c6f3",
+  "response_sha256": "479bc8ecd8cb712a2a60c5a1097384d7f651891497766a0eb5ceca8ecf592a88",
+  "code_sha256": "a42932a813697976e12671e4e3373ad681e050f1a1c5e077a97b0e1e6ae2ad4e",
+  "direction": {
+    "direction_id": "n001-d000",
+    "hypothesis": "When the latest released observation is 21 days or less before target_end_date, the current level is a stronger short-horizon signal than the previous-year same week. Replacing the 52-week analogue with the latest value for the 28 fourteen-day-lag origins should lower MAE, while keeping the analogue for longer gaps preserves the long-lag seasonal signal.",
+    "implementation_instructions": "1) Read task and history; parse date, admissions, and issue_date as timestamps; sort by date, keep date <= issue_date, replace NaN admissions with 0, clip to 0. 2) If no rows remain, write a JSON object with key prediction equal to 0. 3) latest_date = max(date); lag_days = (target_end_date - latest_date).days. 4) If lag_days <= 21, forecast = admissions at latest_date. 5) Else compute analogue_date = target_end_date - 364 days; if at least one row is within 7 days of analogue_date, use the row with smallest absolute day difference, ties by earlier date; else use median of rows in target_end_date.month of target_end_date.year - 1; if that is empty, use overall median. 6) Ensure finite and nonnegative and write the JSON prediction. No randomness; deterministic.",
+    "rationale": "Fixed short_lag shows latest 2024-11-09=142, while the parent's 52-week analogue date 2023-11-25 has supplied value 459; parent MAE 896.86 is worse than persistence MAE 525.77, so short-lag recent values are being discarded.",
+    "title": "Short-lag persistence branch",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2023-11-25"
+      ],
+      "expected": "With target_lag_days=14 <= 21, the short branch is taken and the forecast is the latest value 142 from 2024-11-09, not 459 from 2023-11-25."
+    }
+  },
+  "direction_sha256": "ede5b2c9f769200f2e8990e19bdcb1c0230a399200e8f7e0930869aba754d6ab",
+  "planning_parent_id": "n001",
+  "planning_sha256": "3856a2f661f5a68eb403444cec80ee409196c256d080e26904856c5ee9f1abec"
+}

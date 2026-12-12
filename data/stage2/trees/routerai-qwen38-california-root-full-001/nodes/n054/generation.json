@@ -1,0 +1,44 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "routerai",
+  "reasoning_api": "object",
+  "model": "qwen/qwen3.8-27b",
+  "response_model": "qwen/qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 81.83079990799888,
+  "input_tokens": 2740,
+  "output_tokens": 5561,
+  "reasoning_tokens": 4096,
+  "finish_reason": "stop",
+  "cost_rub": 1.6511766376105,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n054",
+  "data_overview_sha256": "e505d4abe4bdef9e1cc6ac80e5b15a8e1c1953ece0eafcc320e8cd02b7061441",
+  "plan": "Multi-year 52-week seasonal analog for long-lag origins.\n\nMechanism:\n1. Read history.csv and task.json. Filter date <= issue_date, sort by date.\n2. If empty, prediction = 0.\n3. Compute gap_days = (target_end_date - last_obs_date).days.\n4. If gap_days <= 28: prediction = last observation value (persistence).\n5. If gap_days > 28: multi-year 52-week seasonal analog.\n   For y = 1, 2, 3 (while target_end_date - 364*y >= first_date):\n     candidate = target_end_date - 364*y\n     Add all rows with |date - candidate| <= 14 to pool, weight = 0.5**(y-1)\n   If pool empty, repeat with <= 28.\n   If still empty, fallback to overall median.\n   prediction = sum(weight * admissions) / sum(weights) if sum(weights) > 0, else median.\n6. Clamp to [0, inf). Write {\"prediction\": value} to ./working/prediction.json.\n\nApplicability:\n- Short-lag (gap <= 28): persistence is optimal as the last observation is fresh.\n- Long-lag (gap > 28): recent data is stale (up to 203 days). The parent used only\n  a single prior-year ±14 window, which is noisy and target-specific. This version\n  pools observations from multiple seasonal cycles (up to 3 years back), weighted\n  geometrically toward the most recent year (0.5^(y-1)), reducing variance while\n  preserving recency bias and making each target date produce a distinct forecast.\n\nDeviation from parent: The parent uses only target_end_date - 364 (single year) with\na ±14 day window. This version extends to up to 3 years of 52-week-offset matches,\nweighted by 0.5^(y-1), providing a more robust seasonal estimate for long-lag origins.\n\nCheck trace (control input):\n- target_end_date = 2024-11-16, last_obs_date = 2024-04-27, gap = 203 > 28\n- y=1: candidate = 2024-11-16 - 364 = 2023-11-18, weight=1.0\n  - 2023-11-18 is in history with admissions=360, |0| <= 14, enters pool.\n- y=2: candidate = 2024-11-16 - 728 ≈ 2022-11-19, weight=0.5\n  - 2022-11-19 >= first_date (2022-10-01), search ±14 days for matching rows.\n- y=3: candidate ≈ 2021-11-19 < first_date, stop.\n- Pool is non-empty, prediction = weighted mean (not overall median). ✓",
+  "prompt_sha256": "1fb8bd74978439bac4a1af325903d54e25162c24182b5eccf3f1c2ebdb5f7967",
+  "response_sha256": "b8f1e376aa437a6a5467753826550ecd90d76bc6ed371667e080488400ef7cc9",
+  "code_sha256": "d8a006f974ab9ab0161dbc72928d3e2b416985d11d69a16c140b9aae9b00fcd1",
+  "direction": {
+    "direction_id": "n026-d000",
+    "hypothesis": "When gap > 28, the parent's single prior-year ±14 window is a noisy, target-specific but easily repeated winter estimate. Using all released 52-week-offset matches around target_end_date across 2022 and 2023, weighted toward the nearest offset, should reduce long-lag MAE by averaging multiple seasonal cycles while making each target date produce a distinct forecast.",
+    "implementation_instructions": "Read task.json and history.csv, filter date <= issue_date, sort by date. If empty, prediction=0. Compute gap=(target_end_date-last_obs_date).days. If gap <=28, keep parent persistence. If gap >28: for y=1,2,3 while target_end_date-364*y >= first_date, candidate=target_end_date-364*y; add every row with abs(date-candidate)<=14 to pool with weight=0.5**(y-1). If pool empty, repeat with <=28. If still empty, fallback to overall median. If weighted sum >0, prediction=sum(weight*admissions)/sum(weight); else median. Clamp finite nonnegative. Zero-denominator fallback: if no pool rows or sum weights is 0, use median; if median is NaN, use 0.",
+    "rationale": "long_lag has last obs 2024-04-27, gap 203, and released 2023-11-18=360; parent uses only target-364, discarding other 52-week-offset November rows in the 83-row history.",
+    "title": "Multi-year 52-week seasonal analog for long lag",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2023-11-18"
+      ],
+      "expected": "gap 203 > 28 takes the long-lag branch; 2023-11-18 equals 2024-11-16 minus 364 days, so it enters the weighted seasonal pool and the forecast is a weighted mean, not overall median."
+    }
+  },
+  "direction_sha256": "00a09f880286a21103b6e3ebe60fba2c57e6e6b8863c4fa9dff4a83786d6c0a2",
+  "planning_parent_id": "n026",
+  "planning_sha256": "1becd2c1ea11945c1c485160a4e7b66104c3c41e2b590326c78283da644d5805"
+}

@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "routerai",
+  "reasoning_api": "object",
+  "model": "qwen/qwen3.8-27b",
+  "response_model": "qwen/qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 33.4648370369996,
+  "input_tokens": 2585,
+  "output_tokens": 3277,
+  "reasoning_tokens": 2212,
+  "finish_reason": "stop",
+  "cost_rub": 1.01738566046975,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n030",
+  "data_overview_sha256": "e505d4abe4bdef9e1cc6ac80e5b15a8e1c1953ece0eafcc320e8cd02b7061441",
+  "plan": "Short-lag shrunken seasonal-ratio blend for weekly CA influenza hospital admissions.\n\nMechanism:\n- For short-lag origins (lag_days <= 28):\n  - L = last observed admissions\n  - P = admissions closest to (target_end_date - 364 days) within 7 days\n  - S = admissions closest to (last_date - 364 days) within 7 days\n  - If P missing: prediction = L (persistence fallback)\n  - If S missing or S <= 0: prediction = 0.75*L + 0.25*P\n  - Else: r = L/S clipped to [0.25, 4.0], r_s = 1 + 0.25*(r-1),\n    seasonal = P * r_s, prediction = 0.75*L + 0.25*seasonal\n- For long-lag origins (>28 days): seasonal naive (prior year same week),\n  fallback to median.\n- Fallback: empty history -> 0.\n\nApplicability: The shrunken ratio captures current-season strength relative to\nprior year while limiting variance from full ratio scaling. Expected to be\nstrongest in late-fall weeks where both calendar anchors (P and S) exist.\n\nDeviation from instructions: None. Implements the direction exactly as specified.",
+  "prompt_sha256": "4734ce0e3089da58ae80606a8cd262ee18761ce4c57c013bf42c0996629b32c8",
+  "response_sha256": "b4c0f2732111be0a179015cf1349a1cf8fa5a109f2f8f756b766b9ba7f5a4a47",
+  "code_sha256": "b3208fa748663d5166c2701202efd7bd4900f6b609a0eb11f9643bfae8f70486",
+  "direction": {
+    "direction_id": "n014-d000",
+    "hypothesis": "For short-lag origins, the latest value captures current level but ignores prior-year seasonal scale. The ratio of the latest value to the prior-year same-week value estimates current-season strength; applying a quarter-sized shrinkage to that ratio and using only a quarter weight on the adjusted prior-year target should reduce MAE when persistence is biased by seasonal ramp, while limiting variance relative to full ratio scaling. Expected effect is strongest in late-fall weeks where both anchors exist.",
+    "implementation_instructions": "Modify only the parent short-lag branch (lag_days <= 28). Read task.json and history.csv as in the parent. Let L be the last observed admissions. If history is empty, write 0. Compute P as the admissions value of the history row closest to target_end_date - 364 days within 7 calendar days; if ties choose the earlier date. Compute S as the admissions value of the history row closest to last_date - 364 days within 7 days; if ties choose the earlier date. If P is missing, prediction = L. Else if S is missing or S <= 0, prediction = 0.75*L + 0.25*P. Else r = L / S, clip r to [0.25, 4.0], r_s = 1 + 0.25*(r - 1), seasonal = P * r_s, and prediction = 0.75*L + 0.25*seasonal. For lag_days > 28 keep the parent long-lag branch unchanged. Clip to finite nonnegative. Fallbacks: empty history 0; missing P persistence; zero denominator S <= 0 sets r_s=1 and uses the P blend; nonfinite outputs 0.",
+    "rationale": "In short_lag, the last row 2024-11-09 has 142 admissions, the prior same-week row 2023-11-11 has 231, and the prior-year target row 2023-11-25 has 459; the parent short-lag persistence uses only 142 and discards both calendar anchors.",
+    "title": "Short-lag shrunken seasonal-ratio blend",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2023-11-11",
+        "2023-11-25"
+      ],
+      "expected": "lag_days=14, r=142/231=0.6147, r_s=0.9037, seasonal=459*0.9037=414.8, prediction=0.75*142+0.25*414.8=210.2, not the parent 142."
+    }
+  },
+  "direction_sha256": "aaea59d53ed025681b92c914f5820dc8dcfff1837a746f509fae18e52e8d1af4",
+  "planning_parent_id": "n014",
+  "planning_sha256": "6238801bf5d8ae1ae40938fa9cf49e56a0c5889e342fad76704c7d2f595f70bb"
+}

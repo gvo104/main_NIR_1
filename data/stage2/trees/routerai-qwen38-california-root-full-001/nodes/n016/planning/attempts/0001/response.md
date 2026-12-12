@@ -1,0 +1,26 @@
+{
+  "directions": [
+    {
+      "title": "Holt exponential smoothing for short-lag",
+      "hypothesis": "Holt's method (recursive level+trend with exponential weighting) adapts faster to recent level shifts than a fixed 6-week OLS fit, giving more weight to the most recent observations. Expected effect: better tracking of accelerating/decelerating phases in the 28 short-lag origins where the last 6 weeks show non-constant change rates (e.g., 30→30→70→130→89→142).",
+      "rationale": "The parent's log-linear fit (n016, MAE 498.84) underperformed the linear OLS fit (n007, MAE 479.84), suggesting polynomial fitting on a fixed window is suboptimal. Holt's method uses all available history with exponentially decaying weights, so a recent acceleration (like the jump from 30 to 142 over 5 weeks) is captured more responsively than by equal-weight OLS on 6 points.",
+      "implementation_instructions": "Read history.csv and task.json as before. Compute lag_days = (target_end_date - last_observed_date).days. If lag_days <= 28 (short-lag branch): (1) Convert admissions to float array y of length n. (2) Initialize Holt's method: level_0 = y[0], trend_0 = y[1]-y[0] if n>=2 else 0. (3) Iterate t=1..n-1: level_t = 0.3*y[t] + (1-0.3)*(level_{t-1}+trend_{t-1}); trend_t = 0.1*(level_t - level_{t-1}) + (1-0.1)*trend_{t-1}. Use alpha=0.3, beta=0.1 (tuned for weekly flu data with moderate noise). (4) h = round(lag_days / 7) (number of weeks ahead, minimum 1). (5) pred_holt = level_{n-1} + h * trend_{n-1}, clamped to >= 0. (6) Fallback: if n < 3 or any y[t] is NaN, use last_value (persistence). If lag_days > 28 (long-lag branch): keep parent logic exactly (prior-year same-week within 7 days of target_end_date - 364 days, else median). Clamp final prediction to [0, inf]. Write to ./working/prediction.json.",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": ["2024-10-05", "2024-10-12", "2024-10-19", "2024-10-26", "2024-11-02", "2024-11-09"],
+        "expected": "Short-lag branch taken (lag_days=14<=28). Holt's method runs over all 111 rows. With the recent acceleration (30→142), trend component is positive, so prediction > 142 (last value). Prediction should be in range [142, 300] reflecting upward momentum without the over-extrapolation of a pure linear fit on the full 6-week window."
+      }
+    },
+    {
+      "title": "Seasonal ratio adjustment for short-lag",
+      "hypothesis": "The prior-year week-over-week shape (ratio of target-week to preceding-week) encodes the expected seasonal acceleration at this calendar position. Multiplying the current last observation by this ratio captures the seasonal phase change that a pure trend fit on only 6 recent weeks cannot. Expected effect: when the current season is in a similar phase to last year (rising toward peak), the ratio amplifies the last value appropriately; when the season is flat or declining, the ratio is near 1 and the prediction stays close to persistence.",
+      "rationale": "The parent's short-lag branch uses only the last 6 weeks and discards all prior-year seasonal shape information. The fixed inputs show calendar_rows with 2023-11-25=459 and 2023-11-11=231 for the short_lag case, giving a prior-year ratio of ~2.0 over two weeks. The current last value is 142; a seasonal ratio of ~1.5-2.0 would predict 213-284, which is more informative than a pure 6-week trend extrapolation that has no knowledge of the typical seasonal acceleration at this calendar position.",
+      "implementation_instructions": "Read history.csv and task.json as before. Compute lag_days = (target_end_date - last_observed_date).days. If lag_days <= 28 (short-lag branch): (1) last_value = last observation. (2) Find prior-year target: py_target = target_end_date - 364 days. Search history for the observation with date closest to py_target within 14 days. Call its value py_target_val. (3) Find prior-year reference: py_ref = last_observed_date - 364 days. Search history for the observation with date closest to py_ref within 14 days. Call its value py_ref_val. (4) If both found and py_ref_val > 0: ratio = py_target_val / py_ref_val. Clamp ratio to [0.5, 3.0] to avoid extreme adjustments. pred_seasonal = last_value * ratio. (5) If either prior-year observation is missing or py_ref_val <= 0: pred_seasonal = last_value (fallback to persistence). (6) Final prediction = pred_seasonal. If lag_days > 28 (long-lag branch): keep parent logic exactly (prior-year same-week within 7 days of target_end_date - 364 days, else median). Clamp final prediction to [0, inf]. Write to ./working/prediction.json.",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": ["2024-10-26", "2024-11-02", "2024-11-09"],
+        "expected": "Short-lag branch taken. py_target = 2023-11-23; closest in history is 2023-11-25 (459). py_ref = 2023-11-09; closest is 2023-11-11 (231). ratio = 459/231 ≈ 1.99, within [0.5, 3.0]. prediction = 142 * 1.99 ≈ 282. Branch: seasonal ratio applied, prediction > last_value (142) and < 3.0 * last_value (426)."
+      }
+    }
+  ]
+}

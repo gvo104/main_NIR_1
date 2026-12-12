@@ -1,0 +1,38 @@
+{
+  "data_analysis": "Observed: Strong annual seasonality with peaks in Dec-Jan (2022-23 peak 3159, 2023-24 peak 1763) and summer baselines of 15-60. Short-lag case shows active 2024-25 onset (30→142 over 6 weeks). Long-lag case ends in April (151) with 203-day gap to November target. Hypotheses: (1) Same-week-last-year magnitude recurs with moderate year-to-year variation; (2) Recent momentum predicts near-term values when data is current; (3) A harmonic seasonal component captures the recurring shape. Assumptions needing testing: whether 2024-25 season amplitude matches 2023-24, whether spring level predicts November via fixed ratio, and whether a single sinusoid suffices vs. multi-harmonic.",
+  "directions": [
+    {
+      "title": "Annual Analogue (364-day lag)",
+      "hypothesis": "The same calendar week last year (exactly 364 days prior, preserving day-of-week) is the best single predictor of the target week's admissions. Expected to be most accurate when the season is at a similar phase in both years; works for both short and long lag regimes.",
+      "rationale": "In the short_lag history, 2023-11-25 (364 days before target 2024-11-23) had 459 admissions, and the 2024-25 season is showing a comparable rise pattern (130→142 in late Oct/early Nov vs 372→459 in 2023). The long_lag case target 2024-11-16 maps to 2023-11-18 (360), consistent with the seasonal peak region.",
+      "implementation_instructions": "Formula: forecast = admissions at date (target_end_date - 364 days). Steps: (1) Parse target_end_date from task.json. (2) Compute analogue_date = target_end_date - timedelta(days=364). (3) Find the row in history.csv whose date equals analogue_date (dates are weekly Saturdays, so exact match expected). (4) If exact match not found, search ±7 days for nearest date. (5) If no value found within ±14 days, fall back to mean of all available observations. Minimum data: 1 row matching the analogue date. The 364-day offset guarantees same day-of-week (Saturday). For long_lag origins (161-203 day gap), the analogue date falls within the available history since history extends at least 2 years back. For short_lag origins (14-day gap), the analogue is also well within history.",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": ["2023-11-25", "2023-11-18", "2024-11-09"],
+        "expected": "forecast = 459. Verification: target_end_date 2024-11-23 minus 364 days = 2023-11-25. In short_lag history, 2023-11-25 has admissions=459. The recent value 2024-11-09=142 is much lower, confirming we are earlier in the 2024-25 season rise than the 2023 analogue point, so 459 is a reasonable upper-bound analogue. Invariant: forecast equals the exact historical value at the 364-day-prior date."
+      }
+    },
+    {
+      "title": "Recent Moving Average (last 4 weeks)",
+      "hypothesis": "The mean of the 4 most recent observations captures the current level and short-term momentum. Most accurate in the short-lag regime (14-day gap) where recent values directly reflect the target period's trajectory. In long-lag regime, this model is inappropriate and should be suppressed or heavily downweighted.",
+      "rationale": "In the short_lag case, the last 4 values (70, 130, 89, 142) average to 107.75, reflecting the active seasonal onset. The values are trending upward (season building), so a simple mean slightly underestimates the next week but provides a stable central estimate. The long_lag case last 4 values (178, 154, 151, 150) average to 158, which is a spring level and would be a poor November forecast—confirming this model is regime-dependent.",
+      "implementation_instructions": "Formula: forecast = mean(admissions of last min(4, n) rows). Steps: (1) Load history.csv, sort by date ascending. (2) Take the last 4 rows (or all rows if fewer than 4). (3) Compute the arithmetic mean. (4) Clip to nonnegative. Applicability: Use when the gap between last observation date and target_end_date is ≤ 28 days (short-lag regime). Fallback for long-lag: if gap > 28 days, this model should not be used as a primary forecast; instead return the annual analogue or seasonal harmonic value. Minimum data: 1 row (falls back to that single value). For the 28 short-lag origins, this is the primary signal. For the 7 long-lag origins, this model's output is unreliable and should be ignored in any ensemble.",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": ["2024-10-19", "2024-10-26", "2024-11-02", "2024-11-09"],
+        "expected": "forecast = (70+130+89+142)/4 = 431/4 = 107.75. Verification: the four most recent rows in short_lag history are 2024-10-19(70), 2024-10-26(130), 2024-11-02(89), 2024-11-09(142). Sum=431, mean=107.75. This is below the annual analogue (459) because the 2024-25 season is still rising and has not yet reached the 2023-24 November levels. Invariant: forecast is between min and max of the 4 inputs, i.e., 70 ≤ forecast ≤ 142."
+      }
+    },
+    {
+      "title": "Seasonal Harmonic (single-period sinusoid)",
+      "hypothesis": "A sinusoidal model with 52-week period captures the dominant seasonal shape (low summer, high winter). Most valuable in the long-lag regime where no recent data exists and the annual analogue may be the only other option. Predicts a high November value based on the fitted seasonal amplitude and phase.",
+      "rationale": "The history shows a clear annual cycle: values drop to 15-30 in summer (Aug-Sep) and rise to 1500-3000 in winter (Dec-Jan). A single harmonic fitted to the full history should capture this pattern. For the long_lag target (2024-11-16, November), the harmonic should predict a value in the 300-600 range based on the seasonal shape, consistent with the 2023 November values (222-437).",
+      "implementation_instructions": "Formula: y(t) = a + b*sin(2πt/52) + c*cos(2πt/52), where t = week index from first observation. Steps: (1) Assign t=0,1,2,...,n-1 to each row in date order. (2) Build design matrix X with columns [1, sin(2πt/52), cos(2πt/52)]. (3) Fit OLS: [a,b,c] = (X'X)^(-1) X'y using numpy. (4) Compute t_target = number of weeks from first observation to target_end_date (round to nearest integer). (5) forecast = a + b*sin(2π*t_target/52) + c*cos(2π*t_target/52). (6) Clip to 0. Minimum data: 10 rows (need enough to estimate 3 parameters). Fallback: if fewer than 10 rows, use overall mean. Calendar alignment: t_target = round((target_end_date - first_date).days / 7). For long_lag, this gives a November-phase prediction from the fitted seasonal curve. For short_lag, it provides a seasonal-shape estimate that can be blended with recent data. Assumption: one seasonal cycle per year is sufficient; the phase and amplitude are stable across the 2-3 years of data.",
+      "check": {
+        "case_id": "long_lag",
+        "observation_dates": ["2024-04-27", "2023-11-18", "2023-04-29"],
+        "expected": "forecast should be in range [200, 600]. Verification: target 2024-11-16 is in November (seasonal rise phase). The harmonic fitted to 83 weeks of data spanning 2022-10 through 2024-04 will have a phase peak near Dec-Jan. At the November phase, the sinusoid predicts a value well above the spring baseline (151 at 2024-04-27) but below the winter peak. The 2023-11-18 value (360) and 2023-04-29 value (26) bracket the expected seasonal swing. Invariant: forecast > spring minimum (min of summer values ≈ 15) and forecast < winter maximum (max ≈ 3160). The harmonic should give roughly 300-500 for a November target."
+      }
+    }
+  ]
+}

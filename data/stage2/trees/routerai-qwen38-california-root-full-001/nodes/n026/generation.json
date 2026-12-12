@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "routerai",
+  "reasoning_api": "object",
+  "model": "qwen/qwen3.8-27b",
+  "response_model": "qwen/qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 16.555450888999985,
+  "input_tokens": 2754,
+  "output_tokens": 1448,
+  "reasoning_tokens": 436,
+  "finish_reason": "stop",
+  "cost_rub": 0.5232582697485,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n026",
+  "data_overview_sha256": "e505d4abe4bdef9e1cc6ac80e5b15a8e1c1953ece0eafcc320e8cd02b7061441",
+  "plan": "Revert short-lag to persistence.\n\nMechanism:\n1. Read history.csv and task.json.\n2. Compute gap_days = (target_end_date - last_obs_date).days.\n3. If gap_days <= 28: prediction = last observation value (pure persistence).\n   The rationale is that on short-lag origins (28 of 35 total), the last\n   observation is at most 28 days stale and already reflects the current\n   trajectory. Smoothing with older weeks (as in the 4-week EWA parent)\n   biases the forecast toward different seasonal levels and adds error.\n4. If gap_days > 28: use prior-year seasonal signal.\n   - cand = target_end_date - 364 days\n   - Find all observations within ±14 days of cand; take their mean.\n   - If none within ±14, widen to ±28 days.\n   - If still none, use overall median of all observations.\n5. Fallback for empty history: prediction = 0.\n6. Clamp to [0, inf). Write {\"prediction\": value} to ./working/prediction.json.\n\nApplicability:\n- Short-lag origins (gap <= 28 days): persistence is optimal because the\n  last observation is fresh and the EWA's weight on older weeks pulls the\n  estimate away from the most current level during volatile seasonal\n  transitions. Ancestor n000 (pure persistence, MAE 525.77) outperformed\n  n012 (4-week EWA, MAE 642.47) by 117 points overall.\n- Long-lag origins (gap > 28 days): recent data is stale, so we rely on\n  the prior-year seasonal signal via a ±14-day window mean.\n\nDeviation from parent: The parent uses an exponentially weighted average of\nthe last 4 observations for short-lag origins. This version reverts to pure\npersistence (last observation only) for short-lag origins, as directed by\nthe planner hypothesis.\n\nCheck trace:\n- target_end_date = 2024-11-23, last_obs_date = 2024-11-09\n- gap_days = 14 <= 28, so short-lag branch is taken\n- prediction = 142 (the last observation value)",
+  "prompt_sha256": "df742306aa4d0c137745c332f4ef2dda407cbb1a5866b16a6d17320a0abc50ec",
+  "response_sha256": "d109e421c233343918a9131742bd8d0c6b6c2c77182749905eae865ffbc5bf04",
+  "code_sha256": "8e0cb20408be9e5f930caac0998b1beeb240f910cf6b2941bed0d99e40c4040c",
+  "direction": {
+    "direction_id": "n012-d000",
+    "hypothesis": "The 4-week EWA (half-life ~2 weeks) biases the forecast toward older weeks at different seasonal levels. Persistence (last observation only) scored 525.77 (n000) versus 642.47 (n012) overall, indicating the EWA adds error on the 28 short-lag origins where the last observation is only 14 days stale and already reflects the current trajectory.",
+    "implementation_instructions": "Read history.csv and task.json. Compute gap_days = (target_end_date - last_obs_date).days. If gap_days <= 28: prediction = last observation value (persistence). If gap_days > 28: compute cand = target_end_date - 364 days; find all observations within ±14 days of cand and take their mean; if none within ±14, widen to ±28; if still none, use overall median of all observations. Fallback for empty history: prediction = 0. Clamp to [0, inf). Write {\"prediction\": value} to ./working/prediction.json.",
+    "rationale": "Ancestor n000 (pure persistence, MAE 525.77) outperformed n012 (4-week EWA, MAE 642.47) by 117 points. The 28 short-lag origins dominate the score, and the EWA's 25% weight on the observation 3 weeks prior pulls the estimate away from the most current level during volatile seasonal transitions.",
+    "title": "Revert short-lag to persistence",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2024-11-02",
+        "2024-10-26"
+      ],
+      "expected": "gap_days = 14 ≤ 28, so the short-lag branch is taken and prediction equals the last observation value 142 exactly."
+    }
+  },
+  "direction_sha256": "5e2e5b6881f17c558809800ac03dc3491636403c0548894bf1652233adf365e8",
+  "planning_parent_id": "n012",
+  "planning_sha256": "2974116d49bd4fc7c2590ed92a35014053cce92f67e2565d01f8f68d0ee2ecb5"
+}

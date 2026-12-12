@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "routerai",
+  "reasoning_api": "object",
+  "model": "qwen/qwen3.8-27b",
+  "response_model": "qwen/qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 45.39128138600063,
+  "input_tokens": 2450,
+  "output_tokens": 3423,
+  "reasoning_tokens": 2497,
+  "finish_reason": "stop",
+  "cost_rub": 1.051272601379,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n031",
+  "data_overview_sha256": "e505d4abe4bdef9e1cc6ac80e5b15a8e1c1953ece0eafcc320e8cd02b7061441",
+  "plan": "Long-lag multi-year same-week seasonal median for weekly CA influenza hospital admissions.\n\nMechanism:\n- For short-lag origins (last observation within 28 days of target_end_date):\n  Use persistence - the last observed admissions value as the forecast.\n- For long-lag origins (>28 days): build a candidate set by iterating k=1,2,...\n  computing candidate_date = target_end_date - 364*k, and for each candidate date\n  finding the nearest history row within 7 days (earlier date wins ties). Include\n  the admissions value if found. Stop when candidate_date is earlier than the\n  first history date. Prediction = median of all candidate admissions (average of\n  two middle values for even count).\n  If candidate set is empty, fall back to nearest prior-year target within 7 days;\n  if that is missing, use median of all admissions; if history is empty, 0.\n- Clip to finite nonnegative.\n\nApplicability: Best when the last observation is close to the target date\n(persistence captures recent level) or when multiple prior-year same-week\nobservations are available (median provides a more stable seasonal level than\na single year's value, reducing sensitivity to atypical peaks).\n\nDeviation from instructions: None. Implements the direction exactly as specified.",
+  "prompt_sha256": "8db7fe0426a534993f573d40ae44705f6de8e0074095c116be344b460c3839f4",
+  "response_sha256": "bbf437307e1c6de6148a1d5eefc0ba996dc13e9cda040e7267824f74bfea3768",
+  "code_sha256": "38afe8b4dac2cace5c5b20d2920a29b490a8f523587cd6ed18f8f38d9e9014e8",
+  "direction": {
+    "direction_id": "n014-d001",
+    "hypothesis": "For long-lag origins, a single nearest prior-year same-week value can be an atypical seasonal peak. Using the median of all available same-week observations across prior years at the target calendar date should provide a more stable seasonal level and reduce MAE when one year is unusual; effect is strongest when at least two prior-year same-week rows are available in the released history.",
+    "implementation_instructions": "Modify only the parent long-lag branch (lag_days > 28), keeping short-lag persistence unchanged. For lag_days > 28, build a candidate set: for k=1,2,... while target_end_date - 364*k is not earlier than the first history date, find the history row closest to that candidate date within 7 days and include its admissions if found; use earlier date for ties. If the candidate set is nonempty, prediction = median(candidate admissions), averaging the two middle values for an even count. If empty, fall back to the parent seasonal rule: nearest prior-year target within 7 days; if that is missing, use median of all admissions; if history is empty, 0. Clip to finite nonnegative. No division is used, so zero denominators are not applicable, but all missing-anchor paths return finite values.",
+    "rationale": "In long_lag, target_end_date 2024-11-16 has a released prior-year same-week row 2023-11-18 with 360 admissions, while the last April row is 2024-04-27 with 151; the parent long-lag branch uses only the nearest prior-year value and does not median multiple prior years if present.",
+    "title": "Long-lag multi-year same-week seasonal median",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2023-11-18",
+        "2024-04-27"
+      ],
+      "expected": "lag_days=203 > 28 and 2023-11-18=360 is within 7 days of target-364, so the multi-year seasonal median branch is selected and includes 360; the last April value 151 is not used as the seasonal forecast."
+    }
+  },
+  "direction_sha256": "1fc585b42611d138318ae79d8a96a46306a2aeb6c503da96db2f859e239648ed",
+  "planning_parent_id": "n014",
+  "planning_sha256": "6238801bf5d8ae1ae40938fa9cf49e56a0c5889e342fad76704c7d2f595f70bb"
+}

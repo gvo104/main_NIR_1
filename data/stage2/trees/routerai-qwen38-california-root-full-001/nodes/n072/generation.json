@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "routerai",
+  "reasoning_api": "object",
+  "model": "qwen/qwen3.8-27b",
+  "response_model": "qwen/qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 57.80010030700032,
+  "input_tokens": 3526,
+  "output_tokens": 5953,
+  "reasoning_tokens": 4096,
+  "finish_reason": "stop",
+  "cost_rub": 1.794681658627,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n072",
+  "data_overview_sha256": "e505d4abe4bdef9e1cc6ac80e5b15a8e1c1953ece0eafcc320e8cd02b7061441",
+  "plan": "Short-lag linear-trend plus seasonal-ratio blend for weekly CA influenza\nhospital admissions forecasting.\n\nMechanism:\n- Compute lag_days = (target_end_date - last_observed_date).days.\n- If lag_days <= 28 (short lag):\n  1. Trend candidate: Use last min(6, n) rows. If at least 3 rows, fit a\n     linear least-squares line of admissions vs days since first row.\n     If slope > 0 and coefficients finite, extrapolate to target_end_date,\n     clamp at 0, compute R2 on the window (R2=1 if total SS is 0),\n     set w = 0.3 + 0.4*max(0,min(1,R2)), trend = w*extrapolation + (1-w)*last_value.\n     Otherwise trend = last_value.\n  2. Seasonal candidate: Find nearest history date to target_end_date - 364d\n     within 7d as base (earliest date on ties). Find nearest date to\n     last_date - 364d within 14d as prior_same. If both exist, prior_same > 0,\n     ratio = last_value/prior_same is finite, and 0.5 <= ratio <= 2.0,\n     seasonal = base * ratio. Otherwise seasonal = None.\n  3. If seasonal is finite, prediction = 0.5*seasonal + 0.5*trend.\n     Otherwise prediction = trend.\n- If lag_days > 28 (long lag): Same seasonal-ratio adjustment as parent.\n\nApplicability: Captures both within-season momentum (linear trend) and\ninter-season intensity (prior-year target scaled by same-week ratio) for\nshort-lag origins. Falls back to trend-only when seasonal data are missing\nor the ratio is outside the moderate range [0.5, 2.0].\n\nDeviation from parent: Replaces the log-linear short-lag branch with a\nlinear trend blended with a seasonal-ratio candidate, per direction n035-d000.",
+  "prompt_sha256": "648d993f5b6eced9c4dbe7a330a828fefd841870c871f7244143126d36b2d78e",
+  "response_sha256": "a3d42278dafca1fcf62c9261732397a7431254a9770de0a8b72bcb1d24867c39",
+  "code_sha256": "e580a7349c24e97771d20dccc14a633315478847898229fadd72042fec161402",
+  "direction": {
+    "direction_id": "n035-d000",
+    "hypothesis": "The ancestor n007 linear 6-week trend had lower aggregate MAE than the parent's log-linear short branch, and the fixed short_lag input also provides prior-year seasonal dates. Averaging a linear trend candidate with a prior-year target scaled by the latest same-week ratio should capture both within-season momentum and inter-season intensity; expected lower MAE on 14-day origins when the seasonal ratio is moderate, with fallback to the linear trend if seasonal data are missing or the ratio is outside 0.5-2.0.",
+    "implementation_instructions": "Read task.json and history.csv, sort by date. If history is empty, prediction=0. Compute lag_days from last observation to target_end_date. If lag_days <= 28: (1) Trend candidate: use the last min(6,n) rows; if at least 3 rows, fit a linear least-squares line of admissions versus days since first row. If slope > 0 and coefficients finite, extrapolate to target_end_date, clamp at 0, compute R2 on the window (R2=1 if total SS is 0), set w=0.3+0.4*max(0,min(1,R2)), trend=w*extrapolation+(1-w)*last_value; otherwise trend=last_value. (2) Seasonal candidate: find the nearest history date to target_end_date-364d within 7d as base, using earliest date on ties; find nearest date to last_date-364d within 14d as prior_same. If both exist, prior_same value > 0, ratio=last_value/prior_same is finite, and 0.5 <= ratio <= 2.0, seasonal=base*ratio; otherwise seasonal=None. (3) If seasonal finite, prediction=0.5*seasonal+0.5*trend; otherwise prediction=trend. If lag_days > 28, keep the parent long-lag branch unchanged. Fallbacks: missing base/prior_same or zero denominator use trend; nonfinite values use last_value or 0. Clamp to [0,inf], replace nonfinite with 0, write JSON. Deterministic, O(n), no network.",
+    "rationale": "short_lag has 2024-11-09=142, prior-year target 2023-11-25=459, and prior-year same-week 2023-11-11=231, a moderate ratio 142/231 available at forecast time that the parent short branch discards.",
+    "title": "Short-lag linear-trend plus seasonal-ratio blend",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2023-11-25",
+        "2023-11-11"
+      ],
+      "expected": "Enters short_lag blend: seasonal component uses base 459 (2023-11-25) and ratio 142/231 (2024-11-09 vs 2023-11-11), approx 282; linear trend candidate from recent rows has positive slope, so final is 0.5*282+0.5*linear_trend (about 223) and differs from parent."
+    }
+  },
+  "direction_sha256": "832cfd306d6bdd4a545e40d9e14476a694869ab3c5ca381b095dc63eb0ec7b20",
+  "planning_parent_id": "n035",
+  "planning_sha256": "3a4b18d3e447c4a7e86684d2aff235a4acdb72d76fb685f688f63575054fe53e"
+}

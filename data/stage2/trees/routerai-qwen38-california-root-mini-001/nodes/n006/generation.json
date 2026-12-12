@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "routerai",
+  "reasoning_api": "object",
+  "model": "qwen/qwen3.8-27b",
+  "response_model": "qwen/qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 36.22961902399993,
+  "input_tokens": 2127,
+  "output_tokens": 3321,
+  "reasoning_tokens": 2406,
+  "finish_reason": "stop",
+  "cost_rub": 1.00851377580525,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n006",
+  "data_overview_sha256": "e505d4abe4bdef9e1cc6ac80e5b15a8e1c1953ece0eafcc320e8cd02b7061441",
+  "plan": "Previous-year same-week anchor forecaster for weekly California influenza hospital admissions.\n\nMechanism:\n  - If the lead time (target_end_date minus last observed date) is <= 28 days,\n    use the last observed value directly (persistence / short-lag regime).\n  - Otherwise, form two previous-year anchors at target_end_date - 364 days and\n    target_end_date - 371 days (accounting for the Saturday weekly cadence).\n    For each anchor, find the released history row with the smallest absolute\n    calendar distance. Among the two candidates, select the one with the smaller\n    gap; break ties by later date. If the selected gap is <= 28 days, use that\n    row's admissions as the forecast. Otherwise, fall back to the last observed\n    value.\n\nRationale:\n  When the target is far beyond the last released week (e.g., 161-203 day lag),\n  the last observation is in the wrong season (spring) and repeating it is poor.\n  The previous-year same-week observation captures the seasonal intensity of the\n  target week and should reduce MAE on those stale-origin forecasts while short-lag\n  origins retain persistence.\n\nApplicability: Any non-empty history with at least one dated observation.\nFallback: If history is empty or unreadable, output 0.",
+  "prompt_sha256": "e68179c9ddb61dd564cc122b2eec00b93935106b49b68859109da305879b17e0",
+  "response_sha256": "fde790052d8dff3f91c274758bd816079514153783b3d20fea0b2d38212c5871",
+  "code_sha256": "a5b3cf172f86829224a3790420a0c43c9b7b2627adef4eee3f8b8b4dca8ad954",
+  "direction": {
+    "direction_id": "n002-d000",
+    "hypothesis": "When target_end_date is far beyond the last released week, the last observation is in the wrong season and can be repeated across stale origins. Forecasting from the nearest previous-year observation in the same week should reduce error on the 161-203-day lag origins while short-lag origins keep persistence.",
+    "implementation_instructions": "Read ./input/task.json and ./input/history.csv; parse dates. Let last_date=max(date), last_val=admissions at last_date, lead=(target_end_date-last_date).days. If lead<=28, prediction=last_val. Else form anchors target_end_date-364d and target_end_date-371d. For each anchor, find the released row minimizing abs(date-anchor); among the two anchors choose the row with smaller gap, tie by later date. Accept if gap<=14, else accept nearest within 28, else fallback. If accepted, prediction=that row's admissions; otherwise prediction=last_val. If history empty or unreadable, prediction=0. Coerce to float, replace NaN with 0, and max(value,0).",
+    "rationale": "long_lag has last 2024-04-27=151 but target 2024-11-16; available 2023-11-18=360 is the prior-year target week, information the parent discards.",
+    "title": "Previous-year same-week anchor for stale targets",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2023-11-18",
+        "2024-04-27"
+      ],
+      "expected": "lead 203 > 28; nearest prior-year target anchor is 2023-11-18, so prediction is 360 rather than last value 151."
+    }
+  },
+  "direction_sha256": "e5aea4bfeabc9927e7107a1fa505004d0470ea5ae986dc8ced6ef9e60718c4cb",
+  "planning_parent_id": "n002",
+  "planning_sha256": "e399f6a3f569258b4c003b015495848a49970264a0b4507f9b3b8035a0772a44"
+}

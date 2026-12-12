@@ -1,0 +1,107 @@
+{
+  "parent_id": "n001",
+  "context_sha256": "03e64c6961de02516273859842cbf6c13f3098d781ff68e056dbc937b55377e3",
+  "protocol_sha256": "f1d92ff700737caf8ba2cb995df7ddcaa297e6bdda38b096b72758216f744b4c",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n001-d000",
+      "hypothesis": "When the latest released observation is 21 days or less before target_end_date, the current level is a stronger short-horizon signal than the previous-year same week. Replacing the 52-week analogue with the latest value for the 28 fourteen-day-lag origins should lower MAE, while keeping the analogue for longer gaps preserves the long-lag seasonal signal.",
+      "implementation_instructions": "1) Read task and history; parse date, admissions, and issue_date as timestamps; sort by date, keep date <= issue_date, replace NaN admissions with 0, clip to 0. 2) If no rows remain, write a JSON object with key prediction equal to 0. 3) latest_date = max(date); lag_days = (target_end_date - latest_date).days. 4) If lag_days <= 21, forecast = admissions at latest_date. 5) Else compute analogue_date = target_end_date - 364 days; if at least one row is within 7 days of analogue_date, use the row with smallest absolute day difference, ties by earlier date; else use median of rows in target_end_date.month of target_end_date.year - 1; if that is empty, use overall median. 6) Ensure finite and nonnegative and write the JSON prediction. No randomness; deterministic.",
+      "rationale": "Fixed short_lag shows latest 2024-11-09=142, while the parent's 52-week analogue date 2023-11-25 has supplied value 459; parent MAE 896.86 is worse than persistence MAE 525.77, so short-lag recent values are being discarded.",
+      "title": "Short-lag persistence branch",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09",
+          "2023-11-25"
+        ],
+        "expected": "With target_lag_days=14 <= 21, the short branch is taken and the forecast is the latest value 142 from 2024-11-09, not 459 from 2023-11-25."
+      }
+    },
+    {
+      "direction_id": "n001-d001",
+      "hypothesis": "The single closest week 52 weeks before target_end_date is a noisy seasonal point. Using the median of all released rows within 14 calendar days of target_end_date - 364 days should reduce large single-week errors when several prior-year weeks bracket the target, while the fallback chain preserves the parent behavior when the window is empty.",
+      "implementation_instructions": "1) Read task and history; parse date, admissions, and issue_date as timestamps; sort by date, keep date <= issue_date, replace NaN admissions with 0, clip to 0. 2) If no rows, write prediction 0. 3) anchor = target_end_date - 364 days; window = rows with abs(date - anchor).days <= 14. 4) If window is nonempty, forecast = median(window admissions). 5) Else anchor2 = target_end_date - 728 days; if rows within 14 days of anchor2 exist, use their median. 6) Else use median of rows in target_end_date.month of target_end_date.year - 1; if empty, use overall median. 7) Ensure finite and nonnegative and write the JSON prediction. No randomness.",
+      "rationale": "Fixed long_lag target 2024-11-16 gives the 52-week analogue date 2023-11-18, and the supplied 2023-11-18=360 row is inside the 14-day window; the parent uses only the closest single week and discards any additional bracketing prior-season rows.",
+      "title": "Prior-season window median",
+      "check": {
+        "case_id": "long_lag",
+        "observation_dates": [
+          "2023-11-18",
+          "2024-04-27"
+        ],
+        "expected": "The seasonal window branch is taken: 2023-11-18 is exactly 364 days before 2024-11-16 and is included in the median, rather than using off-season 2024-04-27=151."
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen/qwen3.8-27b",
+        "provider": "routerai",
+        "max_tokens": 8192,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "object",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "03e64c6961de02516273859842cbf6c13f3098d781ff68e056dbc937b55377e3",
+      "response_sha256": "c5f7aec9f8f2dc71214aaebb64604f9d9b2f350be977d4a293c811b72fe1e18d",
+      "result_sha256": "945d82766b6cb841d21638f1b1e2252d1e7a5e4f083c753c98b279e369faff42"
+    },
+    {
+      "directory": "attempts/0002",
+      "role": "primary",
+      "trigger": "primary_retry",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen/qwen3.8-27b",
+        "provider": "routerai",
+        "max_tokens": 8192,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "object",
+        "request_timeout": 300
+      },
+      "diagnostic": {
+        "reason": "response_format"
+      },
+      "prompt_sha256": "03e64c6961de02516273859842cbf6c13f3098d781ff68e056dbc937b55377e3",
+      "response_sha256": "a7bfa0fdfd1d87722f681a5b85074d85b1e7dd03c99bacbf069ff96920dd62cb",
+      "result_sha256": "10ffc198a391ab03539ce923a5f7983831f3a3bc8cb3a6f37c4ff0fc78be1328"
+    },
+    {
+      "directory": "attempts/0003",
+      "role": "expert",
+      "trigger": "planning_failure",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen/qwen3.8-27b@provider=streamlake&allow_fallbacks=false",
+        "provider": "routerai",
+        "max_tokens": 16384,
+        "temperature": 1.0,
+        "reasoning_effort": "high",
+        "reasoning_api": "object",
+        "request_timeout": 300
+      },
+      "diagnostic": {
+        "reason": "response_format",
+        "message": "check requires one to three observation dates"
+      },
+      "prompt_sha256": "0365109f3f5ef0b9f445e75c334c2d127514cd677c016c7a2a3c956113e38a12",
+      "response_sha256": "baa0c8e749e772caedac35e20fb9921841dc8e6f922d47eed33f459e568057b5",
+      "result_sha256": "9b15a71d429af3881c4a13c92cc4e2ecd11a4de29aefb43bd63b73a8f95904f5"
+    }
+  ]
+}

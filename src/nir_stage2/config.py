@@ -95,7 +95,7 @@ class PlannerSettings:
 @dataclass(frozen=True)
 class ExpertPlannerSettings:
     model: str
-    endpoint: str
+    endpoint: str | None = None
     max_tokens: int = 16384
     temperature: float = 1.0
     reasoning_effort: str = "high"
@@ -110,10 +110,12 @@ class ExpertPlannerSettings:
             reasoning_effort=self.reasoning_effort,
         )
         for field, pattern in (
-            ("model", r"[\w.-]+/[\w.-]+"),
+            ("model", r"[\w.-]+(?:/[\w.-]+)?"),
             ("endpoint", r"[\w.-]+(?:/[\w.-]+)?"),
         ):
             value = getattr(self, field)
+            if field == "endpoint" and value is None:
+                continue
             if not isinstance(value, str) or not re.fullmatch(pattern, value, re.ASCII):
                 raise ConfigError(f"invalid planner_expert.{field}")
         for field in ("retry_invalid_packet", "send_temperature"):
@@ -131,6 +133,8 @@ class ExpertPlannerSettings:
 
     def protocol_fields(self) -> dict:
         settings = asdict(self)
+        if self.endpoint is None:
+            settings.pop("endpoint")
         if not self.retry_invalid_packet:
             settings.pop("retry_invalid_packet")
         if self.retry_max_tokens is None:
@@ -163,16 +167,34 @@ class Stage2Config:
     llm_workers: int = 1
     docker_workers: int = 1
     planner_expert: ExpertPlannerSettings | None = None
+    location: str = "US"
 
     def __post_init__(self):
+        if self.location not in ("US", "06", "36"):
+            raise ConfigError("unsupported task location")
         _positive_int(self.llm_workers, "runtime.llm_workers")
         _positive_int(self.docker_workers, "runtime.docker_workers")
         if self.planner_expert is not None and (
             self.planner is None
             or self.prompt.revision != ROOT_ANALYSIS_REVISION
-            or self.llm.provider != "routerai"
+            or self.llm.provider not in ("routerai", "litellm")
         ):
-            raise ConfigError("[planner_expert] requires root-analysis on RouterAI")
+            raise ConfigError("[planner_expert] requires root-analysis")
+        if self.planner_expert is not None:
+            if self.llm.provider == "routerai" and (
+                self.planner_expert.endpoint is None
+                or "/" not in self.planner_expert.model
+            ):
+                raise ConfigError(
+                    "RouterAI expert requires a provider endpoint and model namespace"
+                )
+            if (
+                self.llm.provider == "litellm"
+                and self.planner_expert.endpoint is not None
+            ):
+                raise ConfigError(
+                    "LiteLLM expert uses its model ID without a RouterAI endpoint"
+                )
 
 
 def validate_tree_id(tree_id: str) -> str:
@@ -283,4 +305,5 @@ def load_stage2_config(
         llm_workers=runtime.get("llm_workers", 1),
         docker_workers=runtime.get("docker_workers", 1),
         planner_expert=expert,
+        location=settings.get("task", {}).get("location", "US"),
     )

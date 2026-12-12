@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "routerai",
+  "reasoning_api": "object",
+  "model": "qwen/qwen3.8-27b",
+  "response_model": "qwen/qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 67.22938586899909,
+  "input_tokens": 3031,
+  "output_tokens": 6038,
+  "reasoning_tokens": 4096,
+  "finish_reason": "stop",
+  "cost_rub": 1.79536762909075,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n077",
+  "data_overview_sha256": "e505d4abe4bdef9e1cc6ac80e5b15a8e1c1953ece0eafcc320e8cd02b7061441",
+  "plan": "Weekly CA influenza hospital admissions forecasting.\n\nMechanism:\n- Compute lag_days = (target_end_date - last_observed_date).days.\n- If lag_days <= 28 (short lag):\n  * Set H = lag_days (the forecast horizon in days).\n  * Compute parent_short: linear OLS trend on last 6 weeks, blended 50/50 with\n    persistence if slope > 0, else persistence only.\n  * Build current feature vector: values at last_date, last_date-7, last_date-14,\n    last_date-21 (each found by nearest released row within 7 days).\n  * Build candidate set from released history: for each released date d where\n    d + H <= last_date, find y at nearest released date to d+H (within 7 days)\n    and features at d, d-7, d-14, d-21 (each within 7 days). Skip if any missing.\n  * Compute distance = sum of abs(cur_j - hist_j) / (1 + max(cur_j, hist_j))\n    over 4 features. Select minimum distance (ties broken by earlier d).\n  * Final prediction = 0.5 * analog_pred + 0.5 * parent_short.\n- If lag_days > 28 (long lag):\n  * Find nearest observation to target_end_date - 364 days within 7 days.\n  * If found, use that value; else median of all admissions.\n- If n == 0: prediction = 0.0.\n- Clamp to [0, inf]. Ensure finite.\n\nApplicability: The short-lag analog mechanism captures epidemic trajectory patterns\n(acceleration, peaks, declines) that a simple linear trend would smooth over. By\nfinding the most similar recent 4-week pattern in released history and using its\nrealized H-day-ahead outcome, the forecast is tied to actual observed trajectories\nrather than a parametric assumption.\n\nDeviation from parent: The short-lag branch now blends the parent's linear trend\nprediction with a nonparametric analog prediction based on pattern matching over\nthe last 4 weeks, as specified by direction n037-d001.",
+  "prompt_sha256": "bd191ffa27717bd544e68ce6c0932158e113193b77b2345a330ffa52a5825d21",
+  "response_sha256": "a2219531cecdf4f8b0880faa4ea554b842fd0d025dbdd7eb0af81e354a8858de",
+  "code_sha256": "1942afc9ebece9a6ee9647f23fef5c1d278b94ac4d10e6483e1cb4976d515972",
+  "direction": {
+    "direction_id": "n037-d001",
+    "hypothesis": "Weekly admissions often follow short epidemic trajectories rather than a straight six-week slope. At the measured 14-day horizon, a nonparametric analog using released past weeks with similar last 4 weeks and a known 14-day-ahead outcome can capture acceleration, peaks, or declines that the parent's linear trend smooths. It should reduce repeated persistence and origin-agnostic trend outputs by tying each forecast to the most similar released trajectory. This mechanism differs from the seasonal prior-year direction because it uses recent same-season pattern matching and realized 14-day-ahead outcomes rather than calendar-year scaling.",
+    "implementation_instructions": "Start from the parent program. Keep the empty-history behavior and the long-lag lag_days > 28 branch unchanged. For lag_days <= 28, set H = lag_days, which is 14 for the fixed short case, and first compute parent_short exactly as in the parent. Build the current feature vector using offsets 0, 7, 14, and 21 days before last_date; for each offset find the nearest released row within 7 days. If any feature is missing, use parent_short. Build a candidate set from released history only: for each released date d such that d + H <= last_date, let y be the admissions value at the nearest released date to d + H within 7 days, and let the historical feature vector be the values at d, d-7, d-14, and d-21, each found by nearest released date within 7 days. Skip any candidate with missing y or missing features; this ensures the analog outcome is already released and matches the same H-day horizon. If no candidates exist, use parent_short. For each candidate compute distance = sum over the four features of abs(current_j - hist_j) / (1 + max(current_j, hist_j)); this avoids zero denominators. Select the candidate with minimum distance, breaking ties by earlier d. Set analog_pred = selected y. Final short-lag prediction = 0.5*analog_pred + 0.5*parent_short. If nonfinite, fall back to parent_short, then last_value. Clamp to [0, infinity] and write the JSON output. Fallbacks: missing current window or no candidates -> parent_short; nonfinite values -> parent_short/last_value; empty history -> 0.0.",
+    "rationale": "The short_lag recent rows show a volatile path 2024-10-19=70, 2024-10-26=130, 2024-11-02=89, and 2024-11-09=142; the parent fits a linear trend to the last six weeks and discards older released trajectories that may have continued similarly.",
+    "title": "Short-lag 14-day trajectory analog blend",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-10-19",
+        "2024-10-26",
+        "2024-11-09"
+      ],
+      "expected": "The current pattern includes 2024-10-19=70, 2024-10-26=130, and 2024-11-09=142; with the 111-row history at least one released 14-day-ahead candidate exists, so the analog branch writes a finite nonnegative blend."
+    }
+  },
+  "direction_sha256": "1ed9c5ab38215c972df5698219cf3773e09455a40697ac53e27fd5e29c471cff",
+  "planning_parent_id": "n037",
+  "planning_sha256": "214ddeb1b9943415c1526475777bb8222d96b5bb926490dac6c6d58725775e12"
+}

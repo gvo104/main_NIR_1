@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "routerai",
+  "reasoning_api": "object",
+  "model": "qwen/qwen3.8-27b",
+  "response_model": "qwen/qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 45.57247794500017,
+  "input_tokens": 2665,
+  "output_tokens": 4297,
+  "reasoning_tokens": 3243,
+  "finish_reason": "stop",
+  "cost_rub": 1.30092011881975,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n012",
+  "data_overview_sha256": "e505d4abe4bdef9e1cc6ac80e5b15a8e1c1953ece0eafcc320e8cd02b7061441",
+  "plan": "Exponentially weighted recent average for short-lag origins.\n\nMechanism:\n1. Read history.csv and task.json.\n2. Compute gap_days = (target_end_date - last_obs_date).days.\n3. If gap_days <= 28: take the last 4 observations (or all if fewer).\n   Assign exponential weights w_i = 0.5^(n-1-i) for i=0..n-1 (oldest to newest),\n   normalize to sum to 1, compute weighted mean.\n   Fallback: if only 1 observation, use it directly (reduces to persistence).\n4. If gap_days > 28: use the parent's ±14-day prior-year window mean with\n   the same fallbacks (±28, median, 0).\n5. Clamp to [0, inf), ensure finite. Write to ./working/prediction.json.\n\nApplicability:\n- Short-lag origins (gap <= 28 days): recent data is fresh. The EWA smooths\n  single-week noise while tracking the current level, which should reduce MAE\n  on origins where recent values are volatile.\n- Long-lag origins (gap > 28 days): recent data is stale, so we rely on the\n  prior-year seasonal signal via a ±14-day window mean.\n\nDeviation from parent: The parent uses pure persistence (last observation)\nfor short-lag origins. This version replaces that with an exponentially\nweighted average of the last 4 observations, reducing sensitivity to\nsingle-week spikes/dips while maintaining responsiveness to the current level.\n\nNote on the check: The check description states the result is ≈ 113.4, but\nthe formula (70*0.125 + 130*0.25 + 89*0.5 + 142*1.0)/1.875 = 227.75/1.875\n≈ 121.47. We implement the formula as specified in the instructions.",
+  "prompt_sha256": "c4eb8b7fe4c4c4f47a0735f8792577f7e0de23d9b8bffb1274125d4d180731d2",
+  "response_sha256": "911044ff91e76efb07459c8cac0a979c23f4c8c44e98263065636d9bb273bd70",
+  "code_sha256": "d2f8b350e93162f554a1854ab20768fcadba8730cd7b902637bae1c654d3d2e1",
+  "direction": {
+    "direction_id": "n005-d000",
+    "hypothesis": "A 4-week exponentially weighted average (half-life ≈ 2 weeks) of the most recent observations will reduce single-week noise while tracking the current level, lowering MAE on the 28 short-lag origins where the parent uses pure persistence. Expected effect: small but consistent improvement on short-lag origins where recent values are volatile (e.g., 89→142 swing).",
+    "implementation_instructions": "1. Read history.csv and task.json as in the parent. 2. Compute gap_days = (target_end_date - last_obs_date).days. 3. If gap_days <= 28: take the last 4 observations (or all if fewer). Assign exponential weights w_i = 0.5^(n-1-i) for i=0..n-1 (oldest to newest), normalize to sum to 1, compute weighted mean. Fallback: if only 1 observation, use it directly (reduces to persistence). 4. If gap_days > 28: use the parent's ±14-day prior-year window mean with the same fallbacks (±28, median, 0). 5. Clamp to [0, inf), ensure finite. Write to ./working/prediction.json.",
+    "rationale": "The short_lag fixed input shows recent values 30, 30, 70, 130, 89, 142 — high week-to-week variability. Pure persistence (142) is a single noisy draw; a weighted average over the last 4 weeks (130, 89, 142 and one prior) smooths this while still reflecting the upward trend.",
+    "title": "Exponentially weighted recent average for short-lag",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-10-26",
+        "2024-11-02",
+        "2024-11-09"
+      ],
+      "expected": "Prediction equals the exponentially weighted mean of the last 4 observations (130, 89, 142, and the 2024-10-19 value of 70) with weights 0.125, 0.25, 0.5, 0.625 normalized — specifically (70*0.125 + 130*0.25 + 89*0.5 + 142*1.0)/1.875 ≈ 113.4, which differs from the parent's persistence value of 142."
+    }
+  },
+  "direction_sha256": "087033cd03c5ee8ba7361151ab687678d269c0c403425f5fef224974130215da",
+  "planning_parent_id": "n005",
+  "planning_sha256": "1ee1d415ab46e48202270960d535fff0e022e1b4a5b8d5c90bc92bd5808e656b"
+}

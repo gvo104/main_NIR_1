@@ -1,0 +1,116 @@
+"""
+Damped seasonal ratio scaling for long-lag origins in weekly CA influenza hospital admissions.
+
+Mechanism:
+- Compute gap_days = (target_end_date - last_observation_date).days
+- If gap_days <= 28: use persistence (last observation's admissions value)
+- If gap_days > 28:
+  1. Compute seasonal baseline: cand = target_end_date - 364 days.
+     Find all history rows with |date - cand| <= 14 days.
+     - If count >= 1: seasonal_baseline = median of those admissions
+     - If count == 0: fall back to median within 28 days of cand, then overall median
+  2. Compute recent_median = median of last min(8, len(df)) admissions
+  3. Compute prior_season_date = last_obs_date - 364 days.
+     Find prior_season_median = median of rows within ±21 days of prior_season_date.
+     If no rows found, prior_season_median = 0.
+  4. If prior_season_median > 0:
+       ratio = recent_median / prior_season_median
+       ratio = clamp(ratio, 0.5, 3.0)
+       scale = ratio ** 0.3
+       prediction = seasonal_baseline * scale
+     Else:
+       prediction = seasonal_baseline
+  5. Clamp to max(0, prediction). Ensure finite.
+
+Rationale: When the gap is large, the prior-year same-week value may be biased if the
+current season intensity differs from last year. Scaling by a damped ratio of recent
+activity to the prior-year same-season activity (raised to power 0.3 for damping)
+adjusts for intensity shifts while remaining conservative.
+
+No material deviation from the planner direction.
+"""
+
+import json
+import os
+import numpy as np
+import pandas as pd
+
+
+def main():
+    # Read task configuration
+    with open("./input/task.json", "r") as f:
+        task = json.load(f)
+
+    target_end_date = pd.Timestamp(task["target_end_date"])
+
+    # Read history
+    df = pd.read_csv("./input/history.csv", parse_dates=["date"])
+    df = df.sort_values("date").reset_index(drop=True)
+
+    if len(df) == 0:
+        prediction = 0.0
+    else:
+        last_obs_date = df.iloc[-1]["date"]
+        last_obs_val = float(df.iloc[-1]["admissions"])
+        gap_days = (target_end_date - last_obs_date).days
+
+        if gap_days <= 28:
+            # Persistence: use last observation
+            prediction = last_obs_val
+        else:
+            # Step 1: Compute seasonal baseline
+            cand = target_end_date - pd.Timedelta(days=364)
+            diff = (df["date"] - cand).abs()
+            mask_14 = diff <= pd.Timedelta(days=14)
+            candidates = df[mask_14]
+
+            if len(candidates) >= 1:
+                seasonal_baseline = float(candidates["admissions"].median())
+            else:
+                # Fallback 1: median of rows within 28 days of cand
+                mask_28 = (df["date"] - cand).abs() <= pd.Timedelta(days=28)
+                if mask_28.any():
+                    seasonal_baseline = float(df.loc[mask_28, "admissions"].median())
+                else:
+                    # Fallback 2: overall median
+                    seasonal_baseline = float(df["admissions"].median())
+
+            # Step 2: Compute recent_median
+            n_recent = min(8, len(df))
+            recent_median = float(df["admissions"].iloc[-n_recent:].median())
+
+            # Step 3: Compute prior_season_median
+            prior_season_date = last_obs_date - pd.Timedelta(days=364)
+            diff_ps = (df["date"] - prior_season_date).abs()
+            mask_ps = diff_ps <= pd.Timedelta(days=21)
+            ps_candidates = df[mask_ps]
+
+            if len(ps_candidates) >= 1:
+                prior_season_median = float(ps_candidates["admissions"].median())
+            else:
+                prior_season_median = 0.0
+
+            # Step 4: Apply damped ratio scaling
+            if prior_season_median > 0:
+                ratio = recent_median / prior_season_median
+                ratio = min(max(ratio, 0.5), 3.0)
+                scale = ratio**0.3
+                prediction = seasonal_baseline * scale
+            else:
+                prediction = seasonal_baseline
+
+            # Step 5: Clamp
+            prediction = max(0.0, prediction)
+
+    # Ensure finite and nonnegative
+    if not np.isfinite(prediction) or prediction < 0:
+        prediction = 0.0
+
+    # Write output
+    os.makedirs("./working", exist_ok=True)
+    with open("./working/prediction.json", "w") as f:
+        json.dump({"prediction": prediction}, f)
+
+
+if __name__ == "__main__":
+    main()

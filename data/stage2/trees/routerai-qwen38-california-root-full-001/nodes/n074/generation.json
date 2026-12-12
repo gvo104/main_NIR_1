@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "routerai",
+  "reasoning_api": "object",
+  "model": "qwen/qwen3.8-27b",
+  "response_model": "qwen/qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 48.43774521500018,
+  "input_tokens": 3803,
+  "output_tokens": 5525,
+  "reasoning_tokens": 3765,
+  "finish_reason": "stop",
+  "cost_rub": 1.68991110313025,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n074",
+  "data_overview_sha256": "e505d4abe4bdef9e1cc6ac80e5b15a8e1c1953ece0eafcc320e8cd02b7061441",
+  "plan": "Weekly CA influenza hospital admissions forecasting with target-phase prior-year\ninterpolation for long-lag origins.\n\nMechanism:\n- Compute lag_days = (target_end_date - last_observed_date).days.\n- If lag_days <= 28 (short lag):\n  * Take the last min(6, n) observations.\n  * Fit a linear OLS trend using actual day-offsets.\n  * If slope > 0, blend 50/50 with persistence; else use persistence only.\n- If lag_days > 28 (long lag):\n  * target_prior = target_end_date - 364 days.\n  * Anchor: if exact history date exists at target_prior, use its value;\n    else linearly interpolate between nearest before/after dates within 42 days;\n    if one side exists use it; if none within 42 days use nearest overall;\n    else median of values within 42 days of target_prior; else median all; else 0.\n  * Phase ratio: let phase_dates be history dates within 42 days of target_prior.\n    For each phase date d with value v, find a history date within 7 days of\n    d - 364 days. If matched value u > 0, add v/u to ratios.\n    If at least 2 ratios exist, ratio = median clamped to [0.5, 2.0]; else ratio = 1.\n  * prediction = anchor * ratio.\n  * If nonfinite or negative, set 0. Clip to 10000.\n\nApplicability: The phase-specific ratio (only dates near the target prior year)\navoids distortion from off-season values (e.g., spring lows) that a whole-season\nratio would include. This makes the forecast depend on target_end_date through\nboth the anchor and the ratio, breaking repeated predictions across origins.\n\nDeviation: None from the direction specification. The 364-day offset preserves\nSaturday alignment (52 weeks).",
+  "prompt_sha256": "e26112a081b043070a0bbf73dade5a8ee63467a8c73ec6418b324fa13869b3d8",
+  "response_sha256": "a2cc99e493dee6153c2bf546b8cb0fd5078db2365207a2c6c707623ec7218c08",
+  "code_sha256": "040110fad6d1a15423bdd9caf779110d4c2e69ae84eaeb99cac680d0cb38c60d",
+  "direction": {
+    "direction_id": "n036-d000",
+    "hypothesis": "For the 7 long-lag origins, the target week can be forecast from the exact or interpolated prior-year target week scaled by a phase-specific ratio of that prior-year phase to the same phase two years earlier. This should lower MAE on those origins and break repeated predictions by making both the anchor and ratio depend on target_end_date, while avoiding noisy off-season ratios.",
+    "implementation_instructions": "Standalone program: read ./input/task.json and ./input/history.csv; sort by date; write ./working/prediction.json. If n=0 predict 0. Compute last_date, last_value, lag=(target_end_date-last_date).days. If lag<=28 keep the parent short branch: fit OLS on day offsets of the last min(6,n) rows; if finite slope>0 output max(0,0.5*trend+0.5*last_value), else last_value; if n<3 or exception use last_value. If lag>28: target_prior=target_end_date-364 days. Anchor: if an exact history date exists use its value; else linearly interpolate between nearest before/after dates within 42 days; if one side exists use it; if none use nearest overall; if none use median of values within 42 days of target_prior; else median all values; else 0. Phase ratio: let phase_dates be history dates within 42 days of target_prior. For each phase date d with value v, find a history date within 7 days of d-364 days; if matched value u>0 add v/u. If at least 2 ratios exist, ratio=median clamped to [0.5,2.0]; else ratio=1. prediction=anchor*ratio; if nonfinite or negative set 0 and clip to 10000. Fallbacks skip zero denominators and missing anchors; deterministic and runtime trivial for n<=138.",
+    "rationale": "Selected parent shares the MAE of n007 and the diagnostic is repeated_predictions; the long_lag fixed input has an exact 364-day target row 2023-11-18=360 and a spring low 2023-04-29=26 that a whole-season ratio may distort.",
+    "title": "Target-phase prior-year interpolation for long lag",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2023-11-18",
+        "2023-04-29"
+      ],
+      "expected": "lag=203 enters the >28 branch; the exact 364-day target is 2023-11-18=360, while 2023-04-29=26 is a spring low outside the November target phase, so the forecast anchors to 360 and is not persistence 151."
+    }
+  },
+  "direction_sha256": "118b7bf6944cbb00932ad5978c745acbf700a66654b021aa5b9c3762c210dcfd",
+  "planning_parent_id": "n036",
+  "planning_sha256": "ab5490ddaf3b141d7f32a4a8976e875fe5fcc69b59dd906f2143a54f0db4144a"
+}

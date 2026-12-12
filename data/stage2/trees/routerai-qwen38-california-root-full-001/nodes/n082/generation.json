@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "routerai",
+  "reasoning_api": "object",
+  "model": "qwen/qwen3.8-27b",
+  "response_model": "qwen/qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 48.405785576998824,
+  "input_tokens": 3271,
+  "output_tokens": 5595,
+  "reasoning_tokens": 4096,
+  "finish_reason": "stop",
+  "cost_rub": 1.68478919033425,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n082",
+  "data_overview_sha256": "e505d4abe4bdef9e1cc6ac80e5b15a8e1c1953ece0eafcc320e8cd02b7061441",
+  "plan": "Short-lag damped seasonal ratio for weekly CA flu admissions.\n\nMechanism:\n- Read task.json and history.csv, sort by date.\n- If n==0 or no finite admissions, write 0.\n- Compute lag_days = (target_end_date - last_obs_date).days.\n- If lag_days <= 28 (short-lag branch):\n  1. prior_target = target_end_date - 364 days.\n  2. Find closest finite historical row to prior_target within 14 days.\n     If found: py_target = that row's admissions.\n     If not found: prediction = last_val (persistence fallback).\n  3. For each of the last 8 finite observations, compute its prior-year\n     counterpart date (obs_date - 364 days). Find closest finite historical\n     row to that counterpart within 14 days. If found and counterpart > 0:\n     record ratio = obs_admissions / counterpart_admissions.\n  4. If at least 2 valid ratios: median_ratio = median(ratios),\n     ratio_forecast = median_ratio * py_target.\n     prediction = 0.5 * ratio_forecast + 0.5 * last_val.\n  5. If fewer than 2 valid ratios: prediction = 0.8 * last_val + 0.2 * py_target.\n- If lag_days > 28 (long-lag branch, unchanged from parent):\n  prior_date = target_end_date - 364 days.\n  Find closest finite historical row within 21 days.\n  If found: prediction = 0.5 * py_val + 0.5 * last_val.\n  Else: prediction = last_val.\n- Final safety: clamp to max(0, prediction); if not finite, use median of\n  finite admissions or 0.\n\nApplicability: The seasonal ratio captures whether the current season is running\nabove or below last year's pace, which is more informative than a fixed level\noffset. Damping with the last value at 50/50 controls ratio noise. Expected\nmodest MAE reduction on short-lag origins where the current season is\nconsistently offset from last year.\n\nDeviation: None. Implementation follows the direction exactly.",
+  "prompt_sha256": "7df10e07e6e3436821872081fca5ab52bca079428c9b308c0bb68f9b683b2a49",
+  "response_sha256": "c53fc3431b4159bdda0226d844a79bf05c659d2f6c34ebb3523d782b7f96aacf",
+  "code_sha256": "f0efe22287ddd983b9408135cc462e69086405a8f6556abacb4cfc19f52ab832",
+  "direction": {
+    "direction_id": "n040-d000",
+    "hypothesis": "The parent's 0.8*last + 0.2*py_target treats the prior-year value as a fixed level offset. A seasonal ratio (current/prior-year) captures whether this season is running above or below last year's pace, which is more informative for the target week. Damping with the last value at 50/50 controls ratio noise. Expected: modest MAE reduction on short-lag origins where the current season is consistently offset from last year.",
+    "implementation_instructions": "Read task.json and history.csv, sort by date. If n==0 or no finite admissions, write 0. Compute lag_days = (target_end_date - last_obs_date).days. If lag_days <= 28 (short-lag): (1) Compute prior_target = target_end_date - 364 days. (2) Find the closest finite historical row to prior_target within 14 days; if none, fall back to parent formula (0.8*last + 0.2*last if no py available). Let py_target = that row's admissions. (3) For each of the last 8 finite observations, compute its prior-year counterpart date (obs_date - 364 days). Find the closest finite historical row to that counterpart within 14 days. If found and its admissions > 0, record ratio = obs_admissions / counterpart_admissions. (4) If at least 2 valid ratios exist: median_ratio = median of ratios, ratio_forecast = median_ratio * py_target. prediction = 0.5 * ratio_forecast + 0.5 * last_val. (5) If fewer than 2 valid ratios: fall back to parent: prediction = 0.8 * last_val + 0.2 * py_target. If no py_target at all: prediction = last_val. If lag_days > 28 (long-lag): unchanged from parent (0.5*py + 0.5*last with 21-day tolerance). Final safety: clamp to max(0, prediction); if not finite, use median of finite admissions or 0.",
+    "rationale": "In the short_lag case, 2024-11-09 (142) vs 2023-11-11 (231) gives ratio 0.615, meaning this season runs at ~62% of last year. The pure ratio forecast would be 0.615*459≈282, while the parent gives 0.8*142+0.2*459=205.4. The damped ratio (0.5*282+0.5*142≈212) sits between them and encodes the relative seasonal pace rather than a fixed offset.",
+    "title": "Short-lag damped seasonal ratio",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2024-11-02",
+        "2024-10-26"
+      ],
+      "expected": "At least 2 valid ratio pairs exist (e.g., 2024-11-09/2023-11-11 = 142/231). The median ratio is < 1.0, so ratio_forecast < py_target (459). Prediction = 0.5*ratio_forecast + 0.5*142, which is > 142 (last_val) and < 459. Specifically prediction > 200 (parent gives 205.4; damped ratio gives ~212)."
+    }
+  },
+  "direction_sha256": "fdfbd07d0e76fe73e3f3cacb269ee9fe8533d1fb267c772d46333a46097a95f9",
+  "planning_parent_id": "n040",
+  "planning_sha256": "d5cdbfc6d1653c0f5e6c861b6e092ae50ad2c59bea794381d539d1bda3f73191"
+}

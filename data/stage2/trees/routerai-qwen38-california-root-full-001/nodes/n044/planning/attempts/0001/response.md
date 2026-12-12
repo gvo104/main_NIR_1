@@ -1,0 +1,24 @@
+[
+  {
+    "title": "Prior-year level blend for short-lag",
+    "hypothesis": "The parent discards the prior-year absolute level and only uses the 14-day delta (pt - pb). Blending the last observation with the prior-year same-week value (pt) directly captures seasonal level information that the delta approach misses. When the current season is accelerating toward a peak similar to the prior year, the level blend should outperform the delta addition because it anchors to where the season actually was, not just how fast it was changing. Expected benefit on the 28 short-lag origins where the prior-year level is available and the current trajectory is rising.",
+    "rationale": "For the short_lag fixed input, the prior-year same-week value is 459 (2023-11-25) while the last observation is 142. The parent predicts 199 (last + 0.25*(459-231)). The prior-year level of 459 represents the actual seasonal peak intensity at that calendar point, which the parent's delta mechanism only partially captures through the 228-unit change from 231 to 459. A blend like 0.65*142 + 0.35*459 = 253.3 uses both the current momentum and the prior-year seasonal level.",
+    "implementation_instructions": "Read task.json and history.csv as in the parent. Compute lag_days = (target_end_date - last_obs_date).days. If lag_days <= 28 (short-lag): (1) Set last to the last finite nonnegative admission; fallback to median of last 3 finite nonnegative values, else 0. (2) Compute prior_target_date = target_end_date - 364 days. Find closest observation within 7 days; call its value pt. (3) If pt is None or pt <= 0, prediction = last (fallback to parent behavior). (4) Otherwise, prediction = 0.65 * last + 0.35 * pt. (5) Clamp to finite nonnegative. If lag_days > 28 (long-lag): use the parent's conservative contemporaneous seasonal index unchanged. Required inputs: history.csv, task.json. Fallback: if prior-year same-week observation is missing or nonpositive, fall back to last value (equivalent to parent when delta is zero).",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": ["2024-11-09", "2023-11-25", "2023-11-11"],
+      "expected": "Short-lag branch taken (lag_days=14). last=142, pt=459 (closest to 2023-11-23 within 7d). prediction = 0.65*142 + 0.35*459 = 92.3 + 160.65 = 252.95, which is greater than the parent's 199 and less than pt=459."
+    }
+  },
+  {
+    "title": "Last-3 mean base with seasonal delta for short-lag",
+    "hypothesis": "The parent uses only the single last observation as the base level, making it sensitive to weekly noise. Using the mean of the last 3 observations as the base reduces variance when the last week is an outlier relative to the recent trend. The concrete expected benefit: when the last observation is below the recent 3-week mean (a dip), the parent under-predicts; when it is above (a spike), the parent over-predicts. Smoothing the base toward the recent mean should reduce MAE on origins where the last week is atypically high or low relative to the prior 2-3 weeks.",
+    "rationale": "In the short_lag fixed input, the last 6 values are 30, 30, 70, 130, 89, 142. The last value (142) is above the last-3 mean ((70+130+89)/3 = 96.3), suggesting the parent's base may be elevated relative to the recent trend. Using the last-3 mean as base with the same seasonal delta gives 96.3 + 57 = 153.3 vs the parent's 199. More generally, across the 28 short-lag origins, smoothing the base should reduce the variance of predictions without changing the seasonal signal.",
+    "implementation_instructions": "Read task.json and history.csv as in the parent. Compute lag_days. If lag_days <= 28 (short-lag): (1) Compute base as the mean of the last min(3, n) finite nonnegative admissions. If fewer than 1 valid value, base = 0. (2) Compute prior_target_date = target_end_date - 364 days, prior_base_date = target_end_date - 378 days. Find closest observations within 7 days; call values pt_val and pb_val. (3) If either is None or <= 0, prediction = base. (4) Otherwise seasonal_add = 0.25 * (pt_val - pb_val), clipped to [-100, 100]. prediction = base + seasonal_add. (5) Clamp to finite nonnegative. If lag_days > 28: use the parent's long-lag branch unchanged. Required inputs: history.csv, task.json. Fallback: if fewer than 3 valid recent observations, use however many are available (minimum 1). If no valid observations, base = 0.",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": ["2024-10-19", "2024-10-26", "2024-11-02"],
+      "expected": "Short-lag branch taken. Last 3 values are 70, 130, 89 so base = 96.33. pt_val=459, pb_val=231, seasonal_add=57. prediction = 96.33 + 57 = 153.33, which is less than the parent's 199 (base was 142 instead of 96.33)."
+    }
+  }
+]

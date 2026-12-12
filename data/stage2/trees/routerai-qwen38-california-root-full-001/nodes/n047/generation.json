@@ -1,0 +1,44 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "routerai",
+  "reasoning_api": "object",
+  "model": "qwen/qwen3.8-27b",
+  "response_model": "qwen/qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 46.797090101999856,
+  "input_tokens": 2969,
+  "output_tokens": 3945,
+  "reasoning_tokens": 2695,
+  "finish_reason": "stop",
+  "cost_rub": 1.21823781225575,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n047",
+  "data_overview_sha256": "e505d4abe4bdef9e1cc6ac80e5b15a8e1c1953ece0eafcc320e8cd02b7061441",
+  "plan": "Multi-year seasonal median long-lag with seasonal-ratio short-lag for weekly CA influenza hospital admissions.\n\nMechanism:\n- Compute gap_days = (target_end_date - last_observation_date).days\n- If gap_days <= 28 (short-lag):\n  - Seasonal ratio approach: find nearest observations within 7 days of\n    last_obs_date - 364 and target_end_date - 364 (tie-break toward later date).\n  - If both found and denominator > 0 and ratio in [0.2, 5.0]:\n    prediction = last_obs_val * ratio\n  - Otherwise: prediction = last_obs_val (persistence fallback)\n- If gap_days > 28 (long-lag):\n  - For y = 1, 2, ... while (target_end_date - 364*y) >= (first_date - 7 days):\n    - Collect ALL admission values from observations within 7 days of (target_end_date - 364*y)\n  - If any values collected: prediction = median of all collected values\n  - Fallback 1: median of observations within 28 days of (target_end_date - 364 days)\n  - Fallback 2: overall median of all observations\n  - Fallback 3: 0\n\nApplicability: For long-lag origins (gap > 28 days), the single previous-year nearest week\ncan be noisy. Taking the median across all available years in the same seasonal window\nprovides a more stable prior-year winter forecast and reduces long-lag MAE.\n\nNo material deviation from the planner direction.",
+  "prompt_sha256": "237ebf371c870be55bb3e29b061c83451bff1c6789a5d488265b51c9a07cfd4e",
+  "response_sha256": "76eb8c8e8323bb9d45a9441857f157771ffa8e64fd7994fda21d683b7033aa64",
+  "code_sha256": "14421e2584894d41d8d1d0170fc131c0b68e116dbdeb115c468965b4f9de82e1",
+  "direction": {
+    "direction_id": "n022-d001",
+    "hypothesis": "For the 161-203-day lag origins, the parent's single previous-year nearest week can be noisy; taking the median of all released weeks in the same seasonal window across available years should give a more stable prior-year winter forecast and reduce long-lag MAE.",
+    "implementation_instructions": "Read task.json and history.csv, filter dates <= issue_date, sort by date. If no rows, write 0. Let gap = target_end_date - last_date. For gap <= 28: use the parent short-lag logic: find nearest observations within 7 days of last_date - 364 days and target_end_date - 364 days, tie later; if both exist, the first denominator is > 0, and the ratio is within 0.2 to 5.0, predict last_val * ratio; otherwise predict last_val. For gap > 28: for offsets y=1,2,... while target_end_date - 364*y >= first_date - 7 days, collect all admissions whose dates are within 7 days of that candidate. If any values are collected, predict their median. If none are collected, fall back in order to the median within 28 days of target_end_date - 364 days, then the overall median, then 0. Ensure the final value is finite and nonnegative; replace nonfinite or negative values with 0 before writing the required prediction file.",
+    "rationale": "7 of 35 validation origins have long lags, and the fixed long_lag case provides 2023-11-18=360, within 2 days of target_py=2023-11-16, showing a usable prior-year seasonal anchor.",
+    "title": "Multi-year seasonal median long-lag",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2023-11-18"
+      ],
+      "expected": "long_lag enters the multi-year seasonal-median branch and stores 2023-11-18=360 as an in-window value; the output is finite nonnegative and equals 360 if that is the only stored value."
+    }
+  },
+  "direction_sha256": "c10c6610c9c3035d7871d2d3c8b430538f626ca96f9e7caa8c9d4c6c3d808344",
+  "planning_parent_id": "n022",
+  "planning_sha256": "376bdca77c4bbbf798e823e702f4f496c96abddc8be3ebf71c33facb4582bb5e"
+}

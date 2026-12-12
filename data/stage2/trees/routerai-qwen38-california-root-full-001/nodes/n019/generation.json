@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "routerai",
+  "reasoning_api": "object",
+  "model": "qwen/qwen3.8-27b",
+  "response_model": "qwen/qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 44.2197245669995,
+  "input_tokens": 2988,
+  "output_tokens": 3223,
+  "reasoning_tokens": 2240,
+  "finish_reason": "stop",
+  "cost_rub": 1.0209984382455,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n019",
+  "data_overview_sha256": "e505d4abe4bdef9e1cc6ac80e5b15a8e1c1953ece0eafcc320e8cd02b7061441",
+  "plan": "Long-lag damped seasonal blend for weekly CA flu admissions.\n\nMechanism:\n- Read task.json and history.csv, sort by date.\n- If n==0 or no finite admissions, write 0.\n- Compute lag_days = (target_end_date - last_date).days.\n- If lag_days <= 28: prediction = last finite admissions.\n- If lag_days > 28:\n  - prior_date = target_end_date - timedelta(364)\n  - Find the closest finite historical row to prior_date.\n  - If its date distance is <= 21 days: py_val = its admissions, else py_val = None.\n  - last_val = last finite admissions.\n  - If both py_val and last_val are available: prediction = 0.5 * py_val + 0.5 * last_val.\n  - Else use whichever is available.\n  - If none, prediction = 0.\n- No division is used, so no zero-denominator case is possible.\n- If prediction is not finite, use the median of finite admissions, else 0, then max(0).\n\nApplicability: Designed to improve on the parent's long-lag branch which uses only\nthe prior-year same-week value. The 50/50 blend bounds the error between pure\nseasonal persistence and pure current-level persistence, which should reduce\nMAE for the long-lag origins where the last released observation is from spring\nand the target is in late fall/winter.\n\nDeviation: The short-lag branch is simplified from the parent's seasonal-ratio\napproach to simple last-observation persistence, as specified by the direction.",
+  "prompt_sha256": "f3ccdeec8649c8adaa57960bc5970716916a296163aedfd67beef84f553ea113",
+  "response_sha256": "cffe44fe5dd2be0590ab98b0aee1f125597229ea6f9f22a6faae6af0ed2435ab",
+  "code_sha256": "d39d1616e6fd076cf6571abcce0bad5f1d84430e1ba1d8219cf9b7ca8f8b7d6d",
+  "direction": {
+    "direction_id": "n008-d001",
+    "hypothesis": "For the seven long-lag origins, prior-year same-week encodes season but ignores the current level in the last released spring weeks. A 50/50 blend of the prior-year same-week value and the last observation should reduce long-lag MAE by bounding error between pure seasonal persistence and pure current-level persistence, while leaving short-lag as latest-value persistence.",
+    "implementation_instructions": "Read ./input/task.json and ./input/history.csv, sort by date. If n==0 or no finite admissions, write 0. Compute lag_days=(target_end_date-last_date).days. If lag_days<=28: prediction=last finite admissions. If lag_days>28: prior_date=target_end_date-timedelta(364); find the closest finite historical row; if its date distance is <=21 days, py_val=its admissions, else py_val=None. last_val=last finite admissions. If both py_val and last_val are available: prediction=0.5*py_val+0.5*last_val. Else use whichever is available; if none, prediction=0. No division is used, so no zero-denominator case is possible. If prediction is not finite, use the median of finite admissions, else 0, then max(0). Write {'prediction': float(prediction)}.",
+    "rationale": "Fixed long_lag target 2024-11-16 has an available prior-year observation 2023-11-18=360 and last released observation 2024-04-27=151; the parent's long branch uses only 360 and discards the current level, whereas pure persistence would use only 151.",
+    "title": "Long-lag damped seasonal blend",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2023-11-18",
+        "2024-04-27"
+      ],
+      "expected": "lag_days=203 selects long branch; closest prior-date observation is 2023-11-18=360 and last observation is 2024-04-27=151, so prediction=0.5*360+0.5*151=255.5."
+    }
+  },
+  "direction_sha256": "a5c8261a51fdc1d5d242ef3c2be189faae4bbbd2eea572ca49431400ad339dff",
+  "planning_parent_id": "n008",
+  "planning_sha256": "ad8563b42ac0ac986631f55e6f8b6c9e827380c42550c0fcb6ab24f5d7cf5c99"
+}

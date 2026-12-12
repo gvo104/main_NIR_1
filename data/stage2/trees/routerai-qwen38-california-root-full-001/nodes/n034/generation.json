@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "routerai",
+  "reasoning_api": "object",
+  "model": "qwen/qwen3.8-27b",
+  "response_model": "qwen/qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 54.48699880499953,
+  "input_tokens": 3257,
+  "output_tokens": 3589,
+  "reasoning_tokens": 2166,
+  "finish_reason": "stop",
+  "cost_rub": 1.13372625112175,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n034",
+  "data_overview_sha256": "e505d4abe4bdef9e1cc6ac80e5b15a8e1c1953ece0eafcc320e8cd02b7061441",
+  "plan": "Linear OLS trend extrapolation blended with persistence for weekly CA influenza\nhospital admissions (short-lag branch), with prior-year same-week for long lag.\n\nMechanism:\n- Compute lag_days = (target_end_date - last_observed_date).days.\n- If lag_days <= 28 (short lag):\n  * Take the last min(6, n) observations.\n  * If any y <= 0 or window size < 3, fall back to persistence (last_value).\n  * Otherwise fit y = a + b*x via np.polyfit where x is day-offset from the\n    first date in the window.\n  * If b > 0:\n    - pred_trend = a + b * x_target, clamped to >= 0.\n    - Compute R2 of the linear fit (1 - ss_res/ss_tot; fallback R2=1 if ss_tot < 1e-12).\n    - Blend weight w = 0.3 + 0.4 * clamp(R2, 0, 1).\n    - prediction = w * pred_trend + (1 - w) * last_value.\n  * If b <= 0: prediction = last_value.\n  * If polyfit raises or produces non-finite values: prediction = last_value.\n- If lag_days > 28 (long lag):\n  * Use the nearest prior-year same-week observation (target_end_date - 364 days)\n    within 7 days; if none found, use the overall median.\n- Clamp final prediction to [0, inf].\n- Fallback: any exception yields last_value (or 0 if n==0).\n\nApplicability: During moderate weekly growth typical of CA flu onset, a linear\ntrend on raw admissions produces less aggressive predictions than a log-linear\nfit, better matching actual week-over-week increments and reducing MAE on\nshort-lag origins.\n\nDeviation from parent (n016): Replaces the log-linear fit on log(1+y) in the\nshort-lag branch with a linear OLS fit on raw admissions. The blend weight\nformula and long-lag logic remain identical.",
+  "prompt_sha256": "993be1e257252250b01d218fbc4fb81c97cf4a6e8f5f2b86de1bff94b0f87285",
+  "response_sha256": "7c1ac46560608589c4f044faeac592f56daa6958224491cd998aa9e653cdccc5",
+  "code_sha256": "7679258067a83238b253ac1f056a71732827c3317f964ba9c71f91970509d1fc",
+  "direction": {
+    "direction_id": "n016-d000",
+    "hypothesis": "Log-linear transformation over-extrapolates during moderate weekly growth typical of CA flu onset; linear OLS on raw admissions produces less aggressive predictions that better match actual week-over-week increments, reducing MAE on the 28 short-lag origins.",
+    "implementation_instructions": "Read task.json and history.csv as in parent. Compute lag_days = (target_end_date - last_observed_date).days. If lag_days <= 28: take last min(6, n) rows; if any y <= 0 or n < 3, fall back to last_value. Fit y = a + b*x via np.polyfit where x is day-offset from first window date. If b > 0: pred_trend = a + b * x_target (clamped >= 0); compute R2 of the linear fit (ss_res/ss_tot, fallback R2=1 if ss_tot < 1e-12); w = 0.3 + 0.4 * clamp(R2, 0, 1); prediction = w * pred_trend + (1-w) * last_value. If b <= 0: prediction = last_value. If polyfit fails or non-finite: prediction = last_value. If lag_days > 28: unchanged from parent (nearest prior-year observation within 7 days of target_end_date - 364d, else median). Clamp to [0, inf]. Fallback: any exception yields last_value (or 0 if n==0).",
+    "rationale": "Ancestor n007 (linear trend + persistence blend) scored MAE 479.84 while n016 (log-linear, the parent) scored 498.84, a 19-point regression from the log transformation.",
+    "title": "Revert short-lag to linear OLS trend",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-10-19",
+        "2024-10-26",
+        "2024-11-09"
+      ],
+      "expected": "Linear slope on last 6 weeks (30,30,70,130,89,142) is positive; branch 'slope>0' taken; prediction > last_value 142 and < log-linear equivalent (which would be higher due to exp extrapolation)."
+    }
+  },
+  "direction_sha256": "f0cbbd0fda0530899084ee3941957665ce534c161e61039dc3b1c86370d7e27f",
+  "planning_parent_id": "n016",
+  "planning_sha256": "0f910db9a823b8ab53d10ee17b73034a875adb39a0fe984788e0df9f1a855388"
+}
