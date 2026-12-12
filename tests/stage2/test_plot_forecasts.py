@@ -8,6 +8,8 @@ import pytest
 from nir_stage2.pipeline import build_tree
 from nir_stage2.plot_forecasts import plot_forecasts
 from nir_stage2.tree import atomic_write_json, freeze_tree, read_json, sha256_file
+from nir_stage1.manual_ridge import forecast_manual_ridge
+from nir_stage1.prepare import DATA_PATH, load_verified_dataset
 
 from test_planning import Client, config
 
@@ -132,3 +134,27 @@ def test_rejects_missing_candidate_and_output_inside_tree(tree_dir: Path):
         plot_forecasts(tree_dir, "n999")
     with pytest.raises(ValueError, match="outside the input tree"):
         plot_forecasts(tree_dir, "n001", output_dir=tree_dir / "forecast")
+
+
+@pytest.mark.parametrize(
+    ("location", "baseline_mae", "ridge_mae"),
+    [("06", 525.77, 482.04), ("36", 370.46, 264.34)],
+)
+def test_regional_ridge_uses_verified_validation_data(
+    location, baseline_mae, ridge_mae
+):
+    path = DATA_PATH.parent / location / DATA_PATH.name
+    dataset = load_verified_dataset(path)
+    assert dataset.location == location
+    folds = dataset.folds("validation")
+    assert len(folds) == 35
+    predictions = [forecast_manual_ridge(fold) for fold in folds]
+    assert all(math.isfinite(value) and value >= 0 for value in predictions)
+    baseline_error = math.fsum(
+        abs(fold.history[-1][1] - fold.truth) for fold in folds
+    ) / len(folds)
+    ridge_error = math.fsum(
+        abs(value - fold.truth) for value, fold in zip(predictions, folds, strict=True)
+    ) / len(folds)
+    assert baseline_error == pytest.approx(baseline_mae, abs=0.005)
+    assert ridge_error == pytest.approx(ridge_mae, abs=0.005)
