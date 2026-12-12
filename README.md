@@ -33,6 +33,7 @@
 - [Пилот и полное дерево Калифорнии](docs/results/stage2_california.md)
 - [Пилот Нью-Йорка через LiteLLM](docs/results/stage2_new_york_litellm.md)
 - [Сравнение стратегий и региональные ориентиры](docs/results/stage2_regional_search_comparison.md)
+- [Пилот адаптивных стратегий](docs/results/stage2_adaptive_search_pilot.md)
 - [Промежуточный отчёт от 9 декабря 2026 года](docs/progress/2026-12-09.md)
 - [Промежуточный отчёт от 5 декабря 2026 года](docs/progress/2026-12-05.md)
 
