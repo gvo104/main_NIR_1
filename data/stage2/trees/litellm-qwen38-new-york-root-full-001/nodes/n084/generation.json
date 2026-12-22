@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 33.701690635003615,
+  "input_tokens": 3320,
+  "output_tokens": 4826,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n084",
+  "data_overview_sha256": "28e1883ca1d635b9b9d9e80786fdc61532f642a7c6e5d47b4c0420a9f2905e80",
+  "plan": "Peak-ratio scaled anchor for stale origins in weekly NY influenza hospital admissions.\n\nMechanism:\n1. Read task.json and history.csv.\n2. Compute target_last_year = target_end_date - 364 days.\n3. Compute anchor_val using center-weighted local seasonal anchor (window 28d, up to 5 rows, weights [3,2,2,1,1]).\n4. Compute lag_days = (target_end_date - latest_date).days.\n5. If lag_days <= 28 (fresh): use parent's ratio-adjusted anchor logic unchanged.\n6. If lag_days > 28 (stale):\n   a. Find recent_peak = max(admissions) in entire history; get its date.\n   b. Find prior_peak = max(admissions) among rows dated on or before (recent_peak_date - 150 days).\n   c. If prior_peak exists and > 0: peak_ratio = recent_peak / prior_peak, clipped to [0.25, 4.0].\n      prediction = anchor_val * peak_ratio.\n   d. Else (prior_peak missing or zero): prediction = anchor_val (parent fallback).\n   e. If anchor_val is None: fall back to latest_val.\n7. Clamp to finite nonnegative. Write prediction.json.\n\nRationale: When the target is far from the last observation (stale, lag>28d), the\nrelative peak intensity of the most recent completed flu season versus the prior\nseason signals the upcoming season's strength. Scaling the seasonal anchor by this\npeak ratio should reduce error on the stale origins where the parent uses the\nunadjusted anchor.\n\nDeviation from parent: In the stale branch (lag_days > 28), instead of using the\nunadjusted anchor, we scale it by the ratio of the most recent seasonal peak to\nthe prior seasonal peak, clipped to [0.25, 4.0].",
+  "prompt_sha256": "c1cce269f3bfae0482386090a2add36adbc8cac174ad9dfac3e66f68c31046a6",
+  "response_sha256": "f4873701d803d09b88e713a409e362d04919e62a451322e6e1b85880bed7081b",
+  "code_sha256": "fc9cd74426db242a91c42563f2c7f09b48f1a4c8ebc49e7fd6b3a1b6807cb37c",
+  "direction": {
+    "direction_id": "n041-d000",
+    "hypothesis": "When the target is far from the last observation (stale, lag>28d), the relative peak intensity of the most recent completed flu season versus the prior season signals the upcoming season's strength. Scaling the seasonal anchor by this peak ratio should reduce error on the 7 stale origins where the parent uses the unadjusted anchor.",
+    "implementation_instructions": "1. Read task.json and history.csv as in parent.\n2. Compute lag_days = (target_end_date - latest_date).days.\n3. If lag_days <= 28: use parent logic unchanged (ratio-adjusted anchor).\n4. If lag_days > 28 (stale):\n   a. Compute target_last_year = target_end_date - 364 days.\n   b. Compute anchor_val using the parent's compute_weighted_anchor (window 28d, up to 5 rows, weights [3,2,2,1,1]).\n   c. If anchor_val is None: fall back to latest_val (parent behavior).\n   d. Find recent_peak = max(admissions) in df; get its date recent_peak_date.\n   e. Find prior_peak = max(admissions) among rows where date <= recent_peak_date - 150 days. If no such rows exist (history too short), set prior_peak = None.\n   f. If prior_peak is not None and prior_peak > 0: peak_ratio = recent_peak / prior_peak; peak_ratio = max(0.25, min(4.0, peak_ratio)); prediction = anchor_val * peak_ratio.\n   g. Else (prior_peak missing or zero): prediction = anchor_val (parent fallback).\n5. Clamp to finite nonnegative. Write prediction.json.\nFallback: zero denominator on prior_peak triggers parent behavior (anchor only). History shorter than 150 days before the peak triggers same fallback.",
+    "rationale": "The long_lag case shows the last 6 weeks declining from a peak of 411 (2024-04-06) to 163 (2024-04-27), while the anchor (2023-11-18) is 123. The parent discards the current season's peak information entirely for stale origins. If the 2023-2024 season peaked higher than 2022-2023, the November 2024 target is likely above the 2023-11-18 anchor.",
+    "title": "Peak-ratio scaled anchor for stale origins",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-06",
+        "2024-04-13",
+        "2024-04-27"
+      ],
+      "expected": "prediction equals anchor * clip(411 / prior_peak, 0.25, 4.0) where prior_peak is the max admissions among rows dated on or before 2023-11-07 (150 days before 2024-04-06); anchor is the weighted average of rows within 28 days of 2023-11-18 (includes 123 from that date)"
+    }
+  },
+  "direction_sha256": "726a9caf35efa449e7932b7ab341b183448604078c7f58325e72a57f68184c2e",
+  "planning_parent_id": "n041",
+  "planning_sha256": "987c6a9b3e69a01bb504a1161f38a22705d088569c21eddab1e5326627356428"
+}

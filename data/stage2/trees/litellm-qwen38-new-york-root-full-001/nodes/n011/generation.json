@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 17.500574817000597,
+  "input_tokens": 2670,
+  "output_tokens": 2158,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n011",
+  "data_overview_sha256": "28e1883ca1d635b9b9d9e80786fdc61532f642a7c6e5d47b4c0420a9f2905e80",
+  "plan": "Geometric mean of seasonal-ratio and persistence for weekly NY influenza admissions.\n\nMechanism:\n  - If the gap between the last observed date and target_end_date is <= 28 days (short-lag branch):\n    1. Compute target_last_year = target_end_date - 364 days.\n    2. Find the observation closest to target_last_year; call its value seasonal_val.\n    3. Compute last_obs_last_year = last_date - 364 days.\n    4. Find the observation closest to last_obs_last_year; call its value recent_last_year.\n    5. If recent_last_year > 0: seasonal_ratio_pred = seasonal_val * (last_val / recent_last_year).\n       Else: seasonal_ratio_pred = last_val (persistence fallback).\n    6. persistence = last_val.\n    7. prediction = sqrt(max(seasonal_ratio_pred, 0) * max(persistence, 1)).\n       The max(..., 1) on persistence avoids sqrt(0) when last_val is 0.\n    8. Clamp to max(0, prediction).\n  - If gap > 28 days (long-lag branch): seasonal naive (value closest to target_end_date - 364 days).\n\nApplicability:\n  - Short gaps (<= 28 days): The geometric mean hedges between the seasonal-ratio estimate\n    (which captures the seasonal trajectory shape and year-over-year intensity) and the\n    persistence forecast (the last observed value). When the ratio is extreme (very high\n    or very low), the geometric mean pulls the prediction toward a more conservative\n    middle ground, reducing tail errors that inflate MAE.\n  - Long gaps (> 28 days): The last observation is from a different seasonal phase,\n    so we anchor to the same calendar period last year (seasonal naive).\n\nDeviation from plan: None. The implementation follows the direction exactly.",
+  "prompt_sha256": "b0f76faa357c9332797e62c81f354754d3ac30b292b42b161a610e0205b8aac3",
+  "response_sha256": "756ae14212b8fb27074471b311a5e99207f27087ceb544faffe02579fbcdfc29",
+  "code_sha256": "e013a7db9f9cdbfa31ba8904f8954c2c7f37a0431c7f5db172bb60cb44854f4c",
+  "direction": {
+    "direction_id": "n004-d001",
+    "hypothesis": "The seasonal ratio can be noisy when recent_last_year is small (early season) or when the ratio is extreme. Taking the geometric mean of the seasonal-ratio prediction and the last observed value (persistence) produces a more conservative, lower-variance estimate that reduces MAE when the ratio over- or under-shoots.",
+    "implementation_instructions": "1. Read history.csv and task.json as in the parent. 2. Compute gap_days = (target_end_date - last_date).days. 3. If gap_days <= 28 (short-lag branch): a) Compute seasonal_ratio_pred exactly as the parent: find seasonal_val (closest obs to target_end_date - 364d) and recent_last_year (closest obs to last_date - 364d). If recent_last_year > 0: seasonal_ratio_pred = seasonal_val * (last_val / recent_last_year). Else: seasonal_ratio_pred = last_val. b) persistence = last_val. c) prediction = sqrt(max(seasonal_ratio_pred, 0) * max(persistence, 1)). The max(...,1) on persistence avoids log(0) if last_val is 0. 4. If gap_days > 28 (long-lag branch): use seasonal naive as the parent does (closest obs to target_end_date - 364d). 5. Clamp final prediction to max(0, prediction). 6. Fallback: if the history has fewer than 2 rows, prediction = max(last_val, 0). Write to ./working/prediction.json.",
+    "rationale": "In the short_lag case, the ratio is 55/88 = 0.625, giving a prediction of 111.25. The last observed value is 55. The geometric mean sqrt(111.25 * 55) ≈ 78.2 sits between the two, providing a hedge. Across the 28 short-lag origins, cases where the ratio is extreme (very high or very low) will benefit most from this dampening effect, reducing tail errors that inflate MAE.",
+    "title": "Geometric mean of seasonal ratio and persistence",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2023-11-25",
+        "2023-11-11"
+      ],
+      "expected": "Prediction equals sqrt(111.25 * 55) ≈ 78.2, which is the geometric mean of the seasonal-ratio value (178*55/88) and the last observed value (55)."
+    }
+  },
+  "direction_sha256": "10d4599ce69ea9da8902e1b11ce6f46e4a28b1abe18aee7fdb27c261cf09c11f",
+  "planning_parent_id": "n004",
+  "planning_sha256": "fe91fd476d7ed433c36b36b3f6f6af3e3ba6925130ab6791ce0bbed0da8610ee"
+}

@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 29.867623382999227,
+  "input_tokens": 2592,
+  "output_tokens": 3497,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n012",
+  "data_overview_sha256": "28e1883ca1d635b9b9d9e80786fdc61532f642a7c6e5d47b4c0420a9f2905e80",
+  "plan": "Seasonal 3-week window average for long-lag forecasting of weekly NY influenza admissions.\n\nMechanism:\n  - If the gap between the last observed date and target_end_date is <= 28 days,\n    use the last observed value (persistence).\n  - If the gap > 28 days (long-lag branch):\n      a. Compute anchor = target_end_date - 364 days.\n      b. Find the observation in history whose date is closest to anchor - 7 days.\n      c. Find the observation in history whose date is closest to anchor.\n      d. Find the observation in history whose date is closest to anchor + 7 days.\n      e. Collect their admissions values (3 values; if the same observation is\n         closest to multiple target dates it is counted multiple times, giving\n         implicit weighting to the center).\n      f. prediction = mean of the collected values.\n      g. Fallback if no observations found (should not occur with 83+ rows):\n         prediction = last_val.\n  - Clamp to max(0, prediction).\n\nRationale:\n  The parent (n005, geometric mean blend, MAE 356.90) blended the seasonal anchor\n  with the last observed value. Its parent (n001, pure seasonal naive, MAE 349.74)\n  showed the seasonal anchor alone is superior to blending with the last value in\n  long-lag cases. This direction refines the seasonal anchor by averaging a 3-week\n  window centered on it, reducing single-week noise in the seasonal reference.\n  This is particularly effective for long-lag forecasts where the seasonal reference\n  is the dominant signal and the last observed value is from an unrelated seasonal phase.\n\nControl check (sample n012):\n  - target_end_date = 2024-11-16, last_date = 2024-04-27, gap = 203 days > 28\n  - anchor = 2024-11-16 - 364 = 2023-11-18\n  - Target dates: 2023-11-11, 2023-11-18, 2023-11-25\n  - 2023-11-18 has value 123 (from calendar_rows)\n  - All three dates fall within the history range (2022-10-01 to 2024-04-27)\n  - prediction = mean of the 3 values at those dates",
+  "prompt_sha256": "9c70cdbc80f1423789898fb7320540318e0cb2edb90d85a6be3ad5b95d229157",
+  "response_sha256": "52066450cb8b371aaaed5adb9c34db30d434e67d3707def90b0d30c4cb79712e",
+  "code_sha256": "30cf5b86cbc007e1cb6679421744b7e733deb94c9b5751469c9cc2034b1ec061",
+  "direction": {
+    "direction_id": "n005-d000",
+    "hypothesis": "Averaging the 3 observations centered on target_end_date minus 364 days reduces single-week noise in the seasonal anchor, improving long-lag forecasts where the seasonal reference is the dominant signal and the last observed value is from an unrelated seasonal phase.",
+    "implementation_instructions": "Read task.json for target_end_date and history.csv. Compute gap = (target_end_date - last_date).days. If gap <= 28: prediction = last observed value (persistence, unchanged). If gap > 28: compute anchor = target_end_date - 364 days. Find the observation in history whose date is closest to anchor - 7 days, the one closest to anchor, and the one closest to anchor + 7 days. Collect their admissions values. If all 3 found: prediction = mean of the 3 values. If 2 found: prediction = mean of those 2. If 1 found: prediction = that value. If 0 found (should not happen with 83+ rows): prediction = last_val. Clamp to max(0, prediction). Write to ./working/prediction.json.",
+    "rationale": "n001 (pure seasonal naive, MAE 349.74) outperformed n005 (geometric mean blend, MAE 356.90) by 7.16 MAE points, confirming that the seasonal anchor alone is superior to blending with the last value in long-lag cases. A 3-week window around the anchor further reduces variance without introducing the distorting influence of the last observed value.",
+    "title": "Seasonal 3-week window average for long-lag",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2023-11-18",
+        "2024-04-27"
+      ],
+      "expected": "Gap is 203 days (>28), triggering the seasonal branch. The anchor is 2023-11-18 (value 123). Prediction equals the mean of the three history values at dates closest to 2023-11-11, 2023-11-18, and 2023-11-25."
+    }
+  },
+  "direction_sha256": "9da1c1caeb444b454c47916f506e379e881b71da3c9843285e0a47018e011ba0",
+  "planning_parent_id": "n005",
+  "planning_sha256": "c69ca92398a9de1d392296078e93bf2a58e4ab52a52c1b4abd23c724b3550a62"
+}

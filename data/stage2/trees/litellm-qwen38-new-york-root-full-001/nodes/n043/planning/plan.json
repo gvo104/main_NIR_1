@@ -1,0 +1,99 @@
+{
+  "parent_id": "n043",
+  "context_sha256": "ece260b7faa1232230f1fb4e4e552a4d0c0d5412b5242725af86e8a1a00fda76",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n043-d000",
+      "hypothesis": "The parent's 2-week smoothing introduces a lag bias during rapid seasonal acceleration. Using the single last observation as the ratio numerator better captures current momentum, reducing MAE on the 28 short-lag origins where the ratio is most influential.",
+      "implementation_instructions": "Read task.json and history.csv. Compute weeks_ahead = (target_end_date - last_date).days/7. Compute S_target = admissions of row closest to (target_end_date - 364d). If weeks_ahead > 4: prediction = S_target (seasonal naive). Else (short-lag): numerator = last admission value. denominator = admissions of row closest to (last_date - 364d). If denominator > 0 and numerator >= 0: prediction = S_target * (numerator / denominator). Else: prediction = S_target (fallback). Clamp to max(0, prediction). Write to ./working/prediction.json.",
+      "rationale": "The parent (MAE 369.09) regressed from n009 (MAE 334.04) which used a single-week ratio. In the short_lag case, the 2-week mean (15+55)/2=35 understates the current level of 55 during a clear acceleration (7→0→5→7→15→55), biasing the ratio downward.",
+      "title": "Single-week YoY ratio",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09",
+          "2023-11-11",
+          "2023-11-25"
+        ],
+        "expected": "S_target=178 (2023-11-25), numerator=55 (2024-11-09), denominator=88 (2023-11-11). prediction = 178*(55/88) = 111.25"
+      }
+    },
+    {
+      "direction_id": "n043-d001",
+      "hypothesis": "During rapid season onset (week-over-week growth > 2x), the YoY intensity ratio is still increasing, so the current ratio underestimates the ratio at the target week two weeks ahead. A conservative multiplicative correction (growth^0.2, capped at 1.3) captures this upward drift without overcorrecting.",
+      "implementation_instructions": "Read task.json and history.csv. Compute weeks_ahead and S_target as before. If weeks_ahead > 4: prediction = S_target. Else (short-lag): base = S_target * (last / denom) where denom = admissions closest to (last_date - 364d); fallback to S_target if denom=0. Compute growth = last / second_last if second_last > 0; else growth = last / mean(prior 3) if that mean > 0; else growth = 1. If growth > 2: correction = min(growth**0.2, 1.3); prediction = base * correction. Else: prediction = base. Clamp to max(0, prediction). Write to ./working/prediction.json.",
+      "rationale": "In the short_lag case, admissions jumped from 15 to 55 (3.67x growth in one week), indicating the season is accelerating. A static YoY ratio assumes the intensity ratio is constant, but during onset the ratio is still rising, so the target-week ratio should be higher than the current-week ratio.",
+      "title": "Growth-corrected YoY ratio",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09",
+          "2024-11-02",
+          "2023-11-25"
+        ],
+        "expected": "growth=55/15=3.67>2, correction=min(3.67^0.2,1.3)=1.297, base=111.25, prediction≈144.3"
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "expert",
+      "trigger": "stagnation",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 32768,
+        "temperature": 1.0,
+        "reasoning_effort": "xhigh",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "diagnostic": {
+        "reason": "mae_stagnation",
+        "path": [
+          {
+            "node_id": "n009",
+            "mae": 334.0398536576485
+          },
+          {
+            "node_id": "n020",
+            "mae": 347.101133593362
+          },
+          {
+            "node_id": "n043",
+            "mae": 369.0909802851994
+          }
+        ]
+      },
+      "prompt_sha256": "1e79e08a3ab66ed231fa9c3c86fda68ad02b41375014694a40e1e5e41c1957ec",
+      "response_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "result_sha256": "8253220cfab0aa0010b2716cd4f49beccf828790c9b96887c6e89c62768c8143"
+    },
+    {
+      "directory": "attempts/0002",
+      "role": "primary",
+      "trigger": "manual",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "ece260b7faa1232230f1fb4e4e552a4d0c0d5412b5242725af86e8a1a00fda76",
+      "response_sha256": "e4ad780cc5e35d1107370105d4c78a27b4abb9ae2a079843327768a5960d34a1",
+      "result_sha256": "6ebe31c9fe85d6026478f10053c7732df86c481b517272ff4e70d01d012a3b06"
+    }
+  ]
+}

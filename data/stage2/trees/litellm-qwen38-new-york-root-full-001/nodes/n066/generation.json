@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 34.532881790997635,
+  "input_tokens": 2820,
+  "output_tokens": 4743,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n066",
+  "data_overview_sha256": "28e1883ca1d635b9b9d9e80786fdc61532f642a7c6e5d47b4c0420a9f2905e80",
+  "plan": "Damped prior-year seasonal index for short lags.\n\nMechanism:\n  1. Read task.json and history.csv; filter to date <= issue_date.\n  2. Compute last_date, last, and lag = (target_end_date - last_date).days.\n  3. If lag <= 21 (short-lag branch):\n     - t = closest admission to (target_end_date - 364d) within 7 days\n     - l = closest admission to (last_date - 364d) within 7 days\n     - If last == 0: prediction = t if t > 0 else 0\n     - If t is None: prediction = last (persistence fallback)\n     - If l is None or l <= 0: prediction = t if t > 0 else last\n     - Otherwise: ratio = t/l, clip to [0.25, 4.0],\n       adj = 1 + 0.5*(ratio - 1), prediction = last * adj\n  4. If lag > 21 (long-lag branch): plain seasonal naive\n     - p = closest to (target_end_date - 364d) within 7 days\n     - If found, prediction = p; else median of all admissions\n  5. Clamp to >= 0, replace nonfinite with 0.\n\nRationale:\n  For short lags (14 days), the prior-year week-over-week change is\n  well-aligned seasonally. Multiplying the latest observation by a\n  damped ratio of the prior-year target week to the prior-year last\n  observation week captures seasonal ramp/decay that persistence misses.\n  The damping factor of 0.5 and ratio clipping [0.25, 4.0] provide\n  robustness against noisy or extreme ratios.\n\nControl trace:\n  target_end_date=2024-11-23, last_date=2024-11-09, lag=14 <= 21.\n  t_date = 2024-11-23 - 364d = 2023-11-24; closest is 2023-11-25 -> t=178.\n  l_date = 2024-11-09 - 364d = 2023-11-10; closest is 2023-11-11 -> l=88.\n  ratio = 178/88 = 2.0227, adj = 1 + 0.5*(2.0227-1) = 1.5114.\n  prediction = 55 * 1.5114 = 83.13.\n\nDeviations: None. Implements the planner direction exactly as specified.",
+  "prompt_sha256": "f88d64b6b724f2066d044790b1d6c528e1175e5bf4286e9cf2073d3142ef65b7",
+  "response_sha256": "57559b6b7cbd1aaa88ec0e6dd468339c272d733f68a01497d1b8dfa043f932d4",
+  "code_sha256": "7f5cd5ec4d9048d60fe3a8b726cf6f840f2c4579c2fc0c794012eb7a24c9e3e9",
+  "direction": {
+    "direction_id": "n032-d000",
+    "hypothesis": "For the 28 validation origins with a 14-day observation lag, the parent's persistence branch discards the prior-year week-over-week change from the last observed week to the target week. Multiplying the latest admission count by a damped ratio of the prior-year target week to the prior-year week aligned with the last observation should reduce MAE when flu admissions are ramping or decaying, and it makes adjacent-origin forecasts depend on target-date-specific prior-year values instead of repeated persistence. Fallbacks preserve the parent behavior when prior-year references are missing or zero.",
+    "implementation_instructions": "Standalone deterministic program: read ./input/task.json and ./input/history.csv; parse date; keep only rows with date <= issue_date. If history is empty, write 0. Compute last_date=max(date), last=admissions at last_date, lag=(target_end_date-last_date).days. Define helper closest(date, max_days=7): return admissions of the nearest row within max_days, earliest on tie, else None. If lag<=21: t=closest(target_end_date-364d); l=closest(last_date-364d). If last==0: prediction=t if t is not None and t>0 else 0. Else if t is None: prediction=last. Else if l is None or l<=0: prediction=t if t>0 else last. Else ratio=t/l; if nonfinite ratio=1; clip ratio to [0.25,4.0]; adj=1+0.5*(ratio-1); prediction=last*adj. If lag>21: p=closest(target_end_date-364d); if p is not None prediction=p else use the value nearest to target_end_date-364d by absolute date, or 0 if no rows. Clamp prediction to >=0, replace nonfinite with 0, and write the required prediction JSON file. Do not use network or randomness.",
+    "rationale": "The fixed short_lag case shows last 2024-11-09=55, prior-year target 2023-11-25=178, and prior-year last 2023-11-11=88, giving a ratio near 2.0 in the same seasonal phase, so a short-lag ratio is well aligned unlike the long-lag ratio used in ancestor n015.",
+    "title": "Damped prior-year seasonal index for short lags",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2023-11-25",
+        "2023-11-11"
+      ],
+      "expected": "lag=14<=21; 2023-11-25=178 and 2023-11-11=88 are found, ratio=178/88, so prediction is finite positive approx 83.1, not the unchanged persistence value 55."
+    }
+  },
+  "direction_sha256": "dc9e3324968bbb1821e524ff0abeb51021a1c2018ac586ec0df12013b5c07cc8",
+  "planning_parent_id": "n032",
+  "planning_sha256": "c8ca5251c2d6f8e644ea20cea77e610d3c3e3425a2b32ccfc5a8ac7a7626eefd"
+}

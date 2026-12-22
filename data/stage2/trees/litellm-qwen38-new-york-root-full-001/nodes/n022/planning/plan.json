@@ -1,0 +1,62 @@
+{
+  "parent_id": "n022",
+  "context_sha256": "8170b66226228a0d9298735691f621acbf2e17f1802b77b3cb7e64b3d122c104",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n022-d000",
+      "hypothesis": "The parent's ETS mechanism is sound (level+trend+52-week multiplicative seasonality with damped trend) but crashes on import. Correcting the class name to ExponentialSmoothing restores the intended forecast, which should outperform the n010 fallback (MAE 278.77) by capturing joint level-trend-seasonal dynamics across all 104+ rows.",
+      "implementation_instructions": "1. Change the import line from 'from statsmodels.tsa.statespace.exponential_smoothing import ETS' to 'from statsmodels.tsa.statespace.exponential_smoothing import ExponentialSmoothing'.\n2. Replace all uses of 'ETS(' with 'ExponentialSmoothing(' (the constructor signature is identical: trend, seasonal, seasonal_periods, damped_trend, initialization_method).\n3. Keep the +1.0 offset on observations before fitting (required for multiplicative seasonality with zeros present, e.g. 2024-10-12=0).\n4. Keep the convergence check: if result.converged is False or forecast is non-finite, fall back to parent_short_lag (seasonal ratio + 6-point linear trend, 50/50 blend).\n5. Keep the long-lag branch (gap>28) as seasonal naive: find observation closest to target_end_date - 364 days.\n6. Keep final clamp: max(0, prediction); non-finite falls back to last_val.\n7. Required inputs: ./input/history.csv, ./input/task.json. No new dependencies.",
+      "rationale": "The error is purely a naming issue: statsmodels exposes the class as ExponentialSmoothing, not ETS. The parent's logic (offset for zeros, convergence check, fallback to trend-blended seasonal ratio) is otherwise correct and well-structured.",
+      "title": "Fix ETS import to ExponentialSmoothing",
+      "check": {
+        "case_id": "long_lag",
+        "observation_dates": [
+          "2023-11-18",
+          "2024-04-27",
+          "2024-03-23"
+        ],
+        "expected": "gap_days=203>28 triggers seasonal naive branch; target_end_date(2024-11-16) minus 364 days = 2023-11-18 which matches a calendar row with admissions=123, so prediction equals 123"
+      }
+    },
+    {
+      "direction_id": "n022-d001",
+      "hypothesis": "Multiplicative seasonality requires strictly positive data, forcing a +1 offset that distorts the seasonal structure when values are near zero (e.g. 2024-10-12=0 becomes 1, inflating the multiplicative seasonal factor for that week). Switching to additive seasonality eliminates the offset, giving cleaner seasonal estimates and potentially lower MAE in the short-lag branch where low-admission weeks dominate.",
+      "implementation_instructions": "1. Import: from statsmodels.tsa.statespace.exponential_smoothing import ExponentialSmoothing.\n2. In the short-lag branch (gap<=28, n>=104): fit ExponentialSmoothing(series, trend='add', seasonal='add', seasonal_periods=52, damped_trend=True, initialization_method='mle'). No offset needed.\n3. Forecast steps = max(1, round(gap_days/7)). Take the last value from result.forecast(steps).\n4. If not result.converged or forecast is non-finite: fall back to parent_short_lag (seasonal ratio + 6-point linear trend, 50/50 blend).\n5. Long-lag branch (gap>28): seasonal naive (observation closest to target_end_date - 364 days).\n6. Final clamp: max(0, prediction); non-finite falls back to last_val.\n7. Required inputs: ./input/history.csv, ./input/task.json. No new dependencies beyond statsmodels already available.",
+      "rationale": "The short_lag case has recent values of 7, 0, 5, 7, 15, 55 — many near zero. With multiplicative seasonality and +1 offset, the zero week becomes 1/last_year_value in the seasonal factor, creating an artificial dip. Additive seasonality handles zeros naturally without distortion.",
+      "title": "Additive seasonality ETS to avoid zero-offset hack",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09",
+          "2024-10-12",
+          "2023-11-25"
+        ],
+        "expected": "n=111>=104 triggers ETS branch with additive seasonality; no offset applied; prediction is a finite nonnegative number (either the ETS 2-step-ahead forecast or the fallback trend-blended seasonal ratio)"
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "8170b66226228a0d9298735691f621acbf2e17f1802b77b3cb7e64b3d122c104",
+      "response_sha256": "017372938c1681e005161fdd305b82f57456169a988448a5ba46d21d498fdf51",
+      "result_sha256": "449a0cf8dd702ed059dc547b1173f5f9282ac70f99065b43d8cae37fceafa85f"
+    }
+  ]
+}

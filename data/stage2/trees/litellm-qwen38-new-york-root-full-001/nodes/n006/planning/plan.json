@@ -1,0 +1,109 @@
+{
+  "parent_id": "n006",
+  "context_sha256": "710dc5b422a3efdab3d0c5d91e6c0a603c7c9607853b577a0b44f598c9c81705",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n006-d000",
+      "hypothesis": "At 14-day lags (28 of 35 origins), the target is two weeks after the last released week. Parent persistence uses only the last level and discards the prior-year seasonal slope between the comparable last week and target week. If the current season is a scaled version of the prior season, last_obs * (prior_target / prior_last) uses both current level and seasonal slope, and should reduce MAE when both prior-year anchors exist and prior_last is nonzero; otherwise it falls back to parent persistence.",
+      "implementation_instructions": "Read ./input/task.json and ./input/history.csv; parse date; keep rows with date <= issue_date. Let last_date=max(date), lag=(target_end_date-last_date).days. If lag <= 21: last=admissions at last_date. Find p_target as the admissions value closest to target_end_date - 364 days with abs date diff <= 7 days; find p_last closest to last_date - 364 days within 7 days. If last > 0, p_last > 0, and p_target is found: factor = min(4.0, max(0.25, p_target / p_last)); prediction = last * factor. Else prediction = last. If lag > 21: use the parent long branch: prediction = closest value to target_end_date - 364 days within 7 days, else median(admissions); if history is empty prediction=0. Clamp prediction to max(0.0, prediction) and replace nonfinite values with 0. Write ./working/prediction.json.",
+      "rationale": "short_lag supplies 2024-11-09=55, 2023-11-11=88, and 2023-11-25=178; the parent's lag<=21 branch would output 55 and ignore the prior-year 88 to 178 progression.",
+      "title": "Short-lag multiplicative seasonal-ratio forecast",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09",
+          "2023-11-11",
+          "2023-11-25"
+        ],
+        "expected": "lag=14 enters the short seasonal-ratio branch; last=55, p_last=88, p_target=178, so prediction=55*(178/88)=111.25."
+      }
+    },
+    {
+      "direction_id": "n006-d001",
+      "hypothesis": "Parent uses a prior-year same-week analogue for lags > 21 days, which is appropriate for the seven long-lag origins, but it discards current-season intensity visible in the latest stale observation. If the latest observation is systematically above or below its prior-year same week, a damped ratio correction to the prior-year target should improve those origins; square-root damping and clipping limit damage from the 161-203 day gap and noisy ratios.",
+      "implementation_instructions": "Read ./input/task.json and ./input/history.csv; parse date; keep rows with date <= issue_date. Let last_date=max(date), last=admissions at last_date, lag=(target_end_date-last_date).days. If lag <= 21: prediction=last, preserving the parent short-lag branch. If lag > 21: find p_target closest to target_end_date - 364 days within 7 days. If p_target is missing, prediction=median(admissions), or 0 if empty. Else find p_last closest to last_date - 364 days within 7 days. If last > 0, p_last > 0, and p_last is found: factor = sqrt(last / p_last); factor = min(4.0, max(0.25, factor)); prediction = p_target * factor. Else prediction = p_target. Clamp prediction to max(0.0, prediction) and replace nonfinite values with 0. Write ./working/prediction.json.",
+      "rationale": "long_lag supplies 2024-04-27=163, 2023-04-29=37, and target analogue 2023-11-18=123; the parent's lag>21 branch would output 123 and ignore the 163/37 current-season intensity signal.",
+      "title": "Long-lag damped current-to-prior-year ratio correction",
+      "check": {
+        "case_id": "long_lag",
+        "observation_dates": [
+          "2024-04-27",
+          "2023-04-29",
+          "2023-11-18"
+        ],
+        "expected": "lag=203 enters the long damped-ratio branch; last=163, p_last=37, p_target=123, so prediction=123*sqrt(163/37) approx 258.2."
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "710dc5b422a3efdab3d0c5d91e6c0a603c7c9607853b577a0b44f598c9c81705",
+      "response_sha256": "0c09d659b6fb8184fbdadfe71b6d1aa60e3cf73f0ca56c52b882269a30f32c89",
+      "result_sha256": "5985c5082bde52b69b89afdb10e14af6fe63e60a892253756a2bca5cd0b1560f"
+    },
+    {
+      "directory": "attempts/0002",
+      "role": "primary",
+      "trigger": "primary_retry",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "diagnostic": {
+        "reason": "response_format"
+      },
+      "prompt_sha256": "710dc5b422a3efdab3d0c5d91e6c0a603c7c9607853b577a0b44f598c9c81705",
+      "response_sha256": "66672a9040bce94423a0a9a25bb63475d5d953015c5ee081e4d21dfbd9c074fd",
+      "result_sha256": "79a1189b08967787f86c7fc74aa5455b68df646b261062df56789fe5aaf11532"
+    },
+    {
+      "directory": "attempts/0003",
+      "role": "expert",
+      "trigger": "planning_failure",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 32768,
+        "temperature": 1.0,
+        "reasoning_effort": "xhigh",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "diagnostic": {
+        "reason": "response_format",
+        "message": "planner must return a directions object"
+      },
+      "prompt_sha256": "9ecd48ba0adf2511d8bfc363018e2c373c14dfcf80501a528062b7fb55625b84",
+      "response_sha256": "68a07c1750372ca9d376b44c223fa99a0985e63272bbfd92b28df1fab6fc6485",
+      "result_sha256": "12e4ef66603b535cb55a854845a28e24fb7679819367c22e43ae31a61f193bdd"
+    }
+  ]
+}

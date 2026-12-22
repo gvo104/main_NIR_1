@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 42.27066969400039,
+  "input_tokens": 3374,
+  "output_tokens": 5928,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n085",
+  "data_overview_sha256": "28e1883ca1d635b9b9d9e80786fdc61532f642a7c6e5d47b4c0420a9f2905e80",
+  "plan": "Median multi-week YoY ratio for fresh origins with center-weighted seasonal anchor.\n\nMechanism:\n1. Read task.json and history.csv.\n2. Compute target_last_year = target_end_date - 364 days.\n3. Compute anchor_val using center-weighted average of up to 5 rows within 28 days of target_last_year.\n4. Compute lag_days = (target_end_date - latest_date).days.\n5. If lag_days > 28 (stale): prediction = anchor_val (or latest_val if None).\n6. If lag_days <= 28 (fresh):\n   a. For each of the last 4 rows (from latest going back), compute:\n      - yoy_date = row_date - 364 days\n      - Find closest history row to yoy_date within 28 days\n      - If found and its admissions > 0: ratio_i = row_admissions / yoy_admissions\n      - Otherwise skip that week\n   b. If 2+ valid ratios: median_ratio = median of collected ratios, clipped [0.25, 4.0]\n      prediction = base * median_ratio where base = anchor_val if not None else latest_val\n   c. If fewer than 2 valid ratios: fall back to parent's single-week ratio\n      (latest_val / its YoY counterpart, clipped [0.25, 4.0])\n7. Clamp to finite nonnegative. Write prediction.json.\n\nDeviation from parent: Replaces the single-week YoY ratio in the fresh case with\nthe median of up to 4 weekly YoY ratios, reducing variance in the intensity estimate\nduring season onset when individual weekly counts are small and volatile (e.g., 0, 5, 7).\nThis leads to more stable predictions on the 28 fresh origins that dominate the MAE.",
+  "prompt_sha256": "e5cd3fafd7061296a85928cf85cb9bdf88a516504af0b0f3658d5ad700cd2311",
+  "response_sha256": "fd1f91644d139b31c970933f519f50e53bc91bed46f2b332eccddb97908f885d",
+  "code_sha256": "bc46f7f1f5a5d1adac3762d91e09240bf5a2652e7acd064de2ee2847186124ab",
+  "direction": {
+    "direction_id": "n041-d001",
+    "hypothesis": "During season onset, individual weekly admission counts are small and volatile (e.g., 0, 5, 7), making the single-week ratio noisy. Using the median of the last 3-4 valid weekly YoY ratios reduces variance in the intensity estimate, leading to more stable predictions on the 28 fresh origins that dominate the MAE.",
+    "implementation_instructions": "1. Read task.json and history.csv as in parent.\n2. Compute lag_days = (target_end_date - latest_date).days.\n3. If lag_days > 28 (stale): use parent logic unchanged (anchor only).\n4. If lag_days <= 28 (fresh):\n   a. Compute target_last_year = target_end_date - 364 days.\n   b. Compute anchor_val using parent's compute_weighted_anchor (window 28d).\n   c. If anchor_val is None: base = latest_val, else base = anchor_val.\n   d. For each of the last 4 rows in df (from latest going back), compute:\n      - week_date = row's date\n      - yoy_date = week_date - 364 days\n      - Find closest history row to yoy_date within 28 days; if found and its admissions > 0, ratio_i = row_admissions / yoy_admissions.\n      - If not found or yoy_admissions <= 0, skip this week.\n   e. Collect all valid ratios (up to 4). If fewer than 2 valid ratios: fall back to parent's single-week ratio (latest_val / its YoY counterpart, clipped [0.25, 4.0]).\n   f. If 2+ valid ratios: median_ratio = median of the collected ratios; clip to [0.25, 4.0].\n   g. prediction = base * median_ratio.\n5. Clamp to finite nonnegative. Write prediction.json.\nFallback: zero denominators cause that week to be skipped; if all 4 weeks are skipped, fall back to parent's single-week ratio logic; if that also fails (denom=0), use base (anchor or latest_val).",
+    "rationale": "In the short_lag case, the last 6 weeks are 7, 0, 5, 7, 15, 55. The single-week ratio is 55/88=0.625, but if the latest week had been 7 instead of 55, the ratio would be 7/88=0.08 (clipped to 0.25), a 2.5x difference from the true ratio. A median over 3-4 weeks smooths this out.",
+    "title": "Median multi-week YoY ratio for fresh origins",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2024-11-02",
+        "2024-10-26"
+      ],
+      "expected": "prediction equals anchor * median_ratio where median_ratio is the median of up to 4 weekly YoY ratios from the last 4 weeks (including 55/88=0.625 for 2024-11-09 vs 2023-11-11); anchor is the weighted average of rows within 28 days of 2023-11-25 (includes 178 from that date and 88 from 2023-11-11)"
+    }
+  },
+  "direction_sha256": "e3e2243e793f2b72eeecb876ac7ff5b4879c33bd072054cdd12540c1232cee46",
+  "planning_parent_id": "n041",
+  "planning_sha256": "987c6a9b3e69a01bb504a1161f38a22705d088569c21eddab1e5326627356428"
+}

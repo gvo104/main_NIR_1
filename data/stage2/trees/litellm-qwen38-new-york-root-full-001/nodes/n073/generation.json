@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 77.73543613400398,
+  "input_tokens": 2955,
+  "output_tokens": 10140,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n073",
+  "data_overview_sha256": "28e1883ca1d635b9b9d9e80786fdc61532f642a7c6e5d47b4c0420a9f2905e80",
+  "plan": "Season-peak-ratio calibration for stale branch of weekly NY influenza hospital admissions.\n\nMechanism: For origins where the last released observation is more than 84 days\nbefore target_end_date (stale branch), we scale the prior-year target value by\na season peak ratio instead of using a window-averaged prior-year analogue.\n\nThe peak ratio is:\n  peak_ratio = current_season_peak / prior_season_peak, clipped to [0.3, 3.0]\n\nSeason identification:\n  - Current season: all rows after the minimum (trough) in the last 40 weeks.\n  - Prior season: rows between a trough ~52 weeks before the current trough\n    and the current trough. If no data exists near the expected prior trough\n    date (e.g., history starts after that date), the start of history is used\n    as the effective prior trough boundary.\n\nPrediction: peak_ratio * target_prior, where target_prior is the nearest\nhistory value within 7 days of (target_end_date - 364), widened to 14 days\nif no match found.\n\nFor origins with days_to_target <= 84, the parent's ratio logic is preserved.\n\nFallback: If seasons cannot be identified (fewer than 4 weeks in either season)\nor prior_peak == 0, use the parent's window_mean logic.\n\nDeviation: When the expected prior trough date falls before the start of\navailable history, we use the first row of history as the prior season boundary\nrather than failing. This is necessary because the 83-row history starts in\nOct 2022, while the prior trough for a summer-2023 current trough would be\nin summer 2022.",
+  "prompt_sha256": "14449c11c826b101752d43498d092f1c2ecfcd9794658799680ad0e876e02889",
+  "response_sha256": "f24d2f42f5dc55f9f6eefbaf34e9f264c5ecd0851862202999f8485c55c6f9e7",
+  "code_sha256": "d476f916859e1323c87514d8b50c4434d5ed33a76245f09873de5474fc529b78",
+  "direction": {
+    "direction_id": "n035-d001",
+    "hypothesis": "For the 7 long-lag origins, the parent's ±14-day window average around the prior-year target date ignores the overall intensity relationship between the completed current season and the prior season. The ratio of the current season's peak to the prior season's peak captures a shared intensity factor (viral strain, population immunity) that should also apply to the upcoming season's start. Scaling the prior-year target value by this peak ratio should reduce MAE on long-lag origins compared to the parent's window average (n035 MAE 336.22 vs n016's single-point 334.04).",
+    "implementation_instructions": "1. Load history and task.json. 2. For the stale branch (days_to_target > 84): a) Identify the current season: find the most recent local minimum (trough) in the last 40 weeks of history; the current season is all rows after that trough. b) Identify the prior season: find the trough approximately 52 weeks before the current season's start; the prior season is rows between that prior trough and the current season's trough. c) Compute current_peak = max admissions in the current season. d) Compute prior_peak = max admissions in the prior season. e) If prior_peak > 0: peak_ratio = current_peak / prior_peak, clipped to [0.3, 3.0]. f) Find target_prior = nearest history value within 7 days of (target_end_date - 364). If not found within 7 days, widen to 14 days. If still not found, use the window mean (parent fallback). g) prediction = peak_ratio * target_prior. h) Fallback: if seasons cannot be identified (fewer than 4 weeks in either season) or prior_peak == 0, use the parent's window_mean logic as fallback. 3. For the short-lag branch (days_to_target <= 84), keep the parent's ratio logic unchanged. 4. Clamp prediction to nonnegative finite. Write to ./working/prediction.json.",
+    "rationale": "In the long_lag case, the current season peaked around 411 (2024-04-06) while the prior year's same-period value was 37 (2023-04-29), indicating the current season was substantially stronger. The prior-year target value is 123 (2023-11-18). If the next season inherits a similar intensity ratio, the true value should be well above 123, which the parent's window average (around 123) would understate.",
+    "title": "Season-peak-ratio calibration for stale branch",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-06",
+        "2024-04-13",
+        "2024-04-20"
+      ],
+      "expected": "Prediction equals peak_ratio × 123 (prior-year value at 2023-11-18), where peak_ratio = current_season_peak / prior_season_peak clipped to [0.3, 3.0]. Since current season peak (≥411) far exceeds the prior season's April value (37), peak_ratio > 1 and prediction > 123."
+    }
+  },
+  "direction_sha256": "cacf68a864d4ec7681c7f3a510341a85655cb6a278e43cf86dacbb989e283511",
+  "planning_parent_id": "n035",
+  "planning_sha256": "4da69ef96e5dd4b17472c8b18c4f0df341de885117d3310b490862ed36e8302e"
+}

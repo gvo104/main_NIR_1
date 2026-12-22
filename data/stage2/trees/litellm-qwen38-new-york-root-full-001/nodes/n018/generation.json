@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 19.59511491000012,
+  "input_tokens": 2274,
+  "output_tokens": 2462,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n018",
+  "data_overview_sha256": "28e1883ca1d635b9b9d9e80786fdc61532f642a7c6e5d47b4c0420a9f2905e80",
+  "plan": "Lag-gated persistence-seasonal forecast.\n\nMechanism: Input availability creates two regimes. When the latest observation\nis within 28 days of target_end_date (fresh data), the current weekly level is\nmore predictive than a prior-year lookup. When the latest observation is far\nolder (stale data), the same-week-last-year anchor is less stale than the\nlatest observation.\n\nSteps:\n1. Read task.json for target_end_date and history.csv.\n2. Sort by date, filter out nonfinite admissions.\n3. If history is empty, prediction = 0.\n4. Compute lag_days = (target_end_date - latest_date).days, clamped to >= 0.\n5. Compute anchor_date = target_end_date - 364 days.\n6. Find the closest history row to anchor_date; if within 28 days, use its\n   admissions as anchor_val; otherwise anchor_val = None.\n7. If lag_days <= 28: prediction = latest_val (persistence).\n   If lag_days > 28: prediction = anchor_val if available, else latest_val.\n8. Clamp to finite nonnegative number.\n\nRationale: The persistence ancestor had MAE 370.457, lower than the parent's\n532.714 (seasonal naive). Gating on the computed lag should reduce fresh-origin\nerrors while retaining seasonal behavior for stale origins.",
+  "prompt_sha256": "2df2284c261426fd2410d1de6afdb8953adb88ed91357cf29ca14c3567c9bb33",
+  "response_sha256": "5a28bd15fd59a37baca68c1149a2b17525a7eca62f0b6775b814f31d145f6e2b",
+  "code_sha256": "f20e69c0976626034b292a42b296cab0a1b3db87fbbf8c15de44e8fe90c791a2",
+  "direction": {
+    "direction_id": "n008-d000",
+    "hypothesis": "Input availability creates two regimes. When the latest observation is within 28 days of target_end_date, the current weekly level is more predictive than a prior-year lookup; when the latest observation is far older, the same-week-last-year anchor is less stale than the latest observation. Gating on the computed lag should reduce the parent's fresh-origin errors while retaining seasonal behavior for stale origins.",
+    "implementation_instructions": "Read ./input/task.json for target_end_date and ./input/history.csv. Sort by date. If history is empty, prediction=0. Let latest_date be the maximum date and latest_val its admissions. Compute lag_days=(target_end_date-latest_date).days, treating negative values as 0. Compute anchor_date=target_end_date-364 days and choose the closest history row to anchor_date; if no row is within 28 days of anchor_date, anchor_val=None, otherwise anchor_val is that row's admissions. If lag_days <= 28, prediction=latest_val. If lag_days > 28, prediction=anchor_val if anchor_val is not None else latest_val. Clamp to a finite nonnegative number and write ./working/prediction.json with key prediction. Fallbacks: empty history=0; missing anchor uses latest_val; nonfinite admissions are treated as 0 and that row is ignored when choosing the closest row.",
+    "rationale": "The persistence ancestor had MAE 370.457, lower than the parent's 532.714, and the fixed long_lag case shows the latest row 2024-04-27=163 is 203 days from target while 2023-11-18=123 is the same-week-last-year anchor.",
+    "title": "Lag-gated persistence-seasonal forecast",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2023-11-18"
+      ],
+      "expected": "Computed lag from 2024-04-27 to 2024-11-16 is 203 days, so the stale seasonal branch is taken and prediction is 123 from 2023-11-18, not 163."
+    }
+  },
+  "direction_sha256": "8b7eac77eeba4de05927729515639bc51343015b6d5d7301f939bd9860c6c0da",
+  "planning_parent_id": "n008",
+  "planning_sha256": "f7d3486ce853cc50f030bb3127fe70d202e407791733b55d729ea7b28327f0cf"
+}

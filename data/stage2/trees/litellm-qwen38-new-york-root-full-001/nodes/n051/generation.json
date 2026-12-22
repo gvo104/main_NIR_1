@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 45.96803862199886,
+  "input_tokens": 3345,
+  "output_tokens": 6084,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n051",
+  "data_overview_sha256": "28e1883ca1d635b9b9d9e80786fdc61532f642a7c6e5d47b4c0420a9f2905e80",
+  "plan": "Additive seasonal ETS with multi-year seasonal fallback.\n\nMechanism:\n  - Compute gap_days = (target_end_date - last_date).days\n  - If gap_days <= 28 (short-lag branch):\n    Use parent's stabilized seasonal ratio with geometric mean persistence blend.\n  - If gap_days > 28 (long-lag branch):\n    Build multi-year same-calendar analogs:\n      For k=1,2,... while target_end_date - 364*k >= first_date - 14 days:\n        Find closest row within 14 days of target_end_date - 364*k\n        Collect the admissions value\n      seasonal_median = median of collected analogs\n      Fallbacks if no analogs: median of target-month rows, else median of last 52, else last_val\n  - If len(history) >= 104:\n    Fit additive seasonal ETS (period=52, no trend, initialization_method='estimated')\n    Forecast h_weeks = max(1, round(gap_days/7))\n    If successful: prediction = 0.5 * ETS_forecast + 0.5 * fallback\n  - Otherwise: prediction = fallback\n  - Force finite nonnegative output.\n\nApplicability:\n  - Short gaps (<=28 days): Robust seasonal ratio from parent works well.\n  - Long gaps (>28 days): Multi-year median is more stable than single last-year value,\n    reducing MAE on 161-203 day origins where only partial history is available.\n  - Long histories (>=104 rows): ETS captures seasonal pattern, blended with fallback\n    for robustness against long forecast horizons.\n\nDeviation: None material from the planner direction.",
+  "prompt_sha256": "b28e066de1ca176ab7833213fb5fd2185ce1689694cdd2ec19c8b5834adfaa8a",
+  "response_sha256": "c9a2e9ffd4b546527e2f41af6ccf3a1b8559e68fceadf01b3751d706986ffa39",
+  "code_sha256": "46e5f2c655e89692001c5fd8cda4bf043c53f170e787dfafcd5835adbde691ea",
+  "direction": {
+    "direction_id": "n024-d001",
+    "hypothesis": "For origins with >=104 weekly rows, additive seasonal Holt-Winters with a 52-week period and no long-term trend can use the full observed seasonal level; for long gaps or short histories, a multi-year same-calendar median is more stable than the parent's single last-year value, reducing MAE on the 161-203-day origins.",
+    "implementation_instructions": "Required inputs: ./input/task.json and ./input/history.csv. Sort by date; use only released rows; if empty, write 0. Compute last_date, last_val, gap_days=(target_end_date-last_date).days, h_weeks=max(1,int(round(gap_days/7))). If gap_days<=28, compute parent_short using the supplied parent short-lag formula. If gap_days>28, build analogs: for k=1,2,... while target_end_date-364*k is not before first_date-14 days, select the closest row within 7 days (else closest within 14) and collect values; seasonal_median=median(analogs) if any, else median of target-month rows if available, else median of last 52 values, else last_val. If len(history)>=104: fit additive seasonal ETS (seasonal='add', trend=None, period/seasonal_periods=52, initialization estimated) on admissions and forecast h_weeks; if successful and finite, pred_ets=max(0,forecast[-1]), else pred_ets=None. If pred_ets exists, prediction=0.5*pred_ets + 0.5*(parent_short if gap_days<=28 else seasonal_median); otherwise prediction=parent_short if gap_days<=28 else seasonal_median. Force finite nonnegative; if no usable fallback, write 0.",
+    "rationale": "Fixed long_lag has gap 203, 83 rows, last observation 2024-04-27, and a last-year target analog 2023-11-18=123; the parent uses only the closest last-year value and discards other available same-calendar years.",
+    "title": "Additive seasonal ETS with multi-year seasonal fallback",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2023-11-18"
+      ],
+      "expected": "gap 203 selects long branch; with 83 rows <104 the ETS path is skipped; fallback uses same-calendar target analogs including 2023-11-18=123, and the prediction is that analog median, or 123 if only one analog is available, not 2024-04-27 persistence."
+    }
+  },
+  "direction_sha256": "9dec600275d225184d84d2ca341f83a7347381f40cd1f4c665f6d73f206c9d89",
+  "planning_parent_id": "n024",
+  "planning_sha256": "05a181134ea8b9097e0a7539013bf0c496b8e4ef82ebad631c886bd21873fddb"
+}

@@ -1,0 +1,26 @@
+{
+  "directions": [
+    {
+      "title": "Multiplicative ETS for short-lag",
+      "hypothesis": "A statsmodels ETS model with multiplicative seasonality (52-week period) and damped trend captures the joint level-trend-seasonal structure using all available history, reducing sensitivity to individual noisy observations compared to the parent's 6-point linear trend plus single-anchor seasonal ratio. During season onset (high variance in recent values), the smooth seasonal profile and damped trend should produce more stable 2-week-ahead forecasts.",
+      "rationale": "In the short_lag case, the last 6 values are 7, 0, 5, 7, 15, 55 showing high variance typical of season onset. The parent's linear trend on these 6 points is noisy, and the seasonal ratio uses only one anchor (2023-11-25=178). ETS uses all 111 rows to estimate a smooth 52-week seasonal profile and a damped trend, which should better reflect the expected seasonal peak level.",
+      "implementation_instructions": "1. Load history.csv, sort by date. Compute gap_days = (target_end_date - last_date).days.\n2. If gap_days <= 28 (short-lag branch):\n   a. If n >= 104 (at least 2 full 52-week seasons): fit statsmodels.tsa.statespace.exponential_smoothing.ETS with trend='add', seasonal='mul', seasonal_periods=52, damped_trend=True, initialization_method='mle'. Forecast steps = round(gap_days/7). Extract the point forecast.\n   b. If n < 104 or ETS raises an exception: fall back to parent's mechanism (seasonal ratio + 6-point linear trend, 50/50 blend).\n   c. Clamp: prediction = max(0, forecast).\n3. If gap_days > 28 (long-lag branch): use parent's seasonal naive (value closest to target_end_date - 364 days).\n4. Write {'prediction': prediction} to ./working/prediction.json.\n\nFallback details: If ETS convergence fails (check result.converged or catch exception), use the parent's short-lag formula. If fewer than 3 observations, use last_val directly. Ensure all values are finite; if NaN/Inf, fall back to last_val.",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": ["2024-11-09", "2024-11-02", "2023-11-25"],
+        "expected": "Enters short-lag branch (gap=14<=28, n=111>=104 so ETS is used). Prediction is finite, nonnegative, and exceeds 55 (last observed value) because the damped trend is upward and the multiplicative seasonal component for late November is at its annual peak."
+      }
+    },
+    {
+      "title": "Peak-ratio seasonal scaling for long-lag",
+      "hypothesis": "For long-lag origins (gap 161-203 days), the last observation is from the tail of the current flu season and the target falls in the early period of the next season. The parent's pure seasonal naive assumes the next season matches last year's intensity exactly. Scaling the seasonal naive by the ratio of this year's seasonal peak to last year's seasonal peak accounts for inter-seasonal intensity differences, reducing error when seasons differ in magnitude.",
+      "rationale": "In the long_lag case, this year's season peaked at 411 (2024-04-06) while last year's end-of-season value was only 37 (2023-04-29), indicating a much stronger season. The seasonal naive gives 123 (from 2023-11-18). If this year's season was ~4x stronger than last year's at comparable points, the next season's onset may also be stronger than 123, suggesting the peak-ratio adjustment would improve the forecast.",
+      "implementation_instructions": "1. Load history.csv, sort by date. Compute gap_days = (target_end_date - last_date).days.\n2. If gap_days > 28 (long-lag branch):\n   a. Compute seasonal_naive: find observation closest to target_end_date - 364 days; seasonal_naive = that observation's admissions.\n   b. Identify this_year_window: last min(40, n) observations.\n   c. Identify last_year_window: the min(40, n - 40) observations immediately preceding this_year_window. If n < 40, skip ratio and use seasonal_naive directly.\n   d. this_year_peak = max(admissions in this_year_window). last_year_peak = max(admissions in last_year_window).\n   e. If last_year_peak > 0: peak_ratio = this_year_peak / last_year_peak; prediction = seasonal_naive * peak_ratio.\n   f. If last_year_peak == 0 or n < 40: prediction = seasonal_naive (fallback).\n   g. Clamp: prediction = max(0, prediction).\n3. If gap_days <= 28 (short-lag branch): use parent's mechanism (seasonal ratio + 6-point linear trend, 50/50 blend).\n4. Write {'prediction': prediction} to ./working/prediction.json.\n\nFallback: zero-denominator guard on last_year_peak; if any NaN/Inf, use seasonal_naive.",
+      "check": {
+        "case_id": "long_lag",
+        "observation_dates": ["2024-04-06", "2024-04-27", "2023-11-18"],
+        "expected": "Enters long-lag branch (gap=203>28, n=83>=40). this_year_peak=411 (2024-04-06). Prediction equals 123 * (411 / last_year_peak) where last_year_peak is the max admissions in observations 43-82. Prediction is finite, nonnegative, and differs from pure seasonal naive (123) unless last_year_peak also equals 411."
+      }
+    }
+  ]
+}

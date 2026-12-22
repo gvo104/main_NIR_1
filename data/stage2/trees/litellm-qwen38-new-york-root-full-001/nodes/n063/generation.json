@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 47.40162586700171,
+  "input_tokens": 3446,
+  "output_tokens": 6805,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n063",
+  "data_overview_sha256": "28e1883ca1d635b9b9d9e80786fdc61532f642a7c6e5d47b4c0420a9f2905e80",
+  "plan": "Deseasonalized trend blend: seasonal ratio + deseasonalized linear trend.\n\nMechanism:\n  1. Read history.csv and task.json. Filter to date <= issue_date.\n  2. Compute lag = (target_end_date - last_observation_date).days.\n  3. If lag <= 21 (short-lag branch):\n     a) Seasonal-ratio prediction (same as parent):\n        - Find p_target: admissions at observation closest to (target_end_date - 364d), tol 7d.\n        - Find p_last: admissions at observation closest to (last_date - 364d), tol 7d.\n        - If last > 0, p_last > 0, p_target found:\n            ratio_pred = last * clip(p_target / p_last, 0.25, 4.0)\n          Else ratio_pred = last.\n     b) Deseasonalized trend prediction:\n        - Take the last min(8, len(history)) rows.\n        - For each row, find the prior-year value (date - 364d, tolerance 7d).\n        - If found and > 0, compute ratio_i = admissions_i / prior_year_i.\n        - Collect (day_offset, ratio_i) pairs where day_offset is days from first of these rows.\n        - If at least 3 valid pairs: fit linear regression on (day_offset, ratio_i),\n          extrapolate to the target day_offset to get r_target.\n          deseasonalized_trend = p_target * max(0, r_target).\n        - If p_target is None or <= 0, or fewer than 3 valid ratio pairs,\n          fall back to the raw trend prediction.\n     c) Final prediction = 0.5 * ratio_pred + 0.5 * deseasonalized_trend.\n  4. If lag > 21 (long-lag branch):\n     - Seasonal naive: closest obs to (target_end_date - 364d) within 7d.\n     - Fallback: median of all admissions.\n  5. Clamp to nonnegative; replace non-finite with 0.\n  6. If history is empty: prediction = 0.\n\nApplicability: All 35 rolling origins. The deseasonalized trend captures the\nyear-over-year level evolution by fitting a trend on the ratio of current\nadmissions to prior-year admissions, then scaling by the prior-year target\nvalue. This corrects the under-prediction of the raw trend during rising flu\nphases where seasonal acceleration is conflated with level change.\n\nDeviations: Implements planner direction n030-d001. The raw trend from the\nparent is replaced by the deseasonalized trend in the short-lag blend.",
+  "prompt_sha256": "2b7b47848ac8332ad90e491495d70be6e842013b75e681bb59ec8cab0b8d2605",
+  "response_sha256": "eda03054187a45e1f9fcba58806b9d311112b45cc940ba50e2a3c107375b572f",
+  "code_sha256": "90e5267e1bfa26449f4b42d7a866da7a2b5f76433010c746789bb5eaeb45ea91",
+  "direction": {
+    "direction_id": "n030-d001",
+    "hypothesis": "The raw linear trend conflates seasonal acceleration with level change, causing under-prediction during rising flu phases. By fitting a trend on deseasonalized values (each week's admissions divided by the prior-year value at the same calendar position), the trend captures only the year-over-year level evolution. Extrapolating this ratio-trend and multiplying by the prior-year target value yields a more accurate prediction when the season is in a consistent rising or falling phase. Expected effect: higher and more accurate predictions during rising seasons, lower during falling seasons, reducing MAE on the 28 short-lag origins.",
+    "implementation_instructions": "1. Read history.csv and task.json; filter to date <= issue_date. 2. Compute lag. 3. If lag <= 21: a) Compute ratio_pred as in the parent. b) NEW deseasonalized trend: For each of the last min(8, len) weeks, find the prior-year value (date - 364d, tolerance 7d). If found and > 0, compute ratio_i = admissions_i / prior_year_i. Collect (day_offset, ratio_i) pairs. If at least 3 valid pairs: fit linear regression on (day_offset, ratio_i), extrapolate to the target day_offset to get r_target. deseasonalized_trend = p_target * max(0, r_target). If p_target is None or <= 0, fall back to the raw trend_pred (as in parent). If fewer than 3 valid ratio pairs, fall back to the raw trend_pred. c) prediction = 0.5 * ratio_pred + 0.5 * deseasonalized_trend. 4. If lag > 21: unchanged. 5. Clamp to nonnegative; replace non-finite with 0. Fallback: any missing prior-year value skips that week; zero denominators are skipped; if all are skipped, use raw trend.",
+    "rationale": "In the short_lag fixed input, the raw 6-point trend extrapolates to ≈52, while the seasonal ratio gives ≈111 (55*178/88). The large gap suggests the raw trend is under-predicting because it cannot distinguish seasonal rise from level change. The ratio at the last point is 55/88≈0.625; if the ratio is roughly stable, the deseasonalized trend would predict ≈178*0.625≈111, aligning with the ratio and correcting the under-prediction.",
+    "title": "Deseasonalized trend replacing raw trend",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-10-26",
+        "2024-11-02",
+        "2024-11-09"
+      ],
+      "expected": "The ratio at the last point (2024-11-09) is 55/88≈0.625. With p_target=178 (at 2023-11-25), the deseasonalized trend ≈178*0.625≈111 if the ratio is roughly flat. The blend ≈0.5*111+0.5*111≈111, well above the parent's ≈82, reflecting that the season is rising relative to last year."
+    }
+  },
+  "direction_sha256": "c79e7ade62cc6256b4e331484a048cd1d2e0ca9982e94d17d83f145cfbaef229",
+  "planning_parent_id": "n030",
+  "planning_sha256": "ab62be87666e784ed49dfdb7270497fe004ca26b34fdf0e0c42fd158ac7c85e9"
+}

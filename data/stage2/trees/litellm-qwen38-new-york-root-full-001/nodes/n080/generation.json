@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 24.38349405599729,
+  "input_tokens": 2889,
+  "output_tokens": 3331,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n080",
+  "data_overview_sha256": "28e1883ca1d635b9b9d9e80786fdc61532f642a7c6e5d47b4c0420a9f2905e80",
+  "plan": "Seasonal ratio projection for fresh origins with seasonal anchor fallback for stale origins.\n\nMechanism:\n- When the latest observation is within 28 days of target_end_date (fresh data),\n  compute a year-over-year seasonal ratio: find the value from last year at the\n  same time as the latest observation (prev_anchor = latest_date - 364 days) and\n  the value from last year at the same time as the target week\n  (target_anchor = target_end_date - 364 days). The ratio\n  (y_target_prev / y_prev) captures the expected seasonal acceleration (e.g., flu\n  onset ramp-up) and is applied to the latest observation.\n- When the latest observation is more than 28 days stale, fall back to a\n  same-week-last-year seasonal anchor (target_end_date - 364 days), using the\n  closest available row within 28 days of the anchor.\n\nThis approach outperforms EWMA on fresh origins during flu onset because it\ndirectly captures the seasonal growth pattern rather than blending in pre-season\nlow values that drag the EWMA down.\n\nSteps:\n1. Read task.json for target_end_date; read and sort history.csv by date.\n2. If n==0, prediction=0.\n3. Compute lag_days=(target_end_date - latest_date).days, clamped to >=0.\n4. If lag_days > 28: use seasonal anchor (target_end_date - 364 days, closest\n   row within 28 days), else latest value.\n5. If lag_days <= 28 (fresh origin):\n   a. prev_anchor = latest_date - 364 days. Find closest row within 14 days -> y_prev.\n   b. target_anchor = target_end_date - 364 days. Find closest row within 14 days -> y_target_prev.\n   c. If y_prev > 0 and both lookups succeeded: prediction = latest_value * (y_target_prev / y_prev).\n   d. Fallback: prediction = latest_value (persistence).\n6. Clamp to finite nonnegative.",
+  "prompt_sha256": "e887c2e569bb4236c524e4f3396a77c47923185ca851c01c2a7c52a3467a887f",
+  "response_sha256": "09196e91fe2cb5cc072d0caa9f18a7779b742a364a1074a828c5ae1d9a64d5d2",
+  "code_sha256": "47831c3cc47b4a61e88580a37f537e2278c39992572bd4510595e7a1853eed10",
+  "direction": {
+    "direction_id": "n039-d000",
+    "hypothesis": "The week-over-week change in flu admissions follows a repeatable seasonal pattern. Computing the ratio of last year's target-week value to last year's current-week value and applying it to this year's latest observation captures expected seasonal acceleration during onset, outperforming EWMA which is dragged down by pre-season low values. Expected benefit: on the 28 fresh origins where the flu is ramping up, the ratio > 1 correctly projects growth that EWMA underestimates.",
+    "implementation_instructions": "1. Read task.json for target_end_date; read and sort history.csv by date.\n2. If n==0, prediction=0.\n3. Compute lag_days=(target_end_date - latest_date).days, clamped to >=0.\n4. If lag_days > 28: use seasonal anchor (target_end_date - 364 days, closest row within 28 days), else latest value. (Same as parent for stale origins.)\n5. If lag_days <= 28 (fresh origin):\n   a. Compute prev_anchor = latest_date - 364 days. Find row in history closest to prev_anchor within 14 days. Call its value y_prev.\n   b. Compute target_anchor = target_end_date - 364 days. Find row in history closest to target_anchor within 14 days. Call its value y_target_prev.\n   c. If y_prev > 0 and both lookups succeeded: prediction = latest_value * (y_target_prev / y_prev).\n   d. Fallback: if y_prev <= 0 or either lookup fails (no row within 14 days), prediction = latest_value (persistence).\n6. Clamp to finite nonnegative.",
+    "rationale": "In the short_lag fixed input, the latest observation is 55 (2024-11-09) while the calendar rows show 2023-11-11=88 and 2023-11-25=178, giving a YoY ratio of 178/88≈2.02. EWMA(alpha=0.5) would yield ~32.5 by blending in the near-zero pre-season values, but the seasonal ratio projects ~111, better matching the rapid onset pattern visible in the recent rows (7→0→5→7→15→55).",
+    "title": "Seasonal ratio projection for fresh origins",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2023-11-11",
+        "2023-11-25"
+      ],
+      "expected": "Prediction equals 55 * (178/88) ≈ 111.25, using latest=55 from 2024-11-09, y_prev=88 from 2023-11-11, y_target_prev=178 from 2023-11-25."
+    }
+  },
+  "direction_sha256": "3c1059e064d9c4628c1ab07122dc48b8276675939283408267750639a6e4b108",
+  "planning_parent_id": "n039",
+  "planning_sha256": "3ca9932508f8f69bb85a4f0da9cd8420162096a4ed606347d45dc28dbffac6cb"
+}

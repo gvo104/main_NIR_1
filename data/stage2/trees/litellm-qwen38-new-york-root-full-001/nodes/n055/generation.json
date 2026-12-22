@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 25.22421643800044,
+  "input_tokens": 2521,
+  "output_tokens": 3476,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n055",
+  "data_overview_sha256": "28e1883ca1d635b9b9d9e80786fdc61532f642a7c6e5d47b4c0420a9f2905e80",
+  "plan": "Long-lag intensity-scaled seasonal anchor for weekly NY influenza admissions.\n\nMechanism:\n  - If gap between last observed date and target_end_date <= 28 days:\n    prediction = last_val (persistence).\n  - If gap > 28 days (long-lag branch):\n    a. S = admissions value at the observation closest to (target_end_date - 364 days).\n       If history is empty, fallback = last_val (handled above).\n    b. P = admissions value at the observation closest to (last_date - 364 days).\n       If equidistant, choose the earlier date.\n       If P is missing, zero, or nonfinite, fallback = S.\n    c. ratio = last_val / P, clamped to [0.25, 4.0].\n    d. scale = sqrt(ratio).\n    e. prediction = S * scale.\n  - Clamp to max(0.0, prediction) and ensure finiteness.\n\nRationale:\n  The parent uses only the closest prior-year target week as a fixed anchor.\n  This direction multiplies the anchor by a damped same-date intensity ratio\n  (latest released observation vs. its prior-year counterpart) to make\n  long-lag forecasts origin-specific when season intensity shifts.\n  The sqrt damping prevents extreme ratio values from dominating.\n\nControl check (sample n026):\n  - target_end_date = 2024-11-16, last_date = 2024-04-27, gap = 203 > 28\n  - S: closest to 2024-11-16 - 364 = 2023-11-18 -> value 123\n  - P: closest to 2024-04-27 - 364 = 2023-04-29 -> value 37\n  - ratio = 163/37 = 4.405 -> clamped to 4.0\n  - scale = sqrt(4.0) = 2.0\n  - prediction = 123 * 2.0 = 246.0",
+  "prompt_sha256": "bde8f8ee5659c489062efa505cb4e07e95e3fcea303b4893385b49e50851bcb6",
+  "response_sha256": "9870da91e6385d8676a68cbc2787582060e01579a4fb4f197ecfa6d77570d5da",
+  "code_sha256": "e978a9b96d98b9e4d892b2a5c563f74d378880c37771e0029f5492c74712a082",
+  "direction": {
+    "direction_id": "n026-d001",
+    "hypothesis": "For the 161-203 day origins, the single prior-year target week is a stable anchor but can repeat across nearby origins and ignores whether the latest released season endpoint was stronger or weaker than its prior-year counterpart. Multiplying the anchor by a damped same-date ratio from the latest released observation to its prior-year counterpart makes long-lag forecasts origin-specific and may reduce MAE when season intensity shifts.",
+    "implementation_instructions": "Read ./input/task.json and ./input/history.csv; parse dates, sort by date. If history is empty, write 0. Set last_date, last_val, and gap_days. For gap_days <= 28, prediction = last_val. For gap_days > 28: S is the admissions value closest to target_end_date - 364 days; if S is missing, fallback prediction = last_val. P is the admissions value closest to last_date - 364 days; if equidistant choose the earlier date. If P is missing, zero, or nonfinite, fallback prediction = S. Otherwise ratio = last_val / P, clamp ratio to [0.25, 4.0], scale = sqrt(ratio), and prediction = S * scale. Clamp to max(0.0, prediction) and write finite JSON.",
+    "rationale": "The parent long branch uses only the closest target-364 value. The fixed long_lag case shows the ignored signal: latest released 2024-04-27=163, closest prior-year counterpart 2023-04-29=37, and seasonal anchor 2023-11-18=123. Ancestor n005's absolute geometric mean of anchor and last value was worse, so this direction uses a relative same-date intensity ratio with damping instead of the last level directly.",
+    "title": "Long-lag intensity-scaled seasonal anchor",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2023-04-29",
+        "2023-11-18"
+      ],
+      "expected": "long branch (gap 203); ratio=min(4,163/37)=4, scale=sqrt(4)=2, prediction=123*2=246.0."
+    }
+  },
+  "direction_sha256": "e78e0f693bf080cb726e915faad6c5443c4d0b586868d40472efb616b6f455a0",
+  "planning_parent_id": "n026",
+  "planning_sha256": "ca410b1d48ad9ef5707eb2de9448b38cfe9402dcd4aa7469328091cfe1c29561"
+}

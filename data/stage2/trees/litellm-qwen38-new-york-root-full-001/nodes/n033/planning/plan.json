@@ -1,0 +1,62 @@
+{
+  "parent_id": "n033",
+  "context_sha256": "94573cc350c6cf17095e01dcc2a6c92727644b18f1248817cd1389282610b34e",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n033-d000",
+      "hypothesis": "The single-point ratio last/p_last has high variance when the prior-year value at p_last is atypical. Using the median of 3-4 weekly ratios reduces this variance, improving MAE on the 28 short-lag origins where the ratio mechanism dominates the score.",
+      "implementation_instructions": "1. Read task.json and history.csv; filter to date <= issue_date.\n2. Compute lag = (target_end_date - last_date).days.\n3. If lag <= 21:\n   a. Find p_target: observation closest to (target_end_date - 364d) within 7 days. If not found, prediction = last (persistence fallback).\n   b. For each offset in [0, 7, 14, 21] days:\n      - week_date = last_date - offset\n      - Find obs_i: value at week_date (closest within 3 days). If not found, skip.\n      - Find p_obs_i: value at (week_date - 364d) (closest within 7 days). If not found or <= 0, skip.\n      - ratio_i = obs_i / p_obs_i\n   c. If >= 2 valid ratios: median_ratio = median(ratios); clip to [0.1, 10.0]; prediction = p_target * median_ratio.\n   d. If < 2 valid ratios: fall back to parent's single-ratio: if p_last found and > 0, prediction = p_target * clip(last/p_last, 0.1, 10); else prediction = last.\n4. If lag > 21: plain seasonal naive (p_target if found, else median of all admissions).\n5. Clamp to nonnegative; replace nonfinite with 0.\nFallback: zero denominators handled by skipping that week's ratio. If no prior-year data at all, use persistence.",
+      "rationale": "The parent computes one ratio from one prior-year data point. The history has 83-138 rows, so prior-year counterparts for the last 3-4 weeks are typically available. A single noisy or anomalous prior-year week (e.g., a reporting gap producing an unusually low p_last) distorts the ratio and the entire prediction.",
+      "title": "Multi-week median ratio for short lags",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09",
+          "2024-11-02",
+          "2023-11-11"
+        ],
+        "expected": "p_target=178 (from 2023-11-25); ratio set includes 55/88=0.625 from the (2024-11-09, 2023-11-11) pair; if only 1 valid ratio, prediction=178*0.625=111.25 matching parent; if 2+ ratios, prediction=178*median(ratios) clipped to [17.8,1780]"
+      }
+    },
+    {
+      "direction_id": "n033-d001",
+      "hypothesis": "The multiplicative ratio last/p_last is unstable when p_last is small (common in off-peak or early-season weeks), producing predictions that hit the clip bound and diverge from truth. An additive adjustment last + alpha*(p_target - p_last) avoids division by p_last entirely, giving bounded predictions that track the observed level. Expected benefit on short-lag origins where p_last < 30.",
+      "implementation_instructions": "1. Read task.json and history.csv; filter to date <= issue_date.\n2. Compute lag = (target_end_date - last_date).days.\n3. If lag <= 21:\n   a. Find p_target: observation closest to (target_end_date - 364d) within 7 days.\n   b. Find p_last: observation closest to (last_date - 364d) within 7 days.\n   c. If both found: prediction = last + 0.8 * (p_target - p_last).\n   d. If p_target not found: prediction = last (persistence).\n   e. If p_last not found: prediction = last (persistence).\n4. If lag > 21: plain seasonal naive (p_target if found, else median of all admissions).\n5. Clamp to nonnegative; replace nonfinite with 0.\nFallback: if history is empty, prediction = 0. The additive form naturally handles small p_last (no division). Alpha=0.8 damps the seasonal shift to avoid over-correction when the prior-year shape differs from the current season.",
+      "rationale": "In the parent's control trace p_last=88 gives a reasonable ratio of 0.625. But when p_last is 5-20 (typical in shoulder weeks), the ratio hits the 10x clip and prediction = 10*p_target, which can be orders of magnitude too high. The additive form has no such singularity.",
+      "title": "Additive seasonal adjustment for short lags",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09",
+          "2023-11-11",
+          "2023-11-25"
+        ],
+        "expected": "prediction = 55 + 0.8*(178 - 88) = 55 + 72.0 = 127.0"
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "94573cc350c6cf17095e01dcc2a6c92727644b18f1248817cd1389282610b34e",
+      "response_sha256": "0e864ea80147f62252af24651b7a253ca5530ae7e6fcb1d87d26d34acc5df3b0",
+      "result_sha256": "61239f7825e3a7c4db6ab3d855d00adf76a7f340cb13b73fb28f6151ee5bd813"
+    }
+  ]
+}

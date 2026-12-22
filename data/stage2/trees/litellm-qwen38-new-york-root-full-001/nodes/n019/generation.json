@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 28.036118300000453,
+  "input_tokens": 2363,
+  "output_tokens": 3340,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n019",
+  "data_overview_sha256": "28e1883ca1d635b9b9d9e80786fdc61532f642a7c6e5d47b4c0420a9f2905e80",
+  "plan": "YoY ratio-adjusted seasonal anchor for weekly NY influenza hospital admissions.\n\nMechanism:\n1. Compute lag_days = (target_end_date - latest_date).days, clamped to >= 0.\n2. Find the closest history row to target_end_date - 364 days (same week last year).\n   If within 28 days, use it as anchor_val; otherwise anchor_val = None.\n3. If lag_days > 28 (stale data): prediction = anchor_val (or latest_val if no anchor).\n4. If lag_days <= 28 (fresh data):\n   a. Find the closest row to latest_date - 364 days (the latest week's prior-year counterpart).\n   b. If its admissions (denom) > 0: ratio = latest_val / denom, clipped to [0.25, 4.0].\n      prediction = (anchor_val or latest_val) * ratio.\n   c. If denom <= 0 or missing: prediction = latest_val.\n5. Clamp to finite nonnegative.\n\nRationale: The pure same-week-last-year lookup (parent, MAE 532.71) discards the\ncurrent season's level. When data is fresh, the ratio of the latest observed week\nto its own same-week-last-year equivalent estimates how much stronger or weaker\nthe current year is. Scaling the target anchor by that ratio should reduce error\nwhen year-to-year intensity changes. For stale origins (lag > 28 days), the ratio\nis unreliable, so we retain the unadjusted anchor.",
+  "prompt_sha256": "b4f58c675540e1e86a61554b06eada0cb341aaed1a50fe270ab411d3a0da0ec2",
+  "response_sha256": "7e82ce57f224f09ee5528d549ea57a9cf7c318981a447be69184d5770d28a84b",
+  "code_sha256": "fa2441abd90ae3fbd03a8b528c05d30ec0c744df9237cf4cf6fcbcf080c4ab07",
+  "direction": {
+    "direction_id": "n008-d001",
+    "hypothesis": "The pure same-week-last-year lookup discards the current season's level. For fresh origins, the ratio of the latest week to its own same-week-last-year equivalent estimates how much stronger or weaker the current year is, and scaling the target anchor by that ratio should reduce error when year-to-year intensity changes. For stale origins, the ratio is unreliable, so retain the unadjusted anchor.",
+    "implementation_instructions": "Read ./input/task.json for target_end_date and ./input/history.csv. Sort by date. If history is empty, prediction=0. Compute latest_date, latest_val, and lag_days=(target_end_date-latest_date).days, treating negative values as 0. Find the closest history row to target_end_date-364 days; if none is within 28 days, anchor_val=None, otherwise anchor_val is its admissions. If lag_days > 28, prediction=anchor_val if anchor_val is not None else latest_val. If lag_days <= 28, find the closest row to latest_date-364 days; let denom be its admissions if present and finite, otherwise 0. If denom > 0, ratio=latest_val/denom clipped to [0.25, 4.0], base=anchor_val if anchor_val is not None else latest_val, and prediction=base*ratio. If denom <= 0 or missing, prediction=latest_val. Clamp to a finite nonnegative number and write ./working/prediction.json with key prediction. Fallbacks: missing anchor uses latest_val; zero or missing denominator uses latest_val; nonfinite admissions are treated as 0 and ignored for closest-row lookup.",
+    "rationale": "In short_lag the parent would use 2023-11-25=178 for target 2024-11-23, while the latest week 2024-11-09=55 is only 62.5% of its prior-year counterpart 2023-11-11=88, indicating the prior-year anchor may be too high if current intensity persists.",
+    "title": "YoY ratio-adjusted seasonal anchor",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2023-11-11",
+        "2023-11-25"
+      ],
+      "expected": "lag_days=14 <= 28; anchor=178 from 2023-11-25, latest=55 from 2024-11-09, denominator=88 from 2023-11-11, so prediction=178*55/88=111.25."
+    }
+  },
+  "direction_sha256": "2c6073f98b6f253b6b7dca7a9fe0282f7b97af92df9662a56c342c75cb45d88d",
+  "planning_parent_id": "n008",
+  "planning_sha256": "f7d3486ce853cc50f030bb3127fe70d202e407791733b55d729ea7b28327f0cf"
+}

@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 31.19760799499636,
+  "input_tokens": 2767,
+  "output_tokens": 4255,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n067",
+  "data_overview_sha256": "28e1883ca1d635b9b9d9e80786fdc61532f642a7c6e5d47b4c0420a9f2905e80",
+  "plan": "Local median prior-year analogue for long lags.\n\nMechanism:\n  1. Read task.json and history.csv; filter to date <= issue_date.\n  2. If history is empty, write 0.\n  3. Compute last_date = max(date) and lag = (target_end_date - last_date).days.\n  4. If lag <= 21: prediction = last observed value (persistence branch).\n  5. If lag > 21 (long-lag branch):\n     a. t_prior = target_end_date - 364 days.\n     b. For window in [7, 14, 28] days:\n        - Collect all admissions whose date is within +/-window of t_prior.\n        - If nonempty, prediction = median of those admissions; stop.\n     c. If no candidate found in 28-day window:\n        - Collect admissions in the same calendar month and year as t_prior.\n        - If nonempty, prediction = median of those.\n     d. If still none:\n        - prediction = value of the nearest observation to t_prior\n          by absolute date difference.\n     e. If no observations at all, prediction = 0.\n  6. Clamp prediction to >= 0; replace nonfinite with 0.\n  7. Write {\"prediction\": number} to ./working/prediction.json.\n\nRationale:\n  The parent uses a single prior-year week (closest to t_prior within 7 days).\n  Taking the median of a small window around t_prior reduces single-week noise.\n  The expanding window (7 -> 14 -> 28) and month-level fallback prevent\n  repeated constant forecasts (global median) while preserving the seasonal\n  phase. The nearest-observation fallback ensures we always have a\n  target-specific analogue rather than a generic global statistic.\n\nControl trace:\n  target_end_date=2024-11-16, last_date=2024-04-27, lag=203 > 21.\n  t_prior = 2024-11-16 - 364 = 2023-11-18.\n  Window 7: 2023-11-18 is in history with value 123.\n  prediction = median([123]) = 123.\n  Not driven by 2024-04-27=163 or 2023-04-29=37.\n\nDeviations: None. Implements the planner direction exactly as specified.",
+  "prompt_sha256": "140a2dc48ee00270dc6f10949c5bd2f5948ae3f575389586394a42df40ea03be",
+  "response_sha256": "227248c905bb8e65273047b95b4a4e7531ca3edcf91c11edfbbd7127ec1ae966",
+  "code_sha256": "146085822efbcd67682c006e9287474e0c7c681cb8ec2516260ec296f77179f3",
+  "direction": {
+    "direction_id": "n032-d001",
+    "hypothesis": "For the seven origins with 161-203-day lags, the parent uses one prior-year week and, if absent, a global median that can create repeated constant forecasts. Taking the median of prior-year admissions in a small calendar window around target_end_date-364, then expanding the window, using a target-month median, and finally the nearest target-specific analogue should reduce single-week noise and prevent repeated predictions while preserving the intended seasonal-naive phase.",
+    "implementation_instructions": "Standalone deterministic program: read ./input/task.json and ./input/history.csv; parse date; keep only rows with date <= issue_date. If history is empty, write 0. Compute last_date=max(date) and lag=(target_end_date-last_date).days. If lag<=21, prediction=last to retain the parent short-lag branch. If lag>21: t_prior=target_end_date-364d. For window in 7,14,28 days: collect admissions whose date is within +/-window of t_prior; if nonempty, prediction=median of those admissions and stop. If no candidate in 28 days, collect admissions in the same calendar month and year as t_prior; if nonempty, prediction=median. If still none, prediction=value of the nearest observation to t_prior by absolute date difference; if no observations, 0. Do not use last or any last/prior ratio. Clamp prediction to >=0, replace nonfinite with 0, and write the required prediction JSON file.",
+    "rationale": "The fixed long_lag case has last 2024-04-27=163, target 2024-11-16, lag 203, and prior-year target 2023-11-18=123; the stale April value is in a different seasonal phase and the ancestor n015 ratio correction had a worse aggregate score, so the current stale level should not multiply the November analogue.",
+    "title": "Local median prior-year analogue for long lags",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2023-11-18",
+        "2023-04-29"
+      ],
+      "expected": "lag=203>21; t_prior=2023-11-18=123 is within 7d, so the 7-day local-median branch is taken; if it is the only candidate the forecast is exactly 123, and it is finite nonnegative and not driven by 2024-04-27=163 or 2023-04-29=37."
+    }
+  },
+  "direction_sha256": "3f8e272ae0c76b386dfa1859f06abcc33c7be1dedd6d14eda860937d38a3de8c",
+  "planning_parent_id": "n032",
+  "planning_sha256": "c8ca5251c2d6f8e644ea20cea77e610d3c3e3425a2b32ccfc5a8ac7a7626eefd"
+}

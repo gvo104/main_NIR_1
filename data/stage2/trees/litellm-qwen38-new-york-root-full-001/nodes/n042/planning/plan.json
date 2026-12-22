@@ -1,0 +1,106 @@
+{
+  "parent_id": "n042",
+  "context_sha256": "fbab599a87cfc977f5513136241d9d41f79e77db9bc1831d9991e1b73d9ec295",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n042-d000",
+      "hypothesis": "Averaging the current/last-year ratio over the last 2-3 weeks instead of using only the most recent single-week ratio reduces noise from individual weekly fluctuations. Since 28 of 35 origins are short-lag, this should reduce MAE on the dominant subset.",
+      "implementation_instructions": "For short-lag origins (weeks_ahead <= 4): (1) For each of the last min(3, n) observations, compute the corresponding last-year date (obs_date - 364 days). (2) Find the history row closest to that last-year date; if within 14 days, record the ratio obs_admissions / lastyear_admissions (exclude if lastyear_admissions == 0). (3) Compute the mean of all valid ratios. (4) prediction = S_target * mean_ratio. Fallbacks: if fewer than 1 valid ratio, fall back to S_target. If S_target not within 21 days, use median of all admissions. For long-lag origins, retain parent logic unchanged (pure seasonal naive S_target). Clamp to >= 0.",
+      "rationale": "The parent uses a single-point ratio (last_admissions / S_recent). In the short_lag case, the last 3 observations are 7, 15, 55 — a rapidly rising series. A single-week ratio of 55/88=0.625 may overstate the ratio if the prior weeks had lower ratios, or understate it. Averaging over 2-3 weeks provides a more stable intensity estimate.",
+      "title": "Multi-week averaged YoY ratio for short-lag",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09",
+          "2024-11-02",
+          "2024-10-26"
+        ],
+        "expected": "Prediction = 178 * mean(valid ratios for last 3 weeks). Since 2023-11-11=88 is available, at least one ratio (55/88=0.625) is computed. The multi-week average will differ from the parent's single-ratio prediction of 111.25, reflecting the lower earlier-week ratios."
+      }
+    },
+    {
+      "direction_id": "n042-d001",
+      "hypothesis": "Averaging last year's admissions within a ±7-day window around the target's year-ago date (instead of using a single closest point) provides a more robust seasonal baseline, reducing sensitivity to single-week anomalies in the 7 long-lag origins.",
+      "implementation_instructions": "For long-lag origins (weeks_ahead > 4): (1) Compute target_last_year = target_end_date - 364 days. (2) Find all history rows with dates within ±7 days of target_last_year. (3) If at least one such row exists, prediction = mean of their admissions. (4) If none within ±7 days but at least one within ±21 days, use the single closest (parent behavior). (5) If no row within 21 days, use median of all admissions. For short-lag origins, retain parent logic unchanged. Clamp to >= 0.",
+      "rationale": "In the long_lag case, the single closest point to 2023-11-18 gives 123, but 2023-11-11 (5 days earlier) has value 88. A single point can be an outlier relative to the local seasonal level. The ±7-day window captures the local trend around the target week.",
+      "title": "Windowed seasonal naive for long-lag",
+      "check": {
+        "case_id": "long_lag",
+        "observation_dates": [
+          "2024-04-27",
+          "2024-04-20",
+          "2024-04-13"
+        ],
+        "expected": "target_last_year = 2023-11-18. Window ±7 days includes 2023-11-11 (value 88) and 2023-11-18 (value 123). Prediction = mean(88, 123) = 105.5, which differs from the parent's single-point prediction of 123."
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "expert",
+      "trigger": "stagnation",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 32768,
+        "temperature": 1.0,
+        "reasoning_effort": "xhigh",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "diagnostic": {
+        "reason": "repeated_predictions",
+        "ancestor_id": "n009"
+      },
+      "prompt_sha256": "892c0f3b16e1f6095cf9a1e0aa294a23feaa55cdeeb5e0b315c78fb535f3eef7",
+      "response_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "result_sha256": "481b1883758317b750c9d7d9ff1b543612330f37ee5554cec3a30d91dd910e9f"
+    },
+    {
+      "directory": "attempts/0002",
+      "role": "primary",
+      "trigger": "manual",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "fbab599a87cfc977f5513136241d9d41f79e77db9bc1831d9991e1b73d9ec295",
+      "response_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "result_sha256": "4ec7bb083dcb64e2413479baf39c9426df400da4c2880a5a09ea6cb4e0da6363"
+    },
+    {
+      "directory": "attempts/0003",
+      "role": "primary",
+      "trigger": "manual",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "fbab599a87cfc977f5513136241d9d41f79e77db9bc1831d9991e1b73d9ec295",
+      "response_sha256": "16b0f0d2ea250ffd946941f45c6368378522de249e547bc5bd555733b349c6fb",
+      "result_sha256": "b6d1d10fcc5db915e4add2d85028e2904d969669d03030b8347882ef42ee4f3f"
+    }
+  ]
+}

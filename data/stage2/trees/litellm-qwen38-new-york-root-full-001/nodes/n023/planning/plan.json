@@ -1,0 +1,62 @@
+{
+  "parent_id": "n023",
+  "context_sha256": "365118beb24f8711be1db0f5137b306879023e15c1c762ef29a47f95e07dca09",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n023-d000",
+      "hypothesis": "During rapid season onset or decline, the year-over-year ratio itself changes over time. Fitting a linear trend to the ratio series (value_i / last_year_value_i) and projecting it forward captures both seasonal shape and evolving inter-seasonal intensity, outperforming the fixed 50/50 blend of raw level trend and single-point seasonal ratio. Expected benefit: lower MAE on the 28 short-lag origins where trend and seasonal ratio disagree.",
+      "implementation_instructions": "Load history.csv and task.json. Compute gap_days = (target_end_date - last_date).days. If gap_days <= 28: (1) k = min(6, n). For each of the last k observations at date d_i, find the observation closest to d_i - 364 days; call its value ly_i. (2) Compute ratio_i = value_i / ly_i for each i where ly_i > 0. (3) If at least 3 valid ratios exist: fit a linear trend (OLS on x=0..m-1 where m is count of valid ratios) to the valid ratios. Project the ratio forward by gap_days/7.0 steps from the last valid ratio's x-position. Let projected_ratio be the result. (4) seasonal_val = value of observation closest to (target_end_date - 364 days). (5) prediction = projected_ratio * seasonal_val. (6) Fallback: if fewer than 3 valid ratios, use the parent's exact short-lag logic (seasonal ratio + 6-point trend blend). If gap_days > 28: use the parent's peak-ratio long-lag logic unchanged. Clamp prediction to max(0, prediction). If NaN/Inf, fall back to seasonal naive (value closest to target_end_date - 364 days). Required inputs: history.csv (date, admissions), task.json (target_end_date). No additional packages beyond numpy, pandas, json, os.",
+      "rationale": "The parent blends a raw linear trend (on absolute levels) with a single-point seasonal ratio at 50/50. The raw trend extrapolates absolute levels 2 steps forward, which can overshoot or undershoot when the level is changing rapidly (e.g., 7→55 in 5 weeks). A trend on the ratio series directly models how this year's intensity relative to last year is changing, which is the quantity that actually determines the forecast when multiplied by last year's target value.",
+      "title": "Trend on year-over-year ratios for short-lag",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09",
+          "2024-11-02",
+          "2024-10-26"
+        ],
+        "expected": "The year-over-year ratios for these dates should show an increasing trend (admissions rising from 7 to 55 while last-year values are moderate), so the projected ratio at the target should exceed 1, yielding a forecast above the seasonal naive value (~178 from 2023-11-25)."
+      }
+    },
+    {
+      "direction_id": "n023-d001",
+      "hypothesis": "The peak ratio (max of 40-week windows) is dominated by a single extreme value in each window and is highly sensitive to exactly where the peak falls. Using the median of multiple year-over-year ratios at the tail of the season (last 10 weeks) provides a more robust estimate of inter-seasonal intensity scaling, reducing variance across the 7 long-lag origins. Expected benefit: more stable long-lag forecasts when the peak is atypical or the window boundary cuts the season asymmetrically.",
+      "implementation_instructions": "Load history.csv and task.json. Compute gap_days = (target_end_date - last_date).days. If gap_days <= 28: use the parent's exact short-lag logic (seasonal ratio + 6-point trend blend) unchanged. If gap_days > 28: (1) seasonal_naive = value of observation closest to (target_end_date - 364 days). (2) Take the last m = min(10, n) observations. For each observation at date d_i, find the observation closest to d_i - 364 days; call its value ly_i. (3) Compute ratio_i = value_i / ly_i for each i where ly_i > 0. (4) If at least 3 valid ratios exist: scaling = median(valid_ratios). prediction = seasonal_naive * scaling. (5) Fallback: if fewer than 3 valid ratios, use the parent's peak-ratio logic (this_year_peak / last_year_peak over 40-week windows). Clamp prediction to max(0, prediction). If NaN/Inf, fall back to seasonal_naive. Required inputs: history.csv (date, admissions), task.json (target_end_date). No additional packages beyond numpy, pandas, json, os.",
+      "rationale": "In the long_lag case, the last observation (2024-04-27, value 163) corresponds to 2023-04-29 (value 37) last year, giving a ratio of ~4.4. The peak ratio uses the maximum over 40-week windows, which could be dominated by a single week's spike. The median of multiple tail-of-season ratios is less sensitive to outliers and better represents the typical year-over-year scaling at the point where the season is ending.",
+      "title": "Median multi-point seasonal ratio for long-lag",
+      "check": {
+        "case_id": "long_lag",
+        "observation_dates": [
+          "2024-04-27",
+          "2024-04-20",
+          "2023-04-29"
+        ],
+        "expected": "The ratio for 2024-04-27 (163) vs 2023-04-29 (37) is ~4.4, well above 1. The median of tail-of-season ratios should exceed 1, so the prediction should exceed the seasonal naive value of 123 (from 2023-11-18)."
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "365118beb24f8711be1db0f5137b306879023e15c1c762ef29a47f95e07dca09",
+      "response_sha256": "0262ae7cf59f94e123175f5233f71ea0c0df82624fe252c902f817cfc68b7c60",
+      "result_sha256": "c27b5b0552b134c0178156623265b1b3f95704afb4713acfe7d8ec057e4c6ff7"
+    }
+  ]
+}

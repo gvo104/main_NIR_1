@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 43.58321282799443,
+  "input_tokens": 2848,
+  "output_tokens": 5864,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n072",
+  "data_overview_sha256": "28e1883ca1d635b9b9d9e80786fdc61532f642a7c6e5d47b4c0420a9f2905e80",
+  "plan": "Recency-weighted multi-point ratio for short-lag branch, with window-averaged\nprior-year analogue for long-lag branch.\n\nMechanism:\n- For origins with days_to_target <= 84 (short-lag branch): Instead of using a\n  single-point ratio (last_value / prior_year_at_last_obs), we compute ratios\n  for each history row in the last 84 days where both the current value and\n  its prior-year counterpart (within 7 days) exist and are positive. We then\n  apply exponential decay weighting (half-life of 4 weeks) to get a more stable\n  intensity estimate. The weighted average ratio is applied to the target's\n  prior-year analogue.\n\n- For origins with days_to_target > 84 (stale branch): We use the parent's\n  window-averaged logic (mean of history rows within ±14 days of\n  target_end_date - 364 days), with fallback to nearest 7-day point, then\n  last observed value.\n\nApplicability: Requires at least 3 valid ratios in the last 84 days for the\nshort-lag branch; otherwise falls back to the parent's single-point ratio.\nRequires at least one prior-year observation within ±14 days of\ntarget_end_date - 364 days for the stale branch.\n\nDeviation: None. Implements the direction exactly as specified.",
+  "prompt_sha256": "1d472a787f76991bb045d756fe1f1d541e3b30922be638d8d9333be3edb155a6",
+  "response_sha256": "eb76360b776d9b9bcb9197281db5cbb790c50540d89a7a53511acfb5e46dacfc",
+  "code_sha256": "c6129379f205319c8c74d49d8408af21b97958e628f9d9a2da9f3975f57934ae",
+  "direction": {
+    "direction_id": "n035-d000",
+    "hypothesis": "The parent's single-point ratio (last_value / prior_year_at_last_obs) is noisy because it depends on one week's value in both numerator and denominator. A recency-weighted average of ratios computed over the last 8-12 weeks where both current and prior-year values exist provides a more stable intensity estimate, reducing MAE on the 28 short-lag origins where this branch is active.",
+    "implementation_instructions": "1. Load history and task.json as in the parent. 2. For the short-lag branch (days_to_target <= 84): a) For each history row in the last 84 days, compute its prior-year date (row_date - 364 days). b) Find the nearest history row to that prior-year date within 7 days. If found and prior_year_value > 0, compute ratio_i = current_value / prior_year_value. c) Collect all valid ratios with their dates. d) If fewer than 3 valid ratios, fall back to the parent's single-point ratio. e) Apply exponential decay weighting: weight_i = exp(-ln(2) * age_weeks_i / 4) where age_weeks_i is the age in weeks from the most recent valid ratio. f) Compute weighted_avg_ratio = sum(w_i * ratio_i) / sum(w_i). g) Clip weighted_avg_ratio to [0.1, 10.0]. h) Find target_prior = nearest history value within 7 days of (target_end_date - 364). If not found, use last_value as prediction. i) prediction = weighted_avg_ratio * target_prior. 3. For the stale branch (days_to_target > 84), keep the parent's window-averaged logic unchanged. 4. Clamp prediction to nonnegative finite. Write to ./working/prediction.json.",
+    "rationale": "In the short_lag case, recent values are 7, 0, 5, 7, 15, 55 across the last 6 weeks. The single-point ratio uses only the last value (55) divided by its prior-year counterpart. Earlier weeks (e.g., 7, 5) provide additional ratio estimates that, when combined with recency weighting, reduce variance without sacrificing responsiveness to the current season's trajectory.",
+    "title": "Recency-weighted multi-point ratio for short-lag branch",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-10-26",
+        "2024-11-02",
+        "2024-11-09"
+      ],
+      "expected": "Prediction is finite, nonnegative, and equals weighted_avg_ratio × target_prior where weighted_avg_ratio is a convex combination of individual point ratios computed from rows on or after 2024-10-26, hence bounded between min(ratios)×target_prior and max(ratios)×target_prior."
+    }
+  },
+  "direction_sha256": "f9ca30f66858dbcdc876880d592361029b2449115c8c21e3cc5eb893732f476f",
+  "planning_parent_id": "n035",
+  "planning_sha256": "4da69ef96e5dd4b17472c8b18c4f0df341de885117d3310b490862ed36e8302e"
+}

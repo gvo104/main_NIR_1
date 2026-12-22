@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 29.218451425003877,
+  "input_tokens": 2546,
+  "output_tokens": 3979,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n054",
+  "data_overview_sha256": "28e1883ca1d635b9b9d9e80786fdc61532f642a7c6e5d47b4c0420a9f2905e80",
+  "plan": "Short-lag seasonal proportionality for weekly NY influenza admissions.\n\nMechanism:\n  - Read task.json and history.csv, parse dates, sort by date.\n  - If history is empty, write 0.\n  - Compute gap_days = (target_end_date - last_date).days.\n  - Short-lag branch (gap_days <= 28):\n      * T = admissions at the closest history date to (target_end_date - 364 days)\n      * C = admissions at the closest history date to (last_date - 364 days)\n      * If equidistant, choose the earlier date.\n      * If C is finite and C > 0: ratio = T / C, clamp to [0.25, 4.0], prediction = last_val * ratio\n      * Fallback (C missing, zero, or nonfinite): prediction = last_val\n  - Long-lag branch (gap_days > 28):\n      * prediction = admissions at the closest history date to (target_end_date - 364 days)\n      * Fallback: last_val\n  - Clamp to max(0.0, prediction), write finite JSON.\n\nRationale:\n  The parent (n001) uses pure persistence for short-lag origins (gap <= 28 days),\n  which discards the prior-year seasonal shape. This direction uses a relative\n  year-over-year ratio: the target's prior-year value divided by the current\n  week's prior-year same-week value, applied to the last observed value.\n  This captures seasonal shape and current intensity, producing origin-specific\n  forecasts rather than repeated persistence.\n\nControl check (sample n026-d000):\n  - target_end_date = 2024-11-23, last_date = 2024-11-09, gap = 14 days (short-lag)\n  - T_date = 2024-11-23 - 364 = 2023-11-25 -> T = 178\n  - C_date = 2024-11-09 - 364 = 2023-11-09 -> closest is 2023-11-11 -> C = 88\n  - ratio = 178/88 = 2.0227..., clamped to [0.25, 4.0] -> 2.0227\n  - prediction = 55 * 2.0227 = 111.25",
+  "prompt_sha256": "754a0bf184effc8f3638a719fa99cc5546458d67f4cf550e67184ba4cc932cab",
+  "response_sha256": "6123eee7fdffc8f7b75d5ecb8a9c00e0977c0105a060c9db639fbc698d94fd16",
+  "code_sha256": "0d2fccaae934e5fe061bc0daefcdf7104dc1910f004b8d67da98802c4dbdd9ce",
+  "direction": {
+    "direction_id": "n026-d000",
+    "hypothesis": "At the 28 short-lag origins, the 14-day gap may move admissions away from the last released week. Scaling the closest prior-year target value by the current week's ratio to its prior-year same-week value uses seasonal shape and current intensity, should reduce MAE when the current season is not on last year's exact scale, and produces origin-specific forecasts rather than repeated pure persistence.",
+    "implementation_instructions": "Read ./input/task.json and ./input/history.csv; parse dates, sort by date. If history is empty, write 0. Set target_end_date, last_date, last_val, and gap_days = target_end_date - last_date. For gap_days <= 28: find the closest history date to target_end_date - 364 days (T) and to last_date - 364 days (C); if equidistant choose the earlier date. If T exists and C value is finite and C > 0, ratio = T / C, clamp ratio to [0.25, 4.0], prediction = last_val * ratio. If C is missing, zero, or nonfinite, fallback prediction = last_val. For gap_days > 28, retain the parent long branch: prediction is the admissions value closest to target_end_date - 364 days, with fallback to last_val if no such observation exists. Clamp to max(0.0, prediction) and write finite JSON.",
+    "rationale": "The parent short branch discards prior-year two-week shape and uses only the last value. The fixed short_lag case supplies the required released rows: last 2024-11-09=55, closest prior-year same-week 2023-11-11=88, and target-364 2023-11-25=178. Ancestor n005's absolute last-value blend was worse than n001, so this uses a relative YoY shape ratio instead of adding last-level directly.",
+    "title": "Short-lag seasonal proportionality",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2023-11-25",
+        "2023-11-11"
+      ],
+      "expected": "short branch (gap 14); with T=178 and C=88, ratio=178/88, prediction=55*178/88=111.25."
+    }
+  },
+  "direction_sha256": "68ce5ddc86ba857f309d445df952cc341f52d51e9df130a26f950b1ca7bb6b3e",
+  "planning_parent_id": "n026",
+  "planning_sha256": "ca410b1d48ad9ef5707eb2de9448b38cfe9402dcd4aa7469328091cfe1c29561"
+}

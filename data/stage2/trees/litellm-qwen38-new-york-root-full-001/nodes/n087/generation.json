@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 22.778345578997687,
+  "input_tokens": 2679,
+  "output_tokens": 3149,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n087",
+  "data_overview_sha256": "28e1883ca1d635b9b9d9e80786fdc61532f642a7c6e5d47b4c0420a9f2905e80",
+  "plan": "Windowed seasonal naive for long-lag origins — weekly NY flu admissions forecasting.\n\nMechanism:\n- For short-lag origins (weeks_ahead <= 4): Retain the parent's full YoY ratio\n  logic. Scale last year's target-week value by the ratio of this year's latest\n  observation to last year's same-week value.\n  prediction = S_target * (last_admissions / S_recent)\n  where S_target = admissions of row closest to (target_end_date - 364 days)\n        S_recent  = admissions of row closest to (last_date - 364 days)\n        last_admissions = admissions of the most recent observation.\n\n- For long-lag origins (weeks_ahead > 4): Use windowed seasonal naive.\n  (1) Compute target_last_year = target_end_date - 364 days.\n  (2) Find all history rows with dates within ±7 days of target_last_year.\n  (3) If at least one such row exists, prediction = mean of their admissions.\n  (4) If none within ±7 days but at least one within ±21 days, use the single\n      closest (parent behavior).\n  (5) If no row within 21 days, use median of all admissions.\n\n  Rationale: Averaging within a ±7-day window around the target's year-ago date\n  provides a more robust seasonal baseline, reducing sensitivity to single-week\n  anomalies in the long-lag origins. A single point can be an outlier relative\n  to the local seasonal level; the window captures the local trend.\n\nFallbacks:\n- Empty history: prediction = 0.\n- Long-lag: if no row within ±7 days but at least one within ±21 days, use\n  single closest. If no row within 21 days, use median of all admissions.\n- Short-lag: if S_recent == 0 or missing, fall back to pure seasonal naive (S_target).\n- Prediction clamped to >= 0.",
+  "prompt_sha256": "7518d067d2d4a5e754b2b4f54aaf5aa77e27c226de17f82c91792a041d49de76",
+  "response_sha256": "2d916d72d379ec81a5dce190c0176a5d463e7dd57a4c4ce69f64e4b730b066c1",
+  "code_sha256": "947dd4b2817bd93ab2cb1a292c9918b23a5faa1e90e9b95049a5cd744782ba84",
+  "direction": {
+    "direction_id": "n042-d001",
+    "hypothesis": "Averaging last year's admissions within a ±7-day window around the target's year-ago date (instead of using a single closest point) provides a more robust seasonal baseline, reducing sensitivity to single-week anomalies in the 7 long-lag origins.",
+    "implementation_instructions": "For long-lag origins (weeks_ahead > 4): (1) Compute target_last_year = target_end_date - 364 days. (2) Find all history rows with dates within ±7 days of target_last_year. (3) If at least one such row exists, prediction = mean of their admissions. (4) If none within ±7 days but at least one within ±21 days, use the single closest (parent behavior). (5) If no row within 21 days, use median of all admissions. For short-lag origins, retain parent logic unchanged. Clamp to >= 0.",
+    "rationale": "In the long_lag case, the single closest point to 2023-11-18 gives 123, but 2023-11-11 (5 days earlier) has value 88. A single point can be an outlier relative to the local seasonal level. The ±7-day window captures the local trend around the target week.",
+    "title": "Windowed seasonal naive for long-lag",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2024-04-20",
+        "2024-04-13"
+      ],
+      "expected": "target_last_year = 2023-11-18. Window ±7 days includes 2023-11-11 (value 88) and 2023-11-18 (value 123). Prediction = mean(88, 123) = 105.5, which differs from the parent's single-point prediction of 123."
+    }
+  },
+  "direction_sha256": "e4da85460a9e5637db845228f8aec7573b32867a8fe865c176c20a2584d96df4",
+  "planning_parent_id": "n042",
+  "planning_sha256": "33f2f277aa561f1285a30efb9588d71eb550d2f6b457f94b9e7d4fd863b8cc27"
+}

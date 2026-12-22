@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 48.0170497959989,
+  "input_tokens": 2982,
+  "output_tokens": 5423,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n022",
+  "data_overview_sha256": "28e1883ca1d635b9b9d9e80786fdc61532f642a7c6e5d47b4c0420a9f2905e80",
+  "plan": "Multiplicative ETS forecast for weekly NY influenza admissions.\n\nMechanism:\n  - If gap_days <= 28 (short-lag branch):\n    a. If n >= 104 (at least 2 full 52-week seasons): fit statsmodels ETS with\n       trend='add', seasonal='mul', seasonal_periods=52, damped_trend=True,\n       initialization_method='mle'. A +1.0 offset is added to all observations\n       to ensure strict positivity (required for multiplicative seasonality).\n       Forecast steps = max(1, round(gap_days/7)). The offset is subtracted\n       from the forecast.\n    b. If n < 104 or ETS fails (exception or non-convergence or non-finite\n       forecast): fall back to parent's mechanism (seasonal ratio + 6-point\n       linear trend, 50/50 blend).\n    c. Clamp: prediction = max(0, forecast).\n  - If gap_days > 28 (long-lag branch): seasonal naive (value closest to\n    target_end_date - 364 days).\n  - Final clamp: max(0, prediction). Non-finite values fall back to last_val.\n\nDeviation from plan: Added a +1.0 offset to all observations before fitting ETS\nto handle zero values. Multiplicative seasonality in statsmodels ETS can produce\nnon-finite results or fail to converge when observations contain zeros (as seen\nin the control input with a 0 on 2024-10-12). The offset is subtracted from the\nforecast before clamping. This is a standard technique for ETS with multiplicative\nseasonality when zeros are present in the data.",
+  "prompt_sha256": "5569abb520e9db87f44bacd077ba474f2ec3c9e910a7baaf4bca852fd9632e39",
+  "response_sha256": "2198fc4fc92a1b7697fe8649a255cf3c1019148002fd7d916a2116f9cbaece83",
+  "code_sha256": "eb4ab25fc99a333f0532f41a62cb03be157fc9de330c4506d7b74a5b3d462e65",
+  "direction": {
+    "direction_id": "n010-d000",
+    "hypothesis": "A statsmodels ETS model with multiplicative seasonality (52-week period) and damped trend captures the joint level-trend-seasonal structure using all available history, reducing sensitivity to individual noisy observations compared to the parent's 6-point linear trend plus single-anchor seasonal ratio. During season onset (high variance in recent values), the smooth seasonal profile and damped trend should produce more stable 2-week-ahead forecasts.",
+    "implementation_instructions": "1. Load history.csv, sort by date. Compute gap_days = (target_end_date - last_date).days.\n2. If gap_days <= 28 (short-lag branch):\n   a. If n >= 104 (at least 2 full 52-week seasons): fit statsmodels.tsa.statespace.exponential_smoothing.ETS with trend='add', seasonal='mul', seasonal_periods=52, damped_trend=True, initialization_method='mle'. Forecast steps = round(gap_days/7). Extract the point forecast.\n   b. If n < 104 or ETS raises an exception: fall back to parent's mechanism (seasonal ratio + 6-point linear trend, 50/50 blend).\n   c. Clamp: prediction = max(0, forecast).\n3. If gap_days > 28 (long-lag branch): use parent's seasonal naive (value closest to target_end_date - 364 days).\n4. Write {'prediction': prediction} to ./working/prediction.json.\n\nFallback details: If ETS convergence fails (check result.converged or catch exception), use the parent's short-lag formula. If fewer than 3 observations, use last_val directly. Ensure all values are finite; if NaN/Inf, fall back to last_val.",
+    "rationale": "In the short_lag case, the last 6 values are 7, 0, 5, 7, 15, 55 showing high variance typical of season onset. The parent's linear trend on these 6 points is noisy, and the seasonal ratio uses only one anchor (2023-11-25=178). ETS uses all 111 rows to estimate a smooth 52-week seasonal profile and a damped trend, which should better reflect the expected seasonal peak level.",
+    "title": "Multiplicative ETS for short-lag",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2024-11-02",
+        "2023-11-25"
+      ],
+      "expected": "Enters short-lag branch (gap=14<=28, n=111>=104 so ETS is used). Prediction is finite, nonnegative, and exceeds 55 (last observed value) because the damped trend is upward and the multiplicative seasonal component for late November is at its annual peak."
+    }
+  },
+  "direction_sha256": "77ebb8a1720ebb7dc410cee62745a92b197d0aa9e26dfb1a739c4e394a92c300",
+  "planning_parent_id": "n010",
+  "planning_sha256": "3557c7e7289a2fdb420ca079b39105ad7f909c1147d5f4e0230c9358995870d9"
+}

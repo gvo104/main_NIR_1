@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 19.651520999999775,
+  "input_tokens": 2742,
+  "output_tokens": 2514,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n027",
+  "data_overview_sha256": "28e1883ca1d635b9b9d9e80786fdc61532f642a7c6e5d47b4c0420a9f2905e80",
+  "plan": "Damped trend for short-lag, seasonal 3-week window average for long-lag\nforecasting of weekly NY influenza admissions.\n\nMechanism:\n  - If the gap between the last observed date and target_end_date is <= 28 days\n    (short-lag branch):\n      a. If at least 2 observations exist:\n         prediction = last_val + 0.5 * (last_val - prev_val)\n         where prev_val is the second-to-last admissions value.\n      b. If only 1 observation exists:\n         prediction = last_val (persistence fallback).\n  - If the gap > 28 days (long-lag branch):\n      a. Compute anchor = target_end_date - 364 days.\n      b. Find the observation in history whose date is closest to anchor - 7 days.\n      c. Find the observation in history whose date is closest to anchor.\n      d. Find the observation in history whose date is closest to anchor + 7 days.\n      e. prediction = mean of the 3 collected values.\n      f. Fallback if no observations found: prediction = last_val.\n  - Clamp prediction to max(0, prediction).\n\nRationale:\n  In short-lag origins (14-day gap), the flu season is often in a dynamic phase\n  (rising onset or falling recovery). Pure persistence ignores recent momentum.\n  A damped trend prediction = last_val + 0.5*(last_val - prev_val) captures half\n  the recent weekly change, reducing error when the season is trending consistently,\n  while the 0.5 damping limits over-extrapolation at peaks or troughs.\n\n  In long-lag origins, the seasonal 3-week window average around the same time\n  last year provides the dominant signal.\n\nControl check (sample n012):\n  - target_end_date = 2024-11-23, last_date = 2024-11-09, gap = 14 days <= 28\n  - last_val = 55, prev_val = 15\n  - prediction = 55 + 0.5 * (55 - 15) = 55 + 20 = 75.0",
+  "prompt_sha256": "cb67a7f250c8272d96021e78fdd96e8255ddcf69b9aaf124e199651e42b71ed0",
+  "response_sha256": "6c4c5e3734b4c5b537b62991585661779a97c12f0db3481d8ef11b07429a37d0",
+  "code_sha256": "5f2dd97ceb7dbf2081077b010a596aaf7cf638929dab641de9ec2fc25699d675",
+  "direction": {
+    "direction_id": "n012-d001",
+    "hypothesis": "In short-lag origins (14-day gap), the flu season is often in a dynamic phase (rising onset or falling recovery). Pure persistence ignores the recent momentum. A damped trend prediction = last_val + 0.5*(last_val - prev_val) captures half the recent weekly change, reducing error when the season is trending consistently, while the 0.5 damping limits over-extrapolation at peaks or troughs.",
+    "implementation_instructions": "Read task.json for target_end_date and history.csv. Compute last_date and last_val. If gap_days <= 28 (short-lag branch): if at least 2 observations exist, let prev_val be the second-to-last admissions value; prediction = last_val + 0.5 * (last_val - prev_val). If only 1 observation exists, prediction = last_val (persistence fallback). If gap_days > 28 (long-lag branch): use the single observation closest to target_end_date - 364 days (same as Direction 1). Clamp prediction to max(0, prediction). Write to ./working/prediction.json.",
+    "rationale": "In the short_lag fixed input, recent values show a clear upward trend (7, 0, 5, 7, 15, 55) indicating season onset. Persistence (55) ignores the strong momentum. A damped trend (55 + 0.5*40 = 75) better reflects the expected level 2 weeks later during a rising phase, while the damping prevents overshoot if the trend reverses.",
+    "title": "Damped trend for short-lag",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2024-11-02"
+      ],
+      "expected": "prediction equals 75.0 (last_val=55 on 2024-11-09, prev_val=15 on 2024-11-02, so 55 + 0.5*(55-15) = 75)"
+    }
+  },
+  "direction_sha256": "addc530a2faac9872df4dcdefa9e9284514f8299a58da7626deb4ff0dee53990",
+  "planning_parent_id": "n012",
+  "planning_sha256": "65c13cabf3b6450085fc9cdde2cd33ca519a08f3603838493e595ab1d1a46a9a"
+}

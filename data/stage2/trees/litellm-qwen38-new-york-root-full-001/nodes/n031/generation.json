@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 39.32998991599743,
+  "input_tokens": 2960,
+  "output_tokens": 4731,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n031",
+  "data_overview_sha256": "28e1883ca1d635b9b9d9e80786fdc61532f642a7c6e5d47b4c0420a9f2905e80",
+  "plan": "Holt's double exponential smoothing for short-lag forecasting of weekly\nNew York influenza hospital admissions.\n\nMechanism:\n  1. Read history.csv and task.json. Filter to date <= issue_date.\n  2. Compute lag = (target_end_date - last_observation_date).days.\n  3. If lag <= 21 (short-lag branch):\n     - Sort history by date, extract admissions series.\n     - Initialize Holt's method: level_0 = first value,\n       trend_0 = (second - first) if len >= 2 else 0.\n     - Iterate with alpha=0.4, beta=0.2:\n       level_t = alpha*y_t + (1-alpha)*(level_{t-1} + trend_{t-1})\n       trend_t = beta*(level_t - level_{t-1}) + (1-beta)*trend_{t-1}\n     - h = lag / 7.0 (forecast horizon in weeks)\n     - Forecast = level_T + h * trend_T\n     - Clip to nonnegative.\n     - Fallback: if history has fewer than 3 rows, use seasonal-ratio logic.\n  4. If lag > 21 (long-lag branch):\n     - Seasonal naive: closest observation to (target_end_date - 364d)\n       within 7 days. Fallback: median of all admissions.\n  5. Clamp to nonnegative; replace non-finite with 0.\n     If history is empty: prediction = 0.\n\nApplicability: Works for all 35 rolling origins. The short-lag branch\nreplaces the parent's single-point seasonal ratio with a smoothed level\nand trend estimated over the full history via exponential decay weights,\nmaking it robust to single-week noise and adaptive to regime changes.\n\nDeviations: None. Implements planner direction n014-d001 exactly.",
+  "prompt_sha256": "c1d01a53ab5f635bd638308ec51c0117183f3d5458d9042bcb76618681638769",
+  "response_sha256": "980fb00671bbf18674e5e2e4ca2be33d115615acc76939eb2adcc0d16cda0ba7",
+  "code_sha256": "b23927f27453dbebd89d9f1b6d2bedba4ded407f81e830d38536504f64695e4f",
+  "direction": {
+    "direction_id": "n014-d001",
+    "hypothesis": "The parent anchors on a single last observation and two prior-year points. Holt's double exponential smoothing adaptively tracks level and trend across all available history using exponential decay weights, providing a fundamentally different mechanism that is robust to single-week noise and naturally adapts to regime changes in the seasonal cycle.",
+    "implementation_instructions": "1. Read history.csv and task.json. Filter to date <= issue_date. 2. Compute lag = (target_end_date - last_date).days. 3. If lag <= 21 (short-lag branch): a) Sort history by date. Extract the admissions series. b) Initialize Holt's method: level_0 = first value, trend_0 = 0 (or (second - first) if len >= 2). c) Use fixed parameters alpha=0.4, beta=0.2 (chosen for weekly flu data; no grid search needed for determinism). Iterate through all rows: level_t = alpha*y_t + (1-alpha)*(level_{t-1} + trend_{t-1}); trend_t = beta*(level_t - level_{t-1}) + (1-beta)*trend_{t-1}. d) h = (target_end_date - last_date).days / 7.0 (forecast horizon in weeks, = 2.0 for 14-day lag). Forecast = level_T + h * trend_T. e) If forecast < 0, clip to 0. f) Fallback: if history has fewer than 3 rows, use the parent's seasonal-ratio logic. 4. If lag > 21 (long-lag branch): use the parent's seasonal naive (closest obs to target_end_date - 364d within 7d; fallback median). 5. Clamp to nonnegative, replace non-finite with 0. Fallback: if history is empty, prediction = 0.",
+    "rationale": "In the short_lag fixed input, the last 6 weeks (7, 0, 5, 7, 15, 55) show a sharp recent acceleration. A ratio-based method treats the last value as a point estimate, while Holt's method uses all history with recency weighting, producing a smoothed level and trend that are less sensitive to any single week's noise. The 111 rows of history provide ample data for stable parameter estimation.",
+    "title": "Short-lag Holt linear exponential smoothing",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2024-11-02",
+        "2024-10-26"
+      ],
+      "expected": "Short-lag branch taken (lag=14). After processing all 111 rows with alpha=0.4, beta=0.2, the final level is positive and the final trend is positive (recent values 7→15→55 drive trend upward). Forecast = level + 2*trend is positive and finite, and differs from the parent's ratio-based prediction of ≈111."
+    }
+  },
+  "direction_sha256": "23b8b1b1c39122ce25782063ef835f46fb96b69e461f2e95130a0169a4f7191c",
+  "planning_parent_id": "n014",
+  "planning_sha256": "4088b4a8d32bd24ccd585371a1b42f045d6433435eed877b3069bdfaa4e25018"
+}

@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 39.159063907995005,
+  "input_tokens": 2583,
+  "output_tokens": 5122,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n059",
+  "data_overview_sha256": "28e1883ca1d635b9b9d9e80786fdc61532f642a7c6e5d47b4c0420a9f2905e80",
+  "plan": "Long-lag seasonal target with missing-value guard.\n\nMechanism:\n  - Read task.json for target_end_date and issue_date; read history.csv.\n  - Filter history to date <= issue_date, sort by date.\n  - If empty or last admissions nonfinite, write 0.\n  - Let last_date, last_val = final row.\n  - gap = (target_end_date - last_date).days\n  - If gap <= 28: prediction = last_val (short-lag persistence).\n  - If gap > 28 (long-lag branch):\n      t_ly = target_end_date - 364 days\n      Find the closest history row to t_ly (tie broken by earlier date via sorted idxmin).\n      If no row exists or the closest row is more than 28 days from t_ly:\n          prediction = last_val\n      Else:\n          seasonal_val = that row's admissions\n          If seasonal_val is finite and > 0: prediction = seasonal_val\n          Else: prediction = last_val\n  - Clamp to max(0.0, prediction) and write prediction.json.\n\nDeviation from parent (n028):\n  The parent used the geometric mean sqrt(seasonal_val * last_val) in the long-lag\n  branch. This direction replaces it with the seasonal value directly, based on the\n  hypothesis that when the last observation is 5-6 months stale, the last-year\n  same-calendar-week value is a more accurate level estimate than blending with\n  the stale value. Ancestor n001 (persistence + seasonal-naive fallback) scored\n  349.74 vs parent's 356.90, supporting direct seasonal use over geometric blend.\n\nControl check (sample n059):\n  - target_end_date = 2024-11-16, last_date = 2024-04-27, last_val = 163\n  - gap = 203 days > 28 → long branch\n  - t_ly = 2024-11-16 - 364d = 2023-11-18\n  - Closest history row to 2023-11-18 is 2023-11-18 (0 days away), value = 123\n  - 123 is finite and > 0 → prediction = 123.0",
+  "prompt_sha256": "9b67a12b96c11e2b66a433eb07125a10a54d2f24faba725161fa529363af64cc",
+  "response_sha256": "7c021322ffa24f831f14c70b2d1a022011847ac2ef9211cfdfb94555b67c0779",
+  "code_sha256": "f92b4129d58237d64e2c143fddc18822b72fe4461d1a99287ee971cd9166061f",
+  "direction": {
+    "direction_id": "n028-d001",
+    "hypothesis": "For gap > 28 days, using the last-year same-calendar value directly should reduce repeated stale-level predictions and reduce MAE relative to the parent's geometric mean, especially for the 7 long-lag origins where the latest observation is 5-6 months old.",
+    "implementation_instructions": "Read task.json for target_end_date and issue_date and history.csv. Filter history to date <= issue_date, sort by date, and if empty or the last admissions value is nonfinite write 0. Let last_date and last_val be the final row. gap = target_end_date - last_date. If gap <= 28 days, keep the parent short branch pred = last_val. If gap > 28 days: t_ly = target_end_date - 364 days. Select the closest history row to t_ly, with tie broken by earlier date. If no row exists or the closest row is more than 28 days from t_ly, fall back to pred = last_val. Let seasonal_val be that row's admissions. If seasonal_val is finite and > 0, set pred = seasonal_val; otherwise set pred = last_val. Clamp to a finite value >= 0 and write prediction.",
+    "rationale": "Ancestor n001 with persistence plus seasonal-naive fallback scored 349.74, better than n005/n028 at 356.90, indicating the long-lag geometric blend is not helping; long_lag shows a stale last value 163 on 2024-04-27 and a last-year target candidate 123 on 2023-11-18.",
+    "title": "Long-lag seasonal target with missing-value guard",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2023-11-18"
+      ],
+      "expected": "gap 203 > 28, long branch; closest to 2023-11-16 is 2023-11-18 with value 123, so prediction=123.0 rather than the parent's sqrt(123*163)."
+    }
+  },
+  "direction_sha256": "01ce01f211193d323c726461b7b9b6ef92003ee71b37f5d96b08c5c65b962058",
+  "planning_parent_id": "n028",
+  "planning_sha256": "f643044ece03b773a3eb1529349800cef5cdd8894de883d21d9e8901ea50edca"
+}

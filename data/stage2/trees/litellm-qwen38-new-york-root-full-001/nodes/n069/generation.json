@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 11.964820994006004,
+  "input_tokens": 3061,
+  "output_tokens": 1734,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n069",
+  "data_overview_sha256": "28e1883ca1d635b9b9d9e80786fdc61532f642a7c6e5d47b4c0420a9f2905e80",
+  "plan": "Additive seasonal adjustment for short lags.\n\nMechanism:\n  1. Read task.json and history.csv; filter to date <= issue_date.\n  2. Compute lag = (target_end_date - last_observation_date).days.\n  3. If lag <= 21:\n     a. Find p_target = observation closest to (target_end_date - 364 days) within 7-day window.\n     b. Find p_last = observation closest to (last_date - 364 days) within 7-day window.\n     c. If both found: prediction = last + 0.8 * (p_target - p_last).\n     d. If p_target not found: prediction = last (persistence fallback).\n     e. If p_last not found: prediction = last (persistence fallback).\n  4. If lag > 21: prediction = p_target (plain seasonal naive).\n     If p_target not found: fallback to median of all admissions.\n  5. Clamp to nonnegative; replace nonfinite with 0.\n\nRationale:\n  The multiplicative ratio last/p_last is unstable when p_last is small (common in\n  off-peak or early-season weeks), producing predictions that hit the clip bound and\n  diverge from truth. The additive adjustment last + alpha*(p_target - p_last) avoids\n  division by p_last entirely, giving bounded predictions that track the observed level.\n  Alpha=0.8 damps the seasonal shift to avoid over-correction when the prior-year\n  shape differs from the current season.\n\nControl trace:\n  target_end_date=2024-11-23, last_date=2024-11-09, lag=14 <= 21.\n  p_target: closest to 2023-11-25 -> found with value 178.\n  p_last: closest to 2023-11-11 -> found with value 88.\n  prediction = 55 + 0.8 * (178 - 88) = 55 + 72.0 = 127.0.\n\nDeviations: None. Implements the planner direction exactly as specified.",
+  "prompt_sha256": "3a13557540432a8457f3fe780c6bd2f54061da67d6cd841087249bebfe04d837",
+  "response_sha256": "1217f0b9a17544a7d4da0b53bce7d9a6bab5cbb7be6c2d88edecd271fd2811b7",
+  "code_sha256": "e8e40ed11b840d5a7abc3925fa74cf0ce81adcd05639aaa6ae1ea83c59348a8c",
+  "direction": {
+    "direction_id": "n033-d001",
+    "hypothesis": "The multiplicative ratio last/p_last is unstable when p_last is small (common in off-peak or early-season weeks), producing predictions that hit the clip bound and diverge from truth. An additive adjustment last + alpha*(p_target - p_last) avoids division by p_last entirely, giving bounded predictions that track the observed level. Expected benefit on short-lag origins where p_last < 30.",
+    "implementation_instructions": "1. Read task.json and history.csv; filter to date <= issue_date.\n2. Compute lag = (target_end_date - last_date).days.\n3. If lag <= 21:\n   a. Find p_target: observation closest to (target_end_date - 364d) within 7 days.\n   b. Find p_last: observation closest to (last_date - 364d) within 7 days.\n   c. If both found: prediction = last + 0.8 * (p_target - p_last).\n   d. If p_target not found: prediction = last (persistence).\n   e. If p_last not found: prediction = last (persistence).\n4. If lag > 21: plain seasonal naive (p_target if found, else median of all admissions).\n5. Clamp to nonnegative; replace nonfinite with 0.\nFallback: if history is empty, prediction = 0. The additive form naturally handles small p_last (no division). Alpha=0.8 damps the seasonal shift to avoid over-correction when the prior-year shape differs from the current season.",
+    "rationale": "In the parent's control trace p_last=88 gives a reasonable ratio of 0.625. But when p_last is 5-20 (typical in shoulder weeks), the ratio hits the 10x clip and prediction = 10*p_target, which can be orders of magnitude too high. The additive form has no such singularity.",
+    "title": "Additive seasonal adjustment for short lags",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2023-11-11",
+        "2023-11-25"
+      ],
+      "expected": "prediction = 55 + 0.8*(178 - 88) = 55 + 72.0 = 127.0"
+    }
+  },
+  "direction_sha256": "b6a8d73c6bcecc4ca23d75c62c0a80c14a8385e5005c853a0df104be9eecb0f3",
+  "planning_parent_id": "n033",
+  "planning_sha256": "7b859d8b52a3ebf8095f354123326a48aec93573efc460d0b31c75647238026b"
+}

@@ -1,0 +1,62 @@
+{
+  "parent_id": "n035",
+  "context_sha256": "b7b8b736ebdc7634cd6cb52d8881c614571fc64eba82e1a6c74ea8e1d377ead0",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n035-d000",
+      "hypothesis": "The parent's single-point ratio (last_value / prior_year_at_last_obs) is noisy because it depends on one week's value in both numerator and denominator. A recency-weighted average of ratios computed over the last 8-12 weeks where both current and prior-year values exist provides a more stable intensity estimate, reducing MAE on the 28 short-lag origins where this branch is active.",
+      "implementation_instructions": "1. Load history and task.json as in the parent. 2. For the short-lag branch (days_to_target <= 84): a) For each history row in the last 84 days, compute its prior-year date (row_date - 364 days). b) Find the nearest history row to that prior-year date within 7 days. If found and prior_year_value > 0, compute ratio_i = current_value / prior_year_value. c) Collect all valid ratios with their dates. d) If fewer than 3 valid ratios, fall back to the parent's single-point ratio. e) Apply exponential decay weighting: weight_i = exp(-ln(2) * age_weeks_i / 4) where age_weeks_i is the age in weeks from the most recent valid ratio. f) Compute weighted_avg_ratio = sum(w_i * ratio_i) / sum(w_i). g) Clip weighted_avg_ratio to [0.1, 10.0]. h) Find target_prior = nearest history value within 7 days of (target_end_date - 364). If not found, use last_value as prediction. i) prediction = weighted_avg_ratio * target_prior. 3. For the stale branch (days_to_target > 84), keep the parent's window-averaged logic unchanged. 4. Clamp prediction to nonnegative finite. Write to ./working/prediction.json.",
+      "rationale": "In the short_lag case, recent values are 7, 0, 5, 7, 15, 55 across the last 6 weeks. The single-point ratio uses only the last value (55) divided by its prior-year counterpart. Earlier weeks (e.g., 7, 5) provide additional ratio estimates that, when combined with recency weighting, reduce variance without sacrificing responsiveness to the current season's trajectory.",
+      "title": "Recency-weighted multi-point ratio for short-lag branch",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-10-26",
+          "2024-11-02",
+          "2024-11-09"
+        ],
+        "expected": "Prediction is finite, nonnegative, and equals weighted_avg_ratio × target_prior where weighted_avg_ratio is a convex combination of individual point ratios computed from rows on or after 2024-10-26, hence bounded between min(ratios)×target_prior and max(ratios)×target_prior."
+      }
+    },
+    {
+      "direction_id": "n035-d001",
+      "hypothesis": "For the 7 long-lag origins, the parent's ±14-day window average around the prior-year target date ignores the overall intensity relationship between the completed current season and the prior season. The ratio of the current season's peak to the prior season's peak captures a shared intensity factor (viral strain, population immunity) that should also apply to the upcoming season's start. Scaling the prior-year target value by this peak ratio should reduce MAE on long-lag origins compared to the parent's window average (n035 MAE 336.22 vs n016's single-point 334.04).",
+      "implementation_instructions": "1. Load history and task.json. 2. For the stale branch (days_to_target > 84): a) Identify the current season: find the most recent local minimum (trough) in the last 40 weeks of history; the current season is all rows after that trough. b) Identify the prior season: find the trough approximately 52 weeks before the current season's start; the prior season is rows between that prior trough and the current season's trough. c) Compute current_peak = max admissions in the current season. d) Compute prior_peak = max admissions in the prior season. e) If prior_peak > 0: peak_ratio = current_peak / prior_peak, clipped to [0.3, 3.0]. f) Find target_prior = nearest history value within 7 days of (target_end_date - 364). If not found within 7 days, widen to 14 days. If still not found, use the window mean (parent fallback). g) prediction = peak_ratio * target_prior. h) Fallback: if seasons cannot be identified (fewer than 4 weeks in either season) or prior_peak == 0, use the parent's window_mean logic as fallback. 3. For the short-lag branch (days_to_target <= 84), keep the parent's ratio logic unchanged. 4. Clamp prediction to nonnegative finite. Write to ./working/prediction.json.",
+      "rationale": "In the long_lag case, the current season peaked around 411 (2024-04-06) while the prior year's same-period value was 37 (2023-04-29), indicating the current season was substantially stronger. The prior-year target value is 123 (2023-11-18). If the next season inherits a similar intensity ratio, the true value should be well above 123, which the parent's window average (around 123) would understate.",
+      "title": "Season-peak-ratio calibration for stale branch",
+      "check": {
+        "case_id": "long_lag",
+        "observation_dates": [
+          "2024-04-06",
+          "2024-04-13",
+          "2024-04-20"
+        ],
+        "expected": "Prediction equals peak_ratio × 123 (prior-year value at 2023-11-18), where peak_ratio = current_season_peak / prior_season_peak clipped to [0.3, 3.0]. Since current season peak (≥411) far exceeds the prior season's April value (37), peak_ratio > 1 and prediction > 123."
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "b7b8b736ebdc7634cd6cb52d8881c614571fc64eba82e1a6c74ea8e1d377ead0",
+      "response_sha256": "410c55265b8c6bc2413a5f7e01ffed04145be88e969624f7f81773d83511e816",
+      "result_sha256": "3c148eb54ab5b0408b8587dff5a96e0dbaae00781e629c2e3a038c50d998495e"
+    }
+  ]
+}

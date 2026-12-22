@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 36.29015743999844,
+  "input_tokens": 2810,
+  "output_tokens": 4556,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n025",
+  "data_overview_sha256": "28e1883ca1d635b9b9d9e80786fdc61532f642a7c6e5d47b4c0420a9f2905e80",
+  "plan": "Phase-ratio adjustment for long lag in weekly NY influenza admissions forecasting.\n\nMechanism:\n  - If the gap between the last observed date and target_end_date is <= 28 days (short-lag branch):\n    1. Compute target_last_year = target_end_date - 364 days.\n    2. Find the observation closest to target_last_year; call its value seasonal_val.\n    3. Compute last_obs_last_year = last_date - 364 days.\n    4. Find the observation closest to last_obs_last_year; call its value recent_last_year.\n    5. If recent_last_year > 0: seasonal_ratio_pred = seasonal_val * (last_val / recent_last_year).\n       Else: seasonal_ratio_pred = last_val (persistence fallback).\n    6. persistence = last_val.\n    7. prediction = sqrt(max(seasonal_ratio_pred, 0) * max(persistence, 1)).\n    8. Clamp to max(0, prediction).\n  - If gap > 28 days (long-lag branch):\n    1. target_last_year = target_end_date - 364 days.\n    2. seasonal_naive = admissions closest to target_last_year; if missing, seasonal_naive = last_val.\n    3. current_phase = last_val.\n    4. phase_last_date = last_date - 364 days.\n    5. phase_last_year = admissions closest to phase_last_date; if missing, phase_last_year = last_val.\n    6. If phase_last_year > 0: raw_ratio = current_phase / phase_last_year, else raw_ratio = 1.\n    7. clip_ratio = clip(raw_ratio, 0.25, 4.0); phase_ratio = sqrt(clip_ratio).\n    8. ratio_forecast = seasonal_naive * phase_ratio.\n    9. prediction = sqrt(max(seasonal_naive, 0) * max(ratio_forecast, 0)).\n    10. If nonfinite, fall back to seasonal_naive, then last_val, then 0.\n\nApplicability:\n  - Short gaps (<= 28 days): Geometric mean of seasonal-ratio and persistence hedges between\n    the seasonal trajectory shape and the most recent level.\n  - Long gaps (> 28 days): The last observation is from a different seasonal phase. Instead of\n    pure seasonal naive (which ignores current season intensity), we scale the last-year target\n    by a sqrt-shrunk, clipped ratio of current phase to last-year phase, then geometrically blend\n    with seasonal naive. This captures cases where the current season is much stronger or weaker\n    than last year at a comparable phase.\n\nDeviation from plan: None. The implementation follows the direction exactly.",
+  "prompt_sha256": "9fc6fef7c5dbb73c66962c34acc98b2eeafa9f47e194b1fa0f1af05293fca492",
+  "response_sha256": "65516c908caf9de19be910ec55bcd236e14bd53a3d8c698dbe3aaa57ca686a4f",
+  "code_sha256": "28016fe0c55dc636a3062eb6d3a69743549c5aeb7284085233ffe876cb9b3d0a",
+  "direction": {
+    "direction_id": "n011-d001",
+    "hypothesis": "For the 7 origins with 161-203 day gaps, pure seasonal naive discards the current season's intensity at a comparable phase. Scaling last-year target by a sqrt-shrunk, clipped ratio of current phase to last-year phase, then geometrically blending with seasonal naive, should reduce MAE when the current season is much stronger or weaker than last year.",
+    "implementation_instructions": "Read ./input/task.json and ./input/history.csv; parse dates and keep date <= issue_date. If history is empty, write 0. Let last_date and last_val be final row. If (target_end_date-last_date).days > 28: target_last_year=target_end_date-364d; seasonal_naive=admissions closest to target_last_year; if missing, seasonal_naive=last_val. current_phase=last_val. phase_last_date=last_date-364d; phase_last_year=admissions closest to phase_last_date. If phase_last_year>0, raw_ratio=current_phase/phase_last_year, else raw_ratio=1. clip_ratio=clip(raw_ratio,0.25,4.0); phase_ratio=sqrt(clip_ratio). ratio_forecast=seasonal_naive*phase_ratio. prediction=sqrt(max(seasonal_naive,0)*max(ratio_forecast,0)). If nonfinite, fall back to seasonal_naive, then last_val, then 0. For gap <=28, keep parent short-lag branch. Ensure finite nonnegative output.",
+    "rationale": "long_lag shows 2024-04-27=163 while same phase last year 2023-04-29=37, but target last-year 2023-11-18=123; the parent long-lag branch would use only 123 and ignore the 163/37 phase mismatch.",
+    "title": "Phase-ratio adjustment for long lag",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2023-04-29",
+        "2023-11-18"
+      ],
+      "expected": "Long-lag branch; seasonal_naive=123, current_phase=163, phase_last_year=37; raw ratio 163/37 clips to 4, sqrt shrink gives phase_ratio=2, so prediction=sqrt(123*246)=123*sqrt(2) approx 173.9."
+    }
+  },
+  "direction_sha256": "8a149363c41c6aa51d2ededd07d0293efc34e04a6367a33938edfba9757d8404",
+  "planning_parent_id": "n011",
+  "planning_sha256": "c705ec33b4a56042daa4cafa64f3f0c4a5bac7fd57dc49747b1a12a9a7881756"
+}

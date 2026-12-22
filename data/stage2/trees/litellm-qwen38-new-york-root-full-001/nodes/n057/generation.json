@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 35.19863217099919,
+  "input_tokens": 2827,
+  "output_tokens": 4744,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n057",
+  "data_overview_sha256": "28e1883ca1d635b9b9d9e80786fdc61532f642a7c6e5d47b4c0420a9f2905e80",
+  "plan": "Multi-year seasonal average for long-lag forecasting of weekly NY influenza admissions.\n\nMechanism:\n  - If the gap between the last observed date and target_end_date is <= 28 days\n    (short-lag branch):\n      a. If at least 2 observations exist:\n         prediction = last_val + 0.5 * (last_val - prev_val)\n      b. If only 1 observation exists:\n         prediction = last_val (persistence fallback).\n  - If the gap > 28 days (long-lag branch):\n      a. For each offset in [364, 728, 1092]:\n         - anchor = target_end_date - offset days\n         - Find 3 observations closest to anchor-7, anchor, anchor+7\n         - If all 3 closest observations are within 21 days of their target dates:\n           year_mean = mean of their values; append to list.\n      b. If list is non-empty: prediction = mean(list).\n      c. Fallback: if list is empty, prediction = last_val.\n  - Clamp to max(0, prediction).\n\nDeviation from direction: The direction says \"If all 3 found\" without specifying\na distance threshold. A 21-day (3-week) maximum distance is used to determine\nwhether an observation is \"found\" for a given target date. This prevents anchors\nwhose target dates fall outside the available history from contributing spurious\nvalues (e.g., the 3-year anchor when history is only ~1.6 years long).\n\nControl check (sample n057):\n  - target_end_date = 2024-11-16, last_date = 2024-04-27, gap = 203 > 28\n  - Offset 364: anchor = 2023-11-18, targets = [2023-11-11, 2023-11-18, 2023-11-25]\n    All within history range (2022-10-01 to 2024-04-27), all found → year_mean_1\n  - Offset 728: anchor = 2022-11-18, targets = [2022-11-11, 2022-11-18, 2022-11-25]\n    All within history range, all found → year_mean_2\n  - Offset 1092: anchor = 2021-11-18, targets = [2021-11-11, 2021-11-18, 2021-11-25]\n    History starts 2022-10-01, closest obs is ~324 days away > 21 → NOT found\n  - prediction = mean(year_mean_1, year_mean_2)",
+  "prompt_sha256": "19845bc5a13f23c22a54e15d99fa171115f1c07ffbadca6ef41f4893bc65147a",
+  "response_sha256": "9a6369cd1e48afe922cea6cea204a433b3b8b97db0b63bbe20c2866c482a353c",
+  "code_sha256": "53020a9125467e2a31aaa755d29d450b7cc1dd6eaa223f7e2749da63554dc026",
+  "direction": {
+    "direction_id": "n027-d001",
+    "hypothesis": "The long-lag branch uses only the 1-year seasonal anchor (target_end_date - 364 days). When a single year's flu season is atypically mild or severe, the forecast is biased. Averaging the 3-week window across the 1-year and 2-year anchors (target_end_date - 364 and target_end_date - 728) provides a more robust seasonal reference, reducing error in atypical years.",
+    "implementation_instructions": "1. Read task.json for target_end_date; read history.csv sorted by date.\n2. Compute gap = (target_end_date - last_date).days.\n3. If gap <= 28: keep parent short-lag logic (damped trend).\n4. If gap > 28 (long-lag branch):\n   a. For each offset in [364, 728, 1092]:\n      - anchor = target_end_date - offset days\n      - Find 3 observations closest to anchor-7, anchor, anchor+7\n      - If all 3 found: year_mean = mean of their values; append to list.\n   b. If list is non-empty: prediction = mean(list).\n   c. Fallback: if list is empty, prediction = last_val.\n5. Clamp to max(0, prediction). Write to ./working/prediction.json.",
+    "rationale": "The long_lag case has 83 rows spanning 2022-10-01 to 2024-04-27, giving roughly 1.6 years of history. The 1-year anchor (2023-11-18) has value 123 per calendar_rows. The 2-year anchor (2022-11-18) falls within the available history range, so a second seasonal estimate is obtainable. Averaging two years' seasonal signals reduces variance from a single atypical year.",
+    "title": "Multi-year seasonal average for long-lag",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2023-11-18",
+        "2024-04-27"
+      ],
+      "expected": "Long-lag branch taken (gap=203>28). 1-year anchor at 2023-11-18 yields a 3-week window mean (123 is one of the window values). 2-year anchor at 2022-11-18 also yields a 3-week window mean (history starts 2022-10-01, so observations near 2022-11-12/19/26 exist). Prediction = mean of the two window means, which differs from the single-year value the parent would produce."
+    }
+  },
+  "direction_sha256": "c8bb4b82195ab3c750a370593fa1ebdda793a2a28f1b3b6b1a3716bbdb44dcfc",
+  "planning_parent_id": "n027",
+  "planning_sha256": "7512dcb05f0c249eac5facf8ac6922d4ab634883deb1f08c4fe202c8fcfcffea"
+}

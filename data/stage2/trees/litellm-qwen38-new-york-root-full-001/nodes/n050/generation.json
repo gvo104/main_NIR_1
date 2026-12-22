@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 43.54814949399588,
+  "input_tokens": 3395,
+  "output_tokens": 5902,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n050",
+  "data_overview_sha256": "28e1883ca1d635b9b9d9e80786fdc61532f642a7c6e5d47b4c0420a9f2905e80",
+  "plan": "Recency-weighted multi-week seasonal ratio for short-lag influenza forecasting.\n\nMechanism:\n  - If gap between last observed date and target_end_date <= 28 days (short-lag branch):\n    1. anchor = admissions value closest to target_end_date - 364 days\n    2. For each of the last up to 8 rows (d_i, y_i):\n       a. Find closest history date to d_i - 364 days; get y_ly\n       b. If y_ly > 0: r_i = y_i / y_ly, clipped to [0.25, 4.0]\n       c. age_weeks = (last_date - d_i).days / 7\n       d. w_i = exp(-age_weeks / 2.0) * min(y_ly, 100.0) / 100.0\n    3. If valid ratios exist and fewer than 3, add prior ratio 1.0 with weight 0.25\n    4. Weighted median: sort by ratio, accumulate weights, select first ratio\n       where cumulative weight >= 0.5 * total weight\n    5. If no valid ratio, ratio = 1.0\n    6. seasonal_pred = anchor * ratio (or last_val if anchor <= 0)\n    7. prediction = sqrt(max(seasonal_pred, 0) * max(last_val, 1))\n  - If gap > 28 days (long-lag branch): seasonal naive (value closest to\n    target_end_date - 364 days).\n\nApplicability:\n  - Short gaps (<= 28 days): Uses a pool of up to 8 week-over-year ratios with\n    recency and denominator weights. The recency weight (half-life ~2 weeks)\n    ensures recent ratios dominate, while the denominator weight (min(y_ly,100)/100)\n    gives more influence to ratios computed from larger last-year counts (more\n    reliable). The 1.0 prior is only added when fewer than 3 valid ratios exist,\n    preventing over-shrinkage when the current season has a clear trend.\n  - Long gaps (> 28 days): Falls back to seasonal naive.\n\nDeviation from parent: Replaces the fixed [last_ratio, 1.0, prev_ratio] median\nwith a weighted median of up to 8 ratios, where the 1.0 prior is conditional\n(fewer than 3 valid ratios) rather than always present. This retains the current\nseason's scale better when last-year denominators are moderate or small.",
+  "prompt_sha256": "cde2c46ac72ffa1c1bb8a624fc82eda7a9f7a85d7a3dfd8ac6f63ae5f1516ce2",
+  "response_sha256": "945c1e8917f5317fba993f76e96bb3fa764ca766e55cd6d99ada52ca717db0b3",
+  "code_sha256": "137f0d98fc62a850fe039c88c053bd6bbdf0c6227acbb51675d2f8b5f8b8a10a",
+  "direction": {
+    "direction_id": "n024-d000",
+    "hypothesis": "For gap <=28, a recency- and denominator-weighted median of all current-season week-over-year ratios should retain the current season's scale better than the parent's [last_ratio,1,prev_ratio] median, reducing over-shrinkage and lowering MAE on the 28 short-lag origins when last-year denominators are moderate or small.",
+    "implementation_instructions": "Required inputs: ./input/task.json and ./input/history.csv. Sort history by date; use only released rows; if empty, write 0. Compute last_date, last_val, gap_days=(target_end_date-last_date).days. If gap_days<=28: anchor = admissions value closest to target_end_date-364 days. For each of the last up to 8 rows (d_i,y_i), find the closest history date to d_i-364 days; if that last-year value y_ly>0, compute r_i=y_i/y_ly and age_weeks=(last_date-d_i).days/7; set weight w_i=exp(-age_weeks/2.0)*min(y_ly,100.0)/100.0 and clip r_i to [0.25,4.0]. If valid ratios exist and fewer than 3, add prior ratio 1.0 with weight 0.25. Use weighted median: sort by ratio, cumulative weight, select first ratio with cumulative >=0.5*total weight. If no valid ratio, ratio=1.0. seasonal_pred=anchor*ratio; if anchor missing or <=0, seasonal_pred=last_val. prediction=sqrt(max(seasonal_pred,0)*max(last_val,1)). If gap_days>28, keep the parent long-lag value closest to target_end_date-364. Force finite nonnegative and write.",
+    "rationale": "The fixed short_lag case has gap 14 and a clear current ratio 55/88=0.625 from 2024-11-09 to 2023-11-11, while the seasonal anchor is 178 on 2023-11-25; the parent's forced 1.0 prior can push the ratio toward 1 even when the latest year-over-year ratio is stable.",
+    "title": "Recency-weighted multi-week seasonal ratio",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2023-11-11",
+        "2023-11-25"
+      ],
+      "expected": "gap 14 enters short branch; 2024-11-09 value 55 and 2023-11-11 value 88 produce ratio 0.625 in the ratio pool, and 2023-11-25 value 178 is the seasonal anchor, so prediction is sqrt(178*ratio*55) with ratio derived from that pool."
+    }
+  },
+  "direction_sha256": "2b6e47f75864317d9835266d9b92a00d2386c57a92b01ebbb619e0dec08e381d",
+  "planning_parent_id": "n024",
+  "planning_sha256": "05a181134ea8b9097e0a7539013bf0c496b8e4ef82ebad631c886bd21873fddb"
+}

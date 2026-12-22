@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 74.3984685539981,
+  "input_tokens": 3110,
+  "output_tokens": 8794,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n037",
+  "data_overview_sha256": "28e1883ca1d635b9b9d9e80786fdc61532f642a7c6e5d47b4c0420a9f2905e80",
+  "plan": "Peak-ratio seasonal scaling for stale origins with fresh-lag multi-week intensity ratio.\n\nMechanism:\n- Fresh branch (days_to_target <= 84): Uses the parent's multi-week intensity ratio method.\n  For each of the last 4 history rows, finds the prior-year counterpart and computes ratio.\n  The smoothed (median) ratio is applied to the prior-year target value.\n\n- Stale branch (days_to_target > 84): Uses peak-ratio seasonal scaling.\n  a) Current season window: last 30 weeks of history (or all if fewer).\n  b) Prior season window: the 30 weeks immediately before the current season window\n     (i.e., roughly one year earlier). If fewer than 30 rows are available before the\n     current window, uses whatever is available.\n  c) intensity_ratio = current_peak / prior_peak, clipped to [0.2, 5.0].\n  d) target_prior = nearest value within 7 days of target_end_date - 364d.\n  e) prediction = intensity_ratio * target_prior.\n  Fallbacks: if prior_peak is 0 or None, use target_prior directly.\n  If target_prior is None, use last_observed_value.\n  If current season window has fewer than 4 rows, fall back to persistence.\n\nApplicability: Requires at least 2 years of history for prior-year matching in the fresh\nbranch. The stale branch requires at least 4 rows in the current season window and a\nnon-empty prior season window for the peak ratio; otherwise falls back gracefully.\n\nDeviation: None. Implements the direction exactly as specified.",
+  "prompt_sha256": "26e8bdb177a71192089cdb8db260bcc4b74e656b6c9ec0dbec79fa4bc0cfbd66",
+  "response_sha256": "f087f61707d82bf0a642532689f5827071a53084eedddd52cbab40dc1c97910d",
+  "code_sha256": "bd474c9ee9927564cee151e9d03b8f39329e1a8280b662ee6f2c622971cda675",
+  "direction": {
+    "direction_id": "n017-d001",
+    "hypothesis": "For the 7 stale origins (161-203 day lag), the parent's fallback uses the raw prior-year target value with no intensity adjustment. Estimating the current season's peak intensity relative to the prior season's peak and scaling the prior-year target by that ratio should capture inter-year intensity shifts that persist through the season, improving forecasts for origins where the last observation is months before the target.",
+    "implementation_instructions": "1. Read task.json and history.csv as before. 2. Compute days_to_target. 3. If days_to_target <= 84: use the most-recent-ratio method (same as Direction 1 fresh branch). 4. Stale branch (days_to_target > 84): a) Identify the current season window: the last 30 weeks of history (or all history if fewer). b) Identify the prior season window: the 30 weeks immediately before the current season window (i.e., roughly one year earlier). c) current_peak = max(admissions) in current season window. d) prior_peak = max(admissions) in prior season window. e) If prior_peak > 0: intensity_ratio = current_peak / prior_peak, clipped to [0.2, 5.0]. f) target_prior = nearest value within 7 days of target_end_date - 364d. g) prediction = intensity_ratio * target_prior. 5. Fallbacks: if prior_peak is 0 or None, use target_prior directly. If target_prior is None, use last_observed_value. If current season window has fewer than 4 rows, fall back to persistence. 6. Clamp to max(0, prediction); if not finite, set to 0. Write to ./working/prediction.json.",
+    "rationale": "In the long_lag case, the current season shows values of 357-411 (Mar-Apr 2024) while the prior-year same-period value is only 37 (2023-04-29), indicating a much more intense current season. The parent's stale fallback would predict 123 (the 2023-11-18 value) with no adjustment, likely underestimating a season that peaked ~10x higher than the prior year at the same calendar point.",
+    "title": "Peak-ratio seasonal scaling for stale origins",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-06",
+        "2023-11-18",
+        "2023-04-29"
+      ],
+      "expected": "Stale branch triggered (203>84). Current peak >= 411, prior-year same-period value is 37, so intensity_ratio >> 1. Prediction = ratio * 123, which should be substantially greater than 123 (the parent's stale fallback output)."
+    }
+  },
+  "direction_sha256": "392f0b5d56ad40d54b62170cb3af3b125b49686cd0d63a21c6df11235e6d7c2c",
+  "planning_parent_id": "n017",
+  "planning_sha256": "8a2df0734913300701c23fd3ebcf41aab587db942771e6bd23f09936f7f8bfdd"
+}

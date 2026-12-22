@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 21.062210870004492,
+  "input_tokens": 3562,
+  "output_tokens": 2942,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n053",
+  "data_overview_sha256": "28e1883ca1d635b9b9d9e80786fdc61532f642a7c6e5d47b4c0420a9f2905e80",
+  "plan": "Peak-ratio season intensity for long-lag in weekly NY influenza admissions forecasting.\n\nMechanism:\n  - If gap <= 28 days (short-lag branch): Geometric mean of seasonal-ratio and persistence (same as parent).\n  - If gap > 28 days (long-lag branch):\n    1. target_last_year = target_end_date - 364 days; find closest observation -> seasonal_naive.\n    2. Current season window: all observations with date > (last_date - 40*7 days).\n       current_peak = max(admissions) in this window. Fallback to last_val if empty.\n    3. Last-year season window: all observations with date > (last_date - 40*7 - 364) and date <= (last_date - 364).\n       last_year_peak = max(admissions) in this window. Fallback to 1.0 if not found or 0.\n    4. peak_ratio = current_peak / last_year_peak, clipped to [0.25, 4.0].\n    5. phase_ratio = sqrt(peak_ratio).\n    6. ratio_forecast = seasonal_naive * phase_ratio.\n    7. prediction = sqrt(max(seasonal_naive, 0) * max(ratio_forecast, 0)).\n    8. If nonfinite, fall back to seasonal_naive, then last_val, then 0.\n\nApplicability:\n  - Short gaps (<= 28 days): Same as parent, hedges between seasonal trajectory and most recent level.\n  - Long gaps (> 28 days): Uses peak-to-peak intensity ratio instead of single-observation phase ratio.\n    This is more robust because the last observation may be past the seasonal peak (in decline),\n    making a single-point ratio biased. Comparing seasonal peaks gives a more representative\n    intensity measure for the current season relative to last year.\n\nDeviation from plan: None. The implementation follows the direction exactly.",
+  "prompt_sha256": "197245c3a74186c63120c8010d5adf50cfebab67a612c8e2ae15ab2e361db5e1",
+  "response_sha256": "e20f49aa82988bbe2f4908dda782bd15610de5331baca89ae55627f39701179f",
+  "code_sha256": "ee2d29531ba4e462a5b7b5e73def4f39f67ea0978f85e9289a93ecfa777ab012",
+  "direction": {
+    "direction_id": "n025-d001",
+    "hypothesis": "The parent's long-lag branch uses a single observation (the last one, which is in seasonal decline) to estimate the current season's intensity relative to last year. This is noisy and biased low because the last observation is past the peak. Using the peak (maximum) of the current season's observations compared to last year's peak gives a more robust and representative intensity ratio, which should improve the 7 long-lag origins where the last observation lags the target by 161-203 days.",
+    "implementation_instructions": "Read history.csv and task.json as in the parent. Compute gap_days = (target_end_date - last_date).days. If gap_days > 28 (long-lag branch): (1) target_last_year = target_end_date - 364 days; find closest observation -> seasonal_naive. (2) Define the current season window as all observations with date > (last_date - 40*7 days) (i.e., last 40 weeks). current_peak = max(admissions) in this window. (3) Define the last-year season window as all observations with date > (last_date - 40*7 days - 364 days) and date <= (last_date - 364 days). last_year_peak = max(admissions) in this window. If last_year_peak is not found or is 0, set last_year_peak = 1.0 (fallback: ratio becomes current_peak, then clip). (4) peak_ratio = current_peak / last_year_peak. Clip to [0.25, 4.0]. (5) phase_ratio = sqrt(peak_ratio). (6) ratio_forecast = seasonal_naive * phase_ratio. (7) prediction = sqrt(max(seasonal_naive, 0) * max(ratio_forecast, 0)). (8) If nonfinite, fall back to seasonal_naive, then last_val, then 0. If gap_days <= 28, use the parent's short-lag logic unchanged. Fallback for empty history: write 0.0. Fallback if current season window has no observations: use last_val as current_peak.",
+    "rationale": "In the long_lag fixed input, the last observation is 2024-04-27 with 163 admissions (already declining from the peak of 411 on 2024-04-06). The parent computes ratio = 163/37 = 4.4 (clipped to 4.0) using 2023-04-29=37 as the last-year phase value. But 37 is a post-peak decline value for 2022-23, not a comparable intensity measure. The current season's peak is 411; comparing peaks (411 vs the 2022-23 peak found in history) gives a more moderate and representative intensity ratio.",
+    "title": "Peak-ratio season intensity for long-lag",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-06",
+        "2024-04-13",
+        "2024-04-27"
+      ],
+      "expected": "Enters long-lag branch (gap=203>28); current season peak is 411 (2024-04-06); the peak-based ratio is computed from 411 divided by the 2022-23 season peak found in history, producing a finite nonnegative prediction that differs from the parent's single-observation ratio of 163/37."
+    }
+  },
+  "direction_sha256": "6783ec40d703a468bc84180f6478166051ad0524dd2eb4f7e16e2cf5b70b8d74",
+  "planning_parent_id": "n025",
+  "planning_sha256": "e32cec65ddcba04e871a1178f64937ebb6c1bf216d7824dda5a85dbceaa1d668"
+}

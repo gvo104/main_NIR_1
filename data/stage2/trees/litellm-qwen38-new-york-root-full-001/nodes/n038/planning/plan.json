@@ -1,0 +1,61 @@
+{
+  "parent_id": "n038",
+  "context_sha256": "8462018b0dc8b0b4c8a73e7d957b93c2caadc93b2b63a8ec6f9e42374ae8d08d",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n038-d000",
+      "hypothesis": "The 4-week trailing mean introduces excessive lag during seasonal transitions where momentum dominates. Reverting to the latest observed value (n018's fresh-branch logic) should restore MAE toward ~350 because the most recent week captures the current trajectory better than a smoothed average when the series is in a steep rise or fall.",
+      "implementation_instructions": "1. Read task.json for target_end_date; read history.csv, sort by date, filter nonfinite admissions.\n2. If n==0, prediction=0.\n3. Compute lag_days = (target_end_date - latest_date).days, clamped to >=0.\n4. If lag_days <= 28: prediction = latest value (df['admissions'].iloc[-1]).\n5. If lag_days > 28: anchor_date = target_end_date - 364 days; find closest row within 28 days; use its value, else latest value.\n6. Clamp to finite nonnegative. Write to ./working/prediction.json.",
+      "rationale": "Parent (n038, 4-week mean) scored 572.13 MAE, a regression from n018 (latest value + seasonal anchor) which scored 349.74. The 28 fresh origins (lag=14d) are the only branch that changed, and the 222-point MAE increase is attributable entirely to the 4-week smoothing replacing the latest value.",
+      "title": "Revert to single latest value for fresh origins",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09",
+          "2024-11-02",
+          "2024-10-26"
+        ],
+        "expected": "Prediction equals 55.0 (the latest observed value on 2024-11-09), not the 4-week mean of 20.5."
+      }
+    },
+    {
+      "direction_id": "n038-d001",
+      "hypothesis": "A 2-week mean provides mild noise reduction without the severe 3-week lag introduced by the 4-week window. During low-activity periods it smooths single-week spikes; during active seasonal transitions it stays closer to the current level than a 4-week average, reducing the systematic under-forecast that caused the parent's regression.",
+      "implementation_instructions": "1. Read task.json for target_end_date; read history.csv, sort by date, filter nonfinite admissions.\n2. If n==0, prediction=0.\n3. Compute lag_days = (target_end_date - latest_date).days, clamped to >=0.\n4. If lag_days <= 28: prediction = mean of the last min(2, n) observations.\n5. If lag_days > 28: anchor_date = target_end_date - 364 days; find closest row within 28 days; use its value, else latest value.\n6. Clamp to finite nonnegative. Write to ./working/prediction.json.",
+      "rationale": "The parent's 4-week mean on the short_lag case yields (5+7+15+55)/4=20.5, which is far below the latest value of 55 and the prior-year anchor of 178. A 2-week mean of (15+55)/2=35 is intermediate and less likely to systematically under-predict during a ramp.",
+      "title": "2-week trailing mean for fresh origins",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09",
+          "2024-11-02"
+        ],
+        "expected": "Prediction equals 35.0 (mean of 15 on 2024-11-02 and 55 on 2024-11-09)."
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "8462018b0dc8b0b4c8a73e7d957b93c2caadc93b2b63a8ec6f9e42374ae8d08d",
+      "response_sha256": "3284939ca43275b6122c071ec444aae12bc785c7844be8f41e2031ca4101e1b8",
+      "result_sha256": "90eba4149c852f91b6fc48b8ce7aea6ea2a19740c59c57eccde15e345d304453"
+    }
+  ]
+}

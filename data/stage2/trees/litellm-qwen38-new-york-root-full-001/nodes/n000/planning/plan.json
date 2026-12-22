@@ -1,0 +1,74 @@
+{
+  "parent_id": "n000",
+  "context_sha256": "9190a056cbbe7937815d58a7fb9982540599f7197e0056623097fb17d91c23a3",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n000-d000",
+      "hypothesis": "The most recent observation is the best single estimate of the current level. In short_lag (14-day gap), the last value (55) reflects the current state of season onset and is a reasonable 2-week-ahead forecast. In long_lag (203-day gap), the last value (163, April) is from the tail of the previous season and is not representative of the target period; a fallback to seasonal naive is needed.",
+      "implementation_instructions": "Read history.csv. Let last_val = admissions of the final row. Compute gap_days = (target_end_date - last_date).days. If gap_days <= 28: prediction = last_val. Else: fall back to seasonal naive (find observation closest to target_end_date minus 364 days; prediction = that value; if not found, use median of all observations). Clamp to max(0, prediction). Write {\"prediction\": prediction} to ./working/prediction.json.",
+      "rationale": "In short_lag, the last six values (7,0,5,7,15,55) show a sharp uptick to 55 on 2024-11-09, indicating active season onset. The target is only 2 weeks later, so the current level is the most relevant signal.",
+      "title": "Persistence: last observed value",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09"
+        ],
+        "expected": "prediction = 55. Last row is 2024-11-09 with admissions=55. gap_days = (2024-11-23 - 2024-11-09).days = 14 <= 28, so the branch returns last_val = 55."
+      }
+    },
+    {
+      "direction_id": "n000-d001",
+      "hypothesis": "Flu admissions are strongly seasonal with a ~52-week cycle. The value from the same calendar period in the prior year is a robust baseline for the target week, regardless of the observation lag. This works in both short_lag and long_lag because prior-year data is always present in the history.",
+      "implementation_instructions": "Read history.csv, parse dates. Compute target_date from task.json. Compute analogue_date = target_date - 364 days. Find the row in history whose date is closest to analogue_date (within 7 days). prediction = that row's admissions. If no row within 7 days, use the median of all observations. Clamp to max(0, prediction). Write {\"prediction\": prediction} to ./working/prediction.json.",
+      "rationale": "In long_lag, target 2024-11-16 maps to 2023-11-18 (123 admissions) via 52-week offset. In short_lag, target 2024-11-23 maps to 2023-11-25 (178 admissions). Both are in the history and represent the same phase of the flu season.",
+      "title": "Seasonal naive: annual analogue at same calendar week",
+      "check": {
+        "case_id": "long_lag",
+        "observation_dates": [
+          "2023-11-18"
+        ],
+        "expected": "target 2024-11-16 minus 364 days = 2023-11-18. History contains 2023-11-18 with admissions=123. prediction = 123."
+      }
+    },
+    {
+      "direction_id": "n000-d002",
+      "hypothesis": "When recent observations show a consistent directional trend (e.g., season onset), a linear fit to the last 6 weeks extrapolated to the target captures momentum better than a static level. Most useful in short_lag where the trend is recent and the extrapolation horizon is small (2 weeks). In long_lag the extrapolation over 29 weeks is unreliable; fallback to seasonal naive.",
+      "implementation_instructions": "Read history.csv. Take last min(6, n) rows. Fit OLS: y = a + b*x where x=0..n-1. Compute weeks_ahead = (target_end_date - last_date).days / 7. prediction = a + b*(n-1+weeks_ahead). If prediction < 0, clamp to 0. If weeks_ahead > 4, fall back to seasonal naive (find closest row to target_date - 364 days, else median). Clamp final to max(0, prediction). Write {\"prediction\": prediction} to ./working/prediction.json.",
+      "rationale": "In short_lag, the last 6 values (7,0,5,7,15,55) show a clear upward trend with slope approximately 8.2 per week. Extrapolating 2 weeks gives approximately 52, close to the persistence value of 55 but reflecting the accelerating onset pattern.",
+      "title": "Linear trend on last 6 weeks, clamped at zero",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-10-05",
+          "2024-11-09"
+        ],
+        "expected": "Last 6 rows: x=[0..5], y=[7,0,5,7,15,55]. OLS: slope=861/105=287/35, intercept=-17/3. weeks_ahead=(2024-11-23-2024-11-09)/7=2. prediction = -17/3 + (287/35)*7 = 776/15 = 51.73."
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "9190a056cbbe7937815d58a7fb9982540599f7197e0056623097fb17d91c23a3",
+      "response_sha256": "3f39bffea0814528a3ed37f29cd8baf95ae26fc2e73cb545aa20523728e653dd",
+      "result_sha256": "2d37b0cf030ba293f20e03c1e6f71f7c61264642bea104b8a5d9ee6970284dff"
+    }
+  ],
+  "data_analysis": "Observed: Two flu seasons (2022-23 peak ~1733 Dec; 2023-24 peak ~1343 Dec with prolonged Jan-Feb plateau ~770-793). Summer values drop to 0-10. Short_lag shows season onset: values jump from 0-7 to 55 (2024-11-09), target 2 weeks later. Long_lag has 203-day gap (last obs 2024-04-27=163, target 2024-11-16), showing only the tail of 2023-24 season. Both targets fall in early flu season (mid-Nov). Hypotheses: (1) annual analogy from same period last year captures seasonal magnitude; (2) recent level is informative only when lag is short; (3) short-term trend reflects onset momentum but is unreliable over long gaps. The 2024-25 onset appears comparable to 2023-24 (55 vs 88 at similar week). Need to test whether linear extrapolation of onset is stable."
+}

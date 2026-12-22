@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 18.676770002999547,
+  "input_tokens": 2474,
+  "output_tokens": 2171,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n015",
+  "data_overview_sha256": "28e1883ca1d635b9b9d9e80786fdc61532f642a7c6e5d47b4c0420a9f2905e80",
+  "plan": "Long-lag damped current-to-prior-year ratio correction.\n\nMechanism:\n  1. Read task.json and history.csv; filter to date <= issue_date.\n  2. Compute lag = (target_end_date - last_observation_date).days.\n  3. If lag <= 21: use the last observed admissions value (persistence).\n  4. If lag > 21:\n     a. Find p_target: the observation closest to (target_end_date - 364 days)\n        within a 7-day window.\n     b. If p_target is not found, fall back to median of all admissions (or 0).\n     c. Otherwise, find p_last: the observation closest to (last_date - 364 days)\n        within a 7-day window.\n     d. If last > 0 and p_last > 0 and p_last is found:\n        - factor = sqrt(last / p_last)\n        - factor = clip(factor, 0.25, 4.0)\n        - prediction = p_target * factor\n     e. Else: prediction = p_target\n  5. Clamp to nonnegative; replace nonfinite with 0.\n\nRationale:\n  When the last observation is stale (lag > 21 days), the parent's seasonal\n  naive (prior-year same-week) ignores the current-season intensity visible\n  in the latest observation. If the latest observation is systematically above\n  or below its prior-year same week, a damped ratio correction (square-root\n  of the ratio, clipped) to the prior-year target should improve forecasts.\n  The square-root damping and clipping limit damage from the 161-203 day gap\n  and noisy ratios.\n\nControl trace:\n  target_end_date=2024-11-16, last_date=2024-04-27, lag=203 > 21.\n  p_target: closest to 2023-11-18 -> found at 2023-11-18 with value 123.\n  p_last: closest to 2023-04-29 -> found at 2023-04-29 with value 37.\n  factor = sqrt(163/37) ≈ 2.099, clipped to [0.25, 4.0] -> 2.099.\n  prediction = 123 * 2.099 ≈ 258.2.\n\nDeviations: None. Implements the planner direction exactly as specified.",
+  "prompt_sha256": "a1ef73270b81f02f56962ffeb6f9130c402cc6452bf739b0534c1f8b4b71b658",
+  "response_sha256": "fe230e8930494f79fedb2237290e9e46ff8e669e2ff7a9f5abd46d8bf0ff8c64",
+  "code_sha256": "e334178d69132ded3caea84e8b086ac279744dd0b021f6a00394f5d57d6e711d",
+  "direction": {
+    "direction_id": "n006-d001",
+    "hypothesis": "Parent uses a prior-year same-week analogue for lags > 21 days, which is appropriate for the seven long-lag origins, but it discards current-season intensity visible in the latest stale observation. If the latest observation is systematically above or below its prior-year same week, a damped ratio correction to the prior-year target should improve those origins; square-root damping and clipping limit damage from the 161-203 day gap and noisy ratios.",
+    "implementation_instructions": "Read ./input/task.json and ./input/history.csv; parse date; keep rows with date <= issue_date. Let last_date=max(date), last=admissions at last_date, lag=(target_end_date-last_date).days. If lag <= 21: prediction=last, preserving the parent short-lag branch. If lag > 21: find p_target closest to target_end_date - 364 days within 7 days. If p_target is missing, prediction=median(admissions), or 0 if empty. Else find p_last closest to last_date - 364 days within 7 days. If last > 0, p_last > 0, and p_last is found: factor = sqrt(last / p_last); factor = min(4.0, max(0.25, factor)); prediction = p_target * factor. Else prediction = p_target. Clamp prediction to max(0.0, prediction) and replace nonfinite values with 0. Write ./working/prediction.json.",
+    "rationale": "long_lag supplies 2024-04-27=163, 2023-04-29=37, and target analogue 2023-11-18=123; the parent's lag>21 branch would output 123 and ignore the 163/37 current-season intensity signal.",
+    "title": "Long-lag damped current-to-prior-year ratio correction",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2023-04-29",
+        "2023-11-18"
+      ],
+      "expected": "lag=203 enters the long damped-ratio branch; last=163, p_last=37, p_target=123, so prediction=123*sqrt(163/37) approx 258.2."
+    }
+  },
+  "direction_sha256": "205ca014678f1627fd313109cc6f64bb598324e648992c936d944fa271e64147",
+  "planning_parent_id": "n006",
+  "planning_sha256": "1569396dbf9190b4644dbb6cf347449445a47fe0d7cf3139392ef7e7d2b906c9"
+}

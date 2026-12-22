@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 61.33982504699816,
+  "input_tokens": 2974,
+  "output_tokens": 7540,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n041",
+  "data_overview_sha256": "28e1883ca1d635b9b9d9e80786fdc61532f642a7c6e5d47b4c0420a9f2905e80",
+  "plan": "Center-weighted local seasonal anchor for weekly NY influenza hospital admissions.\n\nMechanism:\n1. Read task.json and history.csv.\n2. Compute target_last_year = target_end_date - 364 days.\n3. Find all history rows within 28 days of target_last_year.\n4. If no rows within 28 days: anchor_val = None (fall back to latest_val).\n5. If exactly 1 row: anchor_val = that row's admissions (parent behavior).\n6. If 2+ rows: select up to 5 closest to target_last_year, assign proximity-based\n   weights (closest=3, next=2, farthest=1), compute weighted average as anchor_val.\n7. Compute lag_days = (target_end_date - latest_date).days.\n8. If lag_days > 28 (stale): prediction = anchor_val (or latest_val if None).\n9. If lag_days <= 28 (fresh): compute ratio = latest_val / its prior-year counterpart\n   (clipped [0.25, 4.0]). If denom <= 0 or missing: prediction = anchor_val (or latest_val).\n   Otherwise: prediction = anchor_val * ratio.\n10. Clamp to finite nonnegative.\n\nDeviation from parent: Replaces the single-week YoY anchor with a center-weighted\naverage of up to 5 nearby weeks, reducing sensitivity to atypical single-week values\nand better capturing the local seasonal shape around the target week's prior-year\ncounterpart.",
+  "prompt_sha256": "2a245c06fb4508724c94c2d532b5750122494f95f202bbacdf90f95dc1dfa8ee",
+  "response_sha256": "3ea929890dfab1217c57127a1654c4525ac3f300c10ad4c44bedc4c91c0ae488",
+  "code_sha256": "cd8272fe7b96560543642487bc681d1a5163aa3018330678786c465cdb228a85",
+  "direction": {
+    "direction_id": "n019-d001",
+    "hypothesis": "A weighted average of up to 5 weeks centered on target_end_date minus 364 days (weights 1,2,3,2,1) captures the local seasonal shape more robustly than a single-week lookup. This reduces anchor noise when the target week's prior-year value is atypical relative to neighboring weeks, improving MAE on fresh origins.",
+    "implementation_instructions": "1. Read task.json and history.csv as in the parent. 2. Compute target_last_year = target_end_date - 364 days. 3. Find all history rows within 28 days of target_last_year. 4. If no rows within 28 days: anchor_val = None (fall back to latest_val as in parent). 5. If rows exist: sort by date, select up to 5 rows centered on target_last_year (closest to target_last_year gets highest weight). Assign weights [1,2,3,2,1] to the 5 rows (or proportionally if fewer). anchor_val = weighted average of their admissions. 6. Compute lag_days = (target_end_date - latest_date).days. 7. If lag_days > 28 (stale): prediction = anchor_val (or latest_val if None). 8. If lag_days <= 28 (fresh): compute ratio as in parent (latest_val / its prior-year counterpart, clipped [0.25,4.0]). If denominator <= 0 or missing: prediction = anchor_val (or latest_val). Otherwise: prediction = anchor_val * ratio. 9. Clamp to finite nonnegative. Fallback: if fewer than 2 rows within 28 days of target_last_year, use the single closest row (parent behavior).",
+    "rationale": "In the short_lag case, the parent's anchor is the single value at 2023-11-25 = 178. The neighboring week 2023-11-18 = 123 (from long_lag calendar rows, same history) and 2023-11-11 = 88 (from short_lag calendar rows) show a rising trend into the anchor week. A center-weighted average of available neighbors (e.g., 88, 123, 178, and possibly 2023-12-02) gives a different anchor than 178 alone, better representing the local seasonal level.",
+    "title": "Center-weighted local seasonal anchor",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2023-11-25",
+        "2023-11-11"
+      ],
+      "expected": "The weighted anchor uses 2023-11-25=178 (center) and 2023-11-11=88 (neighbor within 28 days) with center-weighting, producing an anchor value different from the parent's single-week anchor of 178. The final prediction = weighted_anchor * ratio, which differs from the parent's 178 * 0.625 = 111.25."
+    }
+  },
+  "direction_sha256": "19bf13e574ee933e4ee9733b02a3ef5bfdf9d6f74227e979a04d264ea3fda750",
+  "planning_parent_id": "n019",
+  "planning_sha256": "76287111ad7c9459d6fa2a763fce8ee561f85b0c0deb8ac904196c7216c8febb"
+}

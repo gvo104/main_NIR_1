@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 16.59117744700052,
+  "input_tokens": 2641,
+  "output_tokens": 1784,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n020",
+  "data_overview_sha256": "28e1883ca1d635b9b9d9e80786fdc61532f642a7c6e5d47b4c0420a9f2905e80",
+  "plan": "Damped YoY ratio for long-lag origins — weekly NY flu admissions forecasting.\n\nMechanism:\n- For short-lag origins (weeks_ahead <= 4): Scale last year's target-week value\n  by the full ratio of this year's latest observation to last year's same-week value.\n  prediction = S_target * (last_admissions / S_recent)\n  where S_target = admissions of row closest to (target_end_date - 364 days)\n        S_recent  = admissions of row closest to (last_date - 364 days)\n        last_admissions = admissions of the most recent observation.\n\n- For long-lag origins (weeks_ahead > 4): Use a damped (square-root) YoY ratio\n  to partially capture interannual intensity change without over-extrapolating\n  the phase difference between the recent peak and the target week.\n  prediction = S_target * (last_admissions / S_recent)**0.5\n  where S_target and S_recent are defined as above.\n\n  Rationale: When the current season is much more intense than last year\n  (e.g., peak 411 vs ~37 at same phase), pure seasonal naive under-predicts.\n  The full ratio would over-correct because the recent observation is near\n  peak while the target is in the declining/low phase. The square root dampens\n  the correction, capturing part of the intensity shift.\n\nFallbacks:\n- Empty history: prediction = 0.\n- S_recent == 0 or missing: fall back to pure seasonal naive (S_target).\n- Prediction clamped to >= 0.\n\nApplicability: Most useful when the current flu season intensity differs\nsignificantly from last year and the forecast origin is far from the target\n(long lag means we're forecasting well past the last available observation).",
+  "prompt_sha256": "e74e42c1ed0c298d918f236be0961735517662433bcc25f32e7d69e44d38aed7",
+  "response_sha256": "71cec53c4c03bb4859335be0db37250f7d277ce0913328fcf1c0c7bf3899e2d8",
+  "code_sha256": "ab9dfe3319248a65e7d8d8ed73c7e0e29a2fec702c43684ca82216a91bd08aa4",
+  "direction": {
+    "direction_id": "n009-d000",
+    "hypothesis": "The 2023-24 season is far more intense than 2022-23 (peak 411 vs ~37 at same phase). Pure seasonal naive ignores this interannual shift. A damped ratio (ratio^0.5) partially captures the intensity change without over-extrapolating the April-to-November phase difference, expected to reduce MAE on the 7 long-lag origins.",
+    "implementation_instructions": "Read task.json and history.csv as before. Compute weeks_ahead = (target_end_date - last_date).days/7. If weeks_ahead > 4: (1) S_target = admissions of row closest to target_end_date - 364 days. (2) S_recent = admissions of row closest to last_date - 364 days. (3) ratio = last_admissions / S_recent. (4) If S_recent > 0: prediction = S_target * ratio**0.5. Else: prediction = S_target. (5) Clamp to >= 0. For weeks_ahead <= 4, keep the parent's existing short-lag logic unchanged. Fallback: if history is empty, prediction = 0. If only one row exists, S_recent equals that row's value (ratio = 1, prediction = S_target).",
+    "rationale": "In the long_lag case, the current season peaked at 411 (2024-04-06) while last year's same calendar week (2023-04-29) was only 37 — an 11x difference. The parent's pure seasonal naive returns 123 for November 2024, ignoring that the current season is running much hotter.",
+    "title": "Damped YoY ratio for long-lag origins",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2023-11-18",
+        "2023-04-29"
+      ],
+      "expected": "Branch weeks_ahead > 4 taken. S_target=123, S_recent=37, last=163, ratio=4.405, prediction = 123*(4.405^0.5) ≈ 258 (vs parent's 123)."
+    }
+  },
+  "direction_sha256": "273a9320fa5c48bb066cec0ff5e99bf745f030717f556beb2a24904f9975d7ed",
+  "planning_parent_id": "n009",
+  "planning_sha256": "a64d54871d3cde03b5d6ff1cc0858acab69a0df6fc5220d4abd2f5746501d1a4"
+}
