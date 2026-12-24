@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 17.814237381999646,
+  "input_tokens": 3115,
+  "output_tokens": 2403,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n046",
+  "data_overview_sha256": "b9bbbfc2e41fda1a5d1911b70fa5a15b6389575ae9a314b15858f4b2ce0c89ab",
+  "plan": "Damped linear trend extrapolation for short-lag onset with seasonal fallback.\n\nMechanism:\n- When target_end_date is within ~3 weeks (<=21 days) of the latest released observation:\n  Compute OLS slope of the last m=min(6, len(df)) values against their week offset\n  from the latest date, then prediction = latest_val + 0.5 * slope * (target_lag_days / 7.0).\n  Fallback: if Sxx == 0 or len(recent) < 2, use latest_val.\n- When target_lag_days > 21, use the 52-week seasonal anchor (unchanged from parent).\n\nApplicability: All 35 rolling forecast origins. Minimum data: 1 row.\nDeviation: None; implements the planner direction exactly by removing the geometric\ngrowth branch from the parent and retaining only the damped linear trend.",
+  "prompt_sha256": "79b790014f4fc37a66b844dad3513e5fb2bdac26ef9c648f6ccc7ad004e1f992",
+  "response_sha256": "f3e72a499f5a4a5e83f25bf96faf8c5e7451e24442d45a4ab3cfeb21592fdd63",
+  "code_sha256": "5a6a3ced456d83d879ec5df012ffe11adff77c59a8850e64eb88c89bc62977b8",
+  "direction": {
+    "direction_id": "n022-d000",
+    "hypothesis": "The geometric growth model overpredicts during onset because rapid weekly growth is not sustained at the same multiplicative rate. The damped linear trend (n010, MAE 5380) outperformed the geometric model (n022, MAE 6816) by ~1435 MAE points across all 35 origins. Reverting should recover this improvement.",
+    "implementation_instructions": "Remove the entire geometric growth detection and prediction block from the short-lag branch (target_lag_days <= 21). Replace it with only the damped linear trend: compute OLS slope of the last m=min(6, len(df)) values against their week offset from the latest date, then prediction = latest_val + 0.5 * slope * (target_lag_days / 7.0). Fallback: if Sxx == 0 or len(recent) < 2, use latest_val. Keep the long-lag seasonal fallback branch (target_lag_days > 21) unchanged. Required inputs: history.csv, task.json. No additional packages needed.",
+    "rationale": "n010 (damped linear + seasonal fallback) achieved MAE 5380.19, while its child n022 (geometric growth + seasonal fallback) regressed to 6815.82. The geometric branch is the only code change between them, making it the clear cause of the regression.",
+    "title": "Revert short-lag to damped linear trend",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2024-11-02",
+        "2024-10-26"
+      ],
+      "expected": "Code enters the damped linear branch (geometric branch removed); prediction = 2516 + 0.5*slope*2 where slope is the OLS slope of the 6 recent values against week index, yielding a value near 2950 (not the ~5404 the geometric model would produce)."
+    }
+  },
+  "direction_sha256": "cda7b77e960ef21464f2ba1d948e1d02c7b457bb32b754e2d41930331f5fccf6",
+  "planning_parent_id": "n022",
+  "planning_sha256": "8fb4d4581daa61f2eedcc7fdeb53cf5edd0c237a45a83abcc04508ba657332c5"
+}

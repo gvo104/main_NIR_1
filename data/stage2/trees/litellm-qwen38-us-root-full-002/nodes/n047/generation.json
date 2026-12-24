@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 30.690052749000188,
+  "input_tokens": 3184,
+  "output_tokens": 4240,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n047",
+  "data_overview_sha256": "b9bbbfc2e41fda1a5d1911b70fa5a15b6389575ae9a314b15858f4b2ce0c89ab",
+  "plan": "Year-over-year ratio adjustment for long-lag seasonal forecasting.\n\nMechanism:\n- When target_end_date is within ~3 weeks (<=21 days) of the latest released observation:\n  a. Check for geometric (multiplicative) growth in the last m=6 values.\n  b. If growth detected (at least 3 of last 4 values strictly increasing, at least 3\n     valid ratios, geometric mean of last 3 ratios > 1.1), use a damped geometric\n     ratio model: effective = 1 + 0.7*(geo_ratio - 1), prediction = latest * effective^(lag/7).\n  c. Otherwise, fall back to damped linear trend.\n- When target_lag_days > 21 (long-lag branch):\n  1. Compute seasonal_anchor: the 52-week-prior of target_end_date (exact match, then\n     +/-7 day window, then 4-week median fallback).\n  2. Find the 52-week-prior of the latest observation date in history.\n  3. If found and its value > 0, compute ratio = latest_val / prior_of_latest.\n  4. If ratio is finite and between 0.3 and 3.0, prediction = seasonal_anchor * ratio.\n  5. Fallback: if the 52-week-prior of the latest observation is not found, is zero,\n     or the ratio is outside [0.3, 3.0], use the raw seasonal_anchor.\n\nApplicability: All 35 rolling forecast origins. Minimum data: 1 row.\nDeviation: None; implements the planner direction exactly.",
+  "prompt_sha256": "fb435abd4e5865db3cbd6877c598e0724492cbc9d5b86d08ef568f05caa12153",
+  "response_sha256": "76db98b0485129a60abf9a82a19a51517db83e7f0d4068fc01051ac720d3437d",
+  "code_sha256": "042074a162cc13265e7f400c31a9265f45134c7d5e15aeda15c54b2a12d66f0a",
+  "direction": {
+    "direction_id": "n022-d001",
+    "hypothesis": "For long-lag origins (161-203 days), the raw 52-week-prior value assumes the current season is at the same level as last year. A ratio of the latest observation to its own 52-week-prior captures the year-over-year level shift and can be applied to the target's 52-week-prior to correct for this. Expected benefit on the 7 long-lag origins where seasonal level differs between years.",
+    "implementation_instructions": "In the long-lag branch (target_lag_days > 21): (1) Find the 52-week-prior of the latest observation date in history. If found and its value > 0, compute ratio = latest_val / prior_of_latest. (2) Find the 52-week-prior of target_end_date (existing logic: exact match, then +/-7 day window, then 4-week median fallback). (3) If ratio is finite and between 0.3 and 3.0, prediction = seasonal_anchor * ratio. (4) Fallback: if the 52-week-prior of the latest observation is not found, is zero, or the ratio is outside [0.3, 3.0], use the raw seasonal_anchor (existing logic unchanged). Required inputs: history.csv, task.json.",
+    "rationale": "In the long_lag fixed input, the latest observation 2024-04-27 has admissions 2337 while its 52-week-prior 2023-04-29 has only 909, implying the current season is ~2.6x stronger. The raw 52-week-prior target (3422) would underpredict if this level shift persists into November.",
+    "title": "Year-over-year ratio adjustment for long-lag",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2023-11-18",
+        "2023-04-29",
+        "2024-04-27"
+      ],
+      "expected": "Code computes ratio = 2337/909 ≈ 2.57 (within [0.3,3.0]); prediction = 3422 * 2.57 ≈ 8795, which is strictly greater than the raw 52-week-prior value of 3422."
+    }
+  },
+  "direction_sha256": "94334bf33d38404ac3f0365c71f54f8ef13d1db4f5ca9ce2ff54c97d6645f9f9",
+  "planning_parent_id": "n022",
+  "planning_sha256": "8fb4d4581daa61f2eedcc7fdeb53cf5edd0c237a45a83abcc04508ba657332c5"
+}

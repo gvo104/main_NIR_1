@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 16.331068071999653,
+  "input_tokens": 3025,
+  "output_tokens": 2255,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n040",
+  "data_overview_sha256": "b9bbbfc2e41fda1a5d1911b70fa5a15b6389575ae9a314b15858f4b2ce0c89ab",
+  "plan": "Seasonal intensity-scaled analogue for long-lag origins in weekly US influenza hospital admissions.\n\nMechanism:\n- Compute w = (target_end_date - last_obs_date).days / 7.0.\n- If n >= 2 and w <= 4:\n  (a) Damped trend: OLS on last min(6, n) observations, phi=0.5,\n      damped_sum = phi*(1-phi**w)/(1-phi), prediction_dt = last_value + b*damped_sum.\n  (b) Seasonal ratio: find the row closest to (last_obs_date - 364 days) -> val_ref,\n      and the row closest to (target_end_date - 364 days) -> val_target.\n      If both exist and val_ref > 0: sr = (last_value / val_ref) * val_target.\n      Otherwise: sr = damped_trend (fallback).\n  (c) prediction = 0.5 * damped_trend + 0.5 * sr, clipped to >= 0.\n- If n >= 2 and w > 4 (long-lag branch, MODIFIED):\n  (a) Find the annual analogue row: closest date to target_end_date - 364 days -> val_target.\n  (b) Find the reference row: closest date to last_obs_date - 364 days -> val_ref.\n  (c) If val_ref > 0: scale = last_value / val_ref; prediction = val_target * scale.\n  (d) If val_ref == 0 or not found: prediction = val_target (fallback to raw analogue).\n  (e) Clip prediction to >= 0.\n- If n == 1: use that single value.\n- If n == 0: prediction = 0.0.\n\nRationale: During long-lag origins (e.g., late spring observations forecasting\nautumn), the raw annual analogue ignores that the current season's intensity\nmay differ substantially from last year's. By scaling the prior-year target\nvalue by the ratio of this year's last observed value to last year's value at\nthe same calendar point, we capture inter-season intensity differences.\n\nControl check:\n- target_end_date = 2024-11-16, last_obs_date = 2024-04-27\n- w = 203/7 ≈ 29 → long-lag branch\n- val_target = admissions at 2023-11-18 = 3422\n- val_ref = admissions at 2023-04-29 = 909\n- scale = 2337 / 909 ≈ 2.571\n- prediction = 3422 * 2.571 ≈ 8798 (exceeds 3422 as expected)\n\nDeviation from plan: None. Implementation follows the planner direction exactly.",
+  "prompt_sha256": "9098c8390ac0589139d2d9579a04be0a3c7e6d74e55258f166c7e5bd499de432",
+  "response_sha256": "e4537adb2761023e2a9b990642313b20cd506f9d5e6c6a737ec569f113b284b6",
+  "code_sha256": "c10a62c78131efbbac9b9e6c4cb22c4355c7750eb6bfeb408dfbed9d107d6a08",
+  "direction": {
+    "direction_id": "n019-d000",
+    "hypothesis": "The current flu season's intensity differs from last year's. Scaling last year's target-week value by the ratio of this year's last observed value to last year's value at the same calendar point captures inter-season intensity differences that a raw annual analogue misses. Expected effect: improved MAE on the 7 long-lag origins where the parent currently uses an unadjusted single-point analogue.",
+    "implementation_instructions": "1. Read history.csv and task.json as before. Compute w = (target_end_date - last_obs_date).days / 7.0. 2. In the w > 4 branch: (a) Find the annual analogue row: closest date to target_end_date - 364 days -> val_target. (b) Find the reference row: closest date to last_obs_date - 364 days -> val_ref. (c) If val_ref > 0: scale = last_value / val_ref; prediction = val_target * scale. (d) If val_ref == 0 or not found: prediction = val_target (fallback to raw analogue). (e) Clip prediction to >= 0. 3. All other branches (short-lag, n==1, n==0) remain unchanged from the parent. Required inputs: history.csv (needs at least one row in the prior year's same calendar region), task.json. Fallback: if the prior-year reference row is missing or zero, use the raw annual analogue as the parent does.",
+    "rationale": "In the long_lag case, the last observation (2024-04-27) is 2337 while last year's same calendar point (2023-04-29) is only 909, indicating the 2023-2024 season is roughly 2.6x more intense at the tail. The parent's raw annual analogue of 3422 (from 2023-11-18) does not account for this intensity shift, likely under-predicting the November target.",
+    "title": "Seasonal intensity-scaled analogue for long-lag origins",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2023-04-29"
+      ],
+      "expected": "Prediction exceeds 3422 (the raw annual analogue at 2023-11-18) because the intensity scale factor 2337/909 is approximately 2.57, yielding a scaled prediction near 8795."
+    }
+  },
+  "direction_sha256": "e6b03aa149dc790bb22fc9f9d8ebec78e84fd9b59ff1159cc5e4349c9d85cd1a",
+  "planning_parent_id": "n019",
+  "planning_sha256": "6344d8a5d12766aca78e3def4eb42134f7ec1c7b6ad2c225f8e605d4cd4c5aad"
+}

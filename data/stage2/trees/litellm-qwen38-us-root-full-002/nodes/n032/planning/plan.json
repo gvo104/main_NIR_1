@@ -1,0 +1,108 @@
+{
+  "parent_id": "n032",
+  "context_sha256": "2306d627240c886ca424de575375ed7d7b699e08d8e83b2bc94eea11466fbab3",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n032-d000",
+      "hypothesis": "For lag<=28 origins, the prior-year ratio captures seasonal acceleration but can be displaced from the current trajectory; averaging it with the six-week OLS trend bounds the forecast to recently observed levels, expected to reduce MAE on the 28 short-lag validation origins when the seasonal ratio and recent trend disagree.",
+      "implementation_instructions": "Read ./input/task.json and ./input/history.csv; sort by date. If empty, write 0. Compute last_date, last_adm, lag=(target_end_date-last_date).days. If lag<=28: compute S with parent short-lag logic: target_analogue=target_end_date-364 days, last_analogue=last_date-364 days, lookup exact or nearest within 14 days; if either value is missing/nonfinite or last_val<=0, set S=OLS. Otherwise S=last_adm*target_val/last_val, clipped to >=0 and replaced by OLS if nonfinite. Compute T as OLS on the last up-to-6 rows with x=days from the first of those rows and target_x=days to target_end_date; if fewer than 3 rows use persistence; clip >=0 and replace nonfinite with persistence. Final=(S+T)/2 if both finite, otherwise the finite one, otherwise last_adm. If lag>28, keep parent long-lag seasonal window median unchanged. Ensure prediction is finite nonnegative and write ./working/prediction.json.",
+      "rationale": "short_lag recent_rows rise from 287 on 2024-10-05 to 2516 on 2024-11-09, while calendar_rows 2023-11-11=2776 and 2023-11-25=4387 make the parent YoY scale high; the parent discards its OLS estimate except as fallback.",
+      "title": "Short-lag average of YoY scale and six-week OLS trend",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09",
+          "2023-11-25",
+          "2023-11-11"
+        ],
+        "expected": "short-lag branch executes; analogue windows for 2023-11-23 and 2023-11-09 contain 2023-11-25 (4387) and 2023-11-11 (2776); T uses last six rows ending 2024-11-09 (2516); output finite nonnegative and, when both S and T finite, between S and T."
+      }
+    },
+    {
+      "direction_id": "n032-d001",
+      "hypothesis": "For lag>28 origins, a one-year local median can be distorted by an atypical season; taking the median of same-date analogues from all available previous years (target minus 364 days times k, within 7 days then 14 days) gives a more stable seasonal level, expected to reduce long-lag MAE when multiple years exist in history.",
+      "implementation_instructions": "Read ./input/task.json and ./input/history.csv; sort by date. If empty, write 0. Compute last_date, lag=(target_end_date-last_date).days. If lag<=28, keep parent short-lag YoY scaling unchanged. If lag>28: initialize candidates=[]; for k=1,2,3 while analogue=target_end_date-364 days*k is at least df.date.min(): take rows with abs(date-analogue)<=7 days; if none, use <=14 days; if any finite rows remain, append their admissions median. If candidates is nonempty, prediction=median(candidates). Otherwise fall back to parent long-lag logic: median of rows within 21 days of target-364 days, then 35 days, then prev-year same-month plus/minus one month, then last-52 median, then 0. Ensure prediction finite nonnegative and write ./working/prediction.json.",
+      "rationale": "long_lag has target 2024-11-16, last observation 2024-04-27 (203-day lag), and calendar_rows include 2023-11-18=3422; the parent uses only the 2023 plus/minus 21-day window and discards possible 2022 same-season analogues.",
+      "title": "Long-lag multi-year 52-week analogue median",
+      "check": {
+        "case_id": "long_lag",
+        "observation_dates": [
+          "2023-11-18",
+          "2024-04-27"
+        ],
+        "expected": "long-lag multi-year branch executes; 2023-11-18 (3422) is within 7 days of 2023-11-16 and is included in an annual median; 2024-04-27 (2337) is not in that November analogue window; output finite nonnegative and not the last-52 fallback."
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "2306d627240c886ca424de575375ed7d7b699e08d8e83b2bc94eea11466fbab3",
+      "response_sha256": "11190aa8a062a4b2fd022f2e9110c2a43a1aec1a2daffb74ce6b91f05581927b",
+      "result_sha256": "261fc362482edbf364933ab72c4743cb89f79d6d33f2b803bdf3a3915a87090d"
+    },
+    {
+      "directory": "attempts/0002",
+      "role": "primary",
+      "trigger": "primary_retry",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "diagnostic": {
+        "reason": "response_format"
+      },
+      "prompt_sha256": "2306d627240c886ca424de575375ed7d7b699e08d8e83b2bc94eea11466fbab3",
+      "response_sha256": "b957568626a796bb47b42838bbec5f200376cbbc8e9d75d002754763522819f5",
+      "result_sha256": "b216d48c3096ff7e090f2bca8d408f14aadf5fb75cdc4e56cb0b497274fa91b5"
+    },
+    {
+      "directory": "attempts/0003",
+      "role": "expert",
+      "trigger": "planning_failure",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 32768,
+        "temperature": 1.0,
+        "reasoning_effort": "xhigh",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "diagnostic": {
+        "reason": "response_format",
+        "message": "planner must return exactly 2 directions"
+      },
+      "prompt_sha256": "9bd8a28e730e27d75c081ef181bb6de7528e3c343030062b05ae74e5a4ab2c72",
+      "response_sha256": "000b19628ed21a836d63553cc8474036f6ffe58c64c8e99d9560585c238e2ce5",
+      "result_sha256": "fd44523c9557f6b2a32d6f8f04552e4b7722e72a54ddc3bfd927929b884c3878"
+    }
+  ]
+}

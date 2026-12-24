@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 15.318245382999976,
+  "input_tokens": 2935,
+  "output_tokens": 2088,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n052",
+  "data_overview_sha256": "b9bbbfc2e41fda1a5d1911b70fa5a15b6389575ae9a314b15858f4b2ce0c89ab",
+  "plan": "Short-lag prior-year growth ratio.\n\nMechanism: At short target lags (target_lag_days <= 105), the prior-year growth\nbetween the latest released week and the 52-week target provides a released\nseasonal signal that the parent's latest-value persistence discards. Applying\nthat capped growth rate to the current latest value should reduce\nunder-forecasting during seasonal ramps and lower MAE on the 28 short-lag\norigins.\n\nSteps:\n1. Read task.json for target_end_date and issue_date.\n2. Read history.csv, parse dates, keep rows with date <= issue_date and finite admissions.\n3. If empty, prediction = 0.\n4. Compute latest_date and latest_val.\n5. Compute target_lag_days = (target_end_date - latest_date).days.\n6. If target_lag_days <= 105 (short-lag branch):\n   a. Find seasonal_target at target_end_date - 52 weeks (exact or nearest within 7 days).\n   b. Find prior_latest at latest_date - 52 weeks (exact or nearest within 7 days).\n   c. If both exist and prior_latest > 0:\n      ratio = seasonal_target / prior_latest, capped to [0.5, 2.0].\n      prediction = latest_val * ratio.\n   d. If prior_latest is missing or zero, or seasonal_target is missing:\n      prediction = latest_val.\n7. If target_lag_days > 105 (long-lag branch):\n   a. Find seasonal_val at target_end_date - 52 weeks (exact or nearest 7 days),\n      else median in [target-56w, target-48w], else latest_val.\n   b. prediction = 0.7 * seasonal_val + 0.3 * latest_val if seasonal_val exists,\n      else latest_val.\n8. Clip to >= 0, replace nonfinite values, write prediction.json.\n\nApplicability: All 35 rolling forecast origins. Minimum data: 1 row.\nDeviation: None; implements the planner direction exactly.\n\nControl check (target_lag_days=14):\n  latest_date=2024-11-09, latest_val=2516\n  seasonal_target at 2023-11-25 -> 4387\n  prior_latest at 2023-11-11 -> 2776\n  ratio = 4387/2776 ≈ 1.5803 (within [0.5, 2.0])\n  prediction = 2516 * 1.5803 ≈ 3976.1",
+  "prompt_sha256": "911c02f2e7e3701ff54c79d8f4d33b2ccf7dece409d7d00aefdcdb04c2b74bc1",
+  "response_sha256": "03755ca11bd38d9faaf3b25457d36204bd9a8ec194345d5c00f76abdee63ed91",
+  "code_sha256": "677209a7ceff653e3fb76230d6f0841ea9d9c21331d514be3f8af59cfd0acece",
+  "direction": {
+    "direction_id": "n025-d000",
+    "hypothesis": "At 14-day lags, prior-year growth between the latest released week and the 52-week target is a released seasonal signal that the parent's latest-value persistence discards. Applying that capped growth rate to the current latest value should reduce under-forecasting during seasonal ramps and lower MAE on the 28 short-lag origins.",
+    "implementation_instructions": "Read task.json and history.csv; parse dates; keep rows with date <= issue_date and finite admissions. If empty, write 0. Compute latest_date and latest_val. target_lag_days=(target_end_date-latest_date).days. For target_lag_days<=105: find seasonal_target at target_end_date-52 weeks and prior_latest at latest_date-52 weeks, using exact date or nearest within 7 days. If both exist and prior_latest>0, ratio=seasonal_target/prior_latest, cap ratio to [0.5,2.0], prediction=latest_val*ratio. If prior_latest is missing or zero, or seasonal_target is missing, fall back to latest_val. For target_lag_days>105, retain the parent long branch: find seasonal_val at target_end_date-52 weeks (exact or nearest 7 days), else median in [target-56w,target-48w], else latest; prediction=0.7*seasonal_val+0.3*latest_val if seasonal_val exists else latest_val. No learned parameters are used, so all inputs are released history. Clip to >=0, replace nonfinite values with latest_val or 0 if no data, and write prediction.json.",
+    "rationale": "The supplied short_lag case releases 2024-11-09=2516, 2023-11-11=2776, and 2023-11-25=4387, giving a prior-year 14-day growth factor of about 1.58 that the parent's naive short-lag branch ignores.",
+    "title": "Short-lag prior-year growth ratio",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2023-11-11",
+        "2023-11-25"
+      ],
+      "expected": "target_lag_days=14 takes the short branch; the prior ratio 4387/2776 is inside the cap, so prediction=2516*4387/2776, about 3976.1, finite and nonnegative."
+    }
+  },
+  "direction_sha256": "771e9932074e9691f86221e55e0c88c1f59cde3ac9747ab5d17d5dd37591f7cb",
+  "planning_parent_id": "n025",
+  "planning_sha256": "d83879ef6a6a9d4ca61bb255f15b76a3ad465ecad26408fff9fed74aa7f0b653"
+}

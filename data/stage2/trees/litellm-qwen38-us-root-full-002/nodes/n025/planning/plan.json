@@ -1,0 +1,108 @@
+{
+  "parent_id": "n025",
+  "context_sha256": "d95fc424555bcf34661a2124b3a3cd9c5db032994fe2cdf753b306868587edb0",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n025-d000",
+      "hypothesis": "At 14-day lags, prior-year growth between the latest released week and the 52-week target is a released seasonal signal that the parent's latest-value persistence discards. Applying that capped growth rate to the current latest value should reduce under-forecasting during seasonal ramps and lower MAE on the 28 short-lag origins.",
+      "implementation_instructions": "Read task.json and history.csv; parse dates; keep rows with date <= issue_date and finite admissions. If empty, write 0. Compute latest_date and latest_val. target_lag_days=(target_end_date-latest_date).days. For target_lag_days<=105: find seasonal_target at target_end_date-52 weeks and prior_latest at latest_date-52 weeks, using exact date or nearest within 7 days. If both exist and prior_latest>0, ratio=seasonal_target/prior_latest, cap ratio to [0.5,2.0], prediction=latest_val*ratio. If prior_latest is missing or zero, or seasonal_target is missing, fall back to latest_val. For target_lag_days>105, retain the parent long branch: find seasonal_val at target_end_date-52 weeks (exact or nearest 7 days), else median in [target-56w,target-48w], else latest; prediction=0.7*seasonal_val+0.3*latest_val if seasonal_val exists else latest_val. No learned parameters are used, so all inputs are released history. Clip to >=0, replace nonfinite values with latest_val or 0 if no data, and write prediction.json.",
+      "rationale": "The supplied short_lag case releases 2024-11-09=2516, 2023-11-11=2776, and 2023-11-25=4387, giving a prior-year 14-day growth factor of about 1.58 that the parent's naive short-lag branch ignores.",
+      "title": "Short-lag prior-year growth ratio",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09",
+          "2023-11-11",
+          "2023-11-25"
+        ],
+        "expected": "target_lag_days=14 takes the short branch; the prior ratio 4387/2776 is inside the cap, so prediction=2516*4387/2776, about 3976.1, finite and nonnegative."
+      }
+    },
+    {
+      "direction_id": "n025-d001",
+      "hypothesis": "For 161-203-day lags, a single 52-week target week can be noisy. Replacing it with the median of released weeks within seven days of the prior-year target phase preserves the parent's seasonal-anchor plus latest blend while reducing anchor variance, expected to improve the 7 long-lag origins without changing short-lag behavior.",
+      "implementation_instructions": "Read task.json and history.csv; parse dates; keep rows with date <= issue_date and finite admissions. If empty, write 0. Compute latest_date and latest_val. target_lag_days=(target_end_date-latest_date).days. For target_lag_days>105: anchor_date=target_end_date-52 weeks; near_window rows with abs(date-anchor_date)<=7 days. If near_window nonempty, seasonal_val=median(near_window admissions). Else use median in [target-56w,target-48w]. If that is also empty, seasonal_val=None. If seasonal_val is finite, prediction=0.7*seasonal_val+0.3*latest_val; otherwise prediction=latest_val. For target_lag_days<=105, retain the parent short branch prediction=latest_val. No learned parameters are used. Clip to >=0, replace nonfinite values with latest_val or 0 if no data, and write prediction.json.",
+      "rationale": "The parent already improved by using a 52-week seasonal anchor in the long branch, and the long_lag case releases the prior-year anchor 2023-11-18=3422 plus surrounding history, so a local median around that phase is supported by released data.",
+      "title": "Long-lag near-window seasonal median",
+      "check": {
+        "case_id": "long_lag",
+        "observation_dates": [
+          "2023-11-18",
+          "2024-04-27"
+        ],
+        "expected": "target_lag_days=203 takes the long branch; the 7-day anchor window around 2023-11-18 is nonempty and contains 3422, latest is 2337, so prediction is finite nonnegative as 0.7*median(window)+0.3*2337."
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "d95fc424555bcf34661a2124b3a3cd9c5db032994fe2cdf753b306868587edb0",
+      "response_sha256": "075aa2749e58330c0e2a24fba2a78d1576a360a0158715cb67fde8073562bd5c",
+      "result_sha256": "2fed040d3c5a51e1c58f05c24f7dfd68a51c677a450c14be2574a452f4b1db61"
+    },
+    {
+      "directory": "attempts/0002",
+      "role": "primary",
+      "trigger": "primary_retry",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "diagnostic": {
+        "reason": "response_format"
+      },
+      "prompt_sha256": "d95fc424555bcf34661a2124b3a3cd9c5db032994fe2cdf753b306868587edb0",
+      "response_sha256": "d6a3b09ed1ee423ee3bba52377ec9df31f3361c1151a4f83cc499d16c7bf46e1",
+      "result_sha256": "63830ab22c8d6f76b1b6ccb939af3cdde40fe660898684927f5d5adaf01322cf"
+    },
+    {
+      "directory": "attempts/0003",
+      "role": "expert",
+      "trigger": "planning_failure",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 32768,
+        "temperature": 1.0,
+        "reasoning_effort": "xhigh",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "diagnostic": {
+        "reason": "response_format",
+        "message": "planner must return exactly 2 directions"
+      },
+      "prompt_sha256": "4304368d5e1cac79820492cd45ecabbebeffbdd03c349d527cc05c1e94b6956f",
+      "response_sha256": "f37eb9d6386495425c9716f617eacf2cc3db30d03950ce736863dfeff5fc7c16",
+      "result_sha256": "e35a7846c834a1d2bbd4e78d362c80d35acef17f7cb6bd380ae868df81c28240"
+    }
+  ]
+}

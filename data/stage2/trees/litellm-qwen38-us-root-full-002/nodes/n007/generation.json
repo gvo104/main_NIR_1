@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 25.10036991600009,
+  "input_tokens": 2577,
+  "output_tokens": 3436,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n007",
+  "data_overview_sha256": "b9bbbfc2e41fda1a5d1911b70fa5a15b6389575ae9a314b15858f4b2ce0c89ab",
+  "plan": "Seasonal ratio (YoY amplitude scaling): Annual analogue scaled by recent YoY ratio.\n\nMechanism:\n1. Compute analogue_date = target_end_date - 364 days (52 weeks, same day-of-week).\n   Find the analogue value using a fallback chain (exact, ±7 days, same-month median,\n   last-52 median).\n2. Compute lag = (target_end_date - last_observed_date).days.\n3. If lag <= 28: find the 52-weeks-prior date of the last observation\n   (last_date - 364 days). Look up its value in history (exact or ±7 days).\n   If found and > 0, compute ratio = last_obs_value / prior_year_value.\n   prediction = analogue_value * ratio. Clip at 0.\n   If the prior-year counterpart is not found or is 0, fall back to raw analogue_value.\n4. If lag > 28: prediction = analogue_value (no ratio applied, to avoid\n   phase-mismatch bias).\n\nApplicability: The ratio corrects for year-over-year level shifts when the\ncurrent season runs at a different intensity than last year. Most beneficial\nfor short-lag origins where we have a recent observation that can be compared\nto its prior-year counterpart.\n\nDeviation: None from the planner direction.",
+  "prompt_sha256": "1865b3f816943d7c38e34bbb570af4722a6591a6bdc9ad346ac9fe95ef5fd1b5",
+  "response_sha256": "297b94a089062556b155a5e8eee84501b8e4eec7a1d98556ce46df589543e1fb",
+  "code_sha256": "2b5ee76770cde7f414be5ecdfbad4a9cb3963e8391e7e15b689fbfb1ea7cce79",
+  "direction": {
+    "direction_id": "n002-d001",
+    "hypothesis": "The annual analogue captures seasonal timing but assumes the current season has the same amplitude as last year. Scaling the analogue by the ratio of this year's value to last year's value at a comparable recent point corrects for year-over-year level shifts, reducing over- or under-prediction when the current season runs at a different intensity.",
+    "implementation_instructions": "1. Read history.csv and task.json. Parse target_end_date. 2. Compute analogue_date = target_end_date - 364 days. Find the analogue value using the parent's fallback chain (exact, ±7 days, same-month median, last-52 median). 3. Compute lag = (target_end_date - last_observed_date).days. 4. If lag <= 28: find the 52-weeks-prior date of the last observation (last_date - 364 days). Look up its value in history (exact or ±7 days). If found and > 0, compute ratio = last_obs_value / prior_year_value. prediction = analogue_value * ratio. Clip at 0. If the prior-year counterpart is not found or is 0, fall back to the raw analogue_value. 5. If lag > 28: prediction = analogue_value (no ratio applied, to avoid phase-mismatch bias). 6. Write prediction to ./working/prediction.json.",
+    "rationale": "In the short_lag case, the comparable prior-year point (2023-11-11 = 2776) exceeds the current point (2024-11-09 = 2516), giving a ratio ≈ 0.91. This suggests the raw analogue (4387) over-predicts by roughly 9%, and the scaled value (~3975) should be closer to the true target.",
+    "title": "Seasonal ratio (YoY amplitude scaling)",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2023-11-11",
+        "2023-11-25"
+      ],
+      "expected": "Prediction is strictly less than 4387 (the exact annual analogue on 2023-11-25) because the ratio 2516/2776 < 1, so the scaled output is below the raw analogue."
+    }
+  },
+  "direction_sha256": "2db04e406dcfef2f1b164462787b35696efff0b286810b5b621452e25524274d",
+  "planning_parent_id": "n002",
+  "planning_sha256": "64e29ee6ebeb51590ef85d593f7c423c6a3a7e513cea5ccc2b6361cf1f1372f7"
+}

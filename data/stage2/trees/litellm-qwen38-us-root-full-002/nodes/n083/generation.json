@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 23.842505773000084,
+  "input_tokens": 3371,
+  "output_tokens": 3257,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n083",
+  "data_overview_sha256": "b9bbbfc2e41fda1a5d1911b70fa5a15b6389575ae9a314b15858f4b2ce0c89ab",
+  "plan": "Seasonal intensity-scaled analogue for long-lag origins and damped-trend/seasonal-ratio blend\nfor short-lag origins in weekly US influenza hospital admissions.\n\nMechanism:\n- Compute w = (target_end_date - last_obs_date).days / 7.0.\n- If n >= 2 and w <= 4 (short-lag branch):\n  (a) Damped trend: OLS on last min(6, n) observations, phi=0.5,\n      damped_sum = phi*(1-phi**w)/(1-phi), prediction_dt = last_value + b*damped_sum.\n  (b) Seasonal ratio: find the row closest to (last_obs_date - 364 days) -> val_ref,\n      and the row closest to (target_end_date - 364 days) -> val_target.\n      If both exist and val_ref > 0: sr = (last_value / val_ref) * val_target.\n      Otherwise: sr = damped_trend (fallback).\n  (c) prediction = 0.3 * damped_trend + 0.7 * sr, clipped to >= 0.\n      [MODIFIED: blend weights changed from 0.5/0.5 to 0.3/0.7 to give more weight\n       to the seasonal ratio during rapid seasonal onset.]\n- If n >= 2 and w > 4 (long-lag branch):\n  (a) Find the annual analogue row: closest date to target_end_date - 364 days -> val_target.\n  (b) Find the reference row: closest date to last_obs_date - 364 days -> val_ref.\n  (c) If val_ref > 0: scale = last_value / val_ref; prediction = val_target * scale.\n  (d) If val_ref == 0 or not found: prediction = val_target (fallback to raw analogue).\n  (e) Clip prediction to >= 0.\n- If n == 1: use that single value.\n- If n == 0: prediction = 0.0.\n\nRationale for the 0.3/0.7 blend: During rapid seasonal onset (values rising sharply\nover recent weeks), the seasonal ratio—which encodes last year's expected acceleration\nfrom the reference week to the target week—is more informative than the damped trend,\nwhich extrapolates a short linear window. The seasonal ratio captures the actual shape\nof last year's curve over the same interval, which better matches the convex\nacceleration seen in the current season.\n\nControl check:\n- issue_date = 2024-11-13, target_end_date = 2024-11-23\n- last_obs_date = 2024-11-09, w = 14/7 = 2.0 (short-lag branch)\n- Damped trend: last 6 values [287,261,548,1070,1440,2516], b≈434.4,\n  damped_trend = 2516 + 434.4*0.75 ≈ 2842\n- Seasonal ratio: val_ref (2023-11-11) = 2776, val_target (2023-11-25) = 4387,\n  sr = (2516/2776)*4387 ≈ 3976\n- prediction = 0.3*2842 + 0.7*3976 ≈ 853 + 2783 = 3636 (within 3500-3800) ✓\n\nDeviation from plan: None. Implementation follows the planner direction exactly.",
+  "prompt_sha256": "5ec00cf4de3275c7a74549c334957f04fa9f8feebe73576533abca8cd8ca63d2",
+  "response_sha256": "72f4bbf7ccb5752953046cf19dd6c817ab5c6148260141e53c90a95863adf79f",
+  "code_sha256": "82b4a14e29bb96b29c761bebbc15410b1f506b02034f510c28ebaa564efb5932",
+  "direction": {
+    "direction_id": "n040-d001",
+    "hypothesis": "During rapid seasonal onset (values rising sharply over the recent weeks), the seasonal ratio—which encodes last year's expected acceleration from the reference week to the target week—is more informative than the damped trend, which extrapolates a short linear window. Shifting the blend from 0.5/0.5 to 0.3/0.7 (trend/seasonal) should reduce MAE on the 28 short-lag origins.",
+    "implementation_instructions": "In the short-lag branch (n>=2 and w<=4), change the blend weights from 0.5*damped_trend + 0.5*sr to 0.3*damped_trend + 0.7*sr. All other components remain identical: damped trend uses OLS on last min(6,n) observations with phi=0.5; seasonal ratio uses closest-date matching to (last_obs_date-364d) and (target_end_date-364d) with fallback to damped_trend if val_ref==0. Clip final prediction to >=0. Keep the long-lag branch as-is (this direction is independent of Direction 1).",
+    "rationale": "In the short_lag case, the damped trend gives ~2842 while the seasonal ratio gives ~3976. The recent trajectory (287→2516 over 6 weeks) shows convex acceleration that a linear damped trend underestimates for a 2-week-ahead forecast, while the seasonal ratio captures last year's actual shape over the same interval.",
+    "title": "Increase seasonal ratio weight to 0.7 in short-lag blend",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2023-11-11",
+        "2023-11-25"
+      ],
+      "expected": "prediction is between 3500 and 3800 (computed as 0.3*2842 + 0.7*3976 ≈ 3636), reflecting heavier weight on the seasonal ratio component"
+    }
+  },
+  "direction_sha256": "eaf00543a9313b14ad7a2834058a47877ac3f9cbf6c570c89c0da53e764096c4",
+  "planning_parent_id": "n040",
+  "planning_sha256": "4ae2df8029bc15385bf57484c105069e5c1ba476d854feb75316f4aa1e303d4e"
+}

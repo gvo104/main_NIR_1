@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 19.53312378800001,
+  "input_tokens": 3217,
+  "output_tokens": 2644,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n032",
+  "data_overview_sha256": "b9bbbfc2e41fda1a5d1911b70fa5a15b6389575ae9a314b15858f4b2ce0c89ab",
+  "plan": "Short-lag YoY seasonal scaling with parent long-lag seasonal window median.\n\nMechanism:\n- Compute lag = (target_end_date - last_observed_date).days.\n- If lag <= 28 (short-lag origin):\n    1. Compute target_analogue = target_end_date - 364 days.\n    2. Compute last_analogue = last_date - 364 days.\n    3. For each analogue date, look up the admissions value:\n       a. If one or more rows have the exact date, use their median.\n       b. Otherwise, find the nearest row within 14 calendar days\n          (ties broken by earliest date).\n    4. If either analogue value is missing, nonfinite, or last_val <= 0,\n       fall back to OLS trend on the last up-to-6 rows (persistence if < 3 rows).\n    5. Otherwise: prediction = last_adm * target_val / last_val.\n    6. Clip to 0; replace nonfinite with the OLS/persistence fallback.\n- If lag > 28 (long-lag origin): use the parent's seasonal window median\n  around the annual analogue date (±21 days, widen to ±35, same-month±1 prev\n  year, last-52 median, or 0).\n\nRationale: For short-lag origins, the OLS trend extrapolates only the recent\ntrajectory and ignores the seasonal growth pattern from the previous year.\nScaling the last observed week by the previous-year week-over-week change\n(from last week's 52-week analogue to target's 52-week analogue) captures\nthe seasonal acceleration/deceleration that is invisible to a short linear\ntrend, producing origin-specific predictions that better reflect the\nexpected seasonal level at the target date.",
+  "prompt_sha256": "5086af34240434e62218a9a6d744aa0f613f280362558e2b3531f4ca2782814c",
+  "response_sha256": "2420c7543fc7c5db787ae396134fbb26ab83a4859359a695c37b815452f0cde5",
+  "code_sha256": "6f0f4d0fb568d1bdc1cb0e8005e59e66f884d7bcbc184925e66c93130a6fb0aa",
+  "direction": {
+    "direction_id": "n015-d000",
+    "hypothesis": "For lag<=28 origins, OLS trend uses only the recent 2024 trajectory and discards prior-year seasonal growth. Scaling the last observed week by the previous-year week-over-week change from the last week's 52-week analogue to the target's 52-week analogue should improve short-lag MAE when both previous-year dates are available, and it produces origin-specific predictions rather than repeated trend values.",
+    "implementation_instructions": "Read ./input/task.json and ./input/history.csv; sort by date. Compute last_date, last_adm, and lag=(target_end_date-last_date).days. If lag<=28: compute target_analogue=target_end_date-364d and last_analogue=last_date-364d. For each analogue, if multiple rows share the exact date use their median; if no exact row, use the nearest row within 14 calendar days, with ties broken by earliest date. If either value is missing, nonfinite, or last_val<=0, fall back to the parent short-lag OLS trend on the last up-to-6 rows, or persistence if fewer than 3 rows. Otherwise prediction=last_adm*target_val/last_val. Clip to 0 and replace any nonfinite result with the OLS/persistence fallback. If lag>28, keep the parent long-lag seasonal window median unchanged. Use only history.csv rows; all operations are deterministic and linear in history length.",
+    "rationale": "short_lag provides last observation 2024-11-09=2516, previous-year same-week 2023-11-11=2776, and target analogue 2023-11-25=4387, so a usable YoY seasonal growth factor exists.",
+    "title": "Short-lag YoY seasonal scaling",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2023-11-11",
+        "2023-11-25"
+      ],
+      "expected": "Uses the short-lag YoY branch because 2024-11-09 to 2024-11-23 is 14 days; exact analogues exist, so prediction is 2516*4387/2776, approximately 3976.1, finite nonnegative."
+    }
+  },
+  "direction_sha256": "6ef6b5ba9b03ee42186ad9bd52197e4ac9c48680f2144c61b7a9f25d4a32b296",
+  "planning_parent_id": "n015",
+  "planning_sha256": "1b0fdf0dff29674f3705d37c919e106ea2056fbe42cd2a561bae3a1329adddfc"
+}

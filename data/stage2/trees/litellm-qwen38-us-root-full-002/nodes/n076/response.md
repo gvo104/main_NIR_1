@@ -1,0 +1,168 @@
+
+
+```python
+"""
+Last-2 median seasonal ratio for one-week-ahead influenza hospital admission forecasting.
+
+Mechanism:
+1. Compute lag_days = (target_end_date - last_observed_date).days
+2. If lag_days <= 28 (short-lag branch):
+   a. Compute analogue_value using the fallback chain (exact match at target-364d, ±7d,
+      same-month median of prior year, last-52 median).
+   b. Compute prior_year_date = last_observed_date - 364 days. Find prior_year_value
+      via exact match or ±7d tolerance.
+   c. current_level = median of the last 2 observations (if only 1 obs, use that value;
+      if 0, use 0).
+   d. If prior_year_value is not None and > 0: ratio = current_level / prior_year_value;
+      clamp ratio to [0.3, 3.0]; prediction = analogue_value * ratio.
+   e. Else: prediction = analogue_value.
+3. If lag_days > 28 (long-lag branch):
+   - For k=1,2,3: anchor_date = target_end_date - 364*k days
+   - Find admission value at anchor_date (exact or within 7 days).
+   - For each found finite nonnegative value, assign weight 0.6^(k-1).
+   - If total weight > 0: prediction = sum(w*v) / sum(w)
+   - Otherwise: fall back to the analogue_value chain.
+4. Clamp prediction to [0, inf), ensure finite. Write to ./working/prediction.json.
+
+Applicability: The median of the last 2 observations provides a minimal robustness
+improvement over a single point (reducing single-week noise) without introducing
+extrapolation bias that the OLS trend fit on 6 points was causing. This is most
+beneficial in rapidly changing influenza seasons where trend extrapolation amplifies
+error.
+
+Deviation: Replaced the OLS trend extrapolation (max_window=6) from the parent with
+the median of the last 2 observations, as specified by the planner direction. The
+ratio is additionally clamped to [0.3, 3.0] to prevent extreme ratios from degrading
+the forecast.
+"""
+
+import json
+import os
+import math
+import numpy as np
+import pandas as pd
+
+
+def find_value_near_date(df, target_date, tolerance_days=7):
+    """Find value at target_date using exact match or within ±tolerance_days."""
+    exact = df[df["date"] == target_date]
+    if len(exact) > 0:
+        return float(exact.iloc[0]["admissions"])
+    date_diffs = (df["date"] - target_date).abs()
+    mask = date_diffs <= pd.Timedelta(days=tolerance_days)
+    candidates = df[mask]
+    if len(candidates) > 0:
+        closest_idx = date_diffs[mask].idxmin()
+        return float(df.loc[closest_idx, "admissions"])
+    return None
+
+
+def find_analogue_value(df, target_end_date):
+    """Find the annual analogue value with full fallback chain."""
+    analogue_date = target_end_date - pd.Timedelta(days=364)
+
+    # Fallback 1: Exact match
+    exact = df[df["date"] == analogue_date]
+    if len(exact) > 0:
+        return float(exact.iloc[0]["admissions"])
+
+    # Fallback 2: Closest date within ±7 days
+    date_diffs = (df["date"] - analogue_date).abs()
+    mask = date_diffs <= pd.Timedelta(days=7)
+    candidates = df[mask]
+    if len(candidates) > 0:
+        closest_idx = date_diffs[mask].idxmin()
+        return float(df.loc[closest_idx, "admissions"])
+
+    # Fallback 3: Median of rows in same calendar month ±1 month of previous year
+    target_month = target_end_date.month
+    prev_year = target_end_date.year - 1
+    months_in_range = set()
+    for offset in [-1, 0, 1]:
+        m = (target_month + offset - 1) % 12 + 1
+        months_in_range.add(m)
+
+    mask3 = (df["date"].dt.month.isin(months_in_range)) & (
+        df["date"].dt.year == prev_year
+    )
+    candidates3 = df[mask3]
+    if len(candidates3) > 0:
+        return float(candidates3["admissions"].median())
+
+    # Fallback 4: Median of last 52 rows
+    last52 = df.tail(52)
+    return float(last52["admissions"].median())
+
+
+def main():
+    # Read task.json
+    with open("./input/task.json", "r") as f:
+        task = json.load(f)
+
+    target_end_date = pd.Timestamp(task["target_end_date"])
+
+    # Read history.csv
+    df = pd.read_csv("./input/history.csv", parse_dates=["date"])
+    df = df.sort_values("date").reset_index(drop=True)
+
+    # Compute lag between last observation and target
+    last_observed_date = df["date"].iloc[-1]
+    lag_days = (target_end_date - last_observed_date).days
+
+    if lag_days <= 28:
+        # Short-lag branch: last-2 median seasonal ratio
+        analogue_value = find_analogue_value(df, target_end_date)
+
+        prior_year_date = last_observed_date - pd.Timedelta(days=364)
+        prior_year_value = find_value_near_date(df, prior_year_date, tolerance_days=7)
+
+        # current_level = median of the last 2 observations
+        if len(df) >= 2:
+            current_level = float(np.median(df["admissions"].iloc[-2:].values))
+        elif len(df) == 1:
+            current_level = float(df["admissions"].iloc[-1])
+        else:
+            current_level = 0.0
+
+        if prior_year_value is not None and prior_year_value > 0:
+            ratio = current_level / prior_year_value
+            # Clamp ratio to [0.3, 3.0]
+            ratio = max(0.3, min(3.0, ratio))
+            prediction = analogue_value * ratio
+        else:
+            prediction = analogue_value
+    else:
+        # Long-lag branch: multi-year seasonal anchor (unchanged from parent)
+        total_weight = 0.0
+        weighted_sum = 0.0
+
+        for k in range(1, 4):
+            anchor_date = target_end_date - pd.Timedelta(days=364 * k)
+            value = find_value_near_date(df, anchor_date, tolerance_days=7)
+
+            if value is not None and math.isfinite(value) and value >= 0:
+                w = 0.6 ** (k - 1)
+                total_weight += w
+                weighted_sum += w * value
+
+        if total_weight > 0:
+            prediction = weighted_sum / total_weight
+        else:
+            # Fallback to analogue chain
+            prediction = find_analogue_value(df, target_end_date)
+
+    # Ensure nonnegative and finite
+    prediction = float(prediction)
+    if not math.isfinite(prediction):
+        prediction = 0.0
+    prediction = max(0.0, prediction)
+
+    # Write output
+    os.makedirs("./working", exist_ok=True)
+    with open("./working/prediction.json", "w") as f:
+        json.dump({"prediction": prediction}, f)
+
+
+if __name__ == "__main__":
+    main()
+```

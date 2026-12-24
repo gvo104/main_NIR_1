@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 19.078899459999775,
+  "input_tokens": 2854,
+  "output_tokens": 2465,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n053",
+  "data_overview_sha256": "b9bbbfc2e41fda1a5d1911b70fa5a15b6389575ae9a314b15858f4b2ce0c89ab",
+  "plan": "Long-lag near-window seasonal median.\n\nMechanism: For multi-month target lags (target_lag_days > 105), instead of\nusing a single 52-week prior target week value (which can be noisy), this\nimplementation uses the median of all released weeks within 7 days of the\nprior-year target phase. This preserves the parent's seasonal-anchor plus\nlatest blend while reducing anchor variance.\n\nSteps:\n1. Read task.json for target_end_date and issue_date.\n2. Read history.csv, parse dates, keep rows with date <= issue_date and finite admissions.\n3. If empty, prediction = 0.\n4. Compute latest_date and latest_val.\n5. Compute target_lag_days = (target_end_date - latest_date).days.\n6. If target_lag_days > 105:\n   a. anchor_date = target_end_date - 52 weeks\n   b. near_window = rows where abs(date - anchor_date) <= 7 days\n   c. If near_window nonempty: seasonal_val = median(near_window admissions)\n   d. Else: seasonal_val = median in [target-56w, target-48w]\n   e. If that's also empty: seasonal_val = None\n   f. If seasonal_val is finite: prediction = 0.7 * seasonal_val + 0.3 * latest_val\n   g. Else: prediction = latest_val\n7. If target_lag_days <= 105: prediction = latest_val.\n8. Clip to >= 0, replace nonfinite values, write prediction.json.\n\nApplicability: All 35 rolling forecast origins. Minimum data: 1 row.\nDeviation: None; implements the planner direction exactly. The short-lag\nbranch (target_lag_days <= 105) uses the naive latest value, consistent\nwith the parent's short-lag behavior.",
+  "prompt_sha256": "8aa3cd3f3389af9b0a1c68cf3e545359fbedf51d21e40d3f191653d2e7e14dac",
+  "response_sha256": "898157e60a9c0e6c3b0c72e068c0007b84f863c947c62b207e28589c80cb5731",
+  "code_sha256": "8dc8385063327231004aea7fdae4e1318fe7565744599777b17e0c6caea6d43b",
+  "direction": {
+    "direction_id": "n025-d001",
+    "hypothesis": "For 161-203-day lags, a single 52-week target week can be noisy. Replacing it with the median of released weeks within seven days of the prior-year target phase preserves the parent's seasonal-anchor plus latest blend while reducing anchor variance, expected to improve the 7 long-lag origins without changing short-lag behavior.",
+    "implementation_instructions": "Read task.json and history.csv; parse dates; keep rows with date <= issue_date and finite admissions. If empty, write 0. Compute latest_date and latest_val. target_lag_days=(target_end_date-latest_date).days. For target_lag_days>105: anchor_date=target_end_date-52 weeks; near_window rows with abs(date-anchor_date)<=7 days. If near_window nonempty, seasonal_val=median(near_window admissions). Else use median in [target-56w,target-48w]. If that is also empty, seasonal_val=None. If seasonal_val is finite, prediction=0.7*seasonal_val+0.3*latest_val; otherwise prediction=latest_val. For target_lag_days<=105, retain the parent short branch prediction=latest_val. No learned parameters are used. Clip to >=0, replace nonfinite values with latest_val or 0 if no data, and write prediction.json.",
+    "rationale": "The parent already improved by using a 52-week seasonal anchor in the long branch, and the long_lag case releases the prior-year anchor 2023-11-18=3422 plus surrounding history, so a local median around that phase is supported by released data.",
+    "title": "Long-lag near-window seasonal median",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2023-11-18",
+        "2024-04-27"
+      ],
+      "expected": "target_lag_days=203 takes the long branch; the 7-day anchor window around 2023-11-18 is nonempty and contains 3422, latest is 2337, so prediction is finite nonnegative as 0.7*median(window)+0.3*2337."
+    }
+  },
+  "direction_sha256": "9a02b6c24262a956023c8c502fcbc59b5e2a28283c2f5f8f2a94fa6e532e1ccb",
+  "planning_parent_id": "n025",
+  "planning_sha256": "d83879ef6a6a9d4ca61bb255f15b76a3ad465ecad26408fff9fed74aa7f0b653"
+}

@@ -1,0 +1,186 @@
+# Problem and execution contract
+
+You are an expert time-series data scientist and Python programmer. Create a single-file program for one-week-ahead point forecasting of weekly US influenza hospital admissions.
+
+The program is evaluated independently at 35 rolling forecast origins. At each origin it receives only:
+- ./input/history.csv with columns date,admissions;
+- ./input/task.json with issue_date, reference_date, and target_end_date.
+
+It must write exactly one finite nonnegative numeric forecast to ./working/prediction.json as {"prediction": number}. The score is mean absolute error (MAE) over all origins; lower is better. A candidate receives no MAE unless all 35 origins succeed.
+
+history.csv contains only observations published by issue_date. Dates are authoritative and the history can contain large seasonal gaps. The last row is not necessarily the week before target_end_date, and row offsets such as n-52 are not calendar-year lags unless dates prove that they are. Align every forecast to target_end_date from task.json and never use future observations.
+
+The sandbox has no network or secrets. Available packages are the Python standard library, NumPy, pandas, scikit-learn, SciPy, statsmodels, XGBoost, and LightGBM. Keep execution deterministic and comfortably below 120 seconds for one origin.
+
+# Released data overview
+
+history.csv columns: date (Saturday), admissions (nonnegative integer)
+Representative released history at the first validation origin:
+- issue_date: 2024-09-25
+- reference_date: 2024-09-28
+- target_end_date: 2024-10-05
+- rows: 83
+- date range: 2022-10-01 through 2024-04-27
+
+Representative history.csv rows:
+- 2022-10-01,891
+- 2022-10-08,1276
+- 2022-10-15,1618
+- 2024-04-13,3957
+- 2024-04-20,2860
+- 2024-04-27,2337
+
+Across validation inputs, history length ranges from 83 to 138 rows. The largest calendar gap is 7 days, and the last released observation can lag target_end_date by up to 203 days. These are input-availability facts, not target values.
+
+# Independent sample
+
+sample_id: n022. Implement the selected planner direction from the supplied parent. Your module docstring must explain the actual implementation and any necessary deviation.
+
+# Selected planner direction
+
+```json
+{"direction_id": "n010-d000", "hypothesis": "During rapid flu onset, admissions grow multiplicatively (exponentially), so a damped linear trend systematically underpredicts. Replacing the linear extrapolation with a geometric-mean ratio model when recent values show consistent growth will reduce MAE on the 28 short-lag origins, especially during onset weeks where the parent's linear model lags far behind the true acceleration.", "implementation_instructions": "Modify the short-lag branch (target_lag_days <= 21) as follows:\n1. Take the last m = min(6, max(3, len(df))) rows.\n2. Compute week-over-week ratios for consecutive pairs: r_i = y_i / y_{i-1} for i = 2..m (requires y_{i-1} > 0).\n3. Growth detection: if at least 3 of the last 4 values are strictly increasing AND at least 3 valid ratios exist AND the geometric mean of the last 3 ratios > 1.1, enter the geometric branch.\n4. Geometric branch: geo_ratio = (r_{m-2} * r_{m-1} * r_m)^(1/3) using the last 3 valid ratios. Apply damping: effective = 1 + 0.7 * (geo_ratio - 1). prediction = latest_val * effective^(target_lag_days / 7.0).\n5. Non-growth branch (default): use the parent's existing damped linear trend unchanged.\n6. Fallback: if any recent value is 0 or negative (invalidating ratios), skip to the damped linear. If prediction is non-finite or negative, clip to 0.\n7. All other logic (long-lag branch, data loading, clipping) remains identical to the parent.", "rationale": "In the short_lag fixed input, the last 6 values (287, 261, 548, 1070, 1440, 2516) show strong multiplicative growth with week-over-week ratios of ~2.1, 1.95, 1.35, 1.75. The parent's damped linear fit yields a slope of only ~68/week, giving a prediction of ~2584—barely above the last observation—while the geometric mean of the last 3 ratios (~1.67) extrapolated 2 weeks gives ~5300, much closer to the 52-week-prior anchor of 4387 (2023-11-25).", "title": "Geometric growth extrapolation for short-lag onset", "check": {"case_id": "short_lag", "observation_dates": ["2024-10-19", "2024-11-02", "2024-11-09"], "expected": "Geometric growth branch is triggered (last 3 values 548, 1440, 2516 are strictly increasing with ratios > 1.1); prediction should exceed 3500, well above the parent's ~2584 damped-linear output."}}
+```
+
+# Selected forecast check input
+
+```json
+{"issue_date": "2024-11-13", "target_end_date": "2024-11-23", "target_lag_days": 14, "history_rows": 111, "recent_rows": [{"date": "2024-10-05", "admissions": 287}, {"date": "2024-10-12", "admissions": 261}, {"date": "2024-10-19", "admissions": 548}, {"date": "2024-10-26", "admissions": 1070}, {"date": "2024-11-02", "admissions": 1440}, {"date": "2024-11-09", "admissions": 2516}], "calendar_rows": [{"date": "2023-11-25", "admissions": 4387}, {"date": "2023-11-11", "admissions": 2776}]}
+```
+
+# Selected parent result
+
+Validation succeeded on 35/35 origins. Parent MAE: 5380.1869387755105. Lower is better.
+
+Generate one new program that you expect to improve this parent.
+
+# Selected parent implementation
+
+```python
+"""
+Short-lag damped trend with seasonal fallback for weekly US influenza hospital admissions.
+
+Mechanism:
+- When target_end_date is within ~3 weeks (<=21 days) of the latest released observation,
+  recent week-over-week momentum is a stronger signal than the raw 52-week prior.
+  A damped linear trend (damping factor 0.5) extrapolated to target_end_date is used.
+- When target_lag_days > 21, fall back to the parent's 52-week seasonal anchor:
+  exact target_end_date - 52 weeks, else nearest within 7 days, else median in
+  [target-56w, target-48w], else latest value.
+
+Steps:
+1. Read task.json and history.csv; parse dates; keep finite rows with date <= issue_date.
+2. If empty, prediction = 0.
+3. Compute target_lag_days = (target_end_date - latest_date).days.
+4. If target_lag_days <= 21 (short branch):
+   a. Take last m = min(6, max(3, len(df))) rows (capped by actual length).
+   b. If fewer than 2 rows, prediction = latest_val.
+   c. Fit least-squares line with x = (date - latest_date).days / 7, y = admissions.
+   d. prediction = latest_val + 0.5 * slope * (target_lag_days / 7).
+5. If target_lag_days > 21 (seasonal branch): use parent's 52-week anchor logic.
+6. Clip to >= 0, write prediction.json.
+
+Applicability: All 35 rolling forecast origins. Minimum data: 1 row.
+Deviation: None; implements the planner direction exactly.
+"""
+
+import json
+import os
+from datetime import timedelta
+
+import numpy as np
+import pandas as pd
+
+
+def main():
+    with open("./input/task.json", "r") as f:
+        task = json.load(f)
+
+    target_end_date = pd.Timestamp(task["target_end_date"])
+    issue_date = pd.Timestamp(task["issue_date"])
+
+    df = pd.read_csv("./input/history.csv")
+    df["date"] = pd.to_datetime(df["date"])
+
+    # Keep finite rows with date <= issue_date
+    df = df[df["date"] <= issue_date].copy()
+    df = df[np.isfinite(df["admissions"])].copy()
+    df = df.sort_values("date").reset_index(drop=True)
+
+    if df.empty:
+        prediction = 0.0
+    else:
+        latest_date = df["date"].max()
+        latest_val = float(df.loc[df["date"] == latest_date, "admissions"].iloc[0])
+        target_lag_days = (target_end_date - latest_date).days
+
+        if target_lag_days <= 21:
+            # Short-lag damped trend branch
+            m = min(6, max(3, len(df)))
+            m = min(m, len(df))  # cap by actual available rows
+            recent = df.tail(m).reset_index(drop=True)
+
+            if len(recent) < 2:
+                prediction = latest_val
+            else:
+                x = ((recent["date"] - latest_date).dt.days / 7.0).values
+                y = recent["admissions"].values.astype(float)
+
+                # Least squares: y = a + b*x
+                x_mean = x.mean()
+                y_mean = y.mean()
+                Sxx = ((x - x_mean) ** 2).sum()
+                Sxy = ((x - x_mean) * (y - y_mean)).sum()
+
+                if Sxx == 0:
+                    prediction = latest_val
+                else:
+                    slope = Sxy / Sxx
+                    prediction = latest_val + 0.5 * slope * (target_lag_days / 7.0)
+                    if not np.isfinite(prediction):
+                        prediction = latest_val
+        else:
+            # Seasonal fallback branch (parent logic)
+            anchor_date = target_end_date - timedelta(weeks=52)
+
+            exact = df[df["date"] == anchor_date]
+            if not exact.empty:
+                prediction = float(exact.iloc[0]["admissions"])
+            else:
+                day_diff = (df["date"] - anchor_date).dt.days.abs()
+                candidates = df[day_diff <= 7]
+                if not candidates.empty:
+                    best_idx = day_diff[candidates.index].idxmin()
+                    prediction = float(df.loc[best_idx, "admissions"])
+                else:
+                    lower = target_end_date - timedelta(weeks=56)
+                    upper = target_end_date - timedelta(weeks=48)
+                    window = df[(df["date"] >= lower) & (df["date"] <= upper)]
+                    if not window.empty:
+                        prediction = float(window["admissions"].median())
+                    else:
+                        prediction = latest_val
+
+    prediction = max(0.0, prediction)
+    if not np.isfinite(prediction):
+        prediction = 0.0
+
+    os.makedirs("./working", exist_ok=True)
+    with open("./working/prediction.json", "w") as f:
+        json.dump({"prediction": prediction}, f)
+
+
+if __name__ == "__main__":
+    main()
+```
+
+# Response format
+
+Write one complete runnable forecasting program for the assigned direction. The task contract defines the inputs, output and resource limits.
+
+1. Implement the assigned mechanism and use calendar dates throughout. For an initial model, implement the forecast directly from the task inputs. If a parent program is supplied, reuse the parts that fit the direction. For a repair, fix the failing operation and preserve the intended forecast on valid inputs.
+2. Trace the supplied control input through the actual code, from input parsing to prediction. Verify the dates, horizon, branch and expected result, including types and units. Check one relevant boundary such as a missing observation or a zero denominator. Use the control data only for this check. Read every observation from the program's input at runtime. If the plan's example and its formula disagree, implement the intended mechanism within the task contract and explain the correction briefly in the module docstring.
+3. Use a fallback only for a stated condition. Make sure a valid input reaches the main mechanism. Let unexpected implementation errors surface. For learned methods, align training features with the information and horizon available at forecast time.
+4. Include all imports and the program entry point. Keep the module docstring focused on the mechanism, applicability and any material deviation. End the answer after the closing fence.
+
+Return exactly one fenced Python code block and no surrounding prose.

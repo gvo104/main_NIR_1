@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 14.03927908300011,
+  "input_tokens": 3252,
+  "output_tokens": 1847,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n056",
+  "data_overview_sha256": "b9bbbfc2e41fda1a5d1911b70fa5a15b6389575ae9a314b15858f4b2ce0c89ab",
+  "plan": "Pure seasonal anchor for long-lag origins in weekly US influenza hospital admissions forecasting.\n\nMechanism:\n- For short-lag origins (0 < gap_days <= 21), use a damped linear trend\n  from the last up to 4 recent rows (within 35 days of the last observation).\n  The trend slope is the median of per-week slopes. Forecast = last_value + 0.5 * slope * (gap_days / 7).\n- For long-lag origins (gap_days > 21):\n  1. Compute the seasonal anchor (value near target - 52 weeks, with fallbacks:\n     exact match, nearest within 7 days, median of 48-56 week window, last value).\n  2. prediction = seasonal_anchor (no intensity ratio scaling).\n- Fallback: if seasonal_anchor is 0 or non-finite, use last_y.\n- Clamp final prediction to max(0, prediction).\n\nApplicability: All 35 rolling forecast origins. Minimum data: 1 row.\nDeterministic O(n) per origin.\n\nDeviation from parent (n027): Removed the season-intensity ratio scaling\n(peak_recent / peak_prior) in the long-lag branch. The parent's windows were\nrelative to last_date and misaligned with the influenza season (Oct-Apr),\nproducing an artificially small denominator and inflated predictions.\nReverting to the pure seasonal anchor (as in n012, MAE 5902) should restore\nperformance on the 7 long-lag origins while leaving the 28 short-lag origins\nunchanged.",
+  "prompt_sha256": "2b102778199821881853e17f0567971024101deb7c206967e761dee87180154c",
+  "response_sha256": "066620e846d3a99262efe787d3c610805f12f3bd2399e7e57d2f9f55f71dc2eb",
+  "code_sha256": "7cb783512c2f1c08e81f659a000c3fa425b7a1cd13ad687a42f9bf3bcb3b7a13",
+  "direction": {
+    "direction_id": "n027-d000",
+    "hypothesis": "The parent's season-intensity ratio uses windows relative to last_date that misalign with the influenza season (Oct-Apr). For the long_lag case, the 'prior' window [last_date-364d, last_date-182d] captures only the tail of the prior season, producing an artificially small denominator and an inflated ratio. Removing the scaling and using the raw seasonal anchor should reduce MAE from 10557 back toward 5902 on the 7 long-lag origins.",
+    "implementation_instructions": "In the long-lag branch (gap_days > 21), remove the peak_recent/peak_prior computation and the ratio scaling. Set prediction = seasonal_anchor directly. Keep the seasonal anchor computation unchanged (exact match at target-52w, nearest within 7d, median of 48-56w window, last value fallback). Keep the short-lag damped trend branch unchanged. Fallback: if seasonal_anchor is 0 or non-finite, use last_y. Clamp to max(0, prediction).",
+    "rationale": "n012 (MAE 5902) used a simple seasonal anchor for long-lag origins. n027 added intensity scaling and regressed to MAE 10557. The 28 short-lag origins are unchanged between n012 and n027, so the entire regression is attributable to the long-lag scaling on 7 origins.",
+    "title": "Revert long-lag to pure seasonal anchor",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2024-04-20",
+        "2024-04-13"
+      ],
+      "expected": "prediction equals the seasonal anchor value (3422, the admissions on 2023-11-18), with no ratio applied"
+    }
+  },
+  "direction_sha256": "38b3e614ca6e973744f4e8beffd211626f675fd95a0bd1d40966a7fb2c0bf1e3",
+  "planning_parent_id": "n027",
+  "planning_sha256": "5ad2201a0d6aac30be05b58c4f41861834186cf0e6473273b6f4ebf21c9e67a4"
+}

@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 34.89394250899932,
+  "input_tokens": 3135,
+  "output_tokens": 4635,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n017",
+  "data_overview_sha256": "b9bbbfc2e41fda1a5d1911b70fa5a15b6389575ae9a314b15858f4b2ce0c89ab",
+  "plan": "Long-lag multi-year seasonal anchor: Weighted combination of prior-year seasonal values.\n\nMechanism:\n1. Compute lag_days = (target_end_date - last_observed_date).days\n2. If lag_days <= 28 (short-lag branch):\n   - Compute analogue_value using the fallback chain (exact match at target-364d, ±7d,\n     same-month median of prior year, last-52 median).\n   - Find prior-year counterpart of last observation (last_date - 364d, exact or ±7d).\n   - If found and > 0, prediction = analogue_value * (last_obs / prior_year_value).\n   - Otherwise, prediction = analogue_value.\n3. If lag_days > 28 (long-lag branch):\n   - For k=1,2,3: anchor_date = target_end_date - 364*k days\n   - Find admission value at anchor_date (exact or within 7 days).\n   - For each found finite nonnegative value, assign weight 0.6^(k-1).\n   - If total weight > 0: prediction = sum(w*v) / sum(w)\n   - Otherwise: fall back to the parent analogue_value chain.\n4. Clamp to [0, inf), ensure finite.\n\nApplicability: The long-lag branch is most beneficial for origins where the last\nobservation is 161-203 days before the target (i.e., no recent target-season data).\nIn these cases, a single 52-week analogue can be noisy; weighting multiple prior-year\nanchors with the nearest year dominant reduces variance when the nearest season is\natypical.\n\nDeviation: None from the planner direction.",
+  "prompt_sha256": "2679e47213a93004dd565f7cd5a22bf438bef4fe46b599810872fbcd14409b88",
+  "response_sha256": "d09af09001f622ccf6754d3eeadca2c642f4438fed426bef86a544cf501832e5",
+  "code_sha256": "fcdf2638a39b372fadf9edeef687344d9be5ef13986a34957877128dd547c4ec",
+  "direction": {
+    "direction_id": "n007-d001",
+    "hypothesis": "For the 7 origins with lag 161-203, there is no recent target-season data and a single 52-week analogue can be noisy; weighting the same calendar-week value across the prior 2-3 years, with the nearest year dominant, should reduce variance and improve MAE when the nearest season is atypical.",
+    "implementation_instructions": "Implement a standalone program with the same input/output interface. Read task.json and history.csv, parse dates, sort. Compute lag_days from last observed date to target_end_date. For lag_days <= 28, preserve the parent short-lag logic: compute analogue_value with the parent fallback chain and scale by the last observation's prior-year ratio when that prior value is finite and >0, otherwise use analogue_value. For lag_days > 28: for k=1,2,3 compute anchor_date=target_end_date-364*k days and find an admission value by exact match or within 7 days. For each found finite nonnegative value, use weight 0.6**(k-1). If total weight >0, prediction=sum(w*value)/sum(w); otherwise fall back to the parent analogue_value chain (target-364d exact/±7d, previous-year target month±1 month median, last-52 median, else 0). Replace NaN/inf with 0, clamp to 0, and write ./working/prediction.json as {\"prediction\": number}. The method is deterministic and uses only calendar date offsets, not row offsets.",
+    "rationale": "long_lag's fixed rows show last_date 2024-04-27, target_end_date 2024-11-16, target_lag_days 203, and a single supplied target anchor 2023-11-18=3422, so the parent uses only the nearest prior-year week while earlier years in the 83-row history remain unused.",
+    "title": "Long-lag multi-year seasonal anchor",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2023-11-18"
+      ],
+      "expected": "last date 2024-04-27 gives lag=(2024-11-16-2024-04-27)=203>28, so the long-lag branch runs; 2023-11-18=3422 is the nearest seasonal anchor with the largest weight, and if no earlier-year anchors are found the output is exactly 3422."
+    }
+  },
+  "direction_sha256": "86330ade200b9b02c0425cb1d4375bb542cd7cb079bfb647daed45455e1707d7",
+  "planning_parent_id": "n007",
+  "planning_sha256": "780594f3d1c4ff976163d5f908b9fbf605a1ca0348b5476e301bacad985c1fcf"
+}

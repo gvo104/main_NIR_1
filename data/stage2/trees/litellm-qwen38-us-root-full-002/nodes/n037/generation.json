@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 26.01187788599964,
+  "input_tokens": 3353,
+  "output_tokens": 3529,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n037",
+  "data_overview_sha256": "b9bbbfc2e41fda1a5d1911b70fa5a15b6389575ae9a314b15858f4b2ce0c89ab",
+  "plan": "Trend-extrapolated seasonal ratio for one-week-ahead influenza hospital admission forecasting.\n\nMechanism:\n1. Compute lag_days = (target_end_date - last_observed_date).days\n2. If lag_days <= 28 (short-lag branch):\n   - Compute analogue_value using the fallback chain (exact match at target-364d, ±7d,\n     same-month median of prior year, last-52 median).\n   - Find prior-year counterpart of last observation (last_date - 364d, exact or ±7d).\n   - Take the last min(6, n) observations and fit OLS linear regression of admissions\n     on week-index (0-based from the first of these observations).\n   - Extrapolate to the week-index corresponding to target_end_date:\n     x_target = (target_end_date - first_trend_date).days / 7.\n   - If extrapolated value is negative, clamp to 0.\n   - prediction = analogue_value * (trend_projected / prior_year_value).\n   - Fallback: if fewer than 3 observations available for trend, use last_obs_value directly.\n   - If prior_year_value is not found or is 0, use analogue_value.\n3. If lag_days > 28 (long-lag branch):\n   - For k=1,2,3: anchor_date = target_end_date - 364*k days\n   - Find admission value at anchor_date (exact or within 7 days).\n   - For each found finite nonnegative value, assign weight 0.6^(k-1).\n   - If total weight > 0: prediction = sum(w*v) / sum(w)\n   - Otherwise: fall back to the analogue_value chain.\n4. Clamp to [0, inf), ensure finite.\n\nApplicability: The trend extrapolation is most beneficial when admissions are in a\nstrong upswing or downswing (e.g., early flu season ramp-up), where the last observed\nvalue underestimates (or overestimates) the true target-week level.\n\nDeviation: None from the planner direction. The OLS is computed manually (slope and\nintercept via standard formulas) to avoid unnecessary dependency overhead.",
+  "prompt_sha256": "e0b505f9999825aa2e27cf7237c8db987181e8c91d42c415c574112bdd3d8e2a",
+  "response_sha256": "e7f4c2bb23c3eef47eaeab09940aae1eaa2d9cbd06d70dc4fcf2999e258dca10",
+  "code_sha256": "ea40cdd37459ca5c761101a2909a4d283a36c104126b0236ee307e67a8d2a670",
+  "direction": {
+    "direction_id": "n017-d001",
+    "hypothesis": "The parent uses only the last observed value in the YoY ratio, discarding the recent trend. When admissions are in a strong upswing (or downswing), the last observation underestimates (or overestimates) the target-week level. Extrapolating a linear trend to the target date provides a better 'current level' estimate for the ratio.",
+    "implementation_instructions": "In the short-lag branch (lag_days <= 28), replace last_obs_value with a trend-extrapolated value: (1) Take the last min(6, n) observations. (2) Fit OLS linear regression of admissions on week-index (0-based from the first of these). (3) Extrapolate to the week-index corresponding to target_end_date (i.e., (target_end_date - first_trend_date).days / 7). (4) If the extrapolated value is negative, clamp to 0. (5) Use this extrapolated value as the numerator in the ratio: prediction = analogue_value * (trend_projected / prior_year_value). (6) Fallback: if fewer than 3 observations available, use last_obs_value directly. (7) If prior_year_value is not found or is 0, use analogue_value. Required inputs: history.csv, task.json. The long-lag branch remains unchanged from the parent (multi-year weighted).",
+    "rationale": "In the short_lag case, the last 6 observations (287, 261, 548, 1070, 1440, 2516) show a steep accelerating upward trend. The last value 2516 likely underestimates the 2024-11-23 target, so the ratio 2516/2776=0.906 under-scales the analogue 4387, yielding 3975 which is probably too low.",
+    "title": "Trend-extrapolated seasonal ratio",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-10-19",
+        "2024-11-09",
+        "2023-11-25"
+      ],
+      "expected": "Linear trend through recent observations (548 at 2024-10-19, 2516 at 2024-11-09) extrapolated to 2024-11-23 yields a value exceeding 2516, so prediction = 4387 * (trend_val/2776) > 4387*(2516/2776) ≈ 3975."
+    }
+  },
+  "direction_sha256": "7579b8cc3d872e492d18aa514f5f6f773c3fe377a71b766f46c7ad55401e0a3b",
+  "planning_parent_id": "n017",
+  "planning_sha256": "25f95c396ac2588ebc65987934133ead41a365528a7d8138cf02c7373492f6ff"
+}

@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 59.338629714000035,
+  "input_tokens": 3300,
+  "output_tokens": 8027,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n058",
+  "data_overview_sha256": "b9bbbfc2e41fda1a5d1911b70fa5a15b6389575ae9a314b15858f4b2ce0c89ab",
+  "plan": "Damped linear trend extrapolation blended with seasonal anchor for weekly US influenza hospital admissions.\n\nMechanism:\n- For short-lag origins (0 < gap_days <= 21):\n  (a) Compute seasonal component: anchor = prev_value(df, target - 52w), base = prev_value(df, last_date - 52w),\n      r = clip(last_y/base, 0.5, 2.0), seasonal = anchor * r.\n  (b) Compute trend component: fit OLS linear regression on last min(6, len(df)) rows\n      (admissions vs 0-based row index within the subset). Extrapolate with damping phi=0.8:\n      trend_pred = last_y + sum_{step=1}^{n_steps}(slope * phi^step), where n_steps = gap_days // 7.\n      If slope <= 0, set trend_pred = last_y (do not extrapolate a declining trend).\n  (c) If fewer than 3 rows available, trend_pred = last_y.\n  (d) If seasonal is None or non-finite, prediction = trend_pred.\n      Otherwise prediction = 0.5 * trend_pred + 0.5 * seasonal.\n- For long-lag origins (gap > 21): use the parent's compute_seasonal_anchor unchanged.\n- If gap <= 0: prediction = last_y.\n- If any value non-finite, fall back to last_y. Clip to >= 0.\n\nDeviation from direction rationale: The implementation instructions specify min(6, len(df)) rows\nfor the trend fit, which is what is implemented here. The check's reference to \"last 4 weeks\"\nis a subset description; both 4-row and 6-row fits satisfy the check's range [3000, 4500].\n\nApplicability: All 35 rolling forecast origins. Minimum data: 1 row.\nDeterministic O(n) per origin.",
+  "prompt_sha256": "2818be5c99d2787b2efc14e0c079173ce45d3da38674315076522ecded20b0bd",
+  "response_sha256": "1bfa223f0ea1b3a82b518ad2d3f2f04913d54c5be895af301c488ac809ea3f6c",
+  "code_sha256": "c545847a0b6e5c42b4a067d7eb573acd63a592cdacbb065e8f884c497eca0676",
+  "direction": {
+    "direction_id": "n028-d000",
+    "hypothesis": "During seasonal onset (Oct-Nov short-lag origins), the series is rising rapidly. The parent's naive component (last_y) is a flat extrapolation that underestimates the target. A damped linear trend fitted to the last 4-6 weeks and extrapolated to the target date captures this momentum, and blending it 50/50 with the unchanged seasonal anchor should reduce MAE on the 28 short-lag origins where onset is active.",
+    "implementation_instructions": "1. Read history.csv and task.json as in the parent. Compute gap_days = (target - last_date).days. 2. For gap_days <= 21 (short-lag): (a) Compute the seasonal component identically to the parent: anchor = prev_value(df, target - 52w), base = prev_value(df, last_date - 52w), r = clip(last_y/base, 0.5, 2.0), seasonal = anchor * r. (b) Compute the trend component: take the last min(6, len(df)) rows. Fit a linear regression of admissions on row index (0-based within the subset). Extrapolate to the index corresponding to the target date (last_index + gap_days/7). Apply damping: for each step beyond the last observation, multiply the increment by phi=0.8. trend_pred = last_y + sum over steps of (slope * phi^step). If slope is negative, set trend_pred = last_y (do not extrapolate downward). (c) If fewer than 3 rows available, set trend_pred = last_y. (d) If seasonal is None or non-finite, prediction = trend_pred. Otherwise prediction = 0.5 * trend_pred + 0.5 * seasonal. 3. For gap_days > 21: use the parent's compute_seasonal_anchor unchanged. 4. Fallbacks: if df empty, prediction=0. If any value non-finite, fall back to last_y. Clip to >= 0.",
+    "rationale": "In the short_lag fixed input, the last 6 weeks show 287, 261, 548, 1070, 1440, 2516 — a clear accelerating rise. The parent predicts 0.5*2516 + 0.5*(4387*2516/2776) ≈ 3245. A linear trend on the last 4 points (548, 1070, 1440, 2516) has slope ≈ 656/week, extrapolated 2 weeks to target gives ≈ 3828, which is closer to the seasonal anchor (3975) and better reflects the ongoing acceleration.",
+    "title": "Damped trend extrapolation replacing naive in short-lag blend",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-10-19",
+        "2024-10-26",
+        "2024-11-09"
+      ],
+      "expected": "Trend component from last 4 weeks (548,1070,1440,2516) extrapolated 2 weeks with damping yields a value in [3000,4500], exceeding the naive 2516; final blended prediction > 3200"
+    }
+  },
+  "direction_sha256": "5e6913faffc841530127bb6c51658c82352efd7700fc88e5da23abbc942f9afe",
+  "planning_parent_id": "n028",
+  "planning_sha256": "8cbe16bd3e1b77dfb387ad5b3f563cae5a76a327cb39666a9988fe10f319f0a8"
+}

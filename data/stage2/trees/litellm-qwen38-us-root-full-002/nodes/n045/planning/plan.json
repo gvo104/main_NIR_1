@@ -1,0 +1,85 @@
+{
+  "parent_id": "n045",
+  "context_sha256": "1ef1af85d1e7559ab65aecbf911bff79155a577e7dbf5afdc3332bad93f6e2a3",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n045-d000",
+      "hypothesis": "During seasonal onset the last observation lags the true trajectory. Replacing it with a linear trend extrapolation (OLS on last 4-6 weeks projected to target_end_date) in the 0.7/0.3 blend should reduce MAE on the 28 short-lag origins, particularly during the rising phase where persistence underestimates the target.",
+      "implementation_instructions": "Read history.csv and task.json; sort by date. Compute w = (target_end_date - last_obs_date).days / 7.0. If n==0: prediction=0. If n==1: prediction=last value. If n>=2 and w<=4 (short-lag): (1) Fit OLS linear trend on the last min(6, n) observations using week-index as x and admissions as y. (2) Extrapolate the fitted line to the week index corresponding to target_end_date (i.e., x_target = (target_end_date - first_of_window).days/7). (3) trend_val = max(0, extrapolated_value). Fallback: if the extrapolated value is negative or the fit fails (zero variance in x), use last_obs_value as trend_val. (4) Compute seasonal_avg via the same multi-year same-ISO-week matching as the parent (closest Saturday within 7 days, mean of matches). Fallback: if no seasonal matches, seasonal_avg = trend_val. (5) prediction = 0.7 * trend_val + 0.3 * seasonal_avg. Clip to >= 0. If w > 4 (long-lag): retain parent's multi-year same-week average unchanged. Write finite JSON to ./working/prediction.json.",
+      "rationale": "The short_lag case shows admissions rising from 287 to 2516 over 6 consecutive weeks (2024-10-05 through 2024-11-09). A pure last-observation persistence (2516) ignores the ~430/week upward slope. The seasonal anchor (4387 from 2023-11-25) provides the expected magnitude, and a trend extrapolation gives a better current-trajectory estimate than a single point, tightening the blend around the true target.",
+      "title": "Trend-extrapolated short-lag seasonal blend",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09",
+          "2024-11-02",
+          "2024-10-26"
+        ],
+        "expected": "prediction > 2516 (the last observation) because the positive OLS slope extrapolates above the last point, and prediction < 4387 (the 2023 seasonal value) because the seasonal component is weighted at only 0.3"
+      }
+    },
+    {
+      "direction_id": "n045-d001",
+      "hypothesis": "Flu season severity varies year to year and the most recent completed season is the best anchor for the upcoming season. Weighting same-week seasonal values by exponential recency decay (half-life 1 year) instead of equal weights should reduce MAE on the 7 long-lag origins by anchoring to the more relevant recent season's intensity.",
+      "implementation_instructions": "Read history.csv and task.json; sort by date. Compute w = (target_end_date - last_obs_date).days / 7.0. If n==0: prediction=0. If n==1: prediction=last value. If n>=2 and w<=4: retain parent's short-lag logic (0.7*last_obs + 0.3*seasonal_avg) unchanged. If n>=2 and w>4 (long-lag): (1) Determine target ISO week from target_end_date. (2) For each distinct calendar year in history, compute the Saturday of that ISO week; find the closest history date within 7 days; record (year, value) pairs. (3) If no pairs found: prediction = median of all admissions. (4) Otherwise: for each pair, compute weight = 0.5 ** ((max_year_in_history - year) / 1.0) where max_year_in_history is the maximum year present in the matched pairs. (5) prediction = sum(weight_i * value_i) / sum(weight_i). Clip to >= 0. Write finite JSON to ./working/prediction.json.",
+      "rationale": "The long_lag case has 83 rows (2022-10-01 through 2024-04-27) and targets 2024-11-16 (ISO week 47). The calendar row shows 2023-11-18 = 3422. The 2022-2023 season's same-week value is likely different in magnitude. An equal-weight mean treats both years identically, but the 2023-2024 season (with peak ~5911) is more informative about the 2024-2025 season's likely intensity than the 2022-2023 season.",
+      "title": "Recency-weighted multi-year seasonal for long-lag",
+      "check": {
+        "case_id": "long_lag",
+        "observation_dates": [
+          "2024-04-27",
+          "2024-04-20",
+          "2023-11-18"
+        ],
+        "expected": "prediction is the recency-weighted mean where the 2023 matched value (3422, weight 0.5) dominates over any 2022 matched value (weight 0.25), so the result is strictly closer to 3422 than the equal-weight mean of all matched years would be"
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "1ef1af85d1e7559ab65aecbf911bff79155a577e7dbf5afdc3332bad93f6e2a3",
+      "response_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "result_sha256": "4f3a6a798d0f6b32207a650d7aa535160d6ab839b69df724558ad83ddfa5610c"
+    },
+    {
+      "directory": "attempts/0002",
+      "role": "primary",
+      "trigger": "primary_retry",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "diagnostic": {
+        "reason": "output_truncated"
+      },
+      "prompt_sha256": "1ef1af85d1e7559ab65aecbf911bff79155a577e7dbf5afdc3332bad93f6e2a3",
+      "response_sha256": "cad8a4d040d2dfec9c4c66833b4a917b5e599e391236ef7c076bc8fb7c4e34f2",
+      "result_sha256": "fb7a2202066691640efba6d320117d85a3505cdfe3d0dc7b820c89fa62ca1159"
+    }
+  ]
+}

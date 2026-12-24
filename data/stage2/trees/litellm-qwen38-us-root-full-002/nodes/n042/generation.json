@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 33.550583762000315,
+  "input_tokens": 2906,
+  "output_tokens": 4486,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n042",
+  "data_overview_sha256": "b9bbbfc2e41fda1a5d1911b70fa5a15b6389575ae9a314b15858f4b2ce0c89ab",
+  "plan": "Seasonal ratio adjustment for short lag, latest-season analogue for long lag.\n\nMechanism:\n- Read history.csv and task.json; sort by date.\n- Let n = len(df), last_date = df['date'].iloc[-1], last_val = df['admissions'].iloc[-1].\n- If n == 0: prediction = 0.\n- If n == 1: prediction = last_val.\n- Else compute w = (target_end_date - last_date).days / 7.0.\n- If w <= 4 (short lag):\n  1. Get ISO week number of last_obs_date and ISO week number of target_end_date.\n  2. For the previous calendar year (last_obs_date.year - 1), compute the Saturday\n     of each of those ISO weeks.\n  3. Find the closest history row to each Saturday (within 7 days).\n  4. If both found and denominator > 0: ratio = prev_year_target_week_val / prev_year_last_week_val\n     prediction = last_val * ratio\n  5. Fallback: if either previous-year value not found or denominator is zero, use persistence.\n- If w > 4 (long lag): latest-season analogue (most recent year with matching ISO week).\n- Clip to >= 0. Write finite JSON to ./working/prediction.json.\n\nDeviation from parent:\n- Short lag branch now uses seasonal ratio from the previous year instead of pure persistence.\n  This exploits the seasonal shape (e.g., week 47 is typically ~1.58x week 45 during flu\n  onset) to improve forecasts during seasonal transitions where the target week is at a\n  different intensity than the last observed week.",
+  "prompt_sha256": "398a42283f493452a079958a143c0936ca9f11fa0f1f657370b1309de5a4d4a9",
+  "response_sha256": "8d67ddcddbd550ab479ac4f8f12bb7e682f2b9faec0228328af33d4081de03c8",
+  "code_sha256": "9d6423f2c6d0fad348282d9ed9b0e0c52e2a9f00ab07ba6e6a8e5d3503222451",
+  "direction": {
+    "direction_id": "n020-d000",
+    "hypothesis": "The ratio of the target week to the last-observed week in the previous season captures the seasonal shape (e.g., week 47 is typically 1.58x week 45 during flu onset). Scaling the current level by this ratio exploits seasonal structure that pure persistence discards. Expected benefit during seasonal transitions where the target week is at a different intensity than the last observed week.",
+    "implementation_instructions": "1. Read history.csv and task.json as in the parent. 2. For w <= 4 (short lag branch): find the ISO week of last_obs_date and the ISO week of target_end_date. 3. For the previous calendar year (last_obs_date.year - 1), compute the Saturday of each of those ISO weeks. Find the closest history row to each Saturday (within 7 days). 4. If both are found: ratio = prev_year_target_week_val / prev_year_last_week_val; prediction = last_val * ratio. 5. Fallback: if either previous-year value is not found (no matching row within 7 days), fall back to persistence (last_val). 6. Clip to >= 0 and write to ./working/prediction.json. 7. The long-lag branch (w > 4) remains unchanged from the parent (latest-season analogue).",
+    "rationale": "In the short_lag fixed input, the last observation (2024-11-09, value 2516) is in ISO week 45, while the target (2024-11-23) is in ISO week 47. The previous year shows week 45 at 2776 and week 47 at 4387 (ratio 1.58). Pure persistence (2516) ignores that the target week is typically much higher than the last-observed week during this part of the season.",
+    "title": "Seasonal ratio adjustment for short lag",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2023-11-11",
+        "2023-11-25"
+      ],
+      "expected": "Prediction should be approximately 2516 * (4387/2776) ≈ 3975, substantially higher than the persistence value of 2516, reflecting the seasonal uptick from week 45 to week 47."
+    }
+  },
+  "direction_sha256": "0d5d0852e8dd9f60cdfdf43c25d7355fa6acdef03771926f448cba2cc20f3654",
+  "planning_parent_id": "n020",
+  "planning_sha256": "5e9cdb668129bc02111ff690a39eca5b4dfce7c54d8787fc21eb7ebfff768cc0"
+}

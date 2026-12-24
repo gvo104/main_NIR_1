@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 41.71882916000004,
+  "input_tokens": 3370,
+  "output_tokens": 5841,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n054",
+  "data_overview_sha256": "b9bbbfc2e41fda1a5d1911b70fa5a15b6389575ae9a314b15858f4b2ce0c89ab",
+  "plan": "Multi-week median scale ratio for short-lag origins, with damped trend and seasonal anchor fallbacks.\n\nMechanism:\n- For short-lag origins (0 < gap_days <= 21), use the median of up to 4 weekly scale factors:\n  For each of the last up to 4 rows in history, compute the corresponding last-year date\n  (row_date - 52 weeks), find the nearest observation within 7 days, and compute\n  scale_i = this_year_value / ly_value. If at least 2 valid scales exist, the forecast is\n  median(scales) * ly_target_value, where ly_target_value is the nearest observation to\n  (target_end_date - 52 weeks).\n- If fewer than 2 valid scales, fall back to the parent's single-point ratio\n  (last_y * ly_target_val / ly_current_val).\n- If that also fails, fall back to damped trend, then seasonal anchor.\n- For long-lag origins (gap_days > 21), use the seasonal anchor directly.\n\nApplicability: All 35 rolling forecast origins. Minimum data: 1 row.\nDeterministic O(n) per origin.\n\nDeviation from parent: Replaced the single-point seasonal shape ratio with a median of\nmultiple weekly scale factors, which reduces sensitivity to phase misalignment between\nthis year and last year during rapidly changing flu season phases.",
+  "prompt_sha256": "bc6d492973cf0738f1dd3294722df6cbc46e4e64f9a52cc696a407f85a50837d",
+  "response_sha256": "051b2930d8b7626646894ba069c8fc52ebdd715504e72f1ed0824fb08a4d453d",
+  "code_sha256": "5839aa747667caeb49ac68c619c60f990839193e88f59e9a9d41f73ee687fb82",
+  "direction": {
+    "direction_id": "n026-d000",
+    "hypothesis": "Using the median of up to 4 weekly scale factors (this_year/last_year at matching dates) reduces noise in the year-to-year intensity estimate compared to the parent's single-point ratio, particularly when the season is in a rapidly changing phase where a single week's ratio is sensitive to phase misalignment.",
+    "implementation_instructions": "For short-lag origins (0 < gap_days <= 21): (1) For each of the last up to 4 rows in history, compute the corresponding last-year date (row_date - 52 weeks). (2) For each such date, find the nearest observation in history within 7 days. (3) Compute scale_i = this_year_value / ly_value for each pair where ly_value > 0. (4) If at least 2 valid scales exist, use median(scales) * ly_target_value as the forecast, where ly_target_value is the nearest observation to (target_end_date - 52 weeks). (5) If fewer than 2 valid scales, fall back to the parent's single-point ratio (last_y * ly_target/ly_current). (6) If that also fails, fall back to damped trend, then seasonal anchor. Required inputs: history.csv, task.json. Fallback chain ensures a finite nonnegative output for all origins.",
+    "rationale": "In the short_lag case, recent values change by 2-5x week-over-week (261→548→1070→1440→2516), meaning the single-point ratio 4387/2776=1.580 depends heavily on exact phase alignment between this year and last year. A median over multiple weeks smooths this sensitivity.",
+    "title": "Multi-week median scale ratio for short-lag",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2024-11-02",
+        "2023-11-11"
+      ],
+      "expected": "At least two valid scale factors are computed (e.g., 2516/2776≈0.906 for 2024-11-09 vs 2023-11-11, and 1440/ly_value for 2024-11-02). The forecast equals median(scales) * ly_target_value, which should be close to but computed differently from the parent's 2516*(4387/2776)≈3976."
+    }
+  },
+  "direction_sha256": "e9df3d90922e7ae5fbf05bb3f6ce7a317460327c699257693f501df8f9fde6b0",
+  "planning_parent_id": "n026",
+  "planning_sha256": "eeb8c40a9670c996fb8591141c382163f62be20e3770730b4853f4b1cf8c883b"
+}

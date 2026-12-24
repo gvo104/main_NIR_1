@@ -1,0 +1,62 @@
+{
+  "parent_id": "n040",
+  "context_sha256": "d295148f252c74837a78e37cd0e4ff4befe4a79f8e7168b475944226be8b0f6d",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n040-d000",
+      "hypothesis": "The intensity-scaled analogue over-predicts for long-lag origins because the ratio of post-peak (April) values does not linearly transfer to onset-week (November) values. The raw annual analogue (last year's value at the target week) is a more stable and less biased estimate for the 7 long-lag origins.",
+      "implementation_instructions": "Modify the long-lag branch (n>=2 and w>4) in the parent code. Replace the intensity-scaled analogue with the raw annual analogue: (1) Compute analogue_date = target_end_date - 364 days. (2) Find the row in history.csv with date closest to analogue_date; call its admissions value val_target. (3) Set prediction = val_target. (4) Clip to >= 0. Fallback: if no row exists within 28 days of analogue_date, fall back to the damped trend (OLS on last min(6,n) observations, phi=0.5, damped_sum = phi*(1-phi^w)/(1-phi), prediction = last_value + b*damped_sum, clipped to >=0). Keep the short-lag branch unchanged.",
+      "rationale": "In the long_lag case, the parent predicts 3422*(2337/909)≈8798, but the short_lag case shows 2024-11-09 had only 2516 admissions, making 8798 implausibly high. The raw analogue of 3422 is far more reasonable given the observed trajectory.",
+      "title": "Raw annual analogue for long-lag origins",
+      "check": {
+        "case_id": "long_lag",
+        "observation_dates": [
+          "2024-04-27",
+          "2023-11-18",
+          "2023-04-29"
+        ],
+        "expected": "prediction equals 3422 (the raw admissions value at 2023-11-18, the closest date to target_end_date minus 364 days)"
+      }
+    },
+    {
+      "direction_id": "n040-d001",
+      "hypothesis": "During rapid seasonal onset (values rising sharply over the recent weeks), the seasonal ratio—which encodes last year's expected acceleration from the reference week to the target week—is more informative than the damped trend, which extrapolates a short linear window. Shifting the blend from 0.5/0.5 to 0.3/0.7 (trend/seasonal) should reduce MAE on the 28 short-lag origins.",
+      "implementation_instructions": "In the short-lag branch (n>=2 and w<=4), change the blend weights from 0.5*damped_trend + 0.5*sr to 0.3*damped_trend + 0.7*sr. All other components remain identical: damped trend uses OLS on last min(6,n) observations with phi=0.5; seasonal ratio uses closest-date matching to (last_obs_date-364d) and (target_end_date-364d) with fallback to damped_trend if val_ref==0. Clip final prediction to >=0. Keep the long-lag branch as-is (this direction is independent of Direction 1).",
+      "rationale": "In the short_lag case, the damped trend gives ~2842 while the seasonal ratio gives ~3976. The recent trajectory (287→2516 over 6 weeks) shows convex acceleration that a linear damped trend underestimates for a 2-week-ahead forecast, while the seasonal ratio captures last year's actual shape over the same interval.",
+      "title": "Increase seasonal ratio weight to 0.7 in short-lag blend",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09",
+          "2023-11-11",
+          "2023-11-25"
+        ],
+        "expected": "prediction is between 3500 and 3800 (computed as 0.3*2842 + 0.7*3976 ≈ 3636), reflecting heavier weight on the seasonal ratio component"
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "d295148f252c74837a78e37cd0e4ff4befe4a79f8e7168b475944226be8b0f6d",
+      "response_sha256": "7b818268f5a55fb2c894498399edcb93e6b5c5d5f20f60b177a41fb5972b11ef",
+      "result_sha256": "57554064a36eac7bb010ae701c2bcf6a4a0af64aa21c91c4f38c32e4f58fd8bc"
+    }
+  ]
+}

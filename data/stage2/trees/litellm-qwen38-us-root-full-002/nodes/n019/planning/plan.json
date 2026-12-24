@@ -1,0 +1,61 @@
+{
+  "parent_id": "n019",
+  "context_sha256": "07ec9e8420a1d54d61c09467c5c3ccf2d89b1586fa95a44e49d0894bb03f4a3d",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n019-d000",
+      "hypothesis": "The current flu season's intensity differs from last year's. Scaling last year's target-week value by the ratio of this year's last observed value to last year's value at the same calendar point captures inter-season intensity differences that a raw annual analogue misses. Expected effect: improved MAE on the 7 long-lag origins where the parent currently uses an unadjusted single-point analogue.",
+      "implementation_instructions": "1. Read history.csv and task.json as before. Compute w = (target_end_date - last_obs_date).days / 7.0. 2. In the w > 4 branch: (a) Find the annual analogue row: closest date to target_end_date - 364 days -> val_target. (b) Find the reference row: closest date to last_obs_date - 364 days -> val_ref. (c) If val_ref > 0: scale = last_value / val_ref; prediction = val_target * scale. (d) If val_ref == 0 or not found: prediction = val_target (fallback to raw analogue). (e) Clip prediction to >= 0. 3. All other branches (short-lag, n==1, n==0) remain unchanged from the parent. Required inputs: history.csv (needs at least one row in the prior year's same calendar region), task.json. Fallback: if the prior-year reference row is missing or zero, use the raw annual analogue as the parent does.",
+      "rationale": "In the long_lag case, the last observation (2024-04-27) is 2337 while last year's same calendar point (2023-04-29) is only 909, indicating the 2023-2024 season is roughly 2.6x more intense at the tail. The parent's raw annual analogue of 3422 (from 2023-11-18) does not account for this intensity shift, likely under-predicting the November target.",
+      "title": "Seasonal intensity-scaled analogue for long-lag origins",
+      "check": {
+        "case_id": "long_lag",
+        "observation_dates": [
+          "2024-04-27",
+          "2023-04-29"
+        ],
+        "expected": "Prediction exceeds 3422 (the raw annual analogue at 2023-11-18) because the intensity scale factor 2337/909 is approximately 2.57, yielding a scaled prediction near 8795."
+      }
+    },
+    {
+      "direction_id": "n019-d001",
+      "hypothesis": "During rapid seasonal onset, weekly influenza admissions follow approximately exponential growth. A log-linear trend fitted to recent rising observations captures the convex acceleration that the parent's linear damped trend systematically under-predicts. Expected effect: reduced under-prediction bias on short-lag origins during the rising phase of the season (the majority of the 28 short-lag origins).",
+      "implementation_instructions": "1. Read history.csv and task.json. Compute w as before. 2. In the w <= 4 branch, replace the damped linear trend with an exponential trend: (a) Take the last min(6, n) observations. (b) Filter to only positive values (log requires y > 0). If fewer than 3 positive values remain, fall back to the parent's damped linear trend. (c) Fit OLS: log(y_i) = a + b * t_i where t_i = 0, 1, ..., m-1. (d) Exponential prediction = exp(a + b * (m - 1 + w)) = last_value * exp(b * w). (e) Clip to >= 0. 3. Keep the seasonal ratio component unchanged. 4. Blend: prediction = 0.5 * exponential_trend + 0.5 * seasonal_ratio, clipped to >= 0. 5. All other branches unchanged. Required inputs: history.csv with at least 3 positive recent values, task.json. Fallback: if fewer than 3 positive values in the window, use the parent's damped linear trend as the trend component.",
+      "rationale": "In the short_lag case, the last 4 observations (548, 1070, 1440, 2516) have log-values (6.31, 6.98, 7.27, 7.83) that are approximately linear with a weekly log-growth rate of about 0.5, confirming exponential dynamics. The parent's damped linear trend extrapolates only to ~2850, while the exponential model predicts ~6900, and the seasonal ratio gives ~3986. The parent's 50/50 blend (~3418) sits below what the exponential dynamics suggest.",
+      "title": "Exponential (log-linear) trend component for short-lag onset",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09",
+          "2024-10-19",
+          "2024-10-26"
+        ],
+        "expected": "The exponential trend component (last_value * exp(b*w) with b~0.5, w=2) yields approximately 2516*exp(1.0)~6830, which exceeds the parent's damped linear trend of ~2850, confirming the log-linear model captures the convex onset acceleration."
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "07ec9e8420a1d54d61c09467c5c3ccf2d89b1586fa95a44e49d0894bb03f4a3d",
+      "response_sha256": "d2f49d4f093a9463af52b4e42101a064751a0f89a291637ed55255d65ff41fbe",
+      "result_sha256": "5287047578eef10bc5c0ee9291fb9977d90a1859c35ff35bd42b6e684c7e15ed"
+    }
+  ]
+}

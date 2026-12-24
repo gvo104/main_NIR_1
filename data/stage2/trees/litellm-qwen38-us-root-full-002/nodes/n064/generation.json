@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 54.442289744999925,
+  "input_tokens": 3639,
+  "output_tokens": 7207,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n064",
+  "data_overview_sha256": "b9bbbfc2e41fda1a5d1911b70fa5a15b6389575ae9a314b15858f4b2ce0c89ab",
+  "plan": "Seasonally-detrended linear trend for one-week-ahead flu hospital admission forecasting.\n\nMechanism:\n- Compute lag = (target_end_date - last_observed_date).days.\n- If lag <= 28 (short-lag origin):\n  1. Select last min(6, len(df)) rows as 'recent'.\n  2. For each row in recent, compute analogue_date = row_date - 364 days and look up\n     that exact date in the full history.\n  3. Collect (date, current, analogue, diff) pairs where both values exist. Need >= 4.\n  4. If >= 4 pairs: fit OLS linear on (x = day offset from first pair, y = diff).\n     Extrapolate to x_target = (target_end_date - first_pair_date).days.\n     Get seasonal_target via lookup at (target_end_date - 364d) with +/-7d fallback,\n     then same-month prev-year median, then last-52 median.\n     prediction = seasonal_target + extrapolated_diff, clipped at 0.\n  5. If < 4 pairs: fall back to damped trend (last_value + 0.4 * slope * gap_days).\n- If lag > 28 (long-lag origin): annual analogue fallback chain\n  (exact match at target-364d, +/-7d, same-month prev-year median, last-52 median).\n- Fallback: if no rows at all, prediction = 0.\n\nRationale: During the steep seasonal rise of flu season, the raw quadratic/linear\ntrend overshoots because it conflates seasonal acceleration with genuine year-over-year\nchange. By computing the YoY difference (current - same-week-last-year) and fitting a\nlinear trend to those differences, we isolate the true YoY signal. The forecast is then\nanchored to last year's level at the target week plus a small linear adjustment, which\nproduces more stable predictions during seasonal transitions.",
+  "prompt_sha256": "ee44dccf902b18209be2c55330ae0df79de03fa84351fc116625fcb514dc86ab",
+  "response_sha256": "f5b763c0e8530cb491568550f280c0aa4c0031ea57c004851ab48d503e354cb4",
+  "code_sha256": "1b4050fb0db4b3b5ce601436a4a3ca3b72b3b5f0ad94a6249106670eb72c6c1b",
+  "direction": {
+    "direction_id": "n031-d000",
+    "hypothesis": "By removing the seasonal component via year-over-year differencing before fitting a trend, the residual trend is far more stable than the raw trend. During the steep seasonal rise, the raw quadratic/linear trend overshoots because it conflates seasonal acceleration with genuine year-over-year change. The detrended approach isolates the YoY signal, producing a forecast anchored to last year's level plus a small adjustment. Expected to reduce MAE on short-lag origins during seasonal transitions (Oct-Dec and Feb-Apr).",
+    "implementation_instructions": "1. Read task.json (target_end_date) and history.csv. Sort by date.\n2. Compute lag = (target_end_date - last_observed_date).days.\n3. If lag <= 28 (short-lag):\n   a. Select last min(6, len(df)) rows as 'recent'.\n   b. For each row in recent, compute analogue_date = row_date - 364 days. Look up that exact date in the full history.\n   c. Collect pairs where both current and analogue values exist. Need >= 4 pairs.\n   d. If >= 4 pairs: compute diff = current - analogue for each pair. Fit OLS linear (x = day offset from first pair, y = diff). Extrapolate to x_target = (target_end_date - first_pair_date).days. Get seasonal_target = value at (target_end_date - 364 days) in history (use +/-7 day fallback, then median of same month prev year). prediction = seasonal_target + extrapolated_diff.\n   e. If < 4 pairs: fall back to damped trend (last_value + 0.4 * OLS_slope_on_last_6 * gap_days, clipped at 0).\n4. If lag > 28 (long-lag): use seasonal analogue chain (exact match at target-364d, +/-7d, same-month prev year median, last-52 median).\n5. Clip at 0, ensure finite. If no rows, prediction = 0.",
+    "rationale": "The parent (n031, MAE 7337.74) regressed from n014 (MAE 5415.93) because the quadratic extrapolation on raw values overshoots during the seasonal rise. In the short_lag case, raw values go 287→2516 over 5 weeks, but last year's same week (2023-11-11) was 2776, meaning this year is actually below last year. The raw trend sees acceleration; the detrended view sees a small negative YoY shift.",
+    "title": "Seasonally-detrended linear trend",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-10-05",
+        "2024-11-02",
+        "2024-11-09"
+      ],
+      "expected": "The YoY difference for 2024-11-09 vs 2023-11-11 is 2516-2776=-260. The detrended linear extrapolation adds a small adjustment to the seasonal level 4387 (2023-11-25). Prediction should be in [3000, 4800], well below the parent quadratic which would extrapolate the raw 287→2516 acceleration far above 4387."
+    }
+  },
+  "direction_sha256": "61151a87cf3086424c20269ff94d3d2a84228915684c6cb9bf2a3742ff730852",
+  "planning_parent_id": "n031",
+  "planning_sha256": "72ee9e5df708b4f90e0a8e250094a9ba275aa7e4e7f4e0c2ec0369eeebbe0cad"
+}

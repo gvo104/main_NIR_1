@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 22.868423944999904,
+  "input_tokens": 3251,
+  "output_tokens": 3100,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n084",
+  "data_overview_sha256": "b9bbbfc2e41fda1a5d1911b70fa5a15b6389575ae9a314b15858f4b2ce0c89ab",
+  "plan": "Geometric mean blend for short-lag origins in weekly US influenza hospital admissions.\n\nMechanism:\n- Compute w = (target_end_date - last_obs_date).days / 7.0.\n- If n >= 2 and w <= 4:\n  (a) Exponential trend: Take the last min(6, n) observations. Filter to positive\n      values. If >= 3 positive values remain, fit OLS log(y_i) = a + b*t_i where\n      t_i = 0, 1, ..., m-1. Exponential prediction = exp(a + b*(last_pos_idx + w)).\n      If fewer than 3 positive values, fall back to the damped linear trend.\n  (b) Seasonal ratio: find the row closest to (last_obs_date - 364 days) -> val_ref,\n      and the row closest to (target_end_date - 364 days) -> val_target.\n      If both exist and val_ref > 0: sr = (last_value / val_ref) * val_target.\n      Otherwise: sr = trend_component (fallback).\n  (c) Blend: If both trend_component > 0 and sr > 0, use geometric mean\n      prediction = sqrt(trend_component * sr). Otherwise fall back to arithmetic\n      mean prediction = 0.5 * trend_component + 0.5 * sr. Clip to >= 0.\n- If n >= 2 and w > 4: use annual analogue (row closest to target_end_date - 364 days).\n- If n == 1: use that single value.\n- If n == 0: prediction = 0.0.\n\nRationale: The exponential trend and seasonal ratio represent multiplicative signals\n(growth rate applied to a seasonal baseline). Their geometric mean is the natural\ncombination for multiplicative models, reducing over-prediction when the trend\novershoots during decelerating growth and under-prediction when the seasonal ratio\nlags. During rapid onset (w<=4), the exponential trend can be 2-3x the seasonal\nratio; the arithmetic mean over-weights the larger component, pulling the forecast\naway from the geometric center.\n\nDeviation from parent: Replaced the arithmetic mean blend (0.5*t + 0.5*sr) with\ngeometric mean (sqrt(t*sr)) in the short-lag branch, per direction n041-d000.",
+  "prompt_sha256": "13c48f043d0544af206a7ed7a8d12bea5ad5174096e40faadfe97c2d4de2fa3f",
+  "response_sha256": "2d2ef391b4151f678faa07d47763a80976a4892eae7ec13f99fd99cccfe96745",
+  "code_sha256": "88a3e716b9e3a0cee39f06611b8b89e59045c3369000ad2705affa654e130b2c",
+  "direction": {
+    "direction_id": "n041-d000",
+    "hypothesis": "The exponential trend and seasonal ratio are multiplicative signals (growth rate applied to a seasonal baseline). Their geometric mean is the natural combination for multiplicative models, reducing over-prediction when the trend overshoots during decelerating growth and under-prediction when the seasonal ratio lags. Expected to reduce MAE on the 28 short-lag origins by better calibrating the blend when components disagree.",
+    "implementation_instructions": "In the short-lag branch (n>=2 and w<=4), after computing trend_component and sr (both already clipped to >=0), replace the line 'prediction = 0.5 * trend_component + 0.5 * sr' with: if trend_component > 0 and sr > 0: prediction = np.sqrt(trend_component * sr) else: prediction = 0.5 * trend_component + 0.5 * sr. Then apply prediction = max(0.0, prediction) as before. All other logic (exponential fit, seasonal ratio computation, long-lag branch, fallbacks) remains unchanged. Required inputs: history.csv and task.json only. Fallback: if either component is zero, use the arithmetic mean (which equals the non-zero component).",
+    "rationale": "The parent's arithmetic mean (0.5*t + 0.5*sr) treats the two components additively, but they represent multiplicative effects on the same base level. During rapid onset (w≤4), the exponential trend can be 2-3x the seasonal ratio; the arithmetic mean then over-weights the larger component, pulling the forecast away from the geometric center of the two estimates.",
+    "title": "Geometric mean blend for short-lag",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-02",
+        "2024-11-09"
+      ],
+      "expected": "Both trend_component and sr are positive (last value 2516, rising trend, and 2023-11-25=4387 available for seasonal ratio), so prediction = sqrt(trend_component * sr) is computed instead of the arithmetic mean."
+    }
+  },
+  "direction_sha256": "d56234e0b6f6732374b3eb91032cc215d7d0ec89d956b4889a8a2a02757d8b10",
+  "planning_parent_id": "n041",
+  "planning_sha256": "7ffe3f3bc896d3a985fa429aa7d91efac7bcb9bba58519417a3c9d5ac016c3b7"
+}

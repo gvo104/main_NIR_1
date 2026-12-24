@@ -1,0 +1,85 @@
+{
+  "parent_id": "n016",
+  "context_sha256": "8e638151a6dfcde26118ccdaede7aca0b6785654b6f148a6b1be61f5e105831f",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n016-d000",
+      "hypothesis": "The most recent single year-over-year ratio (last observation divided by its prior-year counterpart) better estimates current-season amplitude than a recency-weighted average of up to 8 ratios, because early-season ratios have small noisy denominators that inflate variance. Expected effect: MAE improvement of ~20-30% over parent on the 28 short-lag origins, bringing performance closer to n007's 4946.",
+      "implementation_instructions": "1. Read task.json for target_end_date; read history.csv sorted by date.\n2. Compute analogue_date = target_end_date - 364 days. Find analogue_value using fallback chain: (a) exact date match, (b) closest date within ±7 days, (c) median of prior-year rows in target month ±1 month, (d) median of last 52 rows, (e) 0.\n3. Compute lag_days = (target_end_date - last_observed_date).days.\n4. If lag_days > 28: prediction = analogue_value (unchanged from parent).\n5. If lag_days <= 28 (short-lag branch):\n   a. last_value = admissions at last_observed_date.\n   b. prior_date = last_observed_date - 364 days.\n   c. prior_value = find_value_near_date(df, prior_date, tolerance=7).\n   d. If prior_value is not None, finite, and > 0: ratio = last_value / prior_value; prediction = analogue_value * ratio.\n   e. Else: prediction = analogue_value.\n6. Clamp prediction to [0, inf); replace NaN/inf with 0.\n7. Write {\"prediction\": prediction} to ./working/prediction.json.\n\nFallback: If history is empty, write 0. If prior-year value is missing or zero, use raw analogue. No division by zero possible due to the > 0 check.",
+      "rationale": "Ancestor n007 (single recent YoY ratio applied to analogue) achieved MAE 4946.14, substantially better than parent n016 (recency-weighted 8-ratio average) at MAE 6391.08. The score difference of ~1445 points across 35 origins indicates the multi-ratio averaging is harmful rather than beneficial.",
+      "title": "Single most-recent YoY ratio",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09",
+          "2023-11-11",
+          "2023-11-25"
+        ],
+        "expected": "Short-lag branch taken (lag=14≤28). Exactly one ratio computed: 2516/2776≈0.906. Analogue from 2023-11-25 is 4387. Prediction ≈ 4387×0.906 ≈ 3975."
+      }
+    },
+    {
+      "direction_id": "n016-d001",
+      "hypothesis": "During the flu season growth phase, the geometric mean of the last 3-4 consecutive week-over-week admission ratios extrapolated one week forward captures the accelerating trajectory more responsively than a static seasonal analogy. Expected effect: competitive or superior MAE on short-lag origins where the current season's growth pace differs from last year's, particularly during rapid ramp-up weeks.",
+      "implementation_instructions": "1. Read task.json for target_end_date; read history.csv sorted by date.\n2. Compute lag_days = (target_end_date - last_observed_date).days.\n3. If lag_days > 28: prediction = analogue_value (same fallback chain as parent: exact match, ±7 days, month median, last-52 median, 0).\n4. If lag_days <= 28 (short-lag branch):\n   a. Take the last 4 consecutive observations from history (or fewer if < 4 rows exist).\n   b. If fewer than 3 observations: fall back to single YoY ratio (last_value / prior_year_value × analogue), or raw analogue if prior unavailable.\n   c. Compute consecutive ratios: r_i = v[i] / v[i-1] for i from len-1 down to 1 (most recent first).\n   d. Filter: keep only ratios where v[i-1] > 0 (avoid division by zero).\n   e. If no valid ratios: fall back to single YoY ratio or raw analogue.\n   f. geo_mean = exp(mean(log(r_i)) for valid r_i).\n   g. prediction = last_value * geo_mean.\n5. Clamp prediction to [0, inf); replace NaN/inf with 0.\n6. Write {\"prediction\": prediction} to ./working/prediction.json.\n\nRequired inputs: history.csv (need ≥3 consecutive rows for 2+ ratios). Fallback chain: <3 rows → single YoY ratio → raw analogue → 0.",
+      "rationale": "The parent assumes the current season's shape is a fixed multiple of last year's (YoY ratio is constant across the season). However, the short_lag case shows rapidly changing week-over-week growth (ratios 1.95, 1.35, 1.75 over the last 3 weeks), indicating the season is in an accelerating phase where a local momentum signal may outperform a static seasonal scaling.",
+      "title": "Geometric-mean week-over-week growth extrapolation",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09",
+          "2024-11-02",
+          "2024-10-26"
+        ],
+        "expected": "Short-lag branch; last 4 values are 548,1070,1440,2516 giving ratios 1.953,1.346,1.747; geo_mean≈1.664; prediction = 2516×1.664 ≈ 4186, in range [3500,5000]."
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "8e638151a6dfcde26118ccdaede7aca0b6785654b6f148a6b1be61f5e105831f",
+      "response_sha256": "f7a8d320176403964788e0c6219b115dc205969507551e90aa6469d51d54b1f5",
+      "result_sha256": "fecd8ffc580e758acd7eee786dc65cdfed5edcfd70b9fceedf4c75a88accf9db"
+    },
+    {
+      "directory": "attempts/0002",
+      "role": "primary",
+      "trigger": "primary_retry",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "diagnostic": {
+        "reason": "response_format"
+      },
+      "prompt_sha256": "8e638151a6dfcde26118ccdaede7aca0b6785654b6f148a6b1be61f5e105831f",
+      "response_sha256": "53dc0c19a6821f00cba244ce9ac30b8ebc02398e4446f9d66c58ef5004b76dbb",
+      "result_sha256": "dccfc343c27452c817638eaab7c66dd441b2e0423b058cb9a16e438d706ee2d9"
+    }
+  ]
+}

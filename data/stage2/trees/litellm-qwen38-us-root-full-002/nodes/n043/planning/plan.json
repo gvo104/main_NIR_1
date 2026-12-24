@@ -1,0 +1,62 @@
+{
+  "parent_id": "n043",
+  "context_sha256": "c808aebe9d484edb9d9a081baf2f7354592559648fc5cea6fa3f8abb91cc0cdc",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n043-d000",
+      "hypothesis": "Blending momentum-adjusted persistence (70%) with the same-ISO-week value from the previous year (30%) reduces MAE on the 28 short-lag origins by anchoring the forecast to the typical seasonal level while retaining the current trajectory signal. The seasonal reference is most informative during onset/decline when the 2-week momentum is noisy or atypical.",
+      "implementation_instructions": "For w <= 4 (short-lag branch): (1) Compute momentum_pred = last_val + 0.3*(last_val - prev_val) as in parent. (2) Determine target ISO week from target_end_date. (3) Compute the Saturday of that ISO week in the year (last_obs_date.year - 1). (4) Find the closest history date to that Saturday; if within 7 days, set seasonal_ref to its admissions value. (5) If seasonal_ref found: prediction = 0.7*momentum_pred + 0.3*seasonal_ref. (6) Fallback: if no seasonal reference within 7 days, use momentum_pred alone (parent behavior). (7) Clip to >= 0. For w > 4: unchanged from parent (latest-season analogue). Required inputs: history.csv, task.json. No fitting; all constants fixed.",
+      "rationale": "The parent's short-lag branch uses only the last 2 observations (last_val and prev_val), discarding the seasonal reference that is available in history. The calendar_rows for short_lag show 2023-11-25 with 4387, a value substantially different from the momentum prediction (~2839), indicating the seasonal signal carries independent information about the expected level at this time of year.",
+      "title": "Seasonal-blend momentum for short lag",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09",
+          "2024-11-02",
+          "2023-11-25"
+        ],
+        "expected": "prediction ≈ 0.7*(2516+0.3*(2516-1440)) + 0.3*4387 ≈ 3303, which is between the momentum value (~2839) and the seasonal reference (4387)"
+      }
+    },
+    {
+      "direction_id": "n043-d001",
+      "hypothesis": "Scaling the same-week analogue by the ratio of the current flu season's peak to the previous flu season's peak (clipped to [0.5, 2.0]) accounts for inter-annual severity differences, improving the 7 long-lag origins where the just-ended season's magnitude is a proxy for the upcoming season's severity.",
+      "implementation_instructions": "For w > 4 (long-lag branch): (1) Find the same-week analogue from the most recent year as in parent → analogue_val. (2) Define current flu season: all rows from the most recent October 1 (or first row if none) through the last observation. Compute current_peak = max admissions in this range. (3) Define previous flu season: the 52 weeks immediately before the current season start. Compute prev_peak = max admissions in that range. (4) If prev_peak > 0: ratio = current_peak / prev_peak; ratio = clip(ratio, 0.5, 2.0); prediction = analogue_val * ratio. (5) Fallback: if prev_peak is 0 or no previous season data exists, use analogue_val (parent behavior). (6) Clip to >= 0. For w <= 4: unchanged from parent (momentum-adjusted persistence). Required inputs: history.csv, task.json. No fitting; clip bounds fixed.",
+      "rationale": "The long_lag case shows the 2023-24 season peaked at 5911 (2024-03-23), a very severe season. The parent's raw analogue (3422 from 2023-11-18) does not adjust for this severity. If the 2022-23 season peak was lower, the ratio > 1 indicates the next season may also be more severe, and the unscaled analogue would underpredict.",
+      "title": "Peak-ratio scaled analogue for long lag",
+      "check": {
+        "case_id": "long_lag",
+        "observation_dates": [
+          "2024-04-27",
+          "2024-03-23",
+          "2023-11-18"
+        ],
+        "expected": "prediction > 3422 (unscaled analogue from 2023-11-18) and <= 6844 (3422*2.0), reflecting a severity ratio > 1 because the 2023-24 season peak (5911) exceeds the 2022-23 season peak"
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "c808aebe9d484edb9d9a081baf2f7354592559648fc5cea6fa3f8abb91cc0cdc",
+      "response_sha256": "32dcf62c720022edd42bf914b8b98e0926d03ab37ab88893dfb3a11aeb751700",
+      "result_sha256": "62c4901f0367f831acfc21923d40a38d7e86e937d6827308295ddfa9801bd5be"
+    }
+  ]
+}

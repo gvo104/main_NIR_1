@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 21.469363303000137,
+  "input_tokens": 3673,
+  "output_tokens": 2924,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n051",
+  "data_overview_sha256": "b9bbbfc2e41fda1a5d1911b70fa5a15b6389575ae9a314b15858f4b2ce0c89ab",
+  "plan": "Long-lag peak-ratio seasonal scaling.\n\nMechanism:\n- Short-lag (target_lag_days <= 105): OLS linear trend extrapolation on the\n  last min(6, len) rows. Captures strong positive momentum during seasonal onset.\n- Long-lag (target_lag_days > 105):\n  1. Find 52-week anchor (seasonal_val) for target_end_date.\n  2. Compute current_peak = max admissions in [latest_date - 26 weeks, latest_date].\n  3. Compute prior_peak = max admissions in [latest_date - 78 weeks, latest_date - 52 weeks].\n  4. ratio = current_peak / prior_peak (or 1.0 if prior unavailable or prior_peak <= 0).\n  5. factor = 1.0 + 0.5 * clamp(ratio - 1.0, -1.0, 1.0).\n  6. prediction = seasonal_val * factor.\n\nThis is more robust than the parent's point-in-time ratio because it uses\nfull seasonal peaks rather than values at a specific phase of the seasonal curve.\nDuring the declining tail, the point-in-time ratio conflates seasonal phase\nwith true intensity difference. Peak-to-peak comparison is phase-invariant.\n\nApplicability: All 35 rolling forecast origins. Minimum data: 1 row.\nDeviation: None; implements the planner direction exactly.",
+  "prompt_sha256": "4fbaba7d2d9b3a1b6f83d013bf1ca830f364dee6f8aab23058d954ccf18b0d18",
+  "response_sha256": "ec52ad85017fb45ffc5f3a66e056b35783de77bdde95c8a2b0885e1474efad66",
+  "code_sha256": "41f20016977beeb909d2214696e489cef4b4fd6ec3efdd21691d6ebee3086389",
+  "direction": {
+    "direction_id": "n024-d001",
+    "hypothesis": "Scaling the 52-week seasonal anchor by the ratio of current-season peak to prior-season peak is more robust than the parent's point-in-time ratio, which is sensitive to the seasonal phase at the latest observation date. During the declining tail of a season, the point-in-time ratio (late-April value / prior-year late-April value) overstates relative intensity because both numerator and denominator are in different phases of their respective curves. Expected to reduce MAE on the 7 long-lag origins by producing a more moderate and stable scaling factor.",
+    "implementation_instructions": "1. Read ./input/task.json and ./input/history.csv as in parent. Filter to date <= issue_date, finite admissions, sort by date. 2. If empty, prediction = 0.0. 3. Compute latest_date, latest_val, target_lag_days. 4. If target_lag_days <= 105: prediction = latest_val. 5. If target_lag_days > 105: (a) anchor_date = target_end_date - timedelta(weeks=52); find nearest observation within 7 days as seasonal_val. Fallback: median of observations between target_end_date - 56 weeks and target_end_date - 48 weeks. Fallback: latest_val. (b) Define current_season_window: all rows with date in [latest_date - 26*7 days, latest_date]. current_peak = max admissions in this window. (c) Define prior_season_window: all rows with date in [latest_date - 26*7 days - 52*7 days, latest_date - 52*7 days]. prior_peak = max admissions in this window. (d) If prior_season_window is empty or prior_peak <= 0: ratio = 1.0. Else: ratio = current_peak / prior_peak. (e) factor = 1.0 + 0.5 * min(1.0, max(-1.0, ratio - 1.0)). (f) prediction = seasonal_val * factor. 6. Clip to >= 0. If not finite, use latest_val or 0. 7. Write {\"prediction\": value} to ./working/prediction.json.",
+    "rationale": "In the long_lag case, the parent computes ratio = 2337/909 = 2.57 (clamped to 1.0, factor = 1.5), but the recent rows show a clear decline (5911, 5445, 4951, 3957, 2860, 2337 over 5 weeks). The latest observation is in a declining phase, so the point-in-time ratio conflates seasonal phase with true intensity difference. A peak-to-peak ratio would use the full seasonal arc available in the 83-row history.",
+    "title": "Long-lag peak-ratio seasonal scaling",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2024-03-23",
+        "2023-11-18"
+      ],
+      "expected": "Enters long-lag branch (target_lag_days = 203 > 105); 52-week anchor resolves to 3422 (observation on 2023-11-18); current season peak >= 5911 (from 2024-03-23); prediction = 3422 * factor where factor is in [0.5, 1.5] and differs from parent's 1.5 due to peak-based rather than point-in-time ratio."
+    }
+  },
+  "direction_sha256": "afb7845e6bd8e2c184471f90e0480cc3e1edc26f64da433b57a889790e9dd75a",
+  "planning_parent_id": "n024",
+  "planning_sha256": "5b08498d7adaa8713ae289fcc459fe6c874b1ddc86172637ded96f56abf32ade"
+}

@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 52.30120611999973,
+  "input_tokens": 3422,
+  "output_tokens": 7166,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n048",
+  "data_overview_sha256": "b9bbbfc2e41fda1a5d1911b70fa5a15b6389575ae9a314b15858f4b2ce0c89ab",
+  "plan": "Ratio-based seasonal shape projection for short-lag forecasting of weekly US influenza hospital admissions.\n\nMechanism:\n- Short-lag branch (target_lag_days <= 21): Uses the median ratio of recent observations to their\n  52-week-prior counterparts to capture current-season intensity relative to last year. The ratio\n  is applied to last year's target-week value (anchor_52), projecting along the curvilinear seasonal\n  path during onset, peak, and decline phases.\n- Long-lag branch (target_lag_days > 21): 52-week seasonal anchor scaled by a damped ratio of\n  consecutive season peaks (unchanged from parent).\n\nShort-lag branch details:\n1. Find anchor_52: observation at target_end_date - 52 weeks (exact date match, nearest within 7 days,\n   median in 48-56 week window, else fall through to damped trend).\n2. For each of the last 4 observations, find its 52-week-prior observation (exact, nearest within 7 days).\n   Collect pairs (this_val, last_val) where last_val > 0.\n3. If at least 2 valid pairs AND anchor_52 found: ratio = median(this_val / last_val).\n   prediction = anchor_52 * ratio.\n4. Otherwise: fall back to damped linear trend (last 6 points, slope * 0.5 * lag_weeks + latest_val).\n5. Cap prediction to [0, inf). If not finite, use latest_val.\n\nApplicability: All 35 rolling forecast origins. Minimum data: 1 row.\nDeviation: None; implements the planner direction exactly.",
+  "prompt_sha256": "4f3f7decc40d9019a4f34a74b56466f0227257f3c3fd07795701c23eadb8c7c1",
+  "response_sha256": "ba564cd9d357ae0d0e7ade5cb3086da044e9d42e09af76d372057a698ae435da",
+  "code_sha256": "87702c472e53784624ee71a3b583049b78e202b472959167738a8155496bd9ac",
+  "direction": {
+    "direction_id": "n023-d000",
+    "hypothesis": "When target_lag_days <= 21, the ratio of recent observations to their 52-week-prior counterparts captures current-season intensity relative to last year. Applying this ratio to last year's target-week value projects along the curvilinear seasonal path, which outperforms linear trend extrapolation during onset, peak, and decline phases where the trajectory is non-linear.",
+    "implementation_instructions": "1. Compute target_lag_days = (target_end_date - latest_date).days as in the parent.\n2. If target_lag_days <= 21 (short-lag branch):\n   a. Find anchor_52: the observation at target_end_date - 52 weeks. Use exact date match, else nearest within 7 days, else median in [target_end_date - 56w, target_end_date - 48w], else fall through to step e.\n   b. For each of the last 4 observations in df, find its 52-week-prior observation (exact date match, else nearest within 7 days). Collect pairs (this_val, last_val) where last_val > 0.\n   c. If at least 2 valid pairs exist: ratio = median(this_val / last_val for all pairs). prediction = anchor_52 * ratio.\n   d. If fewer than 2 valid pairs OR anchor_52 could not be found: fall back to the parent's damped linear trend (last 6 points, slope * 0.5 * lag_weeks + latest_val).\n   e. Cap prediction to [0, inf). If not finite, use latest_val.\n3. Long-lag branch (target_lag_days > 21): unchanged from parent.\nRequired inputs: history.csv, task.json. Fallback: if history has fewer than 53 rows, skip ratio computation and use damped trend directly.",
+    "rationale": "In the short_lag fixed input, recent observations show rapid seasonal rise (287 on 2024-10-05 to 2516 on 2024-11-09), while last year's same period went from 2776 (2023-11-11) to 4387 (2023-11-25). The ratio 2516/2776 ~ 0.91 indicates this season is slightly weaker at this phase. Projecting 4387 * 0.91 ~ 3992 follows the seasonal shape, whereas the parent's damped linear trend extrapolates to ~2950, likely under-predicting during the steep onset phase.",
+    "title": "Ratio-based seasonal shape projection for short-lag",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2023-11-25",
+        "2023-11-11"
+      ],
+      "expected": "Method finds anchor_52 at 2023-11-25 (value 4387) and computes at least one ratio pair (2024-11-09 val 2516 / 2023-11-11 val 2776 ~ 0.91). Prediction should be in [3500, 4500], reflecting 4387 scaled by a ratio near 0.9."
+    }
+  },
+  "direction_sha256": "4b65a7479e026df60a9c417f13dea2a52e670b2af99bfbeb66a31b551dfc5cf4",
+  "planning_parent_id": "n023",
+  "planning_sha256": "bf79a597bd6044d920572cc18fab878367f0eb1b985b12c14b04546d41424795"
+}

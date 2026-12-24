@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 28.535079105000023,
+  "input_tokens": 4139,
+  "output_tokens": 3784,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n073",
+  "data_overview_sha256": "b9bbbfc2e41fda1a5d1911b70fa5a15b6389575ae9a314b15858f4b2ce0c89ab",
+  "plan": "Momentum-adjusted seasonal ratio for weekly US influenza hospital admissions.\n\nMechanism:\n1. Read task.json for target_end_date; read history.csv sorted by date, coerce\n   admissions to numeric, drop NaNs.\n2. Compute lag_days = (target_end_date - last_observed_date).days.\n3. If lag_days > 28: prediction = find_analogue_value(df, target_end_date)\n   with full fallback chain (exact match, ±7 days, month median, last-52 median, 0).\n4. If lag_days <= 28 (short-lag branch):\n   a. Base prediction (YoY-scaled analogue):\n      - analogue_value = find_analogue_value(df, target_end_date)\n      - prior_year_value = find_value_near_date(df, last_observed_date - 364d, tol=7)\n      - If prior_year_value > 0: base = analogue_value * (last_value / prior_year_value)\n      - Else: base = analogue_value\n   b. Current momentum:\n      - Take last 4 observations (or fewer if < 4 rows).\n      - Compute WoW ratios r_i = v[i]/v[i-1] for consecutive pairs where v[i-1] > 0.\n      - If >= 2 valid ratios: current_momentum = exp(mean(log(r_i))).\n      - Else: current_momentum = None.\n   c. Last year momentum:\n      - Find rows in df within ±21 days of analogue_date (target_end_date - 364d).\n      - If >= 3 such rows exist: compute their consecutive WoW ratios (denominator > 0).\n      - If >= 2 valid ratios: last_year_momentum = exp(mean(log(r_i))).\n      - Else: last_year_momentum = None.\n   d. If both momenta available and last_year_momentum > 0:\n      momentum_ratio = current_momentum / last_year_momentum\n      adjustment = momentum_ratio ** 0.5  (square-root dampening)\n      prediction = base * adjustment\n   e. Else: prediction = base (no momentum correction available).\n5. Clamp: prediction = max(0.0, float(prediction)); if not finite, set to 0.0.\n6. Write {\"prediction\": prediction} to ./working/prediction.json.\n\nApplicability: During active flu seasons where the current trajectory deviates\nfrom last year's pace, the damped momentum ratio captures the acceleration or\ndeceleration relative to the seasonal analogue, while the YoY-scaled base\nanchors the prediction to the appropriate seasonal amplitude. The square-root\ndampening prevents over-correction from noisy short-term ratios.\n\nDeviation: None from the planner direction.",
+  "prompt_sha256": "e7cd0a1a9e85c80528a111ffd8b9f48193f409549e74f898afd0e95a5a4e9c23",
+  "response_sha256": "6d4dfd1838b150423ffa1488a694a2e59285404d17b671563700a32ed9b3e58e",
+  "code_sha256": "84a85b0471b84fb88708c25f2172afe8530a853d7641292e784dbf3d1f44e8d7",
+  "direction": {
+    "direction_id": "n035-d001",
+    "hypothesis": "When the current season's week-over-week growth rate deviates from last year's rate at the same seasonal point, adjusting the YoY-scaled analogue by the relative momentum (damped) captures the trajectory shift that pure seasonal ratio misses, while remaining anchored to the seasonal pattern.",
+    "implementation_instructions": "1. Read task.json for target_end_date; read history.csv sorted by date, coerce admissions to numeric, drop NaNs.\n2. Compute lag_days = (target_end_date - last_observed_date).days.\n3. If lag_days > 28: prediction = find_analogue_value(df, target_end_date) with full fallback chain.\n4. If lag_days <= 28:\n   a. Compute base prediction (same as direction 1):\n      - analogue_value = find_analogue_value(df, target_end_date)\n      - prior_year_value = find_value_near_date(df, last_observed_date - 364d, tol=7)\n      - If prior_year_value > 0: base = analogue_value * (last_value / prior_year_value)\n      - Else: base = analogue_value\n   b. Compute current_momentum:\n      - Take last 4 observations (or fewer if < 4 rows).\n      - Compute WoW ratios r_i = v[i]/v[i-1] for consecutive pairs where v[i-1] > 0.\n      - If >= 2 valid ratios: current_momentum = exp(mean(log(r_i))). Else: current_momentum = None.\n   c. Compute last_year_momentum:\n      - Find rows in df within ±21 days of analogue_date (target_end_date - 364d).\n      - If >= 3 such rows exist: compute their consecutive WoW ratios (denominator > 0).\n      - If >= 2 valid ratios: last_year_momentum = exp(mean(log(r_i))). Else: last_year_momentum = None.\n   d. If current_momentum is not None and last_year_momentum is not None and last_year_momentum > 0:\n      momentum_ratio = current_momentum / last_year_momentum\n      adjustment = momentum_ratio ** 0.5  # square-root dampening\n      prediction = base * adjustment\n   e. Else: prediction = base (no momentum correction available).\n5. Clamp: prediction = max(0.0, float(prediction)); if not finite, set to 0.0.\n6. Write {\"prediction\": prediction} to ./working/prediction.json.\n\nRequired inputs: ./input/task.json, ./input/history.csv. Fallback: if history empty write 0.0. If prior_year_value missing/zero, use raw analogue as base. If last_year_momentum unavailable (insufficient rows near analogue), skip correction and use base only.",
+    "rationale": "The parent's pure WoW growth (MAE 5940) captures momentum but ignores seasonal amplitude; n007's pure YoY ratio (MAE 4946) captures amplitude but ignores momentum. A hybrid that uses YoY ratio as the base and momentum as a damped correction should outperform both by capturing both signals without the instability of pure extrapolation.",
+    "title": "Momentum-adjusted seasonal ratio",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2024-11-02",
+        "2023-11-25"
+      ],
+      "expected": "Short-lag branch. Base≈3976 (same as direction 1). Current WoW ratios from recent rows show strong growth (1440→2516, ratio≈1.75). Last year's momentum near 2023-11-25 computed from history rows in that window. Prediction = base * (momentum_ratio^0.5), expected in range [3000, 5500] reflecting active flu season acceleration."
+    }
+  },
+  "direction_sha256": "fda2472a2d51d9aa0357448ab9dfc006bf5d022c5ad05bb7f91bd7c8b4f442c2",
+  "planning_parent_id": "n035",
+  "planning_sha256": "fb0a4460dd5baa1f3594f88c303dfa91441982dbfbcece779c3ed806ff46d82d"
+}

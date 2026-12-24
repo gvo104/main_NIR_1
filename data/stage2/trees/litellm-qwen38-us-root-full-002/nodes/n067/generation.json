@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 23.20780075499988,
+  "input_tokens": 3611,
+  "output_tokens": 3139,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n067",
+  "data_overview_sha256": "b9bbbfc2e41fda1a5d1911b70fa5a15b6389575ae9a314b15858f4b2ce0c89ab",
+  "plan": "Long-lag multi-year 52-week analogue median with short-lag YoY seasonal scaling.\n\nMechanism:\n- Compute lag = (target_end_date - last_observed_date).days.\n- If lag <= 28 (short-lag origin): Use YoY seasonal scaling (same as parent).\n- If lag > 28 (long-lag origin):\n    1. For k=1,2,3: compute analogue = target_end_date - 364*k days.\n       If analogue < df.date.min(), stop.\n       Find rows with abs(date - analogue) <= 7 days; if none, widen to <= 14 days.\n       If any finite rows remain, append their admissions median to candidates.\n    2. If candidates is nonempty, prediction = median(candidates).\n    3. Otherwise fall back to parent long-lag logic:\n       - median of rows within 21 days of target-364 days\n       - then 35 days\n       - then prev-year same-month ±1 month\n       - then last-52 median\n       - then 0\n\nRationale: For long-lag origins where the last observation is far from the target,\na single-year analogue can be distorted by an atypical season. Taking the median\nof same-date analogues from all available previous years gives a more stable\nseasonal level, expected to reduce long-lag MAE when multiple years exist in history.",
+  "prompt_sha256": "20af5986c5c915c253a61c35ec5fc05a882ef00d19eed963ab8810503817185e",
+  "response_sha256": "ee78b158882d4c0864daaf1e56d2998e07a4daf6c58a4d8279e142310d70d287",
+  "code_sha256": "5da799c453015f616e3abee1374b91850c326c19059ee8fd797d00143461986c",
+  "direction": {
+    "direction_id": "n032-d001",
+    "hypothesis": "For lag>28 origins, a one-year local median can be distorted by an atypical season; taking the median of same-date analogues from all available previous years (target minus 364 days times k, within 7 days then 14 days) gives a more stable seasonal level, expected to reduce long-lag MAE when multiple years exist in history.",
+    "implementation_instructions": "Read ./input/task.json and ./input/history.csv; sort by date. If empty, write 0. Compute last_date, lag=(target_end_date-last_date).days. If lag<=28, keep parent short-lag YoY scaling unchanged. If lag>28: initialize candidates=[]; for k=1,2,3 while analogue=target_end_date-364 days*k is at least df.date.min(): take rows with abs(date-analogue)<=7 days; if none, use <=14 days; if any finite rows remain, append their admissions median. If candidates is nonempty, prediction=median(candidates). Otherwise fall back to parent long-lag logic: median of rows within 21 days of target-364 days, then 35 days, then prev-year same-month plus/minus one month, then last-52 median, then 0. Ensure prediction finite nonnegative and write ./working/prediction.json.",
+    "rationale": "long_lag has target 2024-11-16, last observation 2024-04-27 (203-day lag), and calendar_rows include 2023-11-18=3422; the parent uses only the 2023 plus/minus 21-day window and discards possible 2022 same-season analogues.",
+    "title": "Long-lag multi-year 52-week analogue median",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2023-11-18",
+        "2024-04-27"
+      ],
+      "expected": "long-lag multi-year branch executes; 2023-11-18 (3422) is within 7 days of 2023-11-16 and is included in an annual median; 2024-04-27 (2337) is not in that November analogue window; output finite nonnegative and not the last-52 fallback."
+    }
+  },
+  "direction_sha256": "a2bf13bb5623f435ebf05130a2ef4c2c4e9a6c629c7dd9db788332d3370efeb8",
+  "planning_parent_id": "n032",
+  "planning_sha256": "a65ece9957a4b1d5a4fa79c2d07f59b3ecfcfdef0a88a32b3b840dc4cb1ac925"
+}

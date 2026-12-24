@@ -1,0 +1,97 @@
+{
+  "parent_id": "n037",
+  "context_sha256": "82e03c77ff19ed3a9662cf3a862da0258d3a643e334a77117b288fc301b22edd",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n037-d000",
+      "hypothesis": "The OLS trend extrapolation on 6 points adds noise that degrades MAE (n037=5269 vs n007=4946). Replacing it with the median of the last 2 observations preserves the seasonal-ratio mechanism while reducing single-week noise and avoiding harmful extrapolation beyond the data. Expected MAE improvement of ~300 points across the 28 short-lag origins.",
+      "implementation_instructions": "1. Read task.json and history.csv as before. Compute lag_days = (target_end_date - last_observed_date).days.\n2. If lag_days <= 28 (short-lag branch):\n   a. Compute analogue_value using the existing fallback chain (exact match at target-364d, ±7d, same-month median of prior year, last-52 median).\n   b. Compute prior_year_date = last_observed_date - 364 days. Find prior_year_value via exact match or ±7d tolerance.\n   c. current_level = median of the last 2 observations (if only 1 obs, use that value; if 0, use 0).\n   d. If prior_year_value is not None and > 0: ratio = current_level / prior_year_value; clamp ratio to [0.3, 3.0]; prediction = analogue_value * ratio.\n   e. Else: prediction = analogue_value.\n3. If lag_days > 28: use the long-lag branch (unchanged from parent).\n4. Clamp prediction to [0, inf), ensure finite. Write to ./working/prediction.json.\nFallback: if fewer than 2 observations, use the single last observation as current_level. If prior_year_value is missing or zero, fall back to analogue_value directly.",
+      "rationale": "n007 (simple last-obs ratio) achieved MAE 4946.14, but n037 (OLS trend extrapolation) degraded to 5269.21. The trend fit on 6 points extrapolates 2 weeks beyond the last observation, amplifying error in rapidly changing influenza seasons. A median of the last 2 points is a minimal robustness improvement over a single point without introducing extrapolation bias.",
+      "title": "Last-2 median seasonal ratio (short-lag)",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-02",
+          "2024-11-09"
+        ],
+        "expected": "Short-lag branch (lag=14≤28). current_level = median(1440, 2516) = 1978. prior_year_value at 2023-11-11 = 2776. ratio = 1978/2776 ≈ 0.713. prediction = 4387 × 0.713 ≈ 3127."
+      }
+    },
+    {
+      "direction_id": "n037-d001",
+      "hypothesis": "The multi-year weighted blend (k=1,2,3 with geometric decay) introduced in n017 degraded overall MAE (5176 vs n007's 4946). For the 7 long-lag origins, using only the k=1 analogue (most recent year's same calendar week) avoids diluting the strongest seasonal signal with noisier or unavailable prior-year values. Expected improvement on the 7 long-lag origins.",
+      "implementation_instructions": "1. Read task.json and history.csv. Compute lag_days.\n2. If lag_days > 28 (long-lag branch):\n   a. Compute anchor_date = target_end_date - 364 days (k=1 only).\n   b. Find value at anchor_date via exact match or ±7d tolerance.\n   c. If found and finite and ≥ 0: prediction = that value.\n   d. Else: fall back to the full analogue chain (exact at target-364d, ±7d, same-month median of prior year, last-52 median).\n3. If lag_days <= 28: use the short-lag branch (unchanged from parent or Direction 1).\n4. Clamp to [0, inf), ensure finite. Write to ./working/prediction.json.\nFallback: if no value found within ±7d of the k=1 anchor, use the same-month median fallback, then last-52 median. Zero-denominator case: if history is empty (should not occur given 83-138 rows), output 0.",
+      "rationale": "n017 introduced multi-year weighting and MAE rose from 4946 to 5176. The parent retains this branch. When only 1-2 prior-year values are available (history starts 2022-10-01, so k=3 is often missing), the geometric weighting provides little benefit over the single best anchor and can bias the estimate toward an earlier, potentially different-amplitude season.",
+      "title": "Single-year analogue for long-lag",
+      "check": {
+        "case_id": "long_lag",
+        "observation_dates": [
+          "2024-04-20",
+          "2024-04-27"
+        ],
+        "expected": "Long-lag branch (lag=203>28). k=1 anchor = 2024-11-16 - 364 = 2023-11-18, value = 3422. No multi-year blend. prediction = 3422."
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "expert",
+      "trigger": "stagnation",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 32768,
+        "temperature": 1.0,
+        "reasoning_effort": "xhigh",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "diagnostic": {
+        "reason": "mae_stagnation",
+        "path": [
+          {
+            "node_id": "n007",
+            "mae": 4946.142151755334
+          },
+          {
+            "node_id": "n017",
+            "mae": 5176.006437469619
+          },
+          {
+            "node_id": "n037",
+            "mae": 5269.209168252822
+          }
+        ]
+      },
+      "prompt_sha256": "cc09f0edb742d5fc64e6cfc9646ce124cf3777a9a0cabfdaec9d068d6e375469",
+      "response_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "result_sha256": "a7fb64aa44dbafd72d0c00c846f49585917524f9cd6656c9657f41a5b54d8611"
+    },
+    {
+      "directory": "attempts/0002",
+      "role": "primary",
+      "trigger": "manual",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "82e03c77ff19ed3a9662cf3a862da0258d3a643e334a77117b288fc301b22edd",
+      "response_sha256": "ec4ddf6f7f1b8c511b7428e9bfb3404722e8d8b0369c359eebc9da8e5259d195",
+      "result_sha256": "fa140dea3dba50e36bd0112dec74843c02b4a4183a5a9d663cd4a44674473fbe"
+    }
+  ]
+}

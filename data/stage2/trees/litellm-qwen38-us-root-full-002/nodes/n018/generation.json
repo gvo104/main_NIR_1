@@ -1,0 +1,44 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 24.04429393099963,
+  "input_tokens": 2650,
+  "output_tokens": 3304,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n018",
+  "data_overview_sha256": "b9bbbfc2e41fda1a5d1911b70fa5a15b6389575ae9a314b15858f4b2ce0c89ab",
+  "plan": "Multi-week annual analogue for long-lag origins in weekly US influenza hospital admissions.\n\nMechanism:\n- Compute w = (target_end_date - last_obs_date).days / 7.0.\n- If n >= 2 and w <= 4: fit OLS on last min(6, n) observations to get slope b.\n  Compute damped_sum = phi * (1 - phi**w) / (1 - phi) with phi = 0.5.\n  prediction = last_value + b * damped_sum, clipped to >= 0.\n- If n >= 2 and w > 4: compute analogue_date = target_end_date - 364 days.\n  Find the index of the row closest to analogue_date in the sorted history.\n  Take that row plus up to one adjacent row before and one after (yielding 1-3 rows).\n  prediction = mean of admissions in that window, clipped to >= 0.\n- If n == 1: use that single value.\n- If n == 0: prediction = 0.0.\n\nDeviation from parent: The parent's long-lag branch selects exactly one row (closest to\ntarget_end_date - 364 days). This implementation averages up to 3 adjacent weekly\nobservations around that analogue date to reduce variance, since adjacent weeks in the\nsame seasonal phase are highly correlated.",
+  "prompt_sha256": "28e0afcac0e924577cfca7e84b529aea688331143c89b63c2adc0c9cc41edbe5",
+  "response_sha256": "4a3ff3ec0b06ee510344c6584eaea1aa29afe8aeee22a0f71afdb4da1edd2d1f",
+  "code_sha256": "c983454be51192a35fa480364351166af9300d6c62040926f61e7288a24c063d",
+  "direction": {
+    "direction_id": "n008-d000",
+    "hypothesis": "A single annual analogue point is noisy; averaging the 3 nearest weekly observations to target_end_date - 364 days reduces variance in long-lag predictions (7 of 35 origins) without introducing bias, since adjacent weeks in the same seasonal phase are highly correlated.",
+    "implementation_instructions": "Steps: (1) Read history.csv and task.json as before. (2) Compute w = (target_end_date - last_obs_date).days / 7.0. (3) If w > 4 (long-lag branch): compute analogue_date = target_end_date - 364 days. Find the index of the row closest to analogue_date. Take up to 2 adjacent rows (one before, one after) in the sorted history, yielding a window of 1-3 rows. prediction = mean of admissions in that window, clipped to >= 0. Fallback: if n == 1, use that value; if n == 0, prediction = 0.0. (4) If w <= 4 and n >= 2: keep the parent's damped trend unchanged. (5) Write prediction.json. Required inputs: history.csv, task.json. No new dependencies.",
+    "rationale": "The parent's long-lag branch selects exactly one row (closest to target_end_date - 364 days). In the long_lag case, that row is 2023-11-18 with value 3422, but adjacent weeks 2023-11-11 (2776) and 2023-11-25 (4387) bracket it, showing the single point sits in a rising segment where a 3-week mean (≈3528) better represents the seasonal level.",
+    "title": "Multi-week annual analogue for long-lag origins",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2023-11-18"
+      ],
+      "expected": "Prediction is the mean of admissions at 2023-11-18 and its adjacent weekly neighbors in history (≈3528 if 2023-11-11 and 2023-11-25 are present), differing from the parent's single-point 3422."
+    }
+  },
+  "direction_sha256": "1e7dee7ddbe56afc5151ffa05a885ca5cd85c0660d7e9c0ae74f3f0d08795237",
+  "planning_parent_id": "n008",
+  "planning_sha256": "5beec7f659c595719f5986a089c7b00f9d383d92e60770767cd579be9f62e37c"
+}

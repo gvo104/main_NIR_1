@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 36.21574580000015,
+  "input_tokens": 3141,
+  "output_tokens": 4831,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n023",
+  "data_overview_sha256": "b9bbbfc2e41fda1a5d1911b70fa5a15b6389575ae9a314b15858f4b2ce0c89ab",
+  "plan": "Season-strength ratio scaling for long-lag anchor in weekly US influenza hospital admissions forecasting.\n\nMechanism:\n- Short-lag branch (target_lag_days <= 21): Damped linear trend extrapolation from recent observations.\n- Long-lag branch (target_lag_days > 21): 52-week seasonal anchor scaled by a damped ratio of\n  consecutive season peaks to account for season-to-season severity shifts.\n\nLong-lag branch details:\n1. Compute 52-week anchor (exact date match, nearest within 7 days, median in 48-56 week window, else latest_val).\n2. Define recent_season_window = [latest_date - 26 weeks, latest_date] and\n   prior_season_window = [latest_date - 52 weeks, latest_date - 26 weeks].\n3. recent_peak = max(admissions) in recent_season_window; prior_peak = max(admissions) in prior_season_window.\n4. If both peaks exist and prior_peak > 0: ratio = recent_peak / prior_peak;\n   adj = 1 + 0.3 * (ratio - 1); cap adj to [0.5, 2.0].\n5. prediction = anchor * adj.\n6. Fallback: if either peak window is empty or prior_peak == 0, use raw anchor (no scaling).\n\nApplicability: All 35 rolling forecast origins. Minimum data: 1 row.\nDeviation: None; implements the planner direction exactly.",
+  "prompt_sha256": "b867401625b5a8d0b3ac6ce3303ed2d7fa5e2178d4a6b1a5232be5e8189b87fd",
+  "response_sha256": "9995264a668d4f129c44a0345f838f43d7100da48404e1b166ac479069c8725d",
+  "code_sha256": "712f27d9b33e3c07c7725acdcad06cee33aace4cb68a7ef4ff4476ccbb09c877",
+  "direction": {
+    "direction_id": "n010-d001",
+    "hypothesis": "The 52-week seasonal anchor assumes the upcoming season will mirror last year's severity. When the most recent completed season was markedly stronger (or weaker) than the one before it, the 52-week anchor is biased. Scaling the anchor by a damped ratio of consecutive season peaks will reduce MAE on the 7 long-lag origins where season-to-season severity shifts.",
+    "implementation_instructions": "Modify the long-lag branch (target_lag_days > 21) as follows:\n1. Compute the 52-week anchor exactly as in the parent (exact date match, nearest within 7 days, median in 48-56 week window, else latest_val).\n2. Season peak identification: Let latest_date be the max date in df. Define recent_season_window = [latest_date - 26 weeks, latest_date]. Let prior_season_window = [latest_date - 52 weeks, latest_date - 26 weeks].\n3. recent_peak = max(admissions) in recent_season_window. prior_peak = max(admissions) in prior_season_window.\n4. If both peaks exist and prior_peak > 0: ratio = recent_peak / prior_peak. Dampen: adj = 1 + 0.3 * (ratio - 1). Cap adj to [0.5, 2.0].\n5. prediction = anchor * adj.\n6. Fallback: if either peak window is empty or prior_peak == 0, use the raw anchor (no scaling). If prediction is non-finite or negative, clip to 0.\n7. All other logic (short-lag branch, data loading, clipping) remains identical to the parent.",
+    "rationale": "In the long_lag fixed input, the 2023-2024 season peaked at 5911 (2024-03-23) while the 52-week anchor for target 2024-11-16 is 3422 (2023-11-18). The 2022-2023 season peak (from the 83 rows spanning 2022-10-01 onward) is lower than 5911, indicating a stronger recent season. A damped ratio adjustment would scale the anchor upward, acknowledging that the 2024-2025 season may also exceed 2023-2024 levels.",
+    "title": "Season-strength ratio scaling for long-lag anchor",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-03-23",
+        "2024-04-27",
+        "2023-11-18"
+      ],
+      "expected": "Season-strength scaling is applied: recent_season peak is 5911 (2024-03-23), prior_season peak is lower, ratio > 1, so prediction = 3422 * adj where adj > 1, yielding a prediction above the raw 52-week anchor of 3422."
+    }
+  },
+  "direction_sha256": "0bc2f36336e15a5d20b43f347e39edda89481bda9c10984d1f5d4a2c3a08eecb",
+  "planning_parent_id": "n010",
+  "planning_sha256": "85dbb23c46f818e7f0087f5b5a314733ec002601e56806c54204fd5e7edc3d20"
+}

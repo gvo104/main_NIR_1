@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 36.0156756829997,
+  "input_tokens": 3062,
+  "output_tokens": 4981,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n079",
+  "data_overview_sha256": "b9bbbfc2e41fda1a5d1911b70fa5a15b6389575ae9a314b15858f4b2ce0c89ab",
+  "plan": "Level-adjusted annual analogue for long-lag weekly US influenza hospital admissions.\n\nMechanism:\n- Compute w = (target_end_date - last_obs_date).days / 7.0.\n- If n >= 2 and w <= 4:\n  1. Damped trend: OLS slope on last min(6, n) observations, phi=0.5,\n     damped_sum = phi*(1-phi**w)/(1-phi), trend = max(0, last_value + slope*damped_sum).\n  2. Seasonal ratio: ta = target_end_date - 364 days, cp = last_date - 364 days.\n     Find closest rows to ta and cp. If both exist within 7 days and prior_value > 0,\n     ratio = last_value/prior_value clipped to [0.25, 4],\n     seasonal = max(0, target_value * ratio).\n     prediction = 0.5*trend + 0.5*seasonal.\n  3. If seasonal conditions not met, prediction = trend.\n- If n >= 2 and w > 4 (long-lag branch):\n  1. Compute multi-week annual analogue: closest row to target_end_date - 364d,\n     plus one adjacent before and after, unweighted mean.\n  2. Find closest row to last_obs_date - 364d; call its value prior_ref.\n  3. If prior_ref > 0 and the closest row is within 14 days of last_obs_date - 364d,\n     compute ratio = last_value / prior_ref, clip to [0.5, 2.0],\n     prediction = max(0, analogue * ratio).\n  4. Fallback: if prior_ref is missing, zero, or the closest row is more than 14 days\n     away, use the unadjusted analogue (parent behavior).\n- If n == 1: use that single value.\n- If n == 0: prediction = 0.0.\n\nDeviation from parent: The long-lag branch now applies a level adjustment by scaling\nthe prior-year analogue by the ratio of the current season's level (last_value) to the\nprior year's level at the comparable point (prior_ref). This captures year-over-year\nshifts in disease intensity when the current season is running at a different level\nthan the prior year at the comparable seasonal point.",
+  "prompt_sha256": "8be98b46ce631512c86296bae235c486261e702fd019ea60507d9c29f7e1224d",
+  "response_sha256": "d175f3aa10a2918241dbfd5a90f2382a1dc1ad7f0a4931e37f996a25375ff0ce",
+  "code_sha256": "5eb305845e7c9e95d80d7d291ae811e8dfbd1870f0db98e75314adcf48b87ee3",
+  "direction": {
+    "direction_id": "n038-d001",
+    "hypothesis": "Scaling the prior-year analogue by a current-to-prior season level ratio captures year-over-year shifts in disease intensity, improving the 7 long-lag origins where the current season may run at a different level than the prior year at the comparable point.",
+    "implementation_instructions": "In the long-lag branch (n>=2, w>4), add a level adjustment: (1) Compute the multi-week analogue as before (mean of 3 rows around target_end_date - 364d). (2) Find the closest row to last_obs_date - 364d; call its value prior_ref. (3) If prior_ref > 0 and the closest row is within 14 days of the target date, compute ratio = last_value / prior_ref, clip to [0.5, 2.0], and set prediction = max(0, analogue * ratio). (4) Fallback: if prior_ref is missing, zero, or the closest row is more than 14 days away, use the unadjusted analogue (current parent behavior). All other branches remain identical.",
+    "rationale": "The parent's long-lag branch uses the raw multi-week prior-year analogue without any adjustment for the current season's level. In the fixed long_lag case, the current spring (2337 at 2024-04-27) is ~2.6x the prior spring (909 at 2023-04-29), suggesting the current season is running much higher, yet the parent predicts only ~3422 (the raw prior-year fall value).",
+    "title": "Level-adjusted annual analogue for long-lag",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2023-11-18",
+        "2023-04-29"
+      ],
+      "expected": "Enters long-lag branch (w≈29>4); prediction > 3422 (raw prior-year analogue at 2023-11-18) because the level ratio 2337/909≈2.57 clipped to 2.0 scales the analogue upward to ~6844."
+    }
+  },
+  "direction_sha256": "d18c1b1954731c7ff37e0dedfbd72d513e6eabe500df2c4373c06b0b0cdaec34",
+  "planning_parent_id": "n038",
+  "planning_sha256": "17c47ae486fafc4d8d8a55bee2cb6e9928f3017acf8ef669f70ad7decdcdccaa"
+}

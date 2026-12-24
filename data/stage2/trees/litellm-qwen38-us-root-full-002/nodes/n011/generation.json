@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 15.78136823099976,
+  "input_tokens": 2601,
+  "output_tokens": 2082,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n011",
+  "data_overview_sha256": "b9bbbfc2e41fda1a5d1911b70fa5a15b6389575ae9a314b15858f4b2ce0c89ab",
+  "plan": "Long-lag prior-year trajectory scaled by current same-date level.\n\nMechanism: For multi-month target lags (target_lag_days > 105), the 52-week\nprior target week provides the correct seasonal phase, but the raw prior-year\nvalue discards the observed current-season intensity. This implementation\nscales the seasonal anchor by a damped ratio of the latest observation to\nthe prior-year same-date value, improving long-lag MAE when the current\nseason is clearly higher or lower than the prior season.\n\nSteps:\n1. Read task.json for target_end_date and issue_date.\n2. Read history.csv, parse dates, keep rows with date <= issue_date and finite admissions.\n3. If empty, prediction = 0.\n4. Compute seasonal_val: exact target_end_date - 52 weeks, else nearest within 7 days,\n   else median in [target-56w, target-48w], else latest_val.\n5. Compute target_lag_days = (target_end_date - latest_date).days.\n6. If target_lag_days > 105:\n   a. prior_date = latest_date - 52 weeks.\n   b. prior_val = exact match or nearest within 7 days of prior_date.\n   c. If prior_val is finite and > 0: ratio = latest_val / prior_val; else ratio = 1.\n   d. factor = 1 + 0.5 * min(1, max(-1, ratio - 1)).\n   e. prediction = seasonal_val * factor.\n7. If target_lag_days <= 105: prediction = latest_val.\n8. Clip to >= 0 and write prediction.json.\n\nApplicability: All 35 rolling forecast origins. Minimum data: 1 row.\nDeviation: None; implements the planner direction exactly.",
+  "prompt_sha256": "eef5ae67c077f7f6947dd001da14ceead0ecea5b9965ecda20bc7a259d0b5d4b",
+  "response_sha256": "c35fb2c5a916de95e243fdb5de3c7210f780363939ce3cc071a6dd7dd67ed1ab",
+  "code_sha256": "97535e82ec5f79b585cf6e4758f10da082bd3d43acb597ee9b89b6a9f737fc8c",
+  "direction": {
+    "direction_id": "n004-d001",
+    "hypothesis": "For multi-month target lags, the 52-week target week is the correct seasonal phase, but the raw prior-year value discards the observed current-season intensity. Scaling the prior-year target by the latest observation divided by the prior-year same date should improve long-lag MAE when the current season is clearly higher or lower than the prior season at the comparable point.",
+    "implementation_instructions": "Read ./input/task.json and ./input/history.csv; keep finite rows with date <= issue_date. If empty, prediction=0. latest_date=max(date), latest_val. seasonal_val = parent 52-week anchor: exact target_end_date-52w, else nearest within 7 days, else median in [target-56w,target-48w], else latest_val. target_lag_days=(target_end_date-latest_date).days. If target_lag_days > 105: prior_date=latest_date-52w; prior_val=exact or nearest within 7 days. If prior_val is finite and >0, ratio=latest_val/prior_val; otherwise ratio=1. factor=1 + 0.5*min(1,max(-1,ratio-1)); prediction=seasonal_val*factor. If target_lag_days <= 105: prediction=latest_val. If prediction is non-finite, use latest_val if available else 0. Clip to >=0 and write finite nonnegative prediction.json.",
+    "rationale": "long_lag supplies current spring 2024-04-27=2337, prior-year same date 2023-04-29=909, and prior-year target week 2023-11-18=3422, so the current season is much higher than the prior season at the comparable date.",
+    "title": "Long-lag prior-year trajectory scaled by current same-date level",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2023-04-29",
+        "2023-11-18"
+      ],
+      "expected": "target_lag_days=203 selects the long branch; seasonal_val is 3422 from 2023-11-18, and 2337 divided by prior same-date 909 gives ratio >1, so the damped factor is >1 and the forecast is strictly greater than 3422."
+    }
+  },
+  "direction_sha256": "10dd1a7a8cfc293bbc104f667e897fc563e52e6d158c96c181458164a94ccfa4",
+  "planning_parent_id": "n004",
+  "planning_sha256": "a9445eff17e981caa1100356c6c16326c10beb2c208e2a6c2b4ebea36235d598"
+}

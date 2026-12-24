@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 49.052305120000256,
+  "input_tokens": 3566,
+  "output_tokens": 6457,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n065",
+  "data_overview_sha256": "b9bbbfc2e41fda1a5d1911b70fa5a15b6389575ae9a314b15858f4b2ce0c89ab",
+  "plan": "Year-over-year ratio scaling for weekly US influenza hospital admissions.\n\nMechanism:\n- Compute lag = (target_end_date - last_observed_date).days.\n- If lag <= 28 (short-lag origin):\n  1. Select last min(6, len(df)) rows as 'recent'.\n  2. For each row, compute analogue_date = row_date - 364 days.\n  3. Look up exact date in full history.\n  4. For pairs where both values exist and analogue_value > 0: ratio = current / analogue_value.\n  5. If >= 3 valid ratios: use median ratio (robust to single outliers).\n     Get seasonal_target = value at (target_end_date - 364 days) in history.\n     Fallback chain for seasonal_target: exact match, +/-7d closest,\n     same-month prev year median, last-52 median.\n     prediction = seasonal_target * median_ratio.\n  6. If < 3 valid ratios or seasonal_target not found: fall back to damped trend\n     (last_value + 0.4 * OLS_slope_on_last_6 * gap_days, clipped at 0).\n- If lag > 28 (long-lag origin): use seasonal analogue chain\n  (exact match at target-364d, +/-7d, same-month prev year median, last-52 median).\n- Clip at 0, ensure finite. If no rows, prediction = 0.\n\nRationale: During the seasonal rise or decline, the YoY ratio is more stable\nthan absolute trend extrapolation because both numerator and denominator share\nthe seasonal shape. The ratio captures relative seasonal strength (this year vs\nlast year), and multiplying by last year's value at the target date produces a\nforecast that respects both the seasonal level and the year-over-year change\nin intensity. This avoids the overshoot problem of quadratic/linear trend\nextrapolation when the seasonal amplitude varies year-to-year.",
+  "prompt_sha256": "9e49a64a878d4d5441476b05841bad6935b7d06aa00568d1f9734d557d42df0b",
+  "response_sha256": "44d98ef7655001b50abfa2e7e4f0d222a179aff156e1a6c6b910dc248ec643e5",
+  "code_sha256": "9e06868b7fed28d3bee0b1f360c45a29042ce279d3974227717ba48e2b6b50ce",
+  "direction": {
+    "direction_id": "n031-d001",
+    "hypothesis": "Modeling the year-over-year change as a multiplicative ratio applied to the seasonal baseline captures the relative strength of this year's flu season versus last year's. During the seasonal rise, the ratio is more stable than the absolute trend because both numerator and denominator share the seasonal shape. Expected to outperform additive trend extrapolation when the seasonal amplitude varies year-to-year, particularly on short-lag origins in the rising phase (Oct-Jan) and declining phase (Mar-May).",
+    "implementation_instructions": "1. Read task.json (target_end_date) and history.csv. Sort by date.\n2. Compute lag = (target_end_date - last_observed_date).days.\n3. If lag <= 28 (short-lag):\n   a. Select last min(6, len(df)) rows as 'recent'.\n   b. For each row, compute analogue_date = row_date - 364 days. Look up exact date in full history.\n   c. For pairs where both values exist and analogue_value > 0: compute ratio = current / analogue_value.\n   d. If >= 3 valid ratios: use median ratio (robust to single outliers). Get seasonal_target = value at (target_end_date - 364 days) in history (fallback: +/-7 day closest, then same-month prev year median, then last-52 median). prediction = seasonal_target * median_ratio.\n   e. If < 3 valid ratios or seasonal_target not found: fall back to damped trend (last_value + 0.4 * OLS_slope_on_last_6 * gap_days, clipped at 0).\n4. If lag > 28 (long-lag): use seasonal analogue chain (exact match at target-364d, +/-7d, same-month prev year median, last-52 median).\n5. Clip at 0, ensure finite. If no rows, prediction = 0. Fallback for zero denominators: skip that pair entirely.",
+    "rationale": "In the short_lag case, the most recent pair gives ratio 2516/2776≈0.91, indicating this year is about 9% below last year at the same seasonal point. The parent's quadratic on raw values ignores this and extrapolates the absolute rise, overshooting. The ratio approach naturally produces ~4387*0.91≈3990, a reasonable forecast that respects both the seasonal level and the YoY weakness.",
+    "title": "Year-over-year ratio scaling",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-10-26",
+        "2024-11-02",
+        "2024-11-09"
+      ],
+      "expected": "The most recent YoY ratio is 2516/2776≈0.906. The median of available ratios (likely 3-6 values) should be near 0.9. Prediction = 4387 * ~0.9 ≈ 3950. Expected prediction in [3500, 4500], reflecting that this year's flu is slightly below last year's at the same seasonal point."
+    }
+  },
+  "direction_sha256": "5070cf08f1a075532624a9641138cebba11e77f68d54f722650036f1c8dbe5d0",
+  "planning_parent_id": "n031",
+  "planning_sha256": "72ee9e5df708b4f90e0a8e250094a9ba275aa7e4e7f4e0c2ec0369eeebbe0cad"
+}

@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 54.50872252299996,
+  "input_tokens": 3040,
+  "output_tokens": 7420,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n092",
+  "data_overview_sha256": "b9bbbfc2e41fda1a5d1911b70fa5a15b6389575ae9a314b15858f4b2ce0c89ab",
+  "plan": "Trend-extrapolated short-lag seasonal blend for weekly US influenza hospital admissions.\n\nMechanism:\n- Read history.csv and task.json; sort by date.\n- Compute w = (target_end_date - last_obs_date).days / 7.0.\n- If n == 0: prediction = 0. If n == 1: prediction = last value.\n- If n >= 2 and w <= 4 (short-lag branch):\n    (1) Fit OLS linear trend on the last min(6, n) observations using\n        week-index (days from first of window / 7) as x and admissions as y.\n    (2) Extrapolate the fitted line to x_target = (target_end_date - first_of_window).days / 7.\n    (3) trend_val = max(0, extrapolated_value). Fallback: if extrapolated value is\n        negative or the fit fails (zero variance in x), use last_obs_value.\n    (4) Compute seasonal_avg via multi-year same-ISO-week matching (closest Saturday\n        within 7 days, mean of matches). Fallback: if no seasonal matches, seasonal_avg = trend_val.\n    (5) prediction = 0.7 * trend_val + 0.3 * seasonal_avg. Clip to >= 0.\n- If n >= 2 and w > 4 (long-lag branch):\n    Retain parent's multi-year same-week average unchanged.\n    Determine target ISO week from target_end_date.\n    For each distinct calendar year in history, compute the Saturday of that ISO week.\n    Find the closest history date to that Saturday; include it only if within 7 days.\n    prediction = mean of collected values.\n    Fallback: if no values collected, use overall median of admissions.\n- Clip to >= 0. Write finite JSON.\n\nDeviation from parent: The short-lag branch replaces the last-observation persistence\nwith a linear trend extrapolation (OLS on last up to 6 weeks projected to target_end_date).\nThis captures the rising/falling trajectory during seasonal onset/decline, which a single\npoint cannot, while the 0.7/0.3 blend with the seasonal anchor provides magnitude calibration.",
+  "prompt_sha256": "b50be7fa24a341307d682efd9f88a3b2f5b2c5013ded28ba28d1f311a4b7ab44",
+  "response_sha256": "ce9227fe00041c60127e8bca4abbb515cb43556ad610c1c7413f896310ef1da2",
+  "code_sha256": "e3be8918110afd54aee1a7c90bf372819bc64d3f6859bd94803bf9cb7e3c06d2",
+  "direction": {
+    "direction_id": "n045-d000",
+    "hypothesis": "During seasonal onset the last observation lags the true trajectory. Replacing it with a linear trend extrapolation (OLS on last 4-6 weeks projected to target_end_date) in the 0.7/0.3 blend should reduce MAE on the 28 short-lag origins, particularly during the rising phase where persistence underestimates the target.",
+    "implementation_instructions": "Read history.csv and task.json; sort by date. Compute w = (target_end_date - last_obs_date).days / 7.0. If n==0: prediction=0. If n==1: prediction=last value. If n>=2 and w<=4 (short-lag): (1) Fit OLS linear trend on the last min(6, n) observations using week-index as x and admissions as y. (2) Extrapolate the fitted line to the week index corresponding to target_end_date (i.e., x_target = (target_end_date - first_of_window).days/7). (3) trend_val = max(0, extrapolated_value). Fallback: if the extrapolated value is negative or the fit fails (zero variance in x), use last_obs_value as trend_val. (4) Compute seasonal_avg via the same multi-year same-ISO-week matching as the parent (closest Saturday within 7 days, mean of matches). Fallback: if no seasonal matches, seasonal_avg = trend_val. (5) prediction = 0.7 * trend_val + 0.3 * seasonal_avg. Clip to >= 0. If w > 4 (long-lag): retain parent's multi-year same-week average unchanged. Write finite JSON to ./working/prediction.json.",
+    "rationale": "The short_lag case shows admissions rising from 287 to 2516 over 6 consecutive weeks (2024-10-05 through 2024-11-09). A pure last-observation persistence (2516) ignores the ~430/week upward slope. The seasonal anchor (4387 from 2023-11-25) provides the expected magnitude, and a trend extrapolation gives a better current-trajectory estimate than a single point, tightening the blend around the true target.",
+    "title": "Trend-extrapolated short-lag seasonal blend",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2024-11-02",
+        "2024-10-26"
+      ],
+      "expected": "prediction > 2516 (the last observation) because the positive OLS slope extrapolates above the last point, and prediction < 4387 (the 2023 seasonal value) because the seasonal component is weighted at only 0.3"
+    }
+  },
+  "direction_sha256": "368536e05c6a0e9cd025f203647d84e08d31191201712c1dad9999a7521b6309",
+  "planning_parent_id": "n045",
+  "planning_sha256": "7ba4a5ecfbd4b42271075f8474ce2a9fb099f475174022b759f7e643b6d57eb4"
+}

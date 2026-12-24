@@ -1,0 +1,85 @@
+{
+  "parent_id": "n022",
+  "context_sha256": "9dc9acf0a754ed13600f862ccea8197948dd5b4d70c4ecaa6fa8b1a8e023ff20",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n022-d000",
+      "hypothesis": "The geometric growth model overpredicts during onset because rapid weekly growth is not sustained at the same multiplicative rate. The damped linear trend (n010, MAE 5380) outperformed the geometric model (n022, MAE 6816) by ~1435 MAE points across all 35 origins. Reverting should recover this improvement.",
+      "implementation_instructions": "Remove the entire geometric growth detection and prediction block from the short-lag branch (target_lag_days <= 21). Replace it with only the damped linear trend: compute OLS slope of the last m=min(6, len(df)) values against their week offset from the latest date, then prediction = latest_val + 0.5 * slope * (target_lag_days / 7.0). Fallback: if Sxx == 0 or len(recent) < 2, use latest_val. Keep the long-lag seasonal fallback branch (target_lag_days > 21) unchanged. Required inputs: history.csv, task.json. No additional packages needed.",
+      "rationale": "n010 (damped linear + seasonal fallback) achieved MAE 5380.19, while its child n022 (geometric growth + seasonal fallback) regressed to 6815.82. The geometric branch is the only code change between them, making it the clear cause of the regression.",
+      "title": "Revert short-lag to damped linear trend",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09",
+          "2024-11-02",
+          "2024-10-26"
+        ],
+        "expected": "Code enters the damped linear branch (geometric branch removed); prediction = 2516 + 0.5*slope*2 where slope is the OLS slope of the 6 recent values against week index, yielding a value near 2950 (not the ~5404 the geometric model would produce)."
+      }
+    },
+    {
+      "direction_id": "n022-d001",
+      "hypothesis": "For long-lag origins (161-203 days), the raw 52-week-prior value assumes the current season is at the same level as last year. A ratio of the latest observation to its own 52-week-prior captures the year-over-year level shift and can be applied to the target's 52-week-prior to correct for this. Expected benefit on the 7 long-lag origins where seasonal level differs between years.",
+      "implementation_instructions": "In the long-lag branch (target_lag_days > 21): (1) Find the 52-week-prior of the latest observation date in history. If found and its value > 0, compute ratio = latest_val / prior_of_latest. (2) Find the 52-week-prior of target_end_date (existing logic: exact match, then +/-7 day window, then 4-week median fallback). (3) If ratio is finite and between 0.3 and 3.0, prediction = seasonal_anchor * ratio. (4) Fallback: if the 52-week-prior of the latest observation is not found, is zero, or the ratio is outside [0.3, 3.0], use the raw seasonal_anchor (existing logic unchanged). Required inputs: history.csv, task.json.",
+      "rationale": "In the long_lag fixed input, the latest observation 2024-04-27 has admissions 2337 while its 52-week-prior 2023-04-29 has only 909, implying the current season is ~2.6x stronger. The raw 52-week-prior target (3422) would underpredict if this level shift persists into November.",
+      "title": "Year-over-year ratio adjustment for long-lag",
+      "check": {
+        "case_id": "long_lag",
+        "observation_dates": [
+          "2023-11-18",
+          "2023-04-29",
+          "2024-04-27"
+        ],
+        "expected": "Code computes ratio = 2337/909 ≈ 2.57 (within [0.3,3.0]); prediction = 3422 * 2.57 ≈ 8795, which is strictly greater than the raw 52-week-prior value of 3422."
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "9dc9acf0a754ed13600f862ccea8197948dd5b4d70c4ecaa6fa8b1a8e023ff20",
+      "response_sha256": "a96547c4c6bf540f889d9baa4448886b9a9743885f360ae9e9ceac86c77a052a",
+      "result_sha256": "a0144775968fe2a17f77281ad053157da51a374540b2e5eba82934ead1fe855e"
+    },
+    {
+      "directory": "attempts/0002",
+      "role": "primary",
+      "trigger": "primary_retry",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "diagnostic": {
+        "reason": "response_format"
+      },
+      "prompt_sha256": "9dc9acf0a754ed13600f862ccea8197948dd5b4d70c4ecaa6fa8b1a8e023ff20",
+      "response_sha256": "ed7e842c981f7f6faec95a9a330cf004dee7a575f83abf282a63201ae3a8e16c",
+      "result_sha256": "6f31a104c529dcd603ba0df33d231b5c5fa3f706597e0f977130c1a3df30b40a"
+    }
+  ]
+}

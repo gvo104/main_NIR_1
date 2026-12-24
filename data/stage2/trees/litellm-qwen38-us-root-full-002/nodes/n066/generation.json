@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 25.65617127099995,
+  "input_tokens": 3679,
+  "output_tokens": 3491,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n066",
+  "data_overview_sha256": "b9bbbfc2e41fda1a5d1911b70fa5a15b6389575ae9a314b15858f4b2ce0c89ab",
+  "plan": "Short-lag average of YoY seasonal scale and six-week OLS trend.\n\nMechanism:\n- Compute lag = (target_end_date - last_observed_date).days.\n- If lag <= 28 (short-lag origin):\n    1. Compute S (YoY seasonal scale):\n       a. target_analogue = target_end_date - 364 days\n       b. last_analogue = last_date - 364 days\n       c. Look up each analogue date (exact match or nearest within 14 days)\n       d. If either value missing/nonfinite or last_val <= 0, set S = T (OLS)\n       e. Otherwise S = last_adm * target_val / last_val, clipped >= 0\n    2. Compute T (OLS trend on last up-to-6 rows):\n       a. x = days from first of those rows, target_x = days to target_end_date\n       b. If fewer than 3 rows, T = persistence (last_adm)\n       c. Clip >= 0, replace nonfinite with persistence\n    3. Final = (S + T) / 2 if both finite, else the finite one, else last_adm.\n- If lag > 28 (long-lag origin): use the parent's seasonal window median\n  around the annual analogue date (±21 days, widen to ±35, same-month±1 prev\n  year, last-52 median, or 0).\n\nRationale: For short-lag origins, the YoY ratio captures seasonal acceleration\nbut can be displaced from the current trajectory. Averaging it with the\nsix-week OLS trend bounds the forecast to recently observed levels, reducing\nMAE when the seasonal ratio and recent trend disagree.",
+  "prompt_sha256": "47c1806517275dd3059411026bfc3421c6971ada965d607919d9b33c9946f418",
+  "response_sha256": "7b746a32141c632eed8d34e282e283fe21634f98550d30f95e025ba92c37282b",
+  "code_sha256": "511df1b082c725d8deb88fc27cc4651e21ff7638078b86f718faec4263fb3cda",
+  "direction": {
+    "direction_id": "n032-d000",
+    "hypothesis": "For lag<=28 origins, the prior-year ratio captures seasonal acceleration but can be displaced from the current trajectory; averaging it with the six-week OLS trend bounds the forecast to recently observed levels, expected to reduce MAE on the 28 short-lag validation origins when the seasonal ratio and recent trend disagree.",
+    "implementation_instructions": "Read ./input/task.json and ./input/history.csv; sort by date. If empty, write 0. Compute last_date, last_adm, lag=(target_end_date-last_date).days. If lag<=28: compute S with parent short-lag logic: target_analogue=target_end_date-364 days, last_analogue=last_date-364 days, lookup exact or nearest within 14 days; if either value is missing/nonfinite or last_val<=0, set S=OLS. Otherwise S=last_adm*target_val/last_val, clipped to >=0 and replaced by OLS if nonfinite. Compute T as OLS on the last up-to-6 rows with x=days from the first of those rows and target_x=days to target_end_date; if fewer than 3 rows use persistence; clip >=0 and replace nonfinite with persistence. Final=(S+T)/2 if both finite, otherwise the finite one, otherwise last_adm. If lag>28, keep parent long-lag seasonal window median unchanged. Ensure prediction is finite nonnegative and write ./working/prediction.json.",
+    "rationale": "short_lag recent_rows rise from 287 on 2024-10-05 to 2516 on 2024-11-09, while calendar_rows 2023-11-11=2776 and 2023-11-25=4387 make the parent YoY scale high; the parent discards its OLS estimate except as fallback.",
+    "title": "Short-lag average of YoY scale and six-week OLS trend",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2023-11-25",
+        "2023-11-11"
+      ],
+      "expected": "short-lag branch executes; analogue windows for 2023-11-23 and 2023-11-09 contain 2023-11-25 (4387) and 2023-11-11 (2776); T uses last six rows ending 2024-11-09 (2516); output finite nonnegative and, when both S and T finite, between S and T."
+    }
+  },
+  "direction_sha256": "8437ee5919fda4f9b1e8c7ee77e3e29b7323c043a253afb570a4be4d7eacbc50",
+  "planning_parent_id": "n032",
+  "planning_sha256": "a65ece9957a4b1d5a4fa79c2d07f59b3ecfcfdef0a88a32b3b840dc4cb1ac925"
+}

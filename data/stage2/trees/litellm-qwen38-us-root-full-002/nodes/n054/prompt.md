@@ -1,0 +1,239 @@
+# Problem and execution contract
+
+You are an expert time-series data scientist and Python programmer. Create a single-file program for one-week-ahead point forecasting of weekly US influenza hospital admissions.
+
+The program is evaluated independently at 35 rolling forecast origins. At each origin it receives only:
+- ./input/history.csv with columns date,admissions;
+- ./input/task.json with issue_date, reference_date, and target_end_date.
+
+It must write exactly one finite nonnegative numeric forecast to ./working/prediction.json as {"prediction": number}. The score is mean absolute error (MAE) over all origins; lower is better. A candidate receives no MAE unless all 35 origins succeed.
+
+history.csv contains only observations published by issue_date. Dates are authoritative and the history can contain large seasonal gaps. The last row is not necessarily the week before target_end_date, and row offsets such as n-52 are not calendar-year lags unless dates prove that they are. Align every forecast to target_end_date from task.json and never use future observations.
+
+The sandbox has no network or secrets. Available packages are the Python standard library, NumPy, pandas, scikit-learn, SciPy, statsmodels, XGBoost, and LightGBM. Keep execution deterministic and comfortably below 120 seconds for one origin.
+
+# Released data overview
+
+history.csv columns: date (Saturday), admissions (nonnegative integer)
+Representative released history at the first validation origin:
+- issue_date: 2024-09-25
+- reference_date: 2024-09-28
+- target_end_date: 2024-10-05
+- rows: 83
+- date range: 2022-10-01 through 2024-04-27
+
+Representative history.csv rows:
+- 2022-10-01,891
+- 2022-10-08,1276
+- 2022-10-15,1618
+- 2024-04-13,3957
+- 2024-04-20,2860
+- 2024-04-27,2337
+
+Across validation inputs, history length ranges from 83 to 138 rows. The largest calendar gap is 7 days, and the last released observation can lag target_end_date by up to 203 days. These are input-availability facts, not target values.
+
+# Independent sample
+
+sample_id: n054. Implement the selected planner direction from the supplied parent. Your module docstring must explain the actual implementation and any necessary deviation.
+
+# Selected planner direction
+
+```json
+{"direction_id": "n026-d000", "hypothesis": "Using the median of up to 4 weekly scale factors (this_year/last_year at matching dates) reduces noise in the year-to-year intensity estimate compared to the parent's single-point ratio, particularly when the season is in a rapidly changing phase where a single week's ratio is sensitive to phase misalignment.", "implementation_instructions": "For short-lag origins (0 < gap_days <= 21): (1) For each of the last up to 4 rows in history, compute the corresponding last-year date (row_date - 52 weeks). (2) For each such date, find the nearest observation in history within 7 days. (3) Compute scale_i = this_year_value / ly_value for each pair where ly_value > 0. (4) If at least 2 valid scales exist, use median(scales) * ly_target_value as the forecast, where ly_target_value is the nearest observation to (target_end_date - 52 weeks). (5) If fewer than 2 valid scales, fall back to the parent's single-point ratio (last_y * ly_target/ly_current). (6) If that also fails, fall back to damped trend, then seasonal anchor. Required inputs: history.csv, task.json. Fallback chain ensures a finite nonnegative output for all origins.", "rationale": "In the short_lag case, recent values change by 2-5x week-over-week (261→548→1070→1440→2516), meaning the single-point ratio 4387/2776=1.580 depends heavily on exact phase alignment between this year and last year. A median over multiple weeks smooths this sensitivity.", "title": "Multi-week median scale ratio for short-lag", "check": {"case_id": "short_lag", "observation_dates": ["2024-11-09", "2024-11-02", "2023-11-11"], "expected": "At least two valid scale factors are computed (e.g., 2516/2776≈0.906 for 2024-11-09 vs 2023-11-11, and 1440/ly_value for 2024-11-02). The forecast equals median(scales) * ly_target_value, which should be close to but computed differently from the parent's 2516*(4387/2776)≈3976."}}
+```
+
+# Selected forecast check input
+
+```json
+{"issue_date": "2024-11-13", "target_end_date": "2024-11-23", "target_lag_days": 14, "history_rows": 111, "recent_rows": [{"date": "2024-10-05", "admissions": 287}, {"date": "2024-10-12", "admissions": 261}, {"date": "2024-10-19", "admissions": 548}, {"date": "2024-10-26", "admissions": 1070}, {"date": "2024-11-02", "admissions": 1440}, {"date": "2024-11-09", "admissions": 2516}], "calendar_rows": [{"date": "2023-11-25", "admissions": 4387}, {"date": "2023-11-11", "admissions": 2776}]}
+```
+
+# Selected parent result
+
+Validation succeeded on 35/35 origins. Parent MAE: 4946.142151755334. Lower is better.
+
+Generate one new program that you expect to improve this parent.
+
+# Selected parent implementation
+
+```python
+"""
+Seasonal shape ratio for short-lag origins, with damped trend and seasonal anchor fallbacks.
+
+Mechanism:
+- For short-lag origins (0 < gap_days <= 21), use last year's seasonal shape ratio:
+  ratio = admissions(ly_target_date) / admissions(ly_current_date), where
+  ly_current_date = last_observed_date - 52 weeks and ly_target_date = target_end_date - 52 weeks.
+  The forecast is last_y * ratio. This captures non-linear acceleration during flu onset
+  that a linear trend cannot.
+- If the seasonal shape ratio cannot be computed (missing last-year observations, zero
+  denominator, or non-finite ratio), fall back to the parent's damped linear trend
+  (median slope of last up to 4 rows, 0.5 damping factor).
+- If the damped trend also fails (fewer than 3 recent rows or no positive slope),
+  fall back to the seasonal anchor (target - 52 weeks, nearest within 7 days, or
+  median of 48-56 week window, or last_y, or 0).
+- For long-lag origins (gap_days > 21), use the seasonal anchor directly.
+
+Applicability: All 35 rolling forecast origins. Minimum data: 1 row.
+Deterministic O(n) per origin.
+
+Deviation from parent: Replaced the damped linear trend as the primary short-lag
+mechanism with the seasonal shape ratio, which better captures non-linear growth
+during active flu season onset.
+"""
+
+import json
+import os
+from datetime import timedelta
+
+import numpy as np
+import pandas as pd
+
+
+def find_nearest_value(df, target_date, max_days=7):
+    """Find the admissions value for the row nearest to target_date within max_days."""
+    if df.empty:
+        return None
+    diff = (df["date"] - target_date).dt.days.abs()
+    near_mask = diff <= max_days
+    if not near_mask.any():
+        return None
+    nearest_idx = diff[near_mask].idxmin()
+    return float(df.loc[nearest_idx, "admissions"])
+
+
+def compute_seasonal_anchor(df, target):
+    """Compute seasonal anchor: value near target - 52 weeks."""
+    anchor_date = target - timedelta(weeks=52)
+
+    # Exact match
+    exact = df[df["date"] == anchor_date]
+    if not exact.empty:
+        return float(exact.iloc[0]["admissions"])
+
+    # Nearest within 7 days
+    diff = (df["date"] - anchor_date).dt.days.abs()
+    near_mask = diff <= 7
+    if near_mask.any():
+        nearest_idx = diff[near_mask].idxmin()
+        return float(df.loc[nearest_idx, "admissions"])
+
+    # Median of rows between target - 56 weeks and target - 48 weeks
+    lower = target - timedelta(weeks=56)
+    upper = target - timedelta(weeks=48)
+    window = df[(df["date"] >= lower) & (df["date"] <= upper)]
+    if not window.empty:
+        return float(window["admissions"].median())
+
+    # Last value
+    if not df.empty:
+        return float(df.iloc[-1]["admissions"])
+
+    return 0.0
+
+
+def compute_damped_trend(df, last_date, last_y, gap_days):
+    """Compute damped linear trend from last up to 4 recent rows. Returns None if preconditions fail."""
+    cutoff = last_date - timedelta(days=35)
+    recent = df[df["date"] >= cutoff]
+
+    if len(recent) < 3:
+        return None
+
+    recent_tail = recent.tail(4).reset_index(drop=True)
+
+    slopes = []
+    for i in range(1, len(recent_tail)):
+        delta_days = (recent_tail.loc[i, "date"] - recent_tail.loc[i - 1, "date"]).days
+        if delta_days > 0:
+            y_curr = float(recent_tail.loc[i, "admissions"])
+            y_prev = float(recent_tail.loc[i - 1, "admissions"])
+            slope_i = (y_curr - y_prev) / (delta_days / 7.0)
+            slopes.append(slope_i)
+
+    if not slopes:
+        return None
+
+    s = float(np.median(slopes))
+    if not np.isfinite(s) or s <= 0:
+        return None
+
+    p = last_y + 0.5 * s * (gap_days / 7.0)
+    if not np.isfinite(p) or p < 0:
+        return None
+
+    return p
+
+
+def main():
+    history_path = "./input/history.csv"
+    task_path = "./input/task.json"
+
+    with open(task_path, "r") as f:
+        task = json.load(f)
+
+    target = pd.Timestamp(task["target_end_date"])
+
+    df = pd.read_csv(history_path)
+    df["date"] = pd.to_datetime(df["date"])
+    df = df.sort_values("date").reset_index(drop=True)
+
+    if df.empty:
+        prediction = 0.0
+    else:
+        last = df.iloc[-1]
+        last_date = last["date"]
+        last_y = float(last["admissions"])
+        gap_days = (target - last_date).days
+
+        prediction = None
+
+        # Short-lag branch: try seasonal shape ratio first, then damped trend
+        if 0 < gap_days <= 21:
+            # Seasonal shape ratio
+            ly_current_date = last_date - timedelta(weeks=52)
+            ly_target_date = target - timedelta(weeks=52)
+
+            ly_current_val = find_nearest_value(df, ly_current_date, max_days=7)
+            ly_target_val = find_nearest_value(df, ly_target_date, max_days=7)
+
+            if (
+                ly_current_val is not None
+                and ly_target_val is not None
+                and ly_current_val > 0
+            ):
+                ratio = ly_target_val / ly_current_val
+                if np.isfinite(ratio) and ratio >= 0:
+                    p = last_y * ratio
+                    if np.isfinite(p) and p >= 0:
+                        prediction = p
+
+            # Fallback: damped trend
+            if prediction is None:
+                prediction = compute_damped_trend(df, last_date, last_y, gap_days)
+
+        # Long-lag or all fallbacks failed: seasonal anchor
+        if prediction is None:
+            prediction = compute_seasonal_anchor(df, target)
+
+        prediction = max(0.0, prediction)
+
+    os.makedirs("./working", exist_ok=True)
+    with open("./working/prediction.json", "w") as f:
+        json.dump({"prediction": prediction}, f)
+
+
+if __name__ == "__main__":
+    main()
+```
+
+# Response format
+
+Write one complete runnable forecasting program for the assigned direction. The task contract defines the inputs, output and resource limits.
+
+1. Implement the assigned mechanism and use calendar dates throughout. For an initial model, implement the forecast directly from the task inputs. If a parent program is supplied, reuse the parts that fit the direction. For a repair, fix the failing operation and preserve the intended forecast on valid inputs.
+2. Trace the supplied control input through the actual code, from input parsing to prediction. Verify the dates, horizon, branch and expected result, including types and units. Check one relevant boundary such as a missing observation or a zero denominator. Use the control data only for this check. Read every observation from the program's input at runtime. If the plan's example and its formula disagree, implement the intended mechanism within the task contract and explain the correction briefly in the module docstring.
+3. Use a fallback only for a stated condition. Make sure a valid input reaches the main mechanism. Let unexpected implementation errors surface. For learned methods, align training features with the information and horizon available at forecast time.
+4. Include all imports and the program entry point. Keep the module docstring focused on the mechanism, applicability and any material deviation. End the answer after the closing fence.
+
+Return exactly one fenced Python code block and no surrounding prose.
