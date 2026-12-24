@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 15.642202294999834,
+  "input_tokens": 2678,
+  "output_tokens": 2117,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n008",
+  "data_overview_sha256": "28e1883ca1d635b9b9d9e80786fdc61532f642a7c6e5d47b4c0420a9f2905e80",
+  "plan": "Lag-adaptive hybrid: persistence for short-lag, annual analogue for long-lag.\n\nMechanism:\n- Compute h = round((target_end_date - last_obs_date).days / 7), clamped to >= 1.\n- If h <= 4: use the last observed admissions value (persistence).\n- If h > 4: find the observation whose date is closest to (target_end_date - 364 days)\n  and use its admissions value (annual analogue).\n- Fallback: if no observation is within 28 days of the annual analogue date, use the\n  median of all admissions. If history is empty, forecast = 0.\n- Clip forecast to non-negative.\n\nRationale: SARIMA(s=52) is poorly identified on 83-138 rows. For short-lag origins,\nthe last observation is a strong predictor. For long-lag origins, the annual analogue\ncaptures the seasonal position. This simple switch should dramatically reduce MAE\nversus the parent.",
+  "prompt_sha256": "abffb496ce96f231e85508bb15d1c357201f4872efc660ada2c63ddf70816eda",
+  "response_sha256": "51b63a1140734811a5262b67876ce78edd092d4a916c8c56baabc9e4833b8445",
+  "code_sha256": "6297c66681a1aaac1c8ce47f4f4e52b962c926bb0f931f162c42d31b8c94d8d9",
+  "direction": {
+    "direction_id": "n003-d000",
+    "hypothesis": "The SARIMA(s=52) is poorly identified on 83-138 rows and hurts both regimes. For the 28 short-lag origins (h=2), the last observation is a strong predictor of the target 2 weeks ahead. For the 7 long-lag origins (h=23-29), the annual analogue (observation ~364 days before target) captures the seasonal position. A simple lag-based switch between these two methods should dramatically reduce MAE versus the parent.",
+    "implementation_instructions": "1. Read ./input/task.json to get target_end_date. Read ./input/history.csv, parse dates, sort by date. 2. Compute h = round((target_end_date - last_obs_date).days / 7); h = max(h, 1). 3. If h <= 4: forecast = last observed admissions value (persistence). 4. If h > 4: compute target_analogue_date = target_end_date - 364 days. Find the row in history whose date is closest to target_analogue_date (minimum absolute day difference). forecast = that row's admissions value. 5. Fallback: if history has 0 rows, forecast = 0. If the closest observation to the annual analogue date is more than 28 days away, use the median of all admissions values instead. 6. Clip forecast to max(0, forecast). 7. Write {\"prediction\": forecast} to ./working/prediction.json. Required inputs: ./input/history.csv, ./input/task.json. No learned parameters; deterministic.",
+    "rationale": "The parent's MAE (532.71) is 44% worse than the persistence baseline (370.46), indicating the SARIMA actively degrades forecasts in both the short-lag and long-lag regimes. With only 1.5-2.5 seasonal cycles of data, the seasonal ARIMA parameters are not identifiable, and the model's 'valid' outputs are unreliable.",
+    "title": "Lag-adaptive hybrid: persistence for short-lag, annual analogue for long-lag",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2024-10-26",
+        "2023-11-25"
+      ],
+      "expected": "h = round((2024-11-23 - 2024-11-09).days/7) = 2 <= 4, so the persistence branch is taken and forecast equals 55 (the admissions value at 2024-11-09)."
+    }
+  },
+  "direction_sha256": "8e1266c4e654f8c88b3448c5a55b9ef12f5c1165bdb7ffd92bc03225cea9ae0b",
+  "planning_parent_id": "n003",
+  "planning_sha256": "7ef5598c6f9d4db29a54923b7ab856b36593d5db39a9aa375bcf7e947175a567"
+}

@@ -1,0 +1,44 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 23.532764246999932,
+  "input_tokens": 3659,
+  "output_tokens": 3163,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n013",
+  "data_overview_sha256": "28e1883ca1d635b9b9d9e80786fdc61532f642a7c6e5d47b4c0420a9f2905e80",
+  "plan": "Latest-value short-lag; unscaled 364-day analogue for long-lag.\n\nMechanism:\n- Read ./input/task.json for issue_date and target_end_date.\n- Read ./input/history.csv, keep rows with date <= issue_date, sort by date.\n- If no rows remain, prediction = 0.\n- Compute lag_days = (target_end_date - last_observed_date).days.\n- Short-lag (lag_days <= 60): prediction = last observed admissions value (persistence).\n  This avoids EWMA lag and uses the most recent released week as the most stable\n  short-horizon predictor.\n- Long-lag (lag_days > 60): anchor = target_end_date - 364 days. Find the closest\n  observation within 14 days of anchor; if none, within 28 days. Use its admissions\n  value directly (no peak scaling).\n- Fallbacks (in order): median admissions in target_end_date.month of\n  target_end_date.year - 1; median of all admissions; 0.\n- Final clamp to >= 0, replace non-finite with 0.\n\nDeviation from parent: Removes EWMA for short-lag (replaced with simple persistence)\nand removes peak-ratio scaling for long-lag (uses raw 364-day analogue value).\nThis restores the simpler, more stable estimates that the direction specifies.",
+  "prompt_sha256": "fffc769666d5cf1472dc835844e906ba60580cdd777ca4dd2c290bc86adebc3f",
+  "response_sha256": "d776ca0835f2f1038897d46c0041a36eab14c5f13098669cc59cc5503b28c8a6",
+  "code_sha256": "ddb8701b34911909f7a2000a2d1089054c6018d316b62aaabae0ea87195372ef",
+  "direction": {
+    "direction_id": "n005-d001",
+    "hypothesis": "For lag <=60 days, the most recent released week is the most stable short-horizon predictor and avoids EWMA lag. For lag >60 days, the same-calendar-week previous-year value aligned by target_end_date - 364 days is the appropriate seasonal estimate without inter-season peak scaling. Expected to reduce parent error by restoring a persistence-style short-lag estimate and a plain seasonal estimate for delayed origins.",
+    "implementation_instructions": "Read ./input/task.json and ./input/history.csv. Parse dates, keep rows with date <= issue_date, sort by date. If no rows, prediction=0. Let last_date and last_val be the final row, and lag_days=(target_end_date-last_date).days. If lag_days<=60: prediction=last_val. If lag_days>60: anchor=target_end_date-364 days; choose the closest row within 14 days of anchor, otherwise within 28 days, and use its admissions. If no analogue, use median admissions in target_end_date.month in target_end_date.year-1; if none, median of all admissions; if none, 0. No division is used, so no zero-denominator case; replace nonfinite values by 0 and clamp to >=0. Write ./working/prediction.json as {\"prediction\": value}.",
+    "rationale": "long_lag calendar_rows include 2023-11-18 admissions 123, exactly 364 days before target 2024-11-16; parent peak ratio can modify this value, and ancestor annual MAE 532.71 is better than parent 698.32 while persistence MAE 370.46 supports latest-value short lag.",
+    "title": "Latest-value short lag; unscaled 364-day analogue for long lag",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2023-11-18"
+      ],
+      "expected": "lag=203 uses the long branch and returns 123, the admissions value on the 364-day analogue date 2023-11-18, without peak scaling."
+    }
+  },
+  "direction_sha256": "c3137421bbd9ed59c4546cc552de155e46b5aa22e6784abd544481ea770b0198",
+  "planning_parent_id": "n005",
+  "planning_sha256": "25ff82486a635be075bd249e0a2ea9c76f9b53c2dbc96ac136e455dd934e957f"
+}

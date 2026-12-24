@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 37.940394200999435,
+  "input_tokens": 2897,
+  "output_tokens": 5138,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n028",
+  "data_overview_sha256": "28e1883ca1d635b9b9d9e80786fdc61532f642a7c6e5d47b4c0420a9f2905e80",
+  "plan": "Long-lag: median of ±14-day window around 364-day anchor.\n\nMechanism:\n- Read ./input/task.json for issue_date and target_end_date.\n- Read ./input/history.csv, keep rows with date <= issue_date, sort by date.\n- If no rows remain, prediction = 0.\n- Compute lag_days = (target_end_date - last_observed_date).days.\n- Short-lag (lag_days <= 60): prediction = last observed admissions value (persistence).\n- Long-lag (lag_days > 60): anchor = target_end_date - 364 days. Find ALL observations\n  within ±14 days of anchor. If count >= 2, prediction = median of their admissions.\n  If count == 1, prediction = that single value. If count == 0, expand to ±28 days\n  and apply the same logic.\n- Fallbacks (in order): median admissions in target month of previous year;\n  median of all admissions; 0.\n- Final clamp to >= 0, replace non-finite with 0.\n\nDeviation from parent: Instead of selecting the single closest observation to the\n364-day anchor, this implementation takes the median of ALL observations within\nthe ±14-day window. This reduces sensitivity to a single anomalous week (holiday\nundercount, reporting spike) on long-lag origins where few observations carry the\nseasonal signal.",
+  "prompt_sha256": "720a2b19335fb80d3c5479cf21f8dae295a92cc4f90d22e1cb3feb103b57cdf2",
+  "response_sha256": "039d37e8c7293a7bda50ffee6d41d8629cc7cd837852c5fc5427f73b357e6f76",
+  "code_sha256": "8115085c8a669a20487c865265a7ac469043c4c7c80f82082aa0bbeb99cf445f",
+  "direction": {
+    "direction_id": "n013-d000",
+    "hypothesis": "Using the median of all observations within ±14 days of the 364-day anchor reduces sensitivity to a single anomalous week (holiday undercount, reporting spike), lowering MAE on the 7 long-lag origins where a single observation carries all the seasonal signal.",
+    "implementation_instructions": "Steps: (1) Read task.json and history.csv as in the parent. (2) Compute lag_days = (target_end_date - last_observed_date).days. (3) If lag_days <= 60, use persistence (last value) unchanged. (4) If lag_days > 60, compute anchor = target_end_date - 364 days. (5) Find all rows where |date - anchor| <= 14 days. (6) If count >= 2, prediction = median of their admissions values. (7) If count == 1, prediction = that single value. (8) If count == 0, expand to ±28 days and repeat steps 6-7. (9) If still 0, fall back to median of admissions in target_month of (target_year - 1); if none, median of all admissions; if none, 0. (10) Clamp to >= 0, replace non-finite with 0. Required inputs: ./input/task.json, ./input/history.csv. Fallback chain ensures a finite nonnegative output in all cases including zero-denominator (empty history).",
+    "rationale": "The parent selects one closest observation for long-lag; the long_lag calendar row 2023-11-18 (123) is only 2 days from the anchor 2023-11-16, so a single reporting anomaly in that week would directly become the forecast with no averaging to absorb it.",
+    "title": "Long-lag: median of ±14-day window around 364-day anchor",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2023-11-18",
+        "2024-04-27"
+      ],
+      "expected": "Anchor is 2023-11-16; 2023-11-18 (value 123) is 2 days from anchor and in the ±14-day window. Prediction equals the median of all history rows with dates in [2023-11-02, 2023-11-30]; if 2023-11-18 is the only row in that window, prediction = 123."
+    }
+  },
+  "direction_sha256": "d1a8bea8f31e4292706ae4811cbc20facb3f9992dca55b16bee1b0e2928544d0",
+  "planning_parent_id": "n013",
+  "planning_sha256": "9a22e20532cfcf5e1fbcf3ee5a4e9af6c4124615c8578b2e7f32eb229c8f9903"
+}

@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 26.1604864309993,
+  "input_tokens": 3004,
+  "output_tokens": 3751,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n061",
+  "data_overview_sha256": "28e1883ca1d635b9b9d9e80786fdc61532f642a7c6e5d47b4c0420a9f2905e80",
+  "plan": "Long-lag current-season severity nudge.\n\nMechanism:\n- Read ./input/task.json for issue_date and target_end_date.\n- Read ./input/history.csv, keep rows with date <= issue_date, sort by date.\n- If no rows remain, prediction = 0.\n- Compute lag_days = (target_end_date - last_observed_date).days.\n- Short-lag (lag_days <= 60): mean of last 2 when both below 30, else persistence.\n- Long-lag (lag_days > 60):\n  - Find A: closest value to target_end_date - 364 within 14 days, then 28 days.\n  - Let L = last observed value, D = last observed date.\n  - Find B: closest value to D - 364 within 14 days, then 28 days.\n  - If B exists, B > 0, and L > 2 * B: predict 0.8 * A + 0.2 * L.\n  - Otherwise: predict A.\n  - Fallbacks: if B is missing or B == 0, use A; if L is non-finite, use A.\n  - If A is missing, use parent fallbacks (median target-month previous-year, median all, 0).\n- Final clamp to >= 0, replace non-finite with 0.\n\nRationale: When the last observed level is far above the same prior-year date,\nthe unscaled 364-day target analogue may understate a stronger current seasonal\nregime. A 20% blend toward the last observed value under that condition should\nreduce bias with limited risk in normal years.",
+  "prompt_sha256": "9fefc6336f4bb75d7d299578f7876125e888abec59cf11ddbd1aea53ee9b402f",
+  "response_sha256": "ec982405857fb1954bbd92949d5c3e8c808d515e44c7107502538ce9894f29bc",
+  "code_sha256": "384b3f37de9f75478417ef3eb95363147b95801a1b130e91dd24c55ad760d9f0",
+  "direction": {
+    "direction_id": "n029-d001",
+    "hypothesis": "Long-lag parent relies on the unscaled 364-day target analogue. When the last observed level is far above the same prior-year date, the analogue may understate a stronger current seasonal regime; a 20% blend toward the last observed value under that condition should reduce bias with limited risk in normal years.",
+    "implementation_instructions": "Implement as a standalone variant of the parent. Read task.json and history.csv; keep rows with date <= issue_date, sort by date. If no rows, predict 0. Compute lag_days = target_end_date - last_observed_date. For lag_days > 60: find A as the closest value to target_end_date - 364 within 14 days, then within 28 days; if A is missing, use the parent fallbacks (median target-month previous-year value, median all values, 0). If A is found, let L be the last observed value and D the last observed date. Find B as the closest value to D - 364 within 14 days, then within 28 days. If B exists, B > 0, and L > 2 * B, predict 0.8 * A + 0.2 * L; otherwise predict A. For lag_days <= 60, use the parent short-lag logic unchanged. Fallbacks: if B is missing or B == 0, use A; if L is non-finite, use A; replace non-finite outputs with 0 and clamp to >= 0.",
+    "rationale": "In long_lag, the last observed 2024-04-27=163 is much higher than the prior-year comparable 2023-04-29=37, while the prior-year target analogue is 2023-11-18=123; the parent would output 123 and discard the 163 versus 37 contrast.",
+    "title": "Long-lag current-season severity nudge",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2023-04-29",
+        "2023-11-18"
+      ],
+      "expected": "lag>60 branch; A=123 from 2023-11-18, L=163 from 2024-04-27, B=37 from 2023-04-29; L>2B, output 0.8*123 + 0.2*163 = 131.0."
+    }
+  },
+  "direction_sha256": "471100de52f9fbe36a2f3d2beac3a5072463720f4a7fb3ab5fb7426a5d1a3c2e",
+  "planning_parent_id": "n029",
+  "planning_sha256": "59dd3f03bba0bd9bbdf6ed66024b09bf80ee719c458e59e0e0293a6131d77cff"
+}

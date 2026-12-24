@@ -1,0 +1,62 @@
+{
+  "parent_id": "n033",
+  "context_sha256": "e3bf74a808925e288bda780eee8e2fd14f22e83ed81528a184c41f689e1860a6",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n033-d000",
+      "hypothesis": "Blending Holt's DEX 2-step forecast with the annual analogue at 50/50 weight will reduce MAE on the 28 short-lag origins by combining trend extrapolation with seasonal level information, outperforming the additive delta which captures only level shift and ignores the recent trend direction.",
+      "implementation_instructions": "For h <= 8: (1) Fit Holt's DEX via grid search on alpha in [0.1,0.3,0.5,0.7,0.9] and beta in [0.01,0.05,0.1,0.3,0.5], minimizing one-step-ahead MAE on the last 20% of observations (split at 80th percentile, minimum 2 train points). (2) Find the annual analogue: closest observation to target_end_date minus 364 days, within 21 days. (3) If analogue found: prediction = 0.5 * holt_forecast + 0.5 * analogue_value. (4) If no analogue within 21 days: prediction = holt_forecast (pure Holt fallback). (5) Clip prediction to max(prediction, 0.0). Required inputs: history.csv (date, admissions), task.json (target_end_date). Fallback for insufficient data (fewer than 4 rows): prediction = max(last_obs, 0).",
+      "rationale": "n006 (Holt-Seasonal Blend) achieved MAE 263.67 versus the parent's 293.63, demonstrating that blending trend with seasonal information is more effective than the additive delta approach retained in the parent's short-lag branch.",
+      "title": "Holt-Analogue Blend for Short Lags",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09",
+          "2023-11-11",
+          "2023-11-25"
+        ],
+        "expected": "Annual analogue 178 found at 2023-11-25 (1 day from target_end_date-364d=2023-11-24). Holt's 2-step-ahead forecast computed from series ending at 55 (2024-11-09). Prediction = 0.5 * holt_fc + 0.5 * 178, which is strictly between holt_fc and 178."
+      }
+    },
+    {
+      "direction_id": "n033-d001",
+      "hypothesis": "Replacing the peak-to-peak ratio with a ratio of 6-week window means (current season tail vs. last year's same calendar position) will produce more stable scaling for the 7 long-lag origins, reducing sensitivity to single-week outliers that inflate the peak estimate.",
+      "implementation_instructions": "For h > 8: (1) Find annual analogue: closest observation to target_end_date minus 364 days, within 365 days. (2) Compute current_mean = mean of last min(6, len(y)) observations. (3) Compute ly_anchor = last_obs_date minus 364 days. (4) Find all observations within 21 days of ly_anchor; compute ly_mean = their mean. If fewer than 1 observation found, expand window to 35 days. (5) If ly_mean > 1.0: ratio = clip(current_mean / ly_mean, 0.5, 3.0). Else ratio = 1.0. (6) prediction = analogue * ratio. (7) If no annual analogue found: prediction = current_obs. (8) Clip to max(prediction, 0.0). Required inputs: history.csv, task.json. Fallback for zero denominator: ratio = 1.0 (unscaled analogue).",
+      "rationale": "In the long_lag case, the current season peak (411 on 2024-04-06) is 29% above the 6-week mean (317.7), indicating the peak overstates the typical seasonal level; a mean-based ratio would be less volatile and better represent the expected seasonal intensity.",
+      "title": "Mean-Based Seasonal Scaling for Long Lags",
+      "check": {
+        "case_id": "long_lag",
+        "observation_dates": [
+          "2024-04-27",
+          "2023-11-18",
+          "2023-04-29"
+        ],
+        "expected": "Annual analogue 123 found at 2023-11-18. Ratio computed from 6-week means (current: mean of last 6 obs including 163; last year: mean of obs near 2023-04-29 including 37). Prediction = 123 * ratio where ratio is in [0.5, 3.0], distinct from the peak-based ratio that would use 411 and the window max."
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "e3bf74a808925e288bda780eee8e2fd14f22e83ed81528a184c41f689e1860a6",
+      "response_sha256": "e5aee4f939f1a26da5bd4ea364e78e055f0fbe56888977e0d3c4a047e66a2631",
+      "result_sha256": "cb705507dfc9ebc909904f22196f6f978517d9cec9fb5a6b0873695024e4054a"
+    }
+  ]
+}

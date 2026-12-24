@@ -1,0 +1,85 @@
+{
+  "parent_id": "n001",
+  "context_sha256": "45596c0bbaec1474fa238ae30abc4286ebf97bd4da38dab3745e4d12c4fa3f82",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n001-d000",
+      "hypothesis": "The persistence baseline (MAE 370.46) outperforms the annual analogue (MAE 532.71) because 28 of 35 origins have only 14-day lag where the last observed value is a strong predictor. On the 7 long-lag origins (161-203 days), the annual analogue should dominate. A hard switch at lag=60 days selects the best method per regime, reducing overall MAE below both individual baselines.",
+      "implementation_instructions": "1. Read task.json to get target_end_date. Read history.csv, sort by date.\n2. Compute lag_days = (target_end_date - last_observed_date).days.\n3. If lag_days <= 60: forecast = last observed admissions value (persistence).\n4. If lag_days > 60: compute target_minus_1yr = target_end_date - 364 days. Find the observation closest to target_minus_1yr within ±14 days; if none, expand to ±28 days; if none, use median of observations in the same calendar month of the previous year; if none, median of same calendar month any year; if none, median of all observations.\n5. Clamp forecast to max(0, value). Write to ./working/prediction.json.\nFallback: if history is empty (should not occur per spec), write 0.0.",
+      "rationale": "The parent (annual analogue, MAE 532.71) is worse than the persistence ancestor (MAE 370.46), indicating the analogue hurts on the 28 short-lag origins where recent data is fresh. The lag distribution has a clean gap between 14 and 161 days, making a threshold switch unambiguous.",
+      "title": "Lag-adaptive switch: persistence vs annual analogue",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09",
+          "2024-11-02",
+          "2024-10-26"
+        ],
+        "expected": "prediction equals 55.0 (last observed value on 2024-11-09, since target_lag_days=14 which is <= 60, so persistence branch is taken)"
+      }
+    },
+    {
+      "direction_id": "n001-d001",
+      "hypothesis": "For short-lag origins, an exponential weighted average (half-life 4 weeks) of the last 8 weeks captures recent trend better than a single persistence value, reducing noise sensitivity. For long-lag origins, scaling the annual analogue by the ratio of current-season peak to previous-season peak accounts for inter-annual severity variation, improving forecasts when one season is stronger or weaker than the prior year.",
+      "implementation_instructions": "1. Read task.json for target_end_date; read history.csv sorted by date.\n2. Compute lag_days = (target_end_date - last_observed_date).days.\n3. SHORT-LAG (lag_days <= 60): Compute EWMA of the last 8 observations with decay factor alpha=0.5^(1/4)≈0.84 per week (half-life 4 weeks). forecast = sum(weight_i * value_i) where weights decrease geometrically for older observations. If fewer than 8 observations, use all available with same weighting.\n4. LONG-LAG (lag_days > 60): \n   a. Find annual analogue: closest observation to (target_end_date - 364d) within ±28 days.\n   b. Identify season boundaries: a 'season' spans from the first week where admissions > 50 after a gap of 4+ weeks below 50, to the last week before such a gap. Find the most recent complete season peak (max admissions) and the prior season peak.\n   c. Compute peak_ratio = recent_season_peak / prior_season_peak. Clip ratio to [0.5, 3.0] to avoid extreme scaling.\n   d. forecast = annual_analogue_value * peak_ratio.\n5. Fallback for long-lag: if only one season is identifiable (cannot compute ratio), use unadjusted annual analogue. If no annual analogue found within ±28 days, use median of same month previous year, then median of all observations.\n6. Clamp to max(0, value). Write to ./working/prediction.json.\nDeterminism: all operations use fixed parameters; no randomness.",
+      "rationale": "The long_lag case shows a spring 2024 peak of 411 (2024-04-06) versus a calendar reference of 37 (2023-04-29), suggesting this year's season is substantially stronger than last year's. The unadjusted annual analogue (123 at 2023-11-18) likely underestimates November 2024 activity if the season severity ratio carries through.",
+      "title": "Peak-scaled seasonal with EWMA for short-lag",
+      "check": {
+        "case_id": "long_lag",
+        "observation_dates": [
+          "2024-04-27",
+          "2024-04-06",
+          "2023-11-18"
+        ],
+        "expected": "prediction is a finite nonnegative number that differs from 163 (the stale last observed value). The peak-scaled annual analogue should produce a value greater than 123 (the raw 2023-11-18 analogue) because the 2024 spring peak (411) exceeds the 2023 spring level (37 at 2023-04-29), yielding a peak_ratio > 1."
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "45596c0bbaec1474fa238ae30abc4286ebf97bd4da38dab3745e4d12c4fa3f82",
+      "response_sha256": "91e3e2b86880ad0f084b9f13f56671ac48523976815b65648a17e90da0a8b980",
+      "result_sha256": "ad27b48228852d384569ff86b93181a2a034e445164d90743a2c38cba4f8b705"
+    },
+    {
+      "directory": "attempts/0002",
+      "role": "primary",
+      "trigger": "primary_retry",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "diagnostic": {
+        "reason": "response_format"
+      },
+      "prompt_sha256": "45596c0bbaec1474fa238ae30abc4286ebf97bd4da38dab3745e4d12c4fa3f82",
+      "response_sha256": "b57806b162e5b7010792fd27b289137e3c6a823f96cb59a701cd555cfba4d78a",
+      "result_sha256": "005e510d3980644b1f48b35fa10b63f4314cb22d1325d864396e7b79444a6fc6"
+    }
+  ]
+}

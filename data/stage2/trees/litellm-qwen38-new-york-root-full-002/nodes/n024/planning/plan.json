@@ -1,0 +1,59 @@
+{
+  "parent_id": "n024",
+  "context_sha256": "d7ed1c6d66fb59218b15473930255e8ad92822458550e5690992bd9fede2a9ea",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n024-d000",
+      "hypothesis": "The windowed mean (±14 days) around the annual analogue date averages over a 28-day span that crosses different parts of the seasonal curve, adding variance. The closest single observation (n004's approach) achieved MAE 349.74 vs the parent's 351.24, a 1.5-point improvement entirely from the 7 long-lag origins. Reverting should recover this gap.",
+      "implementation_instructions": "In the long-lag branch (lag_days > 60): (1) Compute analogue_date = target_end_date - 364 days. (2) Find the single observation in history whose date is closest to analogue_date (minimum absolute day difference). Use its admissions value directly as the forecast. (3) Fallback: if no observation exists within ±90 days of analogue_date, use the median of all observations. (4) Clamp to >= 0. Remove the windowed mean logic and the peak-ratio scaling entirely. Required inputs: history.csv (date, admissions), task.json (target_end_date). No new dependencies.",
+      "rationale": "n004 (closest single observation, no scaling) scored 349.74; n011 (windowed mean ±14d) scored 351.93; the parent (windowed mean + scaling) scored 351.24. The windowed mean was a net negative relative to the point estimate.",
+      "title": "Revert long-lag to closest single observation",
+      "check": {
+        "case_id": "long_lag",
+        "observation_dates": [
+          "2023-11-18"
+        ],
+        "expected": "Forecast equals 123 (the value at 2023-11-18, which is exactly target_end_date 2024-11-16 minus 364 days; no scaling applied)."
+      }
+    },
+    {
+      "direction_id": "n024-d001",
+      "hypothesis": "Pure persistence discards the seasonal level information available from the prior year. A mild correction (20% weight) toward the scaled annual analogue pulls the forecast toward the expected seasonal level without large swings. This affects 28 of 35 origins, so even a small per-origin improvement yields meaningful MAE reduction.",
+      "implementation_instructions": "In the short-lag branch (lag_days <= 60): (1) persistence = last observed admissions value. (2) Compute analogue_date = target_end_date - 364 days; find the closest observation to analogue_date (min |date - analogue_date|). If none within ±90 days, set analogue_val = persistence (no correction). (3) Compute scale = clip(peak_current_year / peak_prev_year, 0.5, 2.0) where peak = max admissions in that calendar year from history. If either peak is 0 or missing, scale = 1.0. (4) forecast = persistence + 0.2 * (analogue_val * scale - persistence). (5) Clamp to >= 0. Fallback for empty history: forecast = 0. Required inputs: history.csv, task.json. Deterministic, O(n) scan.",
+      "rationale": "The short_lag case shows recent values 7, 0, 5, 7, 15, 55 (clearly rising into a new season) while the annual analogue at 2023-11-25 is 178. Persistence (55) likely under-predicts the seasonal level; a nudge toward the analogue should reduce error in the rising phase.",
+      "title": "Seasonal nudge on short-lag persistence",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09",
+          "2023-11-25"
+        ],
+        "expected": "Forecast equals 55 + 0.2*(178*scale - 55) where scale = clip(peak_2024/peak_2023, 0.5, 2.0); result is strictly greater than 55 since the analogue (178) exceeds persistence (55)."
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "d7ed1c6d66fb59218b15473930255e8ad92822458550e5690992bd9fede2a9ea",
+      "response_sha256": "5efd22d03ecf5c5f6c48491c12119cb78b9117b734e30dc3f84bb671b378decb",
+      "result_sha256": "2ed9fd671c2b5f521c624f98723cd6343a3a47cd080cf6c13d1955b77fda8696"
+    }
+  ]
+}

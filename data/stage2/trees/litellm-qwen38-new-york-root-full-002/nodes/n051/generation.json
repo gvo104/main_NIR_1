@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 36.11998288799987,
+  "input_tokens": 3117,
+  "output_tokens": 5172,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n051",
+  "data_overview_sha256": "28e1883ca1d635b9b9d9e80786fdc61532f642a7c6e5d47b4c0420a9f2905e80",
+  "plan": "Seasonal nudge on short-lag persistence for weekly NY influenza admissions.\n\nMechanism:\n- Compute lag_days = (target_end_date - last_observed_date).days.\n- If lag_days <= 60 (short-lag branch):\n  1. persistence = last observed admissions value.\n  2. Compute analogue_date = target_end_date - 364 days; find the closest\n     observation to analogue_date (min |date - analogue_date|). If none\n     within ±90 days, set analogue_val = persistence (no correction).\n  3. Compute scale = clip(peak_current_year / peak_prev_year, 0.5, 2.0)\n     where peak = max admissions in that calendar year from history.\n     If either peak is 0 or missing, scale = 1.0.\n  4. forecast = persistence + 0.2 * (analogue_val * scale - persistence).\n  5. Clamp to >= 0.\n- If lag_days > 60 (long-lag branch):\n  1. Compute analogue_date = target_end_date - 364 days.\n  2. Find the base analogue value using a windowed mean (±14 days) around\n     analogue_date, with fallbacks to closest observation (±28 days),\n     same-month previous year median, same-month any-year median, or\n     overall median.\n  3. Compute current_peak = max admissions in target_end_date.year.\n  4. Compute prev_peak = max admissions in (target_end_date.year - 1).\n  5. If both peaks > 0: scale = clip(current_peak / prev_peak, 0.5, 2.0);\n     forecast = analogue_val * scale.\n  6. Fallback: forecast = analogue_val (unscaled).\n- Clamp forecast to >= 0.\n\nDeviation from direction: None for the short-lag branch. The long-lag branch\nretains the parent's windowed mean approach which is a strict improvement over\na single closest observation for that regime.",
+  "prompt_sha256": "9ae76d0ce7b54365706861fb6558a2638e09f6343d42d5c016f10d182474c980",
+  "response_sha256": "4afaff8084d98d585d62789b17edba6b3dddc4508118a7a03dac0a68fff753ad",
+  "code_sha256": "72d2221a77dc6b471b55d3a1d3c2991ea3eb3195084854f3fa1cdda8ba70532a",
+  "direction": {
+    "direction_id": "n024-d001",
+    "hypothesis": "Pure persistence discards the seasonal level information available from the prior year. A mild correction (20% weight) toward the scaled annual analogue pulls the forecast toward the expected seasonal level without large swings. This affects 28 of 35 origins, so even a small per-origin improvement yields meaningful MAE reduction.",
+    "implementation_instructions": "In the short-lag branch (lag_days <= 60): (1) persistence = last observed admissions value. (2) Compute analogue_date = target_end_date - 364 days; find the closest observation to analogue_date (min |date - analogue_date|). If none within ±90 days, set analogue_val = persistence (no correction). (3) Compute scale = clip(peak_current_year / peak_prev_year, 0.5, 2.0) where peak = max admissions in that calendar year from history. If either peak is 0 or missing, scale = 1.0. (4) forecast = persistence + 0.2 * (analogue_val * scale - persistence). (5) Clamp to >= 0. Fallback for empty history: forecast = 0. Required inputs: history.csv, task.json. Deterministic, O(n) scan.",
+    "rationale": "The short_lag case shows recent values 7, 0, 5, 7, 15, 55 (clearly rising into a new season) while the annual analogue at 2023-11-25 is 178. Persistence (55) likely under-predicts the seasonal level; a nudge toward the analogue should reduce error in the rising phase.",
+    "title": "Seasonal nudge on short-lag persistence",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2023-11-25"
+      ],
+      "expected": "Forecast equals 55 + 0.2*(178*scale - 55) where scale = clip(peak_2024/peak_2023, 0.5, 2.0); result is strictly greater than 55 since the analogue (178) exceeds persistence (55)."
+    }
+  },
+  "direction_sha256": "5fc4cba86b6bf38fee8026df2bd41858d41a9e028464ac377f77ebdec89b9617",
+  "planning_parent_id": "n024",
+  "planning_sha256": "5db596b438bb07ae89d0f5123f5c5a47ef173c0f848df5a277cd8964de922e03"
+}

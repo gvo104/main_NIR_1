@@ -1,0 +1,99 @@
+{
+  "parent_id": "n000",
+  "context_sha256": "9190a056cbbe7937815d58a7fb9982540599f7197e0056623097fb17d91c23a3",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n000-d000",
+      "hypothesis": "The value at the same calendar week in the previous year captures seasonal timing and magnitude. Expected to be a strong baseline in both lag regimes, especially for long lag where recent data is stale and uninformative about the target period.",
+      "implementation_instructions": "Compute target_minus_1yr = target_end_date - 364 days (aligns to same weekday, Saturday). Find the row in history.csv whose date is closest to target_minus_1yr (within ±14 days). Use that row's admissions as the forecast. If no row exists within ±14 days, search ±28 days. If still none, use the median of all rows in the same calendar month of the previous year. Fallback: if history has fewer than 52 rows, use the median of all available values in the same month. Forecast must be >= 0. For long_lag this is the primary signal since recent data (April) is uninformative about November.",
+      "rationale": "In short_lag, 2023-11-25 had 178 admissions and the target 2024-11-23 is the same calendar position. In long_lag, 2023-11-18 had 123, matching target 2024-11-16. Both calendar_rows confirm these values exist in the released history.",
+      "title": "Annual Analogue (Same Calendar Week Last Year)",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2023-11-25"
+        ],
+        "expected": "target_end_date=2024-11-23, minus 364d = 2023-11-24 (Fri). Closest Saturday in history is 2023-11-25 (1 day off). Forecast = 178. Verify: 178 >= 0 and finite."
+      }
+    },
+    {
+      "direction_id": "n000-d001",
+      "hypothesis": "Recent admissions follow a local trend that extrapolates forward. The accelerating upward trend (15→55 in the last two weeks of short_lag) should produce a forecast above the last observed value. Most reliable when lag is short (≤14 days) and the trend is stable over the last 4-8 weeks.",
+      "implementation_instructions": "Fit Holt's double exponential smoothing to the full history series. Grid search alpha in {0.1,0.3,0.5,0.7,0.9} and beta in {0.01,0.05,0.1,0.3,0.5} minimizing in-sample one-step-ahead MAE (last 20% of data as validation). Compute h = round((target_end_date - last_obs_date).days / 7). Forecast = L_T + h * T_T. For short_lag h=2. For long_lag h=29, trend extrapolation is unreliable; if h > 8, cap forecast at max(annual_analogue_value, 0) or simply use the annual analogue as fallback. If fewer than 4 rows, forecast = last value. Clip to [0, inf).",
+      "rationale": "In short_lag, the last 6 observations are 7, 0, 5, 7, 15, 55 showing clear acceleration. The jump from 15 to 55 (+40) indicates the flu season is ramping up, and Holt's method will capture this as a positive trend component.",
+      "title": "Holt's Exponential Smoothing (Level + Trend Extrapolation)",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09",
+          "2024-11-02",
+          "2024-10-26"
+        ],
+        "expected": "h=2 (2024-11-09 to 2024-11-23). Last 3 values: 7, 15, 55. Trend is strongly positive (accelerating). For any alpha>0.1, beta>0, the trend T_T > 0, so forecast = L_T + 2*T_T > 55. Verify: forecast > 55 and forecast is finite."
+      }
+    },
+    {
+      "direction_id": "n000-d002",
+      "hypothesis": "A seasonal statistical model captures the recurring annual shape and projects the target week based on the full seasonal cycle, even when recent data is stale. Expected to outperform pure analogue when season shape is consistent but magnitude varies year to year, particularly for long lag.",
+      "implementation_instructions": "Fit SARIMA(p,d,q)(P,D,Q,s) with s=52 using statsmodels. Grid: p in {0,1}, d=0, q in {0,1}, P in {0,1}, D=0, Q in {0,1}. Select by AIC. Compute h = round((target_end_date - last_obs_date).days / 7). Use model.get_forecast(steps=h) and take the mean of the last step. For long_lag h=29, the seasonal component (period 52) handles the projection into November. Fallback: if fitting fails, produces non-finite values, or history has fewer than 52 rows, use the annual analogue. Clip forecast to [0, inf).",
+      "rationale": "Both seasons (2022-23 peak ~1733, 2023-24 peak ~1343) follow the same shape: rise from September, peak Dec/Jan, decline through April, summer low. The consistent shape across years supports a seasonal model that can project 29 weeks ahead.",
+      "title": "SARIMA with Annual Seasonality (s=52)",
+      "check": {
+        "case_id": "long_lag",
+        "observation_dates": [
+          "2023-11-18",
+          "2024-04-27"
+        ],
+        "expected": "h=29 (2024-04-27 to 2024-11-16). The seasonal component should project into November range. Reference: 2023-11-18=123. Forecast should be in [30, 400], a reasonable November range given both years show 88-178 in mid-November. Verify: 30 <= forecast <= 400 and finite."
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "9190a056cbbe7937815d58a7fb9982540599f7197e0056623097fb17d91c23a3",
+      "response_sha256": "b5c69027d31992b754ff5525685e39a16cce707008d324c98686d70228e966b9",
+      "result_sha256": "f33d4133acfbc556f061e2613986e3907c35604de2d95a54b55b0b96062d700d"
+    },
+    {
+      "directory": "attempts/0002",
+      "role": "primary",
+      "trigger": "primary_retry",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "diagnostic": {
+        "reason": "response_format"
+      },
+      "prompt_sha256": "9190a056cbbe7937815d58a7fb9982540599f7197e0056623097fb17d91c23a3",
+      "response_sha256": "eba997ee5cfed48ec634ef21cd6c7247eaf02df619cf23f3d2a5d28ded665e3e",
+      "result_sha256": "3f15bd74656ed57142aaab448fc2cde430c5f0b461a47ac61c59546d994a0cb4"
+    }
+  ],
+  "data_analysis": "Observed: Strong annual seasonality - Dec/Jan peaks (1300-1700), summer lows (0-50). Two issue dates show different data availability. Short lag (14d): data through 2024-11-09=55, rising trend (7→55), annual analogue 2023-11-25=178 available. Long lag (203d): data ends 2024-04-27=163, no summer/fall data, annual analogue 2023-11-18=123 available. 28/35 origins are short lag (14d), 7 are long lag (161-203d). Hypotheses: (1) annual analogue provides good baseline for both regimes; (2) recent trend/momentum is critical for short lag; (3) seasonal model captures shape for long lag where recent data is stale. Need to test: how much weight to give trend vs seasonal level in short lag; whether annual analogue magnitude is stable across years."
+}

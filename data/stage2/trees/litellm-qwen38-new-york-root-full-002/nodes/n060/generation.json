@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 30.3572243790004,
+  "input_tokens": 2984,
+  "output_tokens": 4372,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n060",
+  "data_overview_sha256": "28e1883ca1d635b9b9d9e80786fdc61532f642a7c6e5d47b4c0420a9f2905e80",
+  "plan": "Short-lag seasonal ramp blend: enhances parent persistence with a 50/50 blend\nwith the 364-day analogue when the latest week shows a seasonal ramp-up pattern.\n\nMechanism:\n- Read ./input/task.json for issue_date and target_end_date.\n- Read ./input/history.csv, keep rows with date <= issue_date, sort by date.\n- If no rows remain, prediction = 0.\n- Compute lag_days = (target_end_date - last_observed_date).days.\n- Short-lag (lag_days <= 60):\n  - If len(df) >= 2 and last_value < 30 and second_last_value < 30:\n    prediction = (last_value + second_last_value) / 2.0\n  - Else if len(df) >= 2, 30 <= last < 100, second_last < 30,\n    last >= 2 * second_last, and a 364-day analogue A exists within 14 days\n    (then 28 days) of target_end_date - 364, and A > 1.5 * last:\n    prediction = 0.5 * (last + A)\n  - Else: prediction = last_value (persistence)\n- Long-lag (lag_days > 60): unscaled 364-day calendar analogue (unchanged from parent).\n- Fallbacks: median admissions in target month of previous year; median of all; 0.\n- Final clamp to >= 0, replace non-finite with 0.\n\nRationale: When the latest week jumps from a low prior week (seasonal onset)\nand the prior-year target week is much higher, blending with the 364-day\nanalogue captures the seasonal ramp that pure persistence would discard.\nThe trigger conditions (30 <= last < 100, second_last < 30, last >= 2*second_last)\nensure we only blend when there is clear evidence of an upward jump from a\nquiet baseline, and A > 1.5*last ensures the prior-year signal is meaningfully\nstronger than the current level.",
+  "prompt_sha256": "b16522f2a04a97312a0d1cf06bf4a4b9a6e036956032181929246a4e5c36fa72",
+  "response_sha256": "c3ed0a9aa74f6bdc3e671a4c266a5ebec97ee640c203ac683a84e8ecf193f6ec",
+  "code_sha256": "cab31e76f175bce6737fbb0a186c519ed906db53ec2e5f1cbed62beefe074281",
+  "direction": {
+    "direction_id": "n029-d000",
+    "hypothesis": "Pure 364-day analogue (n001) was weaker overall, so it should not be the primary short-lag signal. But when the latest week jumps from a low prior week and the prior-year target week is much higher, seasonal ramp information is actionable; a 50/50 blend with the last value should reduce underforecast during early-season onset while leaving quiet or high-signal weeks unchanged.",
+    "implementation_instructions": "Implement as a standalone variant of the parent. Read task.json and history.csv; keep rows with date <= issue_date, sort by date. If no rows, predict 0. Compute lag_days = target_end_date - last_observed_date. For lag_days <= 60: let last and second_last be the last two values when available. Keep parent's low-value rule: if last < 30 and second_last < 30, predict their mean. Else if len(df) >= 2, 30 <= last < 100, second_last < 30, last >= 2 * second_last, and a 364-day target analogue A exists within 14 days then 28 days of target_end_date - 364 and A > 1.5 * last, predict 0.5 * (last + A). Otherwise predict last. For lag_days > 60, use the parent long-lag logic unchanged. Fallbacks: if A is missing or the trigger is not met, use the parent short-lag rule; if only one row exists, use last; replace non-finite values with 0 and clamp to >= 0.",
+    "rationale": "In short_lag, 2024-11-02=15 is followed by 2024-11-09=55, and the closest prior-year target week 2023-11-25=178 is available, showing the seasonal ramp that parent persistence discards.",
+    "title": "Short-lag seasonal ramp blend",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2024-11-02",
+        "2023-11-25"
+      ],
+      "expected": "lag<=60 branch; last=55, second=15, A=178 from 2023-11-25; trigger met (last<100, second<30, last>=2*second, A>1.5*last), output 0.5*(55+178)=116.5."
+    }
+  },
+  "direction_sha256": "928247650c9a67ae7c415907d2255f15cfa0297e6efcfc194d0089a45c4fccd3",
+  "planning_parent_id": "n029",
+  "planning_sha256": "59dd3f03bba0bd9bbdf6ed66024b09bf80ee719c458e59e0e0293a6131d77cff"
+}

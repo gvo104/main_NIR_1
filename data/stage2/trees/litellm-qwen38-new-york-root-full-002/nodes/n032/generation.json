@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 19.768016189000264,
+  "input_tokens": 3501,
+  "output_tokens": 2777,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n032",
+  "data_overview_sha256": "28e1883ca1d635b9b9d9e80786fdc61532f642a7c6e5d47b4c0420a9f2905e80",
+  "plan": "Trend-Adjusted Seasonal Delta for weekly NY influenza hospital admissions.\n\nMechanism: For short lags (h <= 8), blend two components:\n  1. Additive seasonal delta (weight 0.6): current_obs + (ly_target_val - ly_current_val),\n     where ly_current_val is the observation closest to last_obs_date - 364 days and\n     ly_target_val is the observation closest to target_end_date - 364 days (both within 21 days).\n  2. Holt's Double Exponential Smoothing (weight 0.4): grid search over alpha and beta\n     minimizing one-step-ahead MAE on the last 20% of history, then extrapolate h steps.\n\n  prediction = 0.6 * additive_delta_forecast + 0.4 * holt_forecast\n\nFallbacks:\n  - If either ly_current_val or ly_target_val is None: use holt_forecast alone.\n  - If n < 4 (insufficient for Holt's): use additive_delta_forecast alone.\n  - If both fail: use current_obs.\n\nFor long lags (h > 8): retain the parent's annual analogue logic (closest observation\nto target_end_date - 364 days within 365 days).\n\nAll predictions clipped to max(prediction, 0.0).\n\nDeviation: None from the assigned direction.",
+  "prompt_sha256": "a86b0771ac229aae0dc9f67ff19440057672dcfaf6790b3beaeef3c89b4b6755",
+  "response_sha256": "72658d38eb6728d125d217fc415754329cf79d40da5bcda5c2af637aa43483f0",
+  "code_sha256": "47a5934ac226d4ec219a8b3920f48fae5a2ce03b8530f9801bba1662f0472bf5",
+  "direction": {
+    "direction_id": "n015-d000",
+    "hypothesis": "Blending the additive seasonal delta (weight 0.6) with Holt's trend extrapolation (weight 0.4) for short lags should reduce MAE by capturing both the expected seasonal acceleration and the local trend momentum. When the recent trend is strongly upward (e.g., 15→55 in two weeks), the pure additive delta under-predicts because it only encodes last year's seasonal change, not this year's trend strength.",
+    "implementation_instructions": "For h <= 8: (1) Compute additive_delta_forecast = current_obs + (ly_target_val - ly_current_val) as in the parent, using find_closest_obs with max_days=21. (2) Compute holt_forecast via grid search on alpha in [0.1,0.3,0.5,0.7,0.9] and beta in [0.01,0.05,0.1,0.3,0.5], minimizing one-step-ahead MAE on the last 20% of history, then extrapolate h steps. (3) Blend: prediction = 0.6 * additive_delta_forecast + 0.4 * holt_forecast. Fallback: if either ly_current_val or ly_target_val is None, use holt_forecast alone. If n < 4 for Holt's, use additive_delta_forecast alone. If both fail, use current_obs. For h > 8: retain the parent's annual analogue logic unchanged. Clip to max(prediction, 0.0).",
+    "rationale": "n006 (Holt-Seasonal Blend) achieved MAE 263.67, outperforming the parent's 296.23, demonstrating that trend information complements seasonal signals and that a blend of trend and seasonal components is superior to either alone.",
+    "title": "Trend-Adjusted Seasonal Delta",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2023-11-11",
+        "2023-11-25"
+      ],
+      "expected": "Prediction > 55 (last observed value on 2024-11-09) because both components exceed 55: additive delta gives 55+(178-88)=145, and Holt's extrapolates the accelerating trend (15→55) above 55 for h=2, so the 0.6/0.4 blend must exceed 55."
+    }
+  },
+  "direction_sha256": "86508f59d01ca4543b26c7697b86416211de55df082fca99e59a714afdc51566",
+  "planning_parent_id": "n015",
+  "planning_sha256": "b1f9d414d89bf2a6a07d6e0d98103256bfa8715fbf1b1531cce885e1d586f6dc"
+}

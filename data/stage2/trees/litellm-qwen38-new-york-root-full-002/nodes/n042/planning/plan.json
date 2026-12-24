@@ -1,0 +1,58 @@
+{
+  "parent_id": "n042",
+  "context_sha256": "2301f763cff24a44ecb8d8a008481221319e28de7b8b490543636c1f716d53fc",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n042-d000",
+      "hypothesis": "For the 28 short-lag origins (14-day gap), the single last observation outperforms the mean of the last 4 because influenza admissions change rapidly during season transitions. The last value captures the current trajectory, while averaging dilutes it with older values from a different phase of the epidemic curve.",
+      "implementation_instructions": "1. Read ./input/task.json and ./input/history.csv. 2. Parse dates; sort history by date. 3. If history is empty, write prediction 0.0 and return. 4. Compute gap_days = (target_end_date - last_observation_date).days. 5. If gap_days <= 21: forecast = float(last observation's admissions value). 6. Else: compute analogue_date = target_end_date - 364 days. Find the history observation whose date is closest to analogue_date. If the minimum absolute date difference is <= 28 days, forecast = that observation's value. Otherwise, forecast = median of all admissions. 7. Clip forecast to max(0, forecast). 8. Write {\"prediction\": forecast} to ./working/prediction.json. Fallback: zero denominators are not applicable here since we always have at least one observation when history is non-empty. The method is fully deterministic with no learned parameters.",
+      "rationale": "Ancestor n020 (MAE 349.74) uses the single last observation for short lag, while the parent n042 (MAE 572.13) uses the mean of last 4. The 222-point MAE regression is attributable to the short-lag method change across 28 origins. The short_lag case shows a clear upward trend (5, 7, 15, 55) where the last value (55) is far from the 4-week mean (20.5), indicating the series is in rapid growth and the most recent value is the best predictor.",
+      "title": "Last-observation persistence for short-lag",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09"
+        ],
+        "expected": "gap_days = (2024-11-23 - 2024-11-09).days = 14, which is <= 21, so the short-lag branch is taken; forecast equals 55, the admissions value on 2024-11-09."
+      }
+    },
+    {
+      "direction_id": "n042-d001",
+      "hypothesis": "For the 7 long-lag origins (161-203 day gap), averaging all observations within +/-14 days of the seasonal analogue date (target_end_date - 364 days) provides a more robust estimate of the seasonal level than a single observation, reducing the impact of week-to-week noise at that calendar position while preserving the seasonal signal.",
+      "implementation_instructions": "1. Read ./input/task.json and ./input/history.csv. 2. Parse dates; sort history by date. 3. If history is empty, write prediction 0.0 and return. 4. Compute gap_days = (target_end_date - last_observation_date).days. 5. If gap_days <= 21: forecast = float(last observation's admissions value). 6. Else: compute analogue_date = target_end_date - 364 days. Create a mask for history rows where abs(date - analogue_date) <= 14 days. If the mask selects at least one row, forecast = mean of admissions for those rows. Else, find the single closest observation to analogue_date and use its value. If no observations exist at all (should not happen given non-empty history), forecast = median of all admissions. 7. Clip forecast to max(0, forecast). 8. Write {\"prediction\": forecast} to ./working/prediction.json. Fallback: if the +/-14-day window yields zero rows, fall back to the single closest observation; if history is entirely empty, forecast = 0. Deterministic, no learned parameters, runs in <1 second.",
+      "rationale": "The parent uses the single closest observation to the analogue date for long-lag origins. In the long_lag case, the analogue date is 2023-11-18 (value 123). The 83-row history (2022-10-01 through 2024-04-27) contains weekly observations throughout November 2023, so adjacent weeks (e.g., 2023-11-11, 2023-11-25) are available and would provide a smoother estimate of the early-November seasonal level.",
+      "title": "Windowed seasonal analogue for long-lag",
+      "check": {
+        "case_id": "long_lag",
+        "observation_dates": [
+          "2023-11-18"
+        ],
+        "expected": "gap_days = (2024-11-16 - 2024-04-27).days = 203, which is > 21, so the long-lag branch is taken; forecast equals the mean of all history observations with dates in [2023-11-04, 2023-12-02], a window that includes 2023-11-18 (value 123) and up to four adjacent weekly observations."
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "2301f763cff24a44ecb8d8a008481221319e28de7b8b490543636c1f716d53fc",
+      "response_sha256": "4788472fc2829186ab76547788ad61b32c8a719992e1de4cc3948d363c2a144c",
+      "result_sha256": "22be3664f71fa18f6a3aa6655a47b979e9e13d54d9008daf5d13b5bb90f155b9"
+    }
+  ]
+}

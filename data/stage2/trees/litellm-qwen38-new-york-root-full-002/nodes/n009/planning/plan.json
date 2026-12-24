@@ -1,0 +1,85 @@
+{
+  "parent_id": "n009",
+  "context_sha256": "2555b3a4f552003525e12c02351faf14ef0f186f9b697e35ab71f760b3217c68",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n009-d000",
+      "hypothesis": "28 of 35 origins have a 14-day gap where the last observation is the strongest signal; 7 origins have 161-203 day gaps where a seasonal analogue is needed. Switching the forecasting strategy based on data freshness should substantially reduce MAE versus the parent's uniform ratio-scaled analogue, which degrades short-lag performance.",
+      "implementation_instructions": "1. Read task.json and history.csv as in the parent. 2. Compute gap_days = (target_end_date - history['date'].iloc[-1]).days. 3. If gap_days <= 21: forecast = float(history['admissions'].iloc[-1]). 4. Else: compute analogue_date = target_end_date - 364 days; find the row in history with date closest to analogue_date; if the absolute date difference is <= 28 days, set A = that row's admissions; otherwise set A = median of all admissions. forecast = A. 5. Clip to max(0, forecast). 6. Write prediction.json. Fallback: if history is empty, output 0. No learned parameters; fully deterministic; runs in <1 second.",
+      "rationale": "The persistence baseline (n000) achieves MAE 370.46, well below the parent's 461.78, indicating the parent's seasonal mechanism actively hurts on the 28 short-lag origins where the last value is the best available predictor.",
+      "title": "Lag-aware persistence-analogue switch",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09",
+          "2024-11-02",
+          "2024-10-26"
+        ],
+        "expected": "gap = 14 days <= 21, so the method takes the persistence branch and outputs 55 (the admissions value on 2024-11-09, the last row)."
+      }
+    },
+    {
+      "direction_id": "n009-d001",
+      "hypothesis": "For the 7 long-lag origins, the parent's ratio scaling uses values from a different season (e.g., April peak) to adjust a November target, injecting noise. Replacing the single analogue + ratio with the median of all available years' observations at the target's calendar position is more robust to single-year outliers and avoids cross-season ratio distortion.",
+      "implementation_instructions": "1. Read task.json and history.csv. 2. Compute gap_days = (target_end_date - last_date).days. 3. If gap_days <= 21: forecast = last admissions value (persistence branch). 4. Else: for k = 1, 2, 3: compute candidate_date = target_end_date - 364*k days; find all history rows within +/-3 days of candidate_date; collect their admissions values. 5. If at least one value collected: forecast = median of collected values. 6. If no values found: forecast = median of all admissions in history. 7. Clip to max(0, forecast). 8. Write prediction.json. Fallback: empty history gives 0. Deterministic, no learned parameters, <1 second runtime.",
+      "rationale": "In the long_lag fixed input, the recent rows are from March-April 2024 (peak flu, values 357-411) while the target is November 2024; the parent's ratio would divide peak-season values by last year's peak-season values, which has no reliable relationship to November intensity. The calendar row 2023-11-18 (123) is a much more direct signal.",
+      "title": "Multi-year seasonal median for long lag",
+      "check": {
+        "case_id": "long_lag",
+        "observation_dates": [
+          "2024-04-27",
+          "2024-04-20",
+          "2024-04-13"
+        ],
+        "expected": "gap = 203 days > 21, so the method enters the seasonal branch. It searches for observations near 2023-11-18 (target - 364d) and finds 123; it also searches near 2022-11-20 (target - 728d) which should exist in history. The forecast is the median of those November values, not the April peak values (163, 217, 366) that the parent would use in its ratio."
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "2555b3a4f552003525e12c02351faf14ef0f186f9b697e35ab71f760b3217c68",
+      "response_sha256": "664a8fb5a2de196675a934318295201aaebd2999a02528ec3a5c413b21ca6171",
+      "result_sha256": "f20dd36c5f6af609f5939a5c92bf6a0c0fa26004c94b45482d540ac4855b3990"
+    },
+    {
+      "directory": "attempts/0002",
+      "role": "primary",
+      "trigger": "primary_retry",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "diagnostic": {
+        "reason": "response_format"
+      },
+      "prompt_sha256": "2555b3a4f552003525e12c02351faf14ef0f186f9b697e35ab71f760b3217c68",
+      "response_sha256": "b5a8911a3f6a96f80a6f0262cac8cafedf8132ec5bc8eb0b1114b88671ec21bf",
+      "result_sha256": "fbbc7acfbf9c39e90de0dd4567d1c03c24ebfb6811e6c67ca29bb7e9d83bf394"
+    }
+  ]
+}

@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 27.607554442000037,
+  "input_tokens": 4158,
+  "output_tokens": 3829,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n072",
+  "data_overview_sha256": "28e1883ca1d635b9b9d9e80786fdc61532f642a7c6e5d47b4c0420a9f2905e80",
+  "plan": "Damped Trend Holt's for Short Lag + Phase-matched YoY ratio for Long Lag.\n\nMechanism:\n- For short lags (h <= 8): Fit damped Holt's level+trend model via grid search on\n  (alpha, beta, phi) minimizing one-step-ahead MAE on the last 20% of history.\n  The damping factor phi < 1 causes the trend to decay over the forecast horizon,\n  reducing over-extrapolation during sharp accelerations.\n  Damped trend update: T[t] = beta*(L[t]-L[t-1]) + (1-beta)*phi*T[t-1]\n  h-step forecast: pred = L + T * phi * (1 - phi^h) / (1 - phi)  [phi != 1]\n                   pred = L + h * T                                [phi == 1]\n- For long lags (h > 8): Phase-matched annual analogue with YoY ratio (unchanged from parent).\n\nApplicability: When recent values show sharp acceleration (e.g., 15 to 55 in the last\ntwo weeks), undamped Holt's extrapolates the trend linearly, potentially yielding\nforecasts well above the last observed value. A damped trend (phi in 0.7-0.95)\nproduces a forecast between the last value and the undamped extrapolation,\nreducing over-prediction risk while still capturing the upward direction.\n\nDeviation: None from the assigned direction.",
+  "prompt_sha256": "aa71809d1c2599cb59a2a29fb68978917df0f238ea0daecd79d4ca1502c5eb90",
+  "response_sha256": "848a3c9976d4005e2bf5b9b0259c4bb808e60b77963c2eaf356e12abcc778980",
+  "code_sha256": "92a71936766d7348b178b2b1c61155d4915fe8d550070d02c4350f9d22606ab7",
+  "direction": {
+    "direction_id": "n035-d000",
+    "hypothesis": "Adding a damping factor phi to the trend component reduces multi-step over-extrapolation when recent values show sharp acceleration (e.g., 15 to 55 in the last two weeks). For h=2, the damped forecast L + T*phi*(1+phi) is strictly less than the undamped L + 2*T when T>0 and phi<1, producing more conservative forecasts that should reduce MAE on the 28 short-lag origins where the current undamped Holt's may over-predict during rapid increases.",
+    "implementation_instructions": "Modify the short-lag branch (h <= 8) of the parent. Add a damping parameter phi to the grid search alongside alpha and beta. Grid: alphas = [0.1, 0.3, 0.5, 0.7, 0.9], betas = [0.01, 0.05, 0.1, 0.3, 0.5], phis = [0.7, 0.8, 0.9, 0.95, 1.0]. Modify holt_fit: T[t] = beta*(L[t]-L[t-1]) + (1-beta)*phi*T[t-1]. For h-step forecast with phi<1: pred = L + T*phi*(1-phi**h)/(1-phi); with phi==1: pred = L + h*T. Select (alpha, beta, phi) minimizing one-step-ahead MAE on the last 20% of history (same split as parent). Fallback: if all combinations give infinite MAE (len(y)<4), use max(y[-1], 0). The long-lag branch remains unchanged from the parent.",
+    "rationale": "In the short_lag fixed input, the last two observations jump from 15 (2024-11-02) to 55 (2024-11-09), a 30-unit weekly increase. Undamped Holt's extrapolates this trend linearly for 2 steps ahead, potentially yielding a forecast well above 55. A damped trend (phi in 0.7-0.95) would produce a forecast between the last value and the undamped extrapolation, reducing over-prediction risk while still capturing the upward direction.",
+    "title": "Damped Trend Holt's for Short Lag",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-02",
+        "2024-11-09"
+      ],
+      "expected": "With the last two values being 15 and 55 (positive trend, T>0), the damped forecast for h=2 with any phi<1 is strictly less than the undamped Holt forecast (L+2T). The prediction is finite and nonnegative."
+    }
+  },
+  "direction_sha256": "18d0305c9479d1efa8886e72f820787e06b466310ff1b8d8169cad7ae1373690",
+  "planning_parent_id": "n035",
+  "planning_sha256": "159e53383bf31e3ba0af36e5f72d6a99cbf9eb66afecd74f126cec8f6be6dda0"
+}

@@ -1,0 +1,44 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 14.668183317000512,
+  "input_tokens": 2803,
+  "output_tokens": 1947,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n059",
+  "data_overview_sha256": "28e1883ca1d635b9b9d9e80786fdc61532f642a7c6e5d47b4c0420a9f2905e80",
+  "plan": "Long-lag: nearest observation to 364-day anchor.\n\nMechanism:\n- Read ./input/task.json for issue_date and target_end_date.\n- Read ./input/history.csv, parse dates, keep rows with date <= issue_date, sort by date.\n- If no rows remain, prediction = 0.\n- Compute lag_days = (target_end_date - last_observed_date).days.\n- Short-lag (lag_days <= 60): prediction = last observed admissions value (persistence).\n- Long-lag (lag_days > 60): anchor = target_end_date - 364 days.\n  Find the single observation with minimum |date - anchor|.\n  If minimum distance <= 56 days, prediction = that observation's admissions.\n  If no observation within 56 days, fallback to median of all admissions.\n- Final clamp to >= 0, replace non-finite with 0.\n\nDeviation from parent: Instead of taking the median of all observations within a\n±14-day window around the 364-day anchor, this implementation selects the single\nobservation closest to the anchor. This avoids dilution when multiple observations\nat varying distances fall in the window, which introduced a small systematic bias\non the 7 long-lag origins (n013 nearest scored MAE 349.74 vs parent's 350.06).",
+  "prompt_sha256": "9cd75df330800d3ff38898167045237fed62084d192a50403792c7f6ebb6b455",
+  "response_sha256": "6c0045ed8137a95e6c50cf7fd029ca10c9946a76c8f66980cbc94dc66078584f",
+  "code_sha256": "a7bba2b11426b51940b0d8f19413f27734e5e1112b0b5737c94286312b1fc1d4",
+  "direction": {
+    "direction_id": "n028-d001",
+    "hypothesis": "Selecting the single observation closest to the 364-day anchor (rather than the median of all observations in the ±14-day window) avoids dilution when multiple observations at varying distances fall in the window. n013 (nearest) scored MAE 349.74 vs the parent's 350.06, indicating the median introduces a small systematic bias on the 7 long-lag origins.",
+    "implementation_instructions": "Read ./input/task.json for issue_date and target_end_date. Read ./input/history.csv, parse dates, keep rows with date <= issue_date, sort by date. If no rows, prediction = 0. Compute lag_days = (target_end_date - last_observed_date).days. If lag_days <= 60: prediction = last observed value (persistence, same as parent). If lag_days > 60: anchor = target_end_date - 364 days. Compute |date - anchor| for each row. Select the row with minimum distance. If minimum distance > 28 days, expand search to 56 days. If still no row within 56 days, fallback to median of all admissions. Clamp to >= 0, replace non-finite with 0. Write to ./working/prediction.json.",
+    "rationale": "The parent's change from single-closest (n013, MAE 349.74) to median-of-window (n028, MAE 350.06) increased MAE by 0.32. Since the short-lag branch is unchanged, the entire difference comes from the 7 long-lag origins, suggesting the median is slightly worse than the nearest-observation selection.",
+    "title": "Long-lag: nearest observation to 364-day anchor",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2023-11-18"
+      ],
+      "expected": "prediction equals 123 (the single observation at 2023-11-18, which is exactly at the 364-day anchor for target 2024-11-16)"
+    }
+  },
+  "direction_sha256": "273cb4149e1d3076a716754f52da14493d7b98770f5fb9c42e937eee7c8f1990",
+  "planning_parent_id": "n028",
+  "planning_sha256": "ed78c340ad558f521370ee20a5ebc53ae69f330154161033b4d4f8a77624bd2d"
+}

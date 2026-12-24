@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 20.12447936100034,
+  "input_tokens": 2576,
+  "output_tokens": 2809,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n044",
+  "data_overview_sha256": "28e1883ca1d635b9b9d9e80786fdc61532f642a7c6e5d47b4c0420a9f2905e80",
+  "plan": "Short-lag seasonal floor for NY influenza hospital admissions.\n\nMechanism:\n1. Read task.json and history.csv.\n2. Compute gap_days = (target_end_date - last_date).days.\n3. If gap_days <= 21 (short-lag branch):\n   a. Find the seasonal analogue A: the history row whose date is closest to\n      (target_end_date - 364 days). Use ±3 day tolerance. If no row found\n      within ±3 days, widen to ±7 days. If still none, A = None.\n   b. If A is not None and last_value < 0.5 * A:\n      forecast = max(last_value, 0.4 * A)\n   c. Else: forecast = last_value (persistence)\n4. If gap_days > 21 (long-lag branch): multi-year seasonal median (same as parent).\n5. Clip to max(0, forecast). Write prediction.json.\n\nRationale: When the last observed value is well below the seasonal analogue\n(last year's same calendar position), the flu season is still ramping up and\npure persistence underestimates the target week. Applying a floor of 0.4× the\nseasonal analogue when last_value < 0.5×analogue captures the expected seasonal\ngrowth without overcommitting when the season is already at or above last\nyear's level. This is expected to reduce MAE on short-lag origins that fall in\nthe early-to-mid growth phase of the season.\n\nDeterministic, no learned parameters, < 1 second runtime.",
+  "prompt_sha256": "7f266ed15dcc1989c4a3bb030971c04084275ac2361a725b0bff90ea0b809b42",
+  "response_sha256": "78acc96a562f8fa246dcde2e0ee1751691bfccbba1d721f19eb0793fbca8fb89",
+  "code_sha256": "00bfbaef9d07f6197666138bb119667e68e7a0b56ca322708789dbf8c16f8895",
+  "direction": {
+    "direction_id": "n021-d000",
+    "hypothesis": "When the last observed value is well below the seasonal analogue (last year's same calendar position), the flu season is still ramping up and pure persistence underestimates the target week. Applying a floor of 0.4× the seasonal analogue when last_value < 0.5×analogue captures the expected seasonal growth without overcommitting when the season is already at or above last year's level. Expected to reduce MAE on short-lag origins that fall in the early-to-mid growth phase of the season.",
+    "implementation_instructions": "1. Read task.json and history.csv as in the parent.\n2. Compute gap_days = (target_end_date - last_date).days.\n3. If gap_days <= 21 (short-lag branch):\n   a. Find the seasonal analogue A: the history row whose date is closest to (target_end_date - 364 days). Use ±3 day tolerance. If no row found within ±3 days, widen to ±7 days. If still none, A = None.\n   b. If A is not None and last_value < 0.5 * A: forecast = max(last_value, 0.4 * A).\n   c. Else: forecast = last_value (persistence, same as parent).\n4. If gap_days > 21 (long-lag branch): keep parent logic unchanged (multi-year seasonal median).\n5. Clip to max(0, forecast). Write prediction.json.\nFallback: if history is empty, forecast = 0. If no seasonal analogue found, use pure persistence.",
+    "rationale": "In the short_lag fixed input, the last observation (2024-11-09) is 55 while the seasonal analogue (2023-11-25) is 178, a ratio of only 0.31. The parent's pure persistence outputs 55, but the seasonal context suggests the true value is likely higher as the season builds. The parent discards all seasonal information in the short-lag branch despite having it available.",
+    "title": "Short-lag seasonal floor",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2023-11-25"
+      ],
+      "expected": "last_value=55, analogue=178, 55<0.5*178=89 so floor triggers; forecast=max(55, 0.4*178)=max(55,71.2)=71.2, which is greater than the parent's 55."
+    }
+  },
+  "direction_sha256": "e87fa5379e991717cb0699c1a165d81da8f86e1f76e2026244a947b3965a37ca",
+  "planning_parent_id": "n021",
+  "planning_sha256": "8a5c27be0644914383fd77bccdaaf2dafa254a53c6f685aaedf9b0723c4f6623"
+}

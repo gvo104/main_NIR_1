@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 20.872445483000774,
+  "input_tokens": 4028,
+  "output_tokens": 2775,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n036",
+  "data_overview_sha256": "28e1883ca1d635b9b9d9e80786fdc61532f642a7c6e5d47b4c0420a9f2905e80",
+  "plan": "Pure Holt (short lag) + closest annual analogue (long lag).\n\nMechanism:\n- For short lags (h <= 8): Fit Holt's linear trend method via grid search over\n  alpha in [0.1, 0.3, 0.5, 0.7, 0.9] and beta in [0.01, 0.05, 0.1, 0.3, 0.5],\n  minimizing one-step-ahead MAE on the last 20% of history. Forecast = L + h*T.\n- For long lags (h > 8): Find the single observation closest to\n  (target_end_date - 364 days) within ±7 days, then ±14 days, then any distance.\n  Use that value as the forecast.\n\nApplicability: Pure Holt outperforms seasonal-ratio blends on short-lag origins\nwhere the trend is the dominant signal. For long lags, a single-point annual\nanalogue avoids mixing different seasonal phases that a window mean would introduce.\n\nDeviation: None from the assigned direction.",
+  "prompt_sha256": "1927094684bad707c34069012e2258639e4dccf77292d62b13c67c550ba2a205",
+  "response_sha256": "2d43516e862eeb1f248fdc206fd7df51c981cd3d5c174e6cb93a26b39fd8881a",
+  "code_sha256": "3b78d8e95a10b94c6427a43cd8b4166db7700c4086d9425cca2c10ab616a08a0",
+  "direction": {
+    "direction_id": "n017-d000",
+    "hypothesis": "The parent's seasonal-ratio blend is harmful: parent MAE 296.61 vs n002 (pure Holt) at 286.96. Reverting to pure Holt for short lag recovers the ~10-point loss. For long lag, a single-point annual analogue is preferred over a window mean because the season changes rapidly and averaging over ±14 days mixes different seasonal phases, as evidenced by n007's multi-week window (289.14) being worse than n002's pure Holt (286.96).",
+    "implementation_instructions": "1. Read ./input/history.csv (date, admissions) and ./input/task.json (target_end_date). 2. Sort by date. Compute h = max(1, round((target_end_date - last_obs_date).days / 7.0)). 3. If len(y) < 4: prediction = max(y[-1], 0). 4. If h <= 8 (short lag): Fit Holt's via grid search over alpha in [0.1,0.3,0.5,0.7,0.9] and beta in [0.01,0.05,0.1,0.3,0.5], minimizing one-step-ahead MAE on the last 20% of history (split at index max(2, min(n-1, int(n*0.8)))). prediction = max(L + h*T, 0). 5. If h > 8 (long lag): analogue_date = target_end_date - 364 days. Find the observation with date closest to analogue_date within ±7 days. If found, prediction = that value. If not found within ±7, search ±14 days. If still not found, use the single closest observation regardless of distance. prediction = max(value, 0). 6. Fallback for non-finite: prediction = max(y[-1], 0). 7. Write {\"prediction\": float(prediction)} to ./working/prediction.json.",
+    "rationale": "n002 (pure Holt, MAE 286.96) outperforms both n007 (Holt + multi-week window, 289.14) and the parent (seasonal-ratio blend + multi-week window, 296.61). The 28 short-lag origins dominate the score (80%), and pure Holt is the proven best for them. For the 7 long-lag origins, the window mean likely introduces bias by averaging over a changing season.",
+    "title": "Pure Holt (short) + closest annual analogue (long)",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2024-11-02",
+        "2024-10-26"
+      ],
+      "expected": "Method takes short-lag branch (h=2). With recent values 15→55 showing strong upward trend, Holt extrapolation with h=2 must yield prediction > 55 (the last observed value on 2024-11-09)."
+    }
+  },
+  "direction_sha256": "7cbde127d3e9d9ee7e1d5e4c788fd9d5c22ceb73bf2484c4fff475539945c1f9",
+  "planning_parent_id": "n017",
+  "planning_sha256": "009250d856be5d0c28dd473e04b2da1362836aa1e9d3a4472fdf7fbe8cbe85f4"
+}

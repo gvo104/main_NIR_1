@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 10.968861852000032,
+  "input_tokens": 2592,
+  "output_tokens": 1407,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n004",
+  "data_overview_sha256": "28e1883ca1d635b9b9d9e80786fdc61532f642a7c6e5d47b4c0420a9f2905e80",
+  "plan": "Lag-adaptive switch: persistence vs annual analogue for weekly NY influenza admissions.\n\nMechanism:\n- Compute lag_days = (target_end_date - last_observed_date).days.\n- If lag_days <= 60: the most recent observation is fresh and a strong predictor,\n  so we use the persistence forecast (last observed admissions value).\n- If lag_days > 60: the last observation is stale (up to ~203 days old), so we\n  fall back to the annual analogue (same calendar week last year, i.e. target_end_date\n  minus 364 days) with a graduated fallback hierarchy:\n    1. Closest observation within ±14 days of (target_end_date - 364d)\n    2. Closest observation within ±28 days of (target_end_date - 364d)\n    3. Median of observations in the same calendar month of the previous year\n    4. Median of observations in the same calendar month (any year)\n    5. Median of all available observations\n\nRationale: 28 of 35 validation origins have a 14-day lag where persistence is strong.\nThe 7 long-lag origins (161-203 days) benefit from the seasonal analogue. The clean\ngap in lag distribution (14 vs 161) makes a threshold at 60 days unambiguous.",
+  "prompt_sha256": "5f529680316b497461e71849096e2419dfd413b68f4daec6d6f11c58f95408d5",
+  "response_sha256": "81e74b3cce299e7b99bc76ac78f191e82cb477e4b265c27e6ecd6006d4ce351c",
+  "code_sha256": "2582e8e55840137a4befce4b1076be8dcb3951933948e649af468c1fd9d5acb0",
+  "direction": {
+    "direction_id": "n001-d000",
+    "hypothesis": "The persistence baseline (MAE 370.46) outperforms the annual analogue (MAE 532.71) because 28 of 35 origins have only 14-day lag where the last observed value is a strong predictor. On the 7 long-lag origins (161-203 days), the annual analogue should dominate. A hard switch at lag=60 days selects the best method per regime, reducing overall MAE below both individual baselines.",
+    "implementation_instructions": "1. Read task.json to get target_end_date. Read history.csv, sort by date.\n2. Compute lag_days = (target_end_date - last_observed_date).days.\n3. If lag_days <= 60: forecast = last observed admissions value (persistence).\n4. If lag_days > 60: compute target_minus_1yr = target_end_date - 364 days. Find the observation closest to target_minus_1yr within ±14 days; if none, expand to ±28 days; if none, use median of observations in the same calendar month of the previous year; if none, median of same calendar month any year; if none, median of all observations.\n5. Clamp forecast to max(0, value). Write to ./working/prediction.json.\nFallback: if history is empty (should not occur per spec), write 0.0.",
+    "rationale": "The parent (annual analogue, MAE 532.71) is worse than the persistence ancestor (MAE 370.46), indicating the analogue hurts on the 28 short-lag origins where recent data is fresh. The lag distribution has a clean gap between 14 and 161 days, making a threshold switch unambiguous.",
+    "title": "Lag-adaptive switch: persistence vs annual analogue",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2024-11-02",
+        "2024-10-26"
+      ],
+      "expected": "prediction equals 55.0 (last observed value on 2024-11-09, since target_lag_days=14 which is <= 60, so persistence branch is taken)"
+    }
+  },
+  "direction_sha256": "824b2525f7735269cfc44cd632349814976cea884a290d1abbfd7555cea94873",
+  "planning_parent_id": "n001",
+  "planning_sha256": "1670cd1f3d2aad048c9971dc0e4c8691ac004a3d7f2b85b038cd12d76d45e806"
+}

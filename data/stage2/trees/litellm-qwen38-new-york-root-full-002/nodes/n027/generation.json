@@ -1,0 +1,44 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 25.695484415000465,
+  "input_tokens": 2644,
+  "output_tokens": 3630,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n027",
+  "data_overview_sha256": "28e1883ca1d635b9b9d9e80786fdc61532f642a7c6e5d47b4c0420a9f2905e80",
+  "plan": "Centered median seasonal analogue for long-lag; damped recent trend for short lag.\n\nMechanism:\n- Short-lag (lag_days <= 60): prediction = last_val + 0.5 * max(0, last_val - prev_val).\n  This captures seasonal onset (positive week-over-week change) while damping noise.\n  If only one row exists, use that value. If no rows, prediction = 0.\n- Long-lag (lag_days > 60): Compute anchor = target_end_date - 364 days.\n  Find all rows with |date - anchor| <= 21 days.\n  If 2 or more rows exist, forecast = median of their admissions values.\n  If exactly 1 row exists, use that row's value.\n  If 0 rows within 21 days, expand window to 28 days and use the closest row's value.\n  If still none, fall back to median of admissions in target month of previous year,\n  then median of all admissions, then 0.0.\n\nDeviation from direction: None. The implementation follows the direction exactly.\n\nControl check:\n- issue_date: 2024-11-06, target_end_date: 2024-11-16, target_lag_days: 203\n- Last row: 2024-04-27, so lag_days = (2024-11-16 - 2024-04-27).days = 203 > 60\n- anchor = 2024-11-16 - 364 days = 2023-11-18\n- Within ±21 days of anchor: only 2023-11-18 (123)\n- Single observation → forecast = 123.0",
+  "prompt_sha256": "93e15b1bdb017a8ed5b6f9a25b03ee42ae0879bc1d84f1f31bf01dfc4462ddfd",
+  "response_sha256": "4c0bf6c377a4ed1ed1b79ff416be2e6d00962ea9dab6e055cabc353362967fdf",
+  "code_sha256": "c9423fb80425db25a891000532c9b177420fccd3e3df6960dcea1c3f59403f5b",
+  "direction": {
+    "direction_id": "n012-d001",
+    "hypothesis": "Using the median of all observations within a 3-week window around the 364-day anchor reduces noise from single-week reporting anomalies in the seasonal reference. Expected to reduce MAE on the 7 long-lag origins where a single anomalous week in the reference year would otherwise distort the forecast.",
+    "implementation_instructions": "In the long-lag branch (lag_days > 60), compute anchor = target_end_date - 364 days. Find all rows with |date - anchor| <= 21 days. If 2 or more rows exist, set forecast = median of their admissions values. If exactly 1 row exists, use that row's value. If 0 rows within 21 days, expand window to 28 days and use the closest row's value (current behavior). If still none, fall back to median of admissions in target month of previous year, then median of all admissions, then 0.0. Keep nonnegative clamp and finite check. Short-lag branch remains unchanged from parent.",
+    "rationale": "The parent selects a single closest observation to the 364-day anchor. If that particular week had a reporting artifact or atypical value, the entire long-lag forecast inherits that error. A centered median over the surrounding 3 weeks is more robust to such single-point noise.",
+    "title": "Centered median seasonal analogue for long-lag",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2023-11-18"
+      ],
+      "expected": "Anchor=2023-11-18. From calendar_rows only 2023-11-18 (123) falls within ±21 days. Single-observation median=123.0, same as parent point estimate in this case."
+    }
+  },
+  "direction_sha256": "68c93cfda3299ee299fd9a2859b6b5f8805395196a79b67a1f2fea5da4e9f846",
+  "planning_parent_id": "n012",
+  "planning_sha256": "cfa459d598530f609b0fac1912cb4f75c5e07bc754c7030c9af6ede58cd24b9e"
+}

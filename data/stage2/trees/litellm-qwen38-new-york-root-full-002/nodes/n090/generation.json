@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 14.857169904999864,
+  "input_tokens": 2905,
+  "output_tokens": 1921,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n090",
+  "data_overview_sha256": "28e1883ca1d635b9b9d9e80786fdc61532f642a7c6e5d47b4c0420a9f2905e80",
+  "plan": "Partial adjustment toward seasonal analogue for NY influenza hospital admissions.\n\nMechanism:\n1. Read task.json and history.csv. Parse dates. Sort history by date.\n2. Compute gap_days = (target_end_date - last_date).days.\n3. If gap_days <= 21 (short-lag branch):\n   a. Find the seasonal analogue A: the history row whose date is closest to\n      (target_end_date - 364 days). Use ±3 day tolerance. If no row found\n      within ±3 days, widen to ±7 days. If still none, A = None.\n   b. If A is not None and A > 0: forecast = 0.6 * last_value + 0.4 * A\n   c. Else: forecast = last_value (persistence fallback)\n4. If gap_days > 21 (long-lag branch): collect values from history at\n   target_end_date - 364*k for k=1,2,3 within ±3 days. If at least one found,\n   forecast = median of collected. Else forecast = median of all history admissions.\n5. Clip: forecast = max(0.0, forecast). Write {\"prediction\": forecast} to\n   ./working/prediction.json.\n\nRationale: In the short-lag case, the last observed value may be well below\nlast year's same calendar position when the flu season is ramping up. The parent's\nbinary floor (max(last_value, 0.4*A) only when last_value < 0.5*A) creates a\ndiscontinuity and ignores the magnitude of the gap. A continuous 40% partial\nadjustment toward the seasonal analogue (0.6*last_value + 0.4*A) captures\nexpected seasonal progression more smoothly, reducing systematic underestimation\nwhen the season is growing while still anchoring to recent observations.\n\nControl check: target_end_date=2024-11-23, last_date=2024-11-09, gap=14 (short-lag).\nAnalogue at 2023-11-25 has A=178. Forecast = 0.6*55 + 0.4*178 = 33 + 71.2 = 104.2.\n\nDeterministic, no learned parameters, < 1 second runtime.",
+  "prompt_sha256": "0645799a660803d319aa656e9178b1728d1b01230730dec52dfe5a5efc400034",
+  "response_sha256": "80c9878b6490b9c310a178ac8d807e4c6e09486c88ee02a9bf245bc2d063e4c3",
+  "code_sha256": "2ccae7226039bb79a3070b7a26644d47a37058a2ae5f5242d133de4fb0e61065",
+  "direction": {
+    "direction_id": "n044-d000",
+    "hypothesis": "In the short-lag growth phase, the target week lies between the last observed value and last year's same calendar position. A continuous 40% partial adjustment toward the seasonal analogue captures expected seasonal progression more accurately than the parent's binary floor, reducing systematic underestimation when the season is ramping up.",
+    "implementation_instructions": "1. Read ./input/task.json and ./input/history.csv. Parse dates. Sort history by date.\n2. Compute last_date, last_value from the final row. Compute gap_days = (target_end_date - last_date).days.\n3. If gap_days <= 21 (short-lag branch):\n   a. analogue_target = target_end_date - 364 days. Find the history row whose date is closest to analogue_target within ±3 days; if none, widen to ±7 days. Let A be that row's admissions value. If no row found, A = None.\n   b. If A is not None and A > 0: forecast = 0.6 * last_value + 0.4 * A\n   c. Else: forecast = last_value (persistence fallback)\n4. If gap_days > 21 (long-lag branch): collect values from history at target_end_date - 364*k for k=1,2,3 within ±3 days. If at least one found, forecast = median of collected. Else forecast = median of all history admissions.\n5. Clip: forecast = max(0.0, forecast). Write {\"prediction\": forecast} to ./working/prediction.json.\n\nRequired inputs: task.json (target_end_date), history.csv (date, admissions). Fallback: if no seasonal analogue found within ±7 days, use persistence. If history is empty, forecast 0.",
+    "rationale": "In the short_lag case, recent values (7,0,5,7,15,55) show clear upward momentum while the seasonal analogue at 2023-11-25 is 178. The parent's floor of 0.4×178=71.2 is a hard cap that ignores the magnitude of the gap; a 40% blend gives 0.6×55+0.4×178≈104.2, a more balanced estimate that scales with the gap size.",
+    "title": "Partial adjustment toward seasonal analogue",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2023-11-25"
+      ],
+      "expected": "Short-lag branch (gap=14). Analogue at 2023-11-25 is 178. Forecast = 0.6*55 + 0.4*178 = 104.2."
+    }
+  },
+  "direction_sha256": "aed1da77dcc6a049aeabfa85c33b009e513c352fb36718f23baea00a41d458a2",
+  "planning_parent_id": "n044",
+  "planning_sha256": "d08ea4580c46955c2cfff3367ca26104cd207331db1a5132b491908b8890d2cd"
+}

@@ -1,0 +1,62 @@
+{
+  "parent_id": "n003",
+  "context_sha256": "13f7fc1b7a513ba4e475fbad8e6bdb095305cc0b7df25dbb4e6bd8f542265458",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n003-d000",
+      "hypothesis": "The SARIMA(s=52) is poorly identified on 83-138 rows and hurts both regimes. For the 28 short-lag origins (h=2), the last observation is a strong predictor of the target 2 weeks ahead. For the 7 long-lag origins (h=23-29), the annual analogue (observation ~364 days before target) captures the seasonal position. A simple lag-based switch between these two methods should dramatically reduce MAE versus the parent.",
+      "implementation_instructions": "1. Read ./input/task.json to get target_end_date. Read ./input/history.csv, parse dates, sort by date. 2. Compute h = round((target_end_date - last_obs_date).days / 7); h = max(h, 1). 3. If h <= 4: forecast = last observed admissions value (persistence). 4. If h > 4: compute target_analogue_date = target_end_date - 364 days. Find the row in history whose date is closest to target_analogue_date (minimum absolute day difference). forecast = that row's admissions value. 5. Fallback: if history has 0 rows, forecast = 0. If the closest observation to the annual analogue date is more than 28 days away, use the median of all admissions values instead. 6. Clip forecast to max(0, forecast). 7. Write {\"prediction\": forecast} to ./working/prediction.json. Required inputs: ./input/history.csv, ./input/task.json. No learned parameters; deterministic.",
+      "rationale": "The parent's MAE (532.71) is 44% worse than the persistence baseline (370.46), indicating the SARIMA actively degrades forecasts in both the short-lag and long-lag regimes. With only 1.5-2.5 seasonal cycles of data, the seasonal ARIMA parameters are not identifiable, and the model's 'valid' outputs are unreliable.",
+      "title": "Lag-adaptive hybrid: persistence for short-lag, annual analogue for long-lag",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09",
+          "2024-10-26",
+          "2023-11-25"
+        ],
+        "expected": "h = round((2024-11-23 - 2024-11-09).days/7) = 2 <= 4, so the persistence branch is taken and forecast equals 55 (the admissions value at 2024-11-09)."
+      }
+    },
+    {
+      "direction_id": "n003-d001",
+      "hypothesis": "The annual analogue captures the seasonal position but ignores year-over-year intensity changes. Scaling the analogue by the ratio of recent activity to the same period last year adjusts for a lighter or heavier current season. This should improve over the unadjusted analogue especially when the current season deviates from last year's level.",
+      "implementation_instructions": "1. Read ./input/task.json for target_end_date. Read ./input/history.csv, parse dates, sort by date. 2. Compute annual analogue: target_analogue_date = target_end_date - 364 days. Find the row closest to this date; call its value A and its date d_A. 3. Compute the ratio R: take the last 4 observations (or fewer if history < 4 rows). For each, find the observation in history whose date is within +/-3 days of (that date - 364 days). Let recent_vals be the last 4 values and corresponding_vals be the matched last-year values. R = mean(recent_vals) / mean(corresponding_vals). 4. If at least 2 of the 4 corresponding observations are found and mean(corresponding_vals) > 0: forecast = R * A. Otherwise: forecast = A (unadjusted analogue). 5. Fallback: if no observation is within 28 days of the annual analogue date, use the median of all admissions as A. If history is empty, forecast = 0. 6. Clip forecast to max(0, forecast). 7. Write {\"prediction\": forecast} to ./working/prediction.json. Required inputs: ./input/history.csv, ./input/task.json. Deterministic, no learned parameters.",
+      "rationale": "In the short_lag case, recent values (0, 5, 7, 15, 55) are far below last year's November levels (88, 178), indicating a lighter 2024 season. The unadjusted analogue (178) would over-predict; a ratio adjustment would scale it down toward the true level.",
+      "title": "Ratio-scaled annual analogue",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09",
+          "2024-10-12",
+          "2023-11-25"
+        ],
+        "expected": "Annual analogue A = 178 (2023-11-25). Recent 4-week mean is (0+5+7+15)/4 = 6.75, which is well below last year's same-period mean (which includes values near 88 and 178 in Nov 2023), so R < 1 and the forecast satisfies 0 < forecast < 178."
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "13f7fc1b7a513ba4e475fbad8e6bdb095305cc0b7df25dbb4e6bd8f542265458",
+      "response_sha256": "9c8e49e598265b5eefce63621f947853b46311fe2e92fb01dd715fae8a171408",
+      "result_sha256": "03be0e7dfa320eeec596d69fd6cfa83873f2db48b79be135ec12c88f43abef96"
+    }
+  ]
+}

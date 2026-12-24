@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 42.85324794799999,
+  "input_tokens": 3983,
+  "output_tokens": 6027,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n065",
+  "data_overview_sha256": "28e1883ca1d635b9b9d9e80786fdc61532f642a7c6e5d47b4c0420a9f2905e80",
+  "plan": "Capped long-lag interannual adjustment for weekly NY influenza hospital admissions.\n\nMechanism:\n- For h <= 8 (short lag): Fit Holt's DEX with grid search over (alpha, beta)\n  minimizing one-step-ahead MAE on the last 20% of data. Blend 50/50 with\n  the annual analogue (closest obs to target_end_date - 364d, or -728d within 21d).\n\n- For h > 8 (long lag): The last released week is the only current-year signal.\n  Scale the prior-year target (raw_anchor) by a capped current/LY-last-week ratio.\n  The ratio is capped to [0.5, 2.0] to prevent extreme overreaction.\n  Blend 50/50 between raw_anchor and the adjusted value.\n\nApplicability: Best when the long-lag scenario (h > 8) has a meaningful current-year\nobservation that differs from the same period last year, and the prior-year target\nweek exists in history.\n\nDeviation: None from the assigned direction.",
+  "prompt_sha256": "bf5c6cddaab40ac6cb456507badb7f4a1190920845a2da99d2454fd7a4d4f72a",
+  "response_sha256": "7584730da025403af56b5bd7bb826960b6d5b9e82c6d2d7bd3beafad779a91af",
+  "code_sha256": "7f3df5ee7ccbbd40ee0c2ff37458799385ae5caea7c0a492c2a029959ae4b9f8",
+  "direction": {
+    "direction_id": "n031-d001",
+    "hypothesis": "For h > 8, the last released week is the only current-year signal. Scaling the prior-year target by a capped current/LY-last-week ratio and blending it with the raw anchor should improve the 7 long-lag origins when interannual severity differs, while the 0.5-2.0 cap and 50/50 blend prevent extreme overreaction.",
+    "implementation_instructions": "Use ./input/history.csv and ./input/task.json. Sort by date; y admissions, target_end_date, last_obs_date. h = max(1, round((target_end_date - last_obs_date).days / 7.0)). For h <= 8: fit Holt DEX on all available y with alpha [0.1,0.3,0.5,0.7,0.9], beta [0.01,0.05,0.1,0.3,0.5], minimizing one-step-ahead MAE on last 20%; forecast h. Anchor = closest to target_end_date - 364d, else -728d within 21d. If anchor exists, prediction = 0.5 * holt_fc + 0.5 * anchor; else holt_fc; if len(y) < 4, holt_fc = max(y[-1], 0). For h > 8: raw_anchor = closest observation to target_end_date - 364d, else target_end_date - 728d, else median(last 12 weeks). current = y[-1]; ly_current = closest observation to last_obs_date - 364d. If ly_current exists within 21 days and ly_current >= 5, ratio = current / ly_current, capped_ratio = min(max(ratio, 0.5), 2.0), adjusted = raw_anchor * capped_ratio, prediction = 0.5 * raw_anchor + 0.5 * adjusted. If the denominator is zero or too small, or ly_current is missing, use raw_anchor; if raw_anchor is missing, use max(y[-1], 0). Clip finite nonnegative and write.",
+    "rationale": "long_lag shows last observation 2024-04-27 = 163 and same-week last year 2023-04-29 = 37, but the parent long-lag uses only 2023-11-18 = 123 and discards the current-year relative level.",
+    "title": "Capped long-lag interannual adjustment",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2023-04-29",
+        "2023-11-18",
+        "2024-04-27"
+      ],
+      "expected": "h = 29; long-lag branch; raw anchor 2023-11-18 = 123, ratio 163 / 37 capped to 2.0, adjusted 246; prediction = 0.5 * 123 + 0.5 * 246 = 184.5."
+    }
+  },
+  "direction_sha256": "abedf38bfa8135483526f9adefb803e6d4b4638d5101d10f70256e5178abba1b",
+  "planning_parent_id": "n031",
+  "planning_sha256": "344b3efeb12a2e7151d540460e071903ca4437a7f377a16945703018648ba326"
+}

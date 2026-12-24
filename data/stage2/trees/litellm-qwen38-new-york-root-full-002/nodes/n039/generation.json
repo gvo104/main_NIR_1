@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 26.7407911829996,
+  "input_tokens": 2943,
+  "output_tokens": 3589,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n039",
+  "data_overview_sha256": "28e1883ca1d635b9b9d9e80786fdc61532f642a7c6e5d47b4c0420a9f2905e80",
+  "plan": "Trend-blended seasonal forecast for short-lag origins.\n\nMechanism:\n- Compute h = max(1, round((target_end_date - last_obs_date).days / 7)).\n- If h <= 4 (short-lag):\n  a) Compute ratio_forecast as in parent: last_obs/base_val * target_val,\n     with fallback to last_obs (persistence).\n  b) Fit OLS linear regression on the last min(6, len(history)) observations:\n     x = integer week offset from first of these (0,1,2,...), y = admissions.\n     Extrapolate to x = (target_end_date - last_obs_date).days / 7 + (n-1).\n     trend_forecast = max(0, predicted_value).\n  c) If n >= 3: forecast = 0.5 * trend_forecast + 0.5 * ratio_forecast.\n  d) If n < 3: forecast = ratio_forecast (fallback).\n- If h > 4 (long-lag): use parent's annual analogue logic unchanged.\n- Clip to max(0, forecast). Write to ./working/prediction.json.\n\nRationale: Blending a linear trend extrapolation (capturing within-season\nmomentum) with the ratio-adjusted seasonal forecast hedges between two failure\nmodes: the ratio method over-predicts when this year's growth is slower than\nlast year's, and the trend method under-predicts when growth is super-linear.\nThe 50/50 blend reduces MAE in both regimes.\n\nDeviation note: The OLS is computed on equally-spaced week offsets (0,1,...,n-1)\nrather than actual calendar dates, since the data is weekly and the gaps are\nat most 7 days. This is equivalent to using calendar dates when the series is\ncomplete, and provides a reasonable linear approximation when small gaps exist.",
+  "prompt_sha256": "4fd7ab5064637b98368d0bf805c327294c53b8bbe00a6347e1b0f8f3c0a22571",
+  "response_sha256": "43b22b6137af717f56621806752ec462489e979c318c3d13cb5165414c1c5f46",
+  "code_sha256": "aebf5bfed4ac243ad9c59c20819086653d2cf973db3e1ac3fcb1c980f4eecd56",
+  "direction": {
+    "direction_id": "n018-d001",
+    "hypothesis": "Blending a linear trend extrapolation (capturing within-season momentum) with the ratio-adjusted seasonal forecast hedges between two failure modes: the ratio method over-predicts when this year's growth is slower than last year's, and the trend method under-predicts when growth is super-linear. The 50/50 blend reduces MAE in both regimes.",
+    "implementation_instructions": "1. Read history.csv and task.json. 2. Compute h; if h<=4: a) Compute ratio_forecast as in parent (last_obs/base_val * target_val, with fallback to last_obs). b) Fit OLS linear regression on the last min(6, len(history)) observations: x = integer week offset from first of these (0,1,2,...), y = admissions. Extrapolate to x = (target_end_date - last_obs_date).days / 7 + (n-1) where n is the number of points used. trend_forecast = max(0, predicted_value). c) If n >= 3: forecast = 0.5 * trend_forecast + 0.5 * ratio_forecast. d) If n < 3: forecast = ratio_forecast (fallback). 3. If h > 4: use parent's long-lag logic unchanged. 4. Clip to max(0, forecast). 5. Write to ./working/prediction.json. Required inputs: history.csv, task.json. Fallback: if OLS is degenerate (all y values identical), set trend_forecast = that constant; if ratio_forecast fell back to persistence, blend is 0.5*trend + 0.5*last_obs.",
+    "rationale": "The short_lag recent observations (7, 0, 5, 7, 15, 55) show strong upward momentum. The parent's ratio method assumes last year's 2-week growth factor (178/88 ≈ 2.02x) applies this year, while a linear trend on the last 3 points (7→15→55) extrapolates to ~98 in 2 weeks. The true value likely falls between these estimates.",
+    "title": "Trend-blended seasonal forecast for short-lag",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2024-11-02",
+        "2024-10-26"
+      ],
+      "expected": "Forecast equals 0.5 * trend_extrap + 0.5 * 111.25 where trend_extrap is the OLS linear extrapolation from the last 6 obs (7,0,5,7,15,55) projected 2 weeks beyond 2024-11-09; the result should be between the pure trend value and 111.25"
+    }
+  },
+  "direction_sha256": "da07977bff947bfe3ec684662e0318743e8c36e78b8d9da80b9866ead32d810f",
+  "planning_parent_id": "n018",
+  "planning_sha256": "6b65b2b87262b9364a103a0d6ff4f85d30471109be6d6280b09b4696e199bbe3"
+}

@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 12.09286413100017,
+  "input_tokens": 2719,
+  "output_tokens": 1677,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n058",
+  "data_overview_sha256": "28e1883ca1d635b9b9d9e80786fdc61532f642a7c6e5d47b4c0420a9f2905e80",
+  "plan": "Short-lag: 2-week mean; Long-lag: median of ±14-day window around 364-day anchor.\n\nMechanism:\n- Read ./input/task.json for issue_date and target_end_date.\n- Read ./input/history.csv, keep rows with date <= issue_date, sort by date.\n- If no rows remain, prediction = 0.\n- Compute lag_days = (target_end_date - last_observed_date).days.\n- Short-lag (lag_days <= 60): prediction = mean of the last two admissions values\n  (reduces sensitivity to single-week reporting noise such as holiday undercounts\n  or data revision spikes while preserving the seasonal trend signal).\n  If only one observation is available, use that single value.\n- Long-lag (lag_days > 60): anchor = target_end_date - 364 days. Find ALL observations\n  within ±14 days of anchor. If count >= 2, prediction = median of their admissions.\n  If count == 1, prediction = that single value. If count == 0, expand to ±28 days\n  and apply the same logic.\n- Fallbacks (in order): median admissions in target month of previous year;\n  median of all admissions; 0.\n- Final clamp to >= 0, replace non-finite with 0.\n\nDeviation from parent: The short-lag branch now uses the mean of the last two\nreleased weeks instead of the raw last value (persistence). This is motivated by\nthe observation that weekly influenza admissions can exhibit large week-over-week\njumps due to reporting artifacts (e.g., 15 -> 55 in one week), and averaging\nsmooths such noise while retaining the seasonal signal.",
+  "prompt_sha256": "c6e63f8db0d61dee86d0a8e9edb2f17459b9068cd03f72f9f9a489f334f9f718",
+  "response_sha256": "d78a01ec24c790896b8567e9748b22164dce2930458ffcb90235e49dacc06cf3",
+  "code_sha256": "6d26ea923d7b3fe8e1d5c84641f919ce91ec2b13e8fa794af430510ea2bb08de",
+  "direction": {
+    "direction_id": "n028-d000",
+    "hypothesis": "Averaging the last two released weeks reduces sensitivity to single-week reporting noise (holiday undercounts, data revision spikes) while preserving the seasonal trend signal. Expected to reduce MAE on the 28 short-lag origins where the final week is an outlier relative to the prior week.",
+    "implementation_instructions": "Read ./input/task.json for issue_date and target_end_date. Read ./input/history.csv, parse dates, keep rows with date <= issue_date, sort by date. If no rows, prediction = 0. Compute lag_days = (target_end_date - last_observed_date).days. If lag_days <= 60: if len(df) >= 2, prediction = mean of the last two admissions values; else prediction = the single value. If lag_days > 60: use the parent's long-lag logic (median of ±14-day window around 364-day anchor, expand to ±28 if empty, fallback to median of all values). Clamp to >= 0, replace non-finite with 0. Write to ./working/prediction.json.",
+    "rationale": "In the short_lag fixed input, the last two values are 15 (2024-11-02) and 55 (2024-11-09), a 3.7x jump in one week. Such jumps in weekly influenza admissions can reflect reporting artifacts rather than true demand step-changes, making the raw last value a noisy predictor.",
+    "title": "Short-lag: 2-week mean",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-02",
+        "2024-11-09"
+      ],
+      "expected": "prediction equals 35.0 (mean of 15 and 55)"
+    }
+  },
+  "direction_sha256": "af262a79405f53f3010316c5c86e9befe1cd361728c4e328380874cdb381a843",
+  "planning_parent_id": "n028",
+  "planning_sha256": "ed78c340ad558f521370ee20a5ebc53ae69f330154161033b4d4f8a77624bd2d"
+}

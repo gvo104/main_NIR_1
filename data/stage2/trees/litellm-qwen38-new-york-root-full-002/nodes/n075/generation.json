@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 52.13100927100004,
+  "input_tokens": 3475,
+  "output_tokens": 7252,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n075",
+  "data_overview_sha256": "28e1883ca1d635b9b9d9e80786fdc61532f642a7c6e5d47b4c0420a9f2905e80",
+  "plan": "Season-intensity-scaled annual analogue for long-lag origins.\n\nMechanism:\n- For short lags (h <= 8): Pure Holt's linear trend method via grid search over\n  alpha and beta, minimizing one-step-ahead MAE on the last 20% of history.\n  Forecast = L + h*T.\n- For long lags (h > 8):\n  1. Find the annual analogue: closest observation to (target_end_date - 364 days)\n     within ±7 days, then ±14 days, then any distance.\n  2. Compute current_season_peak: max admissions over the last 26 rows.\n  3. Compute last_year_peak: max admissions over rows whose dates fall in\n     [d_min - 364d, d_max - 364d] where [d_min, d_max] is the date range of\n     the last 26 rows.\n  4. ratio = current_season_peak / last_year_peak (or 1.0 if last_year_peak = 0).\n  5. Forecast = analogue_value * ratio, clipped to >= 0.\n\nApplicability: The scaling captures relative season severity. When the current\nseason is notably stronger or weaker than the analogue year, the raw analogue\nunderestimates or overestimates. The peak ratio adjusts for this intensity\ndifference, improving forecasts on long-lag origins where the seasonal phase\nis well-established but the magnitude differs from the prior year.\n\nDeviation: None from the assigned direction.",
+  "prompt_sha256": "b980b3a7c9000cf94d707ce5d4e602f9e3e443707f239ad770e332d4742308a4",
+  "response_sha256": "a13685c99f9fbe5b629d4c857228a544460e8be0b0fe379c07ac608e18ff477a",
+  "code_sha256": "888a8a326ee246e9c29c26c8dab4e3c643f1f1fd19b43bdae2f1f71a84880026",
+  "direction": {
+    "direction_id": "n036-d001",
+    "hypothesis": "Scaling the annual analogue by the ratio of current-season peak to last-year peak at the same calendar window captures relative season severity that the parent's raw analogue discards. On the 7 long-lag origins this should improve forecasts when the current season is notably stronger or weaker than the analogue year.",
+    "implementation_instructions": "1. Keep short-lag logic unchanged (pure Holt grid search over alpha and beta as in parent).\n2. For long lag (h>8):\n   a. Find the annual analogue as in parent: closest observation to (target_end_date - 364 days) within +/-7, then +/-14, then any distance.\n   b. Compute current_season_peak: max of admissions over the last 26 weeks of history (last 26 rows after sorting by date).\n   c. Compute last_year_peak: identify the date range of the last 26 rows [d_min, d_max]. Find all history rows whose dates fall in [d_min - 364 days, d_max - 364 days]. Take max of their admissions. If no rows fall in this window, set last_year_peak = 0.\n   d. Compute ratio: if last_year_peak > 0, ratio = current_season_peak / last_year_peak; else ratio = 1.0 (fallback to parent behavior).\n   e. Forecast = analogue_value * ratio, clipped to >= 0.\n3. Fallback: if len(y)<4, prediction=max(y[-1],0). If no valid analogue found, use current_season_peak * 0.1 as a rough estimate.\n4. Ensure output is finite and nonnegative.",
+    "rationale": "In the long_lag case the 2023-2024 season peaked at 411 (2024-04-06), while the 2022-2023 season (history starts 2022-10-01 with values 28,38,48 in early October) was clearly less intense. The raw analogue of 123 (2023-11-18) does not account for this intensity difference. The calendar_rows also show 2023-04-29 had only 37 admissions, confirming the prior season was much weaker. Scaling by the peak ratio should produce a higher, more accurate forecast.",
+    "title": "Season-intensity-scaled annual analogue for long-lag origins",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-06",
+        "2023-11-18",
+        "2024-04-27"
+      ],
+      "expected": "The current season peak (411 on 2024-04-06) exceeds the 2022-2023 season's peak in the same calendar window (the prior season shows 2023-04-29 at only 37), so the intensity ratio is > 1 and the scaled forecast should be greater than 123 (the raw analogue at 2023-11-18)."
+    }
+  },
+  "direction_sha256": "3dc498653a142c1124e2506c95b0700efa5b3ae1f599d547d5be231520ce5704",
+  "planning_parent_id": "n036",
+  "planning_sha256": "018703cd729dc35324d75d490f84dce64801325d7b29dc8750efcee71f02caa7"
+}

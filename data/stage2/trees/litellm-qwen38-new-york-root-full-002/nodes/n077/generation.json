@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 23.399507105999874,
+  "input_tokens": 3827,
+  "output_tokens": 3255,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n077",
+  "data_overview_sha256": "28e1883ca1d635b9b9d9e80786fdc61532f642a7c6e5d47b4c0420a9f2905e80",
+  "plan": "Pure Holt (short lag) + Trimmed-mean seasonal ratio scaled annual analogue (long lag).\n\nMechanism:\n- For short lags (h <= 8): Pure Holt's method with grid search over (alpha, beta)\n  minimizing one-step-ahead MAE on the last 20% of history.\n  prediction = max(L + h*T, 0).\n- For long lags (h > 8): Scale the annual analogue by the ratio of trimmed means\n  of the top 25% values in each 26-week window.\n  a. Find the annual analogue: value closest to (target_end_date - 364 days),\n     searching ±7 days first, then ±14, then closest overall.\n  b. this_year_trimmed = mean of top max(4, ceil(0.25*n)) values in the 26-week\n     window ending at last_obs_date.\n  c. last_year_ref_date = last_obs_date - 364 days.\n     last_year_trimmed = mean of top max(4, ceil(0.25*n)) values in the 26-week\n     window ending at last_year_ref_date.\n  d. ratio = this_year_trimmed / last_year_trimmed (if last_year_trimmed > 0 and\n     both windows non-empty). Otherwise ratio = 1.0.\n  e. prediction = ratio * annual_analogue, clamped to >= 0.\n\nRationale: A single extreme week can distort the peak ratio by 20-50%, while a\ntrimmed mean over the top 25% (6-7 weeks) is more stable. This provides more\nreliable inter-annual scaling on long-lag origins, reducing occasional large\nerrors from outlier-driven ratio distortion.\n\nDeviation: None from the assigned direction.",
+  "prompt_sha256": "c1f1ab55831d2eb92898897a5af2a56ad36453270709fc022b07727d823582dc",
+  "response_sha256": "db75df59d6c35ee90412feba69f7e2f3c0047ddf928e76ce647c089e32a31375",
+  "code_sha256": "03e70dfc0db4607924cf130653821d3c66c3a380114ad550697ebf4de9eac798",
+  "direction": {
+    "direction_id": "n037-d001",
+    "hypothesis": "Replacing the peak ratio (max/max) with a ratio of trimmed means (mean of top 25% values in each 26-week window) reduces sensitivity to single-week reporting anomalies or localized spikes. A single extreme week can distort the peak ratio by 20-50%, while a trimmed mean over 6-7 weeks is more stable. Expected effect: more reliable inter-annual scaling on the 7 long-lag origins, reducing occasional large errors from outlier-driven ratio distortion.",
+    "implementation_instructions": "In the long-lag branch (h > 8), replace the peak computation. For this_year: take all values in the 26-week window ending at last_obs_date, sort descending, take the mean of the top max(4, ceil(0.25*n)) values. Do the same for last_year (26-week window ending at last_obs_date - 364 days). Compute ratio = this_year_trimmed / last_year_trimmed. If last_year_trimmed <= 0 or either window is empty, set ratio = 1.0 (use unscaled annual analogue). prediction = ratio * annual_analogue, clamped to >= 0. All other logic (analogue search, short-lag branch, output) remains identical. Required inputs: history.csv, task.json. Fallback: if either window has fewer than 4 observations, use the mean of all available values in that window instead of the trimmed mean; if a window is empty, set ratio = 1.0.",
+    "rationale": "The parent's long-lag ratio uses the single maximum value in a 26-week window. For the long_lag case, the 26-week window ending 2024-04-27 includes values like 411 (2024-04-06) and 392 (2024-03-30). If one of these were a reporting artifact, the ratio would be distorted. A trimmed mean over the top 25% (6-7 values) is more robust while still capturing seasonal intensity.",
+    "title": "Trimmed-mean seasonal ratio for long-lag scaling",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-03-23",
+        "2024-04-06",
+        "2024-04-27"
+      ],
+      "expected": "Program enters the long-lag branch (h=29), computes trimmed-mean ratio from the 26-week windows, multiplies by the annual analogue (~123 from 2023-11-18), and writes a finite nonnegative prediction."
+    }
+  },
+  "direction_sha256": "dc1aacac9d78833d19239f838ea8e51559304e90ac35920e7db9449d241ea867",
+  "planning_parent_id": "n037",
+  "planning_sha256": "b5116e3468e52c70d4c90d4adb4a9f2959dbd9bf82c1e7e6b3154a3904128398"
+}

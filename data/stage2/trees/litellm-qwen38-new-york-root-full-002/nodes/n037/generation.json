@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 36.28301164200002,
+  "input_tokens": 4079,
+  "output_tokens": 4786,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n037",
+  "data_overview_sha256": "28e1883ca1d635b9b9d9e80786fdc61532f642a7c6e5d47b4c0420a9f2905e80",
+  "plan": "Pure Holt (short lag) + Peak-ratio scaled annual analogue (long lag).\n\nMechanism:\n- For short lags (h <= 8): Pure Holt's method with grid search over (alpha, beta)\n  minimizing one-step-ahead MAE on the last 20% of history.\n  prediction = max(L + h*T, 0).\n- For long lags (h > 8): Scale the annual analogue by the ratio of this year's\n  spring peak to last year's spring peak.\n  a. Find the annual analogue: value closest to (target_end_date - 364 days),\n     searching ±7 days first, then ±14, then closest overall.\n  b. this_year_peak = max admissions in the 26 weeks ending at last_obs_date.\n  c. last_year_ref_date = last_obs_date - 364 days.\n     last_year_peak = max admissions in the 26 weeks ending at last_year_ref_date.\n  d. If both peaks exist and last_year_peak > 0:\n       prediction = (this_year_peak / last_year_peak) * annual_analogue\n     Else: prediction = annual_analogue.\n  e. Clamp: prediction = max(prediction, 0).\n\nRationale: A stronger spring season typically precedes a stronger fall season.\nScaling the annual analogue by the inter-annual peak ratio captures season\nintensity variation that the parent's unscaled multi-week window ignores.\n\nDeviation: None from the assigned direction.",
+  "prompt_sha256": "73fcf9909fb2a6d80e880ff58f86cc15dd51c25b52b61e1f02e78ab79aa64d6e",
+  "response_sha256": "5c6fce116c80d3fdf52447b589eebc3365297986e0ffd27f07b928cdfa334efe",
+  "code_sha256": "cc1b2e993e81ab0f08a0262d75b3f75378ac00e8fe85ca2227685208d037ee87",
+  "direction": {
+    "direction_id": "n017-d001",
+    "hypothesis": "For the 7 long-lag origins, scaling the annual analogue by the ratio of this year's spring peak to last year's spring peak captures inter-annual season intensity variation. A stronger spring season typically precedes a stronger fall season, so if this year's peak (411) exceeds last year's peak, the November forecast should be scaled up proportionally. This should improve long-lag accuracy without affecting the 28 short-lag origins.",
+    "implementation_instructions": "1. Read ./input/history.csv and ./input/task.json. Sort by date. Compute h = max(1, round((target_end_date - last_obs_date).days / 7.0)). 2. If len(y) < 4: prediction = max(y[-1], 0). 3. If h <= 8: Same as pure Holt grid search (alpha in [0.1,0.3,0.5,0.7,0.9], beta in [0.01,0.05,0.1,0.3,0.5], one-step-ahead MAE on last 20%). prediction = max(L + h*T, 0). 4. If h > 8: (a) analogue_date = target_end_date - 364 days. Find annual_analogue = value of closest observation to analogue_date within ±7 days (fallback ±14, then closest overall). (b) this_year_peak = max(admissions in the 26 weeks ending at last_obs_date). (c) last_year_ref_date = last_obs_date - 364 days. last_year_peak = max(admissions in the 26 weeks ending at last_year_ref_date). (d) If both peaks exist and last_year_peak > 0: peak_ratio = this_year_peak / last_year_peak; prediction = peak_ratio * annual_analogue. Else: prediction = annual_analogue. (e) Clamp: prediction = max(prediction, 0). 5. Fallback for non-finite: prediction = max(y[-1], 0). 6. Write {\"prediction\": float(prediction)} to ./working/prediction.json.",
+    "rationale": "The long_lag case shows this year's spring peak at 411 (2024-04-06) and last year's November value at 123 (2023-11-18). If last year's spring peak was lower, the ratio > 1 would appropriately scale up the November forecast. The parent's unscaled multi-week window ignores this inter-annual signal entirely.",
+    "title": "Pure Holt (short) + peak-ratio scaled annual analogue (long)",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-06",
+        "2024-04-13",
+        "2024-04-27"
+      ],
+      "expected": "Method takes long-lag branch (h=29). Annual analogue found at 2023-11-18 (value 123, within ±7 days of 2023-11-18). Peak ratio computed from spring data (this_year_peak=411 at 2024-04-06). Prediction = peak_ratio * 123, which is positive and within [50, 300]."
+    }
+  },
+  "direction_sha256": "7de21d700717afef1f98614a6e5e782f90e6980f83a189b0b87825d8882b7167",
+  "planning_parent_id": "n017",
+  "planning_sha256": "009250d856be5d0c28dd473e04b2da1362836aa1e9d3a4472fdf7fbe8cbe85f4"
+}

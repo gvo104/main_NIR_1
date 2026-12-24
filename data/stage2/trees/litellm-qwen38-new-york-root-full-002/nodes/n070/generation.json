@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 28.675494336000156,
+  "input_tokens": 4511,
+  "output_tokens": 4118,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n070",
+  "data_overview_sha256": "28e1883ca1d635b9b9d9e80786fdc61532f642a7c6e5d47b4c0420a9f2905e80",
+  "plan": "Pure Holt for short lag + unscaled seasonal window for long lag.\n\nMechanism:\n- For short lags (h <= 8):\n  Fit Holt's double exponential smoothing via grid search over\n  alphas=[0.1,0.3,0.5,0.7,0.9], betas=[0.01,0.05,0.1,0.3,0.5],\n  minimizing one-step-ahead MAE on the last 20% of history (split at\n  index max(2, int(0.8*n))). Forecast h steps: L + h*T. Clip to max(0, fc).\n  No seasonal blend.\n\n- For long lags (h > 8):\n  Compute anchor = target_end_date - 364 days. Find all observations with\n  dates in [anchor-14d, anchor+14d]. If >= 1 found: seasonal_base = mean of\n  those values. Else: seasonal_base = value at nearest date to anchor.\n  If seasonal_base <= 0 or no dates at all: prediction = max(y[-1], 0).\n  Else: prediction = max(0, seasonal_base). No ratio scaling.\n\n- Fallback for any non-finite or negative result: max(y[-1], 0).\n\nApplicability: The seasonal anchor blend and YoY ratio scaling in the parent\n(n034) added noise at 14-day horizons where recent trend dominates, and the\nratio-scaled annual analogue was less reliable than the unscaled version.\nThis direction removes both to approach the performance of n002 (pure Holt,\nMAE 286.96) and n007 (Holt + unscaled multi-week window, MAE 289.14).\n\nDeviation: None from the assigned direction.",
+  "prompt_sha256": "9b8aa4cececd326abb693baceabfa722c81783ff8f272c6cfe7fce6c9a4e2050",
+  "response_sha256": "7accded441e52aea19cb7caefae8c98b0f55de8a59186c885232cd4e9c3328b7",
+  "code_sha256": "d4863e8e0f45bb8f3266a19656c9dc880b20017420dae6429cdffe1e72d73c42",
+  "direction": {
+    "direction_id": "n034-d000",
+    "hypothesis": "Removing the 50/50 seasonal blend (short lag) and the YoY ratio scaling (long lag) will reduce MAE from 298.77 toward the 287-289 range demonstrated by n002 and n007. The seasonal anchor adds noise at 14-day horizons where recent trend dominates, and the unscaled annual analogue is a more reliable predictor of early-season levels than a ratio-scaled version.",
+    "implementation_instructions": "Read history.csv and task.json as before. Compute h = round((target_end_date - last_obs_date).days / 7), min 1. If len(y) < 4: prediction = max(y[-1], 0). If h <= 8 (short lag): Fit Holt's double exponential smoothing via grid search over alphas=[0.1,0.3,0.5,0.7,0.9], betas=[0.01,0.05,0.1,0.3,0.5], minimizing one-step-ahead MAE on the last 20% of history (split at index max(2, int(0.8*n))). Forecast h steps: L + h*T. Clip to max(0, fc). No seasonal blend. If h > 8 (long lag): Compute anchor = target_end_date - 364 days. Find all observations with dates in [anchor-14d, anchor+14d]. If >= 1 found: seasonal_base = mean of those values. Else: seasonal_base = value at nearest date to anchor. If seasonal_base <= 0 or no dates at all: prediction = max(y[-1], 0). Else: prediction = max(0, seasonal_base). No ratio scaling. Fallback for any non-finite or negative result: max(y[-1], 0). Write to ./working/prediction.json.",
+    "rationale": "n002 (pure Holt, MAE 286.96) and n007 (Holt + unscaled multi-week window, MAE 289.14) both outperform the parent n034 (MAE 298.77). The parent's short-lag blend and long-lag YoY ratio scaling each independently degraded performance relative to their simpler alternatives.",
+    "title": "Pure Holt for short lag + unscaled seasonal window for long lag",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-02",
+        "2024-11-09"
+      ],
+      "expected": "Prediction equals the pure Holt forecast with no seasonal blend. Given the recent upward trend (15 on 2024-11-02 to 55 on 2024-11-09), the Holt forecast for 2 weeks ahead should exceed 55."
+    }
+  },
+  "direction_sha256": "78ffc033ef20ed1e8114f44029aa847b824aea4d34b80a71f3b632a8f6a1ad34",
+  "planning_parent_id": "n034",
+  "planning_sha256": "60b932c8c50bb2e1765c2eddb58ad99c5657c7c0b93f65fcfa6613060236e1a0"
+}

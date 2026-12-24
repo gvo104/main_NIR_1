@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 37.46826032700005,
+  "input_tokens": 3451,
+  "output_tokens": 5124,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n016",
+  "data_overview_sha256": "28e1883ca1d635b9b9d9e80786fdc61532f642a7c6e5d47b4c0420a9f2905e80",
+  "plan": "Year-over-Year Ratio Scaling for Long Lag + Holt's Double Exponential Smoothing for Short Lag.\n\nMechanism:\n- For short lags (h <= 8): Fit Holt's level+trend model via grid search on (alpha, beta)\n  minimizing one-step-ahead MAE on the last 20% of history. Forecast h steps ahead.\n- For long lags (h > 8):\n  1. Compute the annual analogue date (target_end_date - 364 days).\n  2. Find all observations within ±14 days of that analogue date; seasonal_base = their mean\n     (fallback: single closest observation if <2 found).\n  3. Compute year-over-year ratio: for each observation in the last 30 weeks of history,\n     check if its date minus 364 days matches an observation in history (within ±3 days).\n     If so and the last-year value > 0, record ratio = current / last_year.\n     season_ratio = median of valid ratios (or 1.0 if fewer than 4 valid ratios).\n  4. prediction = seasonal_base * season_ratio, clamped to nonnegative.\n\nApplicability: The 2023-24 flu season is measurably stronger than 2022-23 in the overlap\nperiod (e.g., 163 vs 37 in late April). Scaling the annual analogue by the median\nyear-over-year ratio calibrates long-lag forecasts to the current season's intensity,\nreducing systematic under- or over-prediction on the 7 long-lag origins (161-203 day gaps).\n\nDeviation: None from the assigned direction. The parent's multi-week seasonal window is\npreserved as the base, and the YoY ratio scaling is applied on top.",
+  "prompt_sha256": "3a94747c2d70173ecd5cfce443e4144a5c9571d7d55921d1b7d4422994e5cf4d",
+  "response_sha256": "ac05e533f1b5071ddc556e43e816d90085a1a6f1a647f2217232e423a736dd8d",
+  "code_sha256": "8dbc4f26a3d08718c7485601545c6fec2e12cb1ba1d7d036530cc7214aaab931",
+  "direction": {
+    "direction_id": "n007-d000",
+    "hypothesis": "The 2023-24 flu season is measurably stronger than 2022-23 in the overlap period (e.g., 163 vs 37 in late April). Scaling the annual analogue by the median year-over-year ratio will calibrate long-lag forecasts to the current season's intensity, reducing systematic under- or over-prediction on the 7 long-lag origins (161-203 day gaps).",
+    "implementation_instructions": "1. Read history.csv and task.json. Compute h = (target_end_date - last_obs_date).days / 7.\n2. If h > 8 (long lag):\n   a. Compute analogue_date = target_end_date - 364 days.\n   b. Find all observations within ±14 days of analogue_date. Let seasonal_base = their mean (fallback: single closest observation if <2 found).\n   c. Compute year-over-year ratio:\n      - For each observation in the last 30 weeks of history, compute its date minus 364 days.\n      - If that shifted date matches an observation in history (within ±3 days), and the last-year value > 0, record ratio_i = current_value / last_year_value.\n      - season_ratio = median of all valid ratio_i values.\n      - If fewer than 4 valid ratios, set season_ratio = 1.0.\n   d. prediction = seasonal_base * season_ratio.\n   e. Clamp to max(prediction, 0.0).\n3. If h <= 8 (short lag): use parent's Holt's grid-search approach unchanged.\n4. Fallback: if seasonal_base is 0 or no observations in window, use last observed value.\n5. Write prediction to ./working/prediction.json.",
+    "rationale": "In the long_lag fixed input, the last observation 2024-04-27 has 163 admissions while the same calendar position last year (2023-04-29) had only 37. The raw annual analogue for 2024-11-16 is 123 (from 2023-11-18), but the current season is running ~4x higher in spring, suggesting the November target will also exceed last year's level.",
+    "title": "Year-over-year ratio scaling for long lag",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2023-11-18",
+        "2023-04-29",
+        "2024-04-27"
+      ],
+      "expected": "Prediction is finite and positive. Since 2024-04-27 (163) far exceeds 2023-04-29 (37), the computed year-over-year ratio exceeds 1, so the prediction should be greater than the raw annual analogue value of 123 from 2023-11-18."
+    }
+  },
+  "direction_sha256": "c09321496ba3332b8ca49de70111ab01ad334673818f13dff898f870386fa167",
+  "planning_parent_id": "n007",
+  "planning_sha256": "1965b7e171132075b970e0ec153761374ea0f448d7f2d5892c1dc9f90a76a6bd"
+}

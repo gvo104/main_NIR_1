@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 18.347441191000144,
+  "input_tokens": 2905,
+  "output_tokens": 2359,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n011",
+  "data_overview_sha256": "28e1883ca1d635b9b9d9e80786fdc61532f642a7c6e5d47b4c0420a9f2905e80",
+  "plan": "Window mean around annual analogue for long-lag weekly NY influenza admissions.\n\nMechanism:\n- Compute lag_days = (target_end_date - last_observed_date).days.\n- If lag_days <= 60: the most recent observation is fresh, so use persistence\n  (last observed admissions value).\n- If lag_days > 60: the last observation is stale, so use the annual analogue\n  (target_end_date - 364 days) with a windowed mean:\n    1. Mean of all observations with dates in [analogue_date - 14d, analogue_date + 14d]\n    2. If none, closest single observation within ±28 days of analogue_date\n    3. If none, median of observations in the same calendar month of the previous year\n    4. If none, median of observations in the same calendar month (any year)\n    5. If none, median of all available observations\n\nDeviation from parent: The parent selected the single closest observation to the\nanalogue date. This implementation averages ALL observations within ±14 days of\nthe analogue date, reducing variance in the seasonal reference when multiple\nweeks of data are available near the reference date.\n\nRationale: For the 7 long-lag origins (161-203 days), the seasonal analogue\nprovides a better baseline than a stale persistence value. Averaging a window\nof nearby observations is more robust to single-week anomalies than picking\none point.",
+  "prompt_sha256": "5a964080bd0ba71674baef7721e67915875dd67e02d1fea793bf4394a30bdfa7",
+  "response_sha256": "c608ac0b221f8994208692bff9dfbabfa6acf5623cfb5c395b8edfa5abc2dac4",
+  "code_sha256": "358ed7ee1540667432bce2c1a4e7518ff624194cc91cf5eabab91c997422c7d2",
+  "direction": {
+    "direction_id": "n004-d001",
+    "hypothesis": "Averaging all observations within ±14 days of the annual-analogue date (target_end_date − 364d) reduces variance in the seasonal reference compared to selecting a single closest point. Expected to improve the 7 long-lag origins by providing a more robust seasonal baseline when multiple weeks of data are available near the reference date.",
+    "implementation_instructions": "Read ./input/task.json for target_end_date and ./input/history.csv. Sort by date. Compute lag_days. If lag_days <= 60: forecast = last observed value (persistence, same as parent). If lag_days > 60: compute analogue_date = target_end_date − 364 days. Select all rows with dates in [analogue_date − 14 days, analogue_date + 14 days]. If any exist, forecast = mean of their admissions. If none, fall back to: (1) closest within ±28 days of analogue_date, (2) median of same calendar month in prev year, (3) median of same calendar month any year, (4) median of all observations. Ensure forecast is finite and nonnegative. Write to ./working/prediction.json. Fallback for empty history: forecast = 0.0.",
+    "rationale": "The parent's long-lag branch picks the single closest observation to (target_end_date − 364d). In the long_lag fixed input, the analogue date is 2023-11-18 with admissions 123. If neighboring weeks (e.g., 2023-11-11 or 2023-11-25) also exist in history, averaging them reduces the impact of any single-week anomaly in the seasonal reference.",
+    "title": "Window mean around annual analogue for long-lag",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2023-11-18",
+        "2024-04-27"
+      ],
+      "expected": "The long-lag branch is taken (lag = 203 > 60). The analogue date is 2023-11-18. Forecast equals the mean of all admissions with dates in [2023-11-04, 2023-12-02]; if 2023-11-18 (123) is the only row in that window, forecast = 123.0."
+    }
+  },
+  "direction_sha256": "5eb330860e0c9a42612fc75c6b7ba4e358e46d225a43e32d9c8dc3ff1b31e029",
+  "planning_parent_id": "n004",
+  "planning_sha256": "ec78c87652ddd230aacb1f6742b305ff6b01ba3c4b19e72af0681a460c4e1061"
+}

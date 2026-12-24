@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 27.1325975259997,
+  "input_tokens": 3033,
+  "output_tokens": 3787,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n079",
+  "data_overview_sha256": "28e1883ca1d635b9b9d9e80786fdc61532f642a7c6e5d47b4c0420a9f2905e80",
+  "plan": "Bounded cross-season ratio long-lag forecast for weekly NY influenza admissions.\n\nMechanism:\n- Parse task.json and history.csv, sort by date, keep rows with date <= issue_date.\n- Compute h = max(1, round((target_end_date - last_date).days / 7)).\n- Define nearest(date) as the value of the closest history row within 28 days, else None.\n- If h <= 4 (short-lag):\n  - Scan rows from the end backwards; for the first row where nearest(row.date - 364d)\n    is not None and > 0, set ratio = row_value / prior_value.\n  - target_prior = nearest(target_end_date - 364d).\n  - If both ratio and target_prior exist: forecast = ratio * target_prior.\n  - Otherwise: forecast = last_value.\n- If h > 4 (long-lag):\n  - target_prior = nearest(target_end_date - 364d)\n  - last_prior = nearest(last_date - 364d)\n  - If target_prior, last_prior, and last_prior > 0 all exist:\n    ratio = min(max(last_value / last_prior, 0.5), 2.0)\n    forecast = target_prior * ratio\n  - Else if target_prior exists: forecast = target_prior\n  - Else: forecast = median(admissions), or 0.0 if empty.\n- Clip to 0.0 and write prediction.json.\n\nRationale: For long-lag origins (h > 4), the last released observation may be from a\ndifferent season (e.g., spring when target is fall). The prior-year target value alone\ndoesn't capture year-to-year intensity shifts. By scaling the prior-year target with a\nbounded ratio (last_obs / last_obs_prior_year, clipped to [0.5, 2.0]), we capture a\nreal level shift while limiting extrapolation when the same-season signal is unreliable.\n\nDeviation from plan: None.",
+  "prompt_sha256": "8e7ff942adf4cbc2286b021a4bf779c75f1eed8dce622c70c4ef915dc0c2a93b",
+  "response_sha256": "f3aaeaee188e16636eab93729e4e94817666728c0f0958d2ab26e2e5c26cc621",
+  "code_sha256": "3599bb9dc35892a303bd10a0c0fbac6d9f0e5bc98e412453a00805a79b320e9e",
+  "direction": {
+    "direction_id": "n038-d001",
+    "hypothesis": "For h>4, the parent discards the current-season level in the last released observation; scaling the prior-year target by a bounded last-observation-to-52-week-prior ratio can capture a real year-to-year intensity shift, with the cap limiting extrapolation when that same-season signal is unreliable.",
+    "implementation_instructions": "Read ./input/task.json and ./input/history.csv, parse dates, sort by date, and keep rows with date <= issue_date. If empty, write 0.0. last_date/last_value are the final row. h = max(1, round((target_end_date - last_date).days / 7)). Define nearest(date) as the value of the closest history row within 28 days, else None. If h <= 4: scan rows from the end backwards; for the first row with nearest(row.date - 364 days) not None and > 0, set ratio = row_value / prior_value. Let target_prior = nearest(target_end_date - 364 days). If both ratio and target_prior exist, forecast = ratio * target_prior; otherwise forecast = last_value. If h > 4: target_prior = nearest(target_end_date - 364 days) and last_prior = nearest(last_date - 364 days). If target_prior, last_prior, and last_prior > 0 all exist, set ratio = min(max(last_value / last_prior, 0.5), 2.0) and forecast = target_prior * ratio. Else if target_prior exists, forecast = target_prior. Else forecast = median(admissions), or 0.0 if empty. Clip to 0.0 and write prediction.json deterministically.",
+    "rationale": "long_lag shows a visible current-versus-prior spring level shift: 2024-04-27=163 versus supplied calendar row 2023-04-29=37, while the selected parent's long-lag branch only uses the prior-year target.",
+    "title": "Bounded cross-season ratio long-lag",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2023-04-29",
+        "2023-11-18"
+      ],
+      "expected": "h=29; ratio from 2024-04-27/2023-04-29 is 163/37, clipped to 2.0; target analogue is 2023-11-18=123, so prediction is 246.0."
+    }
+  },
+  "direction_sha256": "513c02c211ba8e2e543d78e0883a1a2c7a6c1097ed50ddc0d62327f917f659fd",
+  "planning_parent_id": "n038",
+  "planning_sha256": "d9dd55766ee5ca0d3a6803e3389d1093a239288bd3f15981f13170d905327207"
+}

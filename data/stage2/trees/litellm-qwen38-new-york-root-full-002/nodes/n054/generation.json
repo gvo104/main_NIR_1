@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 16.796728192000046,
+  "input_tokens": 3080,
+  "output_tokens": 2412,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n054",
+  "data_overview_sha256": "28e1883ca1d635b9b9d9e80786fdc61532f642a7c6e5d47b4c0420a9f2905e80",
+  "plan": "Multiplicative seasonal ratio for short-lag; unscaled 364-day analogue for long-lag.\n\nMechanism:\n- Short-lag (lag_days <= 60):\n  a. Find observation closest to (last_date - 364 days) within 28 days. Call it seasonal_last (value sl_val).\n  b. Find observation closest to (target_end_date - 364 days) within 28 days. Call it seasonal_target (value st_val).\n  c. If sl_val exists and sl_val > 0 and st_val exists:\n       ratio = last_val / sl_val\n       prediction = st_val * ratio\n  d. Else (fallback): use parent's 3-week damped trend:\n       Find obs closest to (last_date - 21 days), slope = (last_val - val_3_ago) / 3.0,\n       prediction = last_val + 0.5 * max(0, slope).\n       If < 4 rows, use last_val + 0.5 * max(0, last_val - prev_val). If 1 row, use last_val.\n- Long-lag (lag_days > 60): Find the closest observation to target_end_date - 364 days\n  within 28 days. Fallbacks: median in target month of prev year, median of all, then 0.\n\nRationale: The ratio of last week's admissions to its 364-day seasonal analogue captures\nthis year's relative intensity; applying that ratio to the target's seasonal analogue\npreserves seasonal shape (onset, peak, decline) better than linear trend extrapolation.\n\nControl check (short_lag case):\n- last_date=2024-11-09, last_val=55, lag_days=14 <= 60\n- seasonal_last anchor = 2024-11-09 - 364d = 2023-11-10; closest obs = 2023-11-11 (value 88)\n- seasonal_target anchor = 2024-11-23 - 364d = 2023-11-24; closest obs = 2023-11-25 (value 178)\n- ratio = 55/88 = 0.625, prediction = 178 * 0.625 = 111.25",
+  "prompt_sha256": "dc58beff7251d572f1225f0dab08b7250c452ae26727c11f0305265cf8b7cc5d",
+  "response_sha256": "af0cbe8808000c34bbad22718ed53c8c2014179f4104f1cf71772ea2c8ed1314",
+  "code_sha256": "cc82d6f443aa525b8406c498ee987324e491b2862a521274d9051802d5fb9a27",
+  "direction": {
+    "direction_id": "n026-d000",
+    "hypothesis": "The ratio of last week's admissions to its 364-day seasonal analogue captures this year's relative intensity; applying that ratio to the target's seasonal analogue preserves seasonal shape. Expected to outperform the additive 3-week trend when the season is in a phase where shape (onset, peak, decline) matters more than the immediate slope.",
+    "implementation_instructions": "1. Read task.json (target_end_date) and history.csv (date, admissions). Sort by date.\n2. Compute last_date, last_val, lag_days = (target_end_date - last_date).days.\n3. If lag_days <= 60 (short-lag):\n   a. Find obs closest to (last_date - 364 days) within 28 days. Call it seasonal_last (value sl_val).\n   b. Find obs closest to (target_end_date - 364 days) within 28 days. Call it seasonal_target (value st_val).\n   c. If sl_val exists and sl_val > 0 and st_val exists:\n      ratio = last_val / sl_val\n      prediction = st_val * ratio\n   d. Else (fallback): use parent's 3-week damped trend (find obs closest to last_date-21d, slope=(last_val-val_3_ago)/3, pred=last_val+0.5*max(0,slope)). If <4 rows, use last_val.\n4. If lag_days > 60 (long-lag): use parent's 364-day analogue (closest obs to target-364d within 28d; fallback: median of all, then 0).\n5. Clamp to [0, inf), ensure finite.",
+    "rationale": "The parent's short-lag formula (last + 0.5*max(0,slope)) extrapolates a linear trend, which can overshoot during seasonal peaks or undershoot during transitions. In the check case, the trend gives 63.3 while the seasonal analogue for the target is 178, suggesting the trend is not capturing the full seasonal magnitude.",
+    "title": "Multiplicative seasonal ratio for short-lag",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2023-11-11",
+        "2023-11-25"
+      ],
+      "expected": "seasonal_last=88 (2023-11-11), seasonal_target=178 (2023-11-25), ratio=55/88=0.625, prediction=178*0.625=111.25"
+    }
+  },
+  "direction_sha256": "81acffe11d3136d578ab85c43be263b7a92cb9a8b14114ae4ecab0e06515897c",
+  "planning_parent_id": "n026",
+  "planning_sha256": "dbf2400fdf878cf5464b2b2d0293ea79163fd55bf012fe531e1f7a05d302d9c2"
+}

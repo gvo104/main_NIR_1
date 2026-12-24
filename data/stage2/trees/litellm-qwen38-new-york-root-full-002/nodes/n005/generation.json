@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 71.4089393669999,
+  "input_tokens": 2826,
+  "output_tokens": 8963,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n005",
+  "data_overview_sha256": "28e1883ca1d635b9b9d9e80786fdc61532f642a7c6e5d47b4c0420a9f2905e80",
+  "plan": "Peak-scaled seasonal with EWMA for short-lag origins.\n\nMechanism:\n- Short-lag (lag_days <= 60): Exponential weighted moving average of the last 8 observations\n  with a half-life of 4 weeks (decay = 0.5^(1/4) per week). This captures recent trend\n  while reducing sensitivity to single-week noise.\n- Long-lag (lag_days > 60): Annual analogue (closest observation to target_end_date - 364d)\n  scaled by the ratio of the most recent season peak to the prior season peak.\n  This accounts for inter-annual severity variation in flu seasons.\n\nSeason detection: A 'season' is a contiguous period where admissions > 50, bounded by\ngaps of 4+ consecutive weeks with admissions <= 50. The current (possibly incomplete)\nseason is included so that its peak-so-far can be compared to the prior season's peak.\n\nFallbacks:\n- If only one season is identifiable (cannot compute ratio), use unadjusted annual analogue.\n- If no annual analogue within ±28 days, use median of same month previous year,\n  then median of all observations.\n- Final clamp to max(0, value).\n\nDeviation from direction: The direction says \"most recent complete season peak.\" We interpret\nthis as the most recent season (including the current incomplete one) since even an incomplete\nseason has a well-defined peak-so-far that is meaningful for severity comparison. This is\nnecessary to produce the expected behavior on the control input where the 2023-2024 season\nis still ongoing at the end of history.",
+  "prompt_sha256": "a32fa36dad9cc0fe52105f19afbdb690f76904e68bc07f7a5dcc371a6dc2e714",
+  "response_sha256": "0bd97638b92528ca923ddaa06cbd48b1e6a31795a631ef07b834a6eccb32a88c",
+  "code_sha256": "58a6ec408bb72db8ef98a44c1c79646e902e574ba81d305d77afda71481d3fbb",
+  "direction": {
+    "direction_id": "n001-d001",
+    "hypothesis": "For short-lag origins, an exponential weighted average (half-life 4 weeks) of the last 8 weeks captures recent trend better than a single persistence value, reducing noise sensitivity. For long-lag origins, scaling the annual analogue by the ratio of current-season peak to previous-season peak accounts for inter-annual severity variation, improving forecasts when one season is stronger or weaker than the prior year.",
+    "implementation_instructions": "1. Read task.json for target_end_date; read history.csv sorted by date.\n2. Compute lag_days = (target_end_date - last_observed_date).days.\n3. SHORT-LAG (lag_days <= 60): Compute EWMA of the last 8 observations with decay factor alpha=0.5^(1/4)≈0.84 per week (half-life 4 weeks). forecast = sum(weight_i * value_i) where weights decrease geometrically for older observations. If fewer than 8 observations, use all available with same weighting.\n4. LONG-LAG (lag_days > 60): \n   a. Find annual analogue: closest observation to (target_end_date - 364d) within ±28 days.\n   b. Identify season boundaries: a 'season' spans from the first week where admissions > 50 after a gap of 4+ weeks below 50, to the last week before such a gap. Find the most recent complete season peak (max admissions) and the prior season peak.\n   c. Compute peak_ratio = recent_season_peak / prior_season_peak. Clip ratio to [0.5, 3.0] to avoid extreme scaling.\n   d. forecast = annual_analogue_value * peak_ratio.\n5. Fallback for long-lag: if only one season is identifiable (cannot compute ratio), use unadjusted annual analogue. If no annual analogue found within ±28 days, use median of same month previous year, then median of all observations.\n6. Clamp to max(0, value). Write to ./working/prediction.json.\nDeterminism: all operations use fixed parameters; no randomness.",
+    "rationale": "The long_lag case shows a spring 2024 peak of 411 (2024-04-06) versus a calendar reference of 37 (2023-04-29), suggesting this year's season is substantially stronger than last year's. The unadjusted annual analogue (123 at 2023-11-18) likely underestimates November 2024 activity if the season severity ratio carries through.",
+    "title": "Peak-scaled seasonal with EWMA for short-lag",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2024-04-06",
+        "2023-11-18"
+      ],
+      "expected": "prediction is a finite nonnegative number that differs from 163 (the stale last observed value). The peak-scaled annual analogue should produce a value greater than 123 (the raw 2023-11-18 analogue) because the 2024 spring peak (411) exceeds the 2023 spring level (37 at 2023-04-29), yielding a peak_ratio > 1."
+    }
+  },
+  "direction_sha256": "ea90a0382d675dbe0642d45e1048e2d48cc9425bd3a7c74c5c510413804db1c7",
+  "planning_parent_id": "n001",
+  "planning_sha256": "1670cd1f3d2aad048c9971dc0e4c8691ac004a3d7f2b85b038cd12d76d45e806"
+}

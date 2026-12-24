@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 9.906867388999672,
+  "input_tokens": 2528,
+  "output_tokens": 1342,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n092",
+  "data_overview_sha256": "28e1883ca1d635b9b9d9e80786fdc61532f642a7c6e5d47b4c0420a9f2905e80",
+  "plan": "Two-week average for short-lag branch, recency-weighted seasonal average for long-lag branch.\n\nMechanism:\n1. Read task.json and history.csv.\n2. Compute gap_days = (target_end_date - last_date).days.\n3. If gap_days <= 21 (short-lag branch):\n   - If history has >= 2 rows: forecast = mean of the last two observed admissions values.\n   - If history has exactly 1 row: forecast = that single value (persistence fallback).\n4. If gap_days > 21 (long-lag branch):\n   a. For k = 1, 2, 3: compute candidate_date = target_end_date - 364*k days.\n      Find all history rows within +/-3 days of candidate_date.\n      Collect (value, weight) pairs where weight = 1.0 / (1 + 0.3*(k-1)).\n   b. If at least one value collected: forecast = weighted average.\n   c. If no values found: forecast = median of all admissions in history.\n5. Clip to max(0, forecast).\n6. Write prediction.json. Fallback: empty history gives 0.\n\nRationale: In the short-lag branch, the last single week may be an outlier\nrelative to the true next-week level. Averaging the last two weeks reduces\nsensitivity to single-week reporting noise while retaining responsiveness\nto seasonal onset. The long-lag branch is unchanged from the parent.\n\nControl check:\n  target_end_date = 2024-11-23, last_date = 2024-11-09, gap_days = 14 <= 21.\n  Last two values: 15, 55. Forecast = (15 + 55) / 2 = 35.0. Matches expected.\n\nDeterministic, no learned parameters, < 1 second runtime.",
+  "prompt_sha256": "4f317fccd3c9b3f66cc99a889c285be707077eb23242fdfc8732258a9ee65ce2",
+  "response_sha256": "4e45ceea085d33895454db6bf89e36c196132c3be2195850b96089fe3aee7735",
+  "code_sha256": "d74fec2bae98a79fbb57e12494e57344ca42e7691b987775ca96073494a550ae",
+  "direction": {
+    "direction_id": "n045-d000",
+    "hypothesis": "Replacing single-week persistence with the mean of the last two observed values reduces sensitivity to single-week reporting noise while retaining responsiveness to seasonal onset. Expected to reduce MAE on the 28 short-lag origins where the final week may be an outlier relative to the true next-week level.",
+    "implementation_instructions": "In the gap_days <= 21 branch, replace forecast = history['admissions'].iloc[-1] with forecast = float(history['admissions'].iloc[-2:].mean()). Fallback: if history has only one row, use that single value (same as persistence). All other logic (long-lag branch, clipping, output) remains unchanged. Required inputs: history.csv (last two rows), task.json (for gap computation).",
+    "rationale": "In the short_lag fixed input, the last six values are 7, 0, 5, 7, 15, 55. The final value (55) is a sharp jump from 15, suggesting potential single-week noise or a rapid ramp. A two-week mean (35) provides a more stable estimate that is less vulnerable to one anomalous week while still reflecting the upward trend.",
+    "title": "Two-week average for short-lag branch",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-02",
+        "2024-11-09"
+      ],
+      "expected": "Forecast equals (15 + 55) / 2 = 35.0, the mean of the last two observed admissions values, rather than the persistence value 55."
+    }
+  },
+  "direction_sha256": "7329f726d0aade411da3141e46d2c010212522d53f84c215390260e4c1a811ac",
+  "planning_parent_id": "n045",
+  "planning_sha256": "e894dd199f6e7cb771f1817d131c1d95f1ad326c5fa3f96289cfc998850bb4a5"
+}

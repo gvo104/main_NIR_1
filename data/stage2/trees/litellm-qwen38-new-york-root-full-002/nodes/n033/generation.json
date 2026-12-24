@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 48.76706983999975,
+  "input_tokens": 3487,
+  "output_tokens": 6661,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n033",
+  "data_overview_sha256": "28e1883ca1d635b9b9d9e80786fdc61532f642a7c6e5d47b4c0420a9f2905e80",
+  "plan": "Level-Scaled Annual Analogue for weekly NY influenza hospital admissions.\n\nMechanism: For long lags (h > 8), uses the annual analogue (closest observation to\ntarget_end_date - 364 days) scaled by the ratio of the current season peak to last\nyear's same-period peak (capped at 3x). This adjusts for level shifts between seasons,\nreducing systematic under-prediction when the current flu season is significantly\nstronger than last year.\n\nFor short lags (h <= 8), retains the parent's additive seasonal delta logic:\ncompute the seasonal change observed last year between the same relative positions\n(LY_target - LY_current) and add it to the current observation.\n\nFallbacks:\n- Long lag: If no annual analogue found within 365 days, falls back to current_obs.\n- Short lag: If either last-year observation is not found within 21 days, falls back\n  to Holt's Double Exponential Smoothing with grid search on (alpha, beta).\n\nApplicability: Best when the current flu season has a significantly different level\nthan last year and the annual analogue exists in the history. The ratio cap at 3.0\nprevents over-extrapolation when the level shift is extreme.\n\nDeviation: None from the assigned direction.",
+  "prompt_sha256": "2192a2b3e0ab53a2b99d0b2fa50b641e06d083eec56d96442d6b44fbc858d546",
+  "response_sha256": "f092e1b9c61a2e6e0ef0c45adfda68594fc2752f01093439d234acf42aad4b95",
+  "code_sha256": "b9657bf004d6fa6cba96b0a325cfb83dfe7bb7433cde0b083f6e5f69fc8d61e6",
+  "direction": {
+    "direction_id": "n015-d001",
+    "hypothesis": "For long lags, scaling the annual analogue by the ratio of current season peak to last year's same-period peak (capped at 3x) should reduce MAE when the current flu season is significantly stronger than last year. The parent's raw annual analogue ignores the level shift entirely, leading to systematic under-prediction in strong seasons.",
+    "implementation_instructions": "For h > 8: (1) Find annual_analogue = closest observation to (target_end_date - 364 days) within 365 days, as in the parent. (2) Compute current_peak = max admissions in the most recent 26 weeks of history. (3) Find ly_peak_date = argmax date of current_peak minus 364 days; compute ly_peak = max admissions in the 26-week window centered on ly_peak_date. (4) If ly_peak < 1, set ratio = 1.0 (zero-division fallback). Otherwise ratio = current_peak / ly_peak, capped at 3.0. (5) prediction = annual_analogue * ratio. (6) If no annual analogue found, fall back to current_obs. Clip to max(prediction, 0.0). For h <= 8: retain the parent's additive seasonal delta logic unchanged.",
+    "rationale": "In the long_lag case, the current season peaked at 411 (2024-04-06) while last year's same-period observation (2023-04-29) was only 37, an 11x level shift. The parent predicts 123 (raw annual analogue from 2023-11-18) without adjusting for this, likely under-predicting for a much stronger season.",
+    "title": "Level-Scaled Annual Analogue",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-06",
+        "2023-11-18",
+        "2023-04-29"
+      ],
+      "expected": "Prediction > 123 (the raw annual analogue from 2023-11-18) because current season peak (411 on 2024-04-06) far exceeds last year's same-period value (37 on 2023-04-29), giving a ratio well above 1 that scales the analogue upward."
+    }
+  },
+  "direction_sha256": "fed8c85c1b7ee07a1fb3fe98c281a09d8e61bb3315b81db0622dd730bf36fdd4",
+  "planning_parent_id": "n015",
+  "planning_sha256": "b1f9d414d89bf2a6a07d6e0d98103256bfa8715fbf1b1531cce885e1d586f6dc"
+}

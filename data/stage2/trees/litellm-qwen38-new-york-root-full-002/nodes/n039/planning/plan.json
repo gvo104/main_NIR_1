@@ -1,0 +1,84 @@
+{
+  "parent_id": "n039",
+  "context_sha256": "316c43e8bfa78981bd94204c0bc3c77d83a1c57e4e1d11dad4c74ef0f0d56948",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n039-d000",
+      "hypothesis": "The single-point ratio (last_obs/base_val) is high-variance when the last observation deviates from the recent trend. A 4-week mean ratio reduces this variance, lowering MAE on origins where the last week is atypical relative to the preceding weeks.",
+      "implementation_instructions": "For short-lag (h≤4):\n1. Compute the 4-week window ending at last_obs_date: window_vals = admissions[-4:]. If len(history)<4, use all available.\n2. Compute the same 4 dates shifted back 364 days: window_base_dates = [d - 364d for d in window_dates].\n3. For each window_base_date, find the closest observation within 28 days (same find_closest_obs logic). If any is missing, fall back to the parent's single-point ratio.\n4. window_ratio = mean(window_vals) / mean(window_base_vals). If mean(window_base_vals) <= 0, fall back to single-point ratio.\n5. ratio_forecast = window_ratio * target_analogue_val (target_analogue_val found as in parent: closest obs to target_end_date - 364d within 28 days).\n6. Keep the OLS trend component (Part B) and the 50/50 blend (Part C) unchanged from parent.\nFor long-lag (h>4): unchanged from parent.\nFallback: if window base values are unavailable or zero, use parent's single-point ratio. Clip to max(0, forecast).",
+      "rationale": "In the short_lag case, the last observation (55 on 2024-11-09) is 3.7× the mean of the three preceding weeks (5, 7, 15 → mean 9). The single-point ratio 55/88=0.625 over-weights this spike; a 4-week window mean (20.5) would give a more stable intensity estimate.",
+      "title": "Windowed ratio for short-lag",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09",
+          "2023-11-11",
+          "2023-11-25"
+        ],
+        "expected": "The 4-week window mean (2024-10-19:5, 2024-10-26:7, 2024-11-02:15, 2024-11-09:55) is 20.5, which is less than the single-point value 55. Therefore the windowed ratio forecast component is less than the parent's single-point ratio forecast of 55/88*178=111.25, and the final blended forecast is correspondingly lower than the parent's output on this case."
+      }
+    },
+    {
+      "direction_id": "n039-d001",
+      "hypothesis": "A single-point annual analogue is sensitive to the exact week chosen. A Gaussian-weighted average over ±4 weeks around the target analogue date smooths week-to-week noise and better represents the seasonal level, reducing MAE on the 7 long-lag origins.",
+      "implementation_instructions": "For long-lag (h>4):\n1. target_analogue_date = target_end_date - 364 days.\n2. Find all observations in history within ±28 days of target_analogue_date.\n3. If none found: fall back to median of all admissions (same as parent).\n4. Compute Gaussian weights: w_i = exp(-0.5 * ((date_i - target_analogue_date).days / 14.0)^2) for each observation i in the window.\n5. forecast = sum(w_i * val_i) / sum(w_i). If sum(w_i) == 0 (should not happen), fall back to median.\n6. Clip to max(0, forecast).\nFor short-lag (h≤4): unchanged from parent (ratio + trend blend).\nRequired inputs: history.csv dates and admissions, task.json target_end_date.\nFallback: if fewer than 1 observation in window, use median of all admissions.",
+      "rationale": "The long_lag case targets 2024-11-16 (analogue 2023-11-18, value 123). With only 83 history rows, the single observation at the analogue date carries all the weight. Nearby weeks (e.g., 2023-11-11, 2023-11-25) likely have different values, and a weighted average would be more robust to which single week the target aligns with.",
+      "title": "Gaussian-weighted seasonal analogue for long-lag",
+      "check": {
+        "case_id": "long_lag",
+        "observation_dates": [
+          "2023-11-18",
+          "2024-04-27"
+        ],
+        "expected": "The target analogue date is 2024-11-16 minus 364 days = 2023-11-19. The observation 2023-11-18 (value 123) is within 1 day and receives near-maximum Gaussian weight. The forecast is a weighted average of observations near 2023-11-18 and must lie between the min and max of those observations. It should be a finite nonnegative number close to 123 (the parent's single-point analogue value)."
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "316c43e8bfa78981bd94204c0bc3c77d83a1c57e4e1d11dad4c74ef0f0d56948",
+      "response_sha256": "83a5eb9bfefa8bf54a361c62cc97136fc459f05ef7a5345065e26cc20f99def5",
+      "result_sha256": "003b6cd6d25eea7032f1ba56802d4ccf35d25e2f0ee0427b2f08c063a797a79a"
+    },
+    {
+      "directory": "attempts/0002",
+      "role": "primary",
+      "trigger": "primary_retry",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "diagnostic": {
+        "reason": "response_format"
+      },
+      "prompt_sha256": "316c43e8bfa78981bd94204c0bc3c77d83a1c57e4e1d11dad4c74ef0f0d56948",
+      "response_sha256": "703371003ce2d2ce3e6fe92dbad95257196df08872173bb18dfd815df18fbf31",
+      "result_sha256": "44b193e41d3862707d827404dc1ed1f3ca1cab20b4989bfe61854d7a74f0ad39"
+    }
+  ]
+}

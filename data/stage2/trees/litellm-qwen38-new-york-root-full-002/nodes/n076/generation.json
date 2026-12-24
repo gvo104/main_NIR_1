@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 26.603589358000136,
+  "input_tokens": 3736,
+  "output_tokens": 3753,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n076",
+  "data_overview_sha256": "28e1883ca1d635b9b9d9e80786fdc61532f642a7c6e5d47b4c0420a9f2905e80",
+  "plan": "Pure Holt (short lag) + Peak-ratio scaled annual analogue (long lag).\n\nMechanism:\n- For short lags (h <= 8): Pure Holt's method with grid search over (alpha, beta)\n  minimizing TWO-step-ahead MAE on the last 20% of history.\n  For each (alpha, beta): fit Holt's on train, then for each val[t], update state\n  with val[t], compute fc_2 = L1 + 2*T1, compare to val[t+1].\n  prediction = max(L + h*T, 0).\n  Fallback to 1-step-ahead MAE if validation window < 3 points.\n  Fallback to alpha=0.3, beta=0.1 if no valid pair produces finite 2-step MAE.\n- For long lags (h > 8): Scale the annual analogue by the ratio of this year's\n  spring peak to last year's spring peak.\n  a. Find the annual analogue: value closest to (target_end_date - 364 days),\n     searching ±7 days first, then ±14, then closest overall.\n  b. this_year_peak = max admissions in the 26 weeks ending at last_obs_date.\n  c. last_year_ref_date = last_obs_date - 364 days.\n     last_year_peak = max admissions in the 26 weeks ending at last_year_ref_date.\n  d. If both peaks exist and last_year_peak > 0:\n       prediction = (this_year_peak / last_year_peak) * annual_analogue\n     Else: prediction = annual_analogue.\n  e. Clamp: prediction = max(prediction, 0).\n\nRationale: The actual forecast horizon for 28 of 35 origins is h=2 weeks.\nMulti-step Holt forecasts accumulate trend error, so parameters minimizing\n1-step MAE may overestimate the trend, inflating 2-step forecasts. By selecting\n(alpha, beta) that minimize 2-step-ahead MAE on the validation window, we\ndirectly optimize for the actual deployment horizon.\n\nDeviation: None from the assigned direction. The only change from the parent\nis the parameter selection criterion in the short-lag branch.",
+  "prompt_sha256": "d10ad232b7eafb7b71f4bfe814c83c7bfc0cb426ca236698292a9841c945ed5d",
+  "response_sha256": "4a9fc127c76f56e789d5160098caa743a2fc186b08af436365e34a8dd946ac94",
+  "code_sha256": "4df7f343ada342431020384bc5f5492598d153000cd4b9bae36343627642f378",
+  "direction": {
+    "direction_id": "n037-d000",
+    "hypothesis": "Validating Holt's (alpha, beta) on 2-step-ahead forecasts rather than 1-step-ahead directly optimizes the criterion for the actual h=2 horizon used by 28 of 35 origins. Multi-step Holt forecasts accumulate trend error, so parameters minimizing 1-step MAE may overestimate the trend, inflating 2-step forecasts. Expected effect: modest MAE reduction on short-lag origins where the trend is steep but decelerating.",
+    "implementation_instructions": "Modify only the parameter selection loop in the short-lag branch. For each (alpha, beta) pair, generate 2-step-ahead forecasts on the validation window (last 20% of history): fit Holt's on train, produce fc_1 = L+T, update to L1,T1, then fc_2 = L1+2*T1, compare to val[t+1]. Collect MAE of these 2-step forecasts. Select the (alpha, beta) minimizing this 2-step MAE. If the validation window has fewer than 3 points, fall back to 1-step-ahead MAE. All other logic (Holt's fitting, long-lag branch, clamping, output) remains identical to the parent. Required inputs: history.csv, task.json. Fallback: if no valid (alpha,beta) pair produces finite 2-step MAE, use alpha=0.3, beta=0.1.",
+    "rationale": "The parent minimizes one-step-ahead MAE on the last 20% of history to select (alpha, beta), but the actual forecast horizon is h=2 weeks for all 28 short-lag origins. The one-step criterion does not account for trend accumulation over two steps, which can select overly responsive parameters (high beta) that over-extrapolate.",
+    "title": "Two-step-ahead validation for Holt's parameter selection",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-10-26",
+        "2024-11-02",
+        "2024-11-09"
+      ],
+      "expected": "Program enters the short-lag branch (h=2), runs 2-step-ahead validation over the grid, selects an (alpha,beta) pair, and writes a finite nonnegative prediction to prediction.json."
+    }
+  },
+  "direction_sha256": "93c5a2830c758e39d23f48dfd518befc867d871202c178e2f080c9a077579006",
+  "planning_parent_id": "n037",
+  "planning_sha256": "b5116e3468e52c70d4c90d4adb4a9f2959dbd9bf82c1e7e6b3154a3904128398"
+}

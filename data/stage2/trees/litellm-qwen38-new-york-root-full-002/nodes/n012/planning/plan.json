@@ -1,0 +1,60 @@
+{
+  "parent_id": "n012",
+  "context_sha256": "c94d5d2828fd107fbeb6f35c57f793fc4f834e3a9bdefb7e9551154b858110f0",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n012-d000",
+      "hypothesis": "Using a 3-week trend slope instead of a 1-week difference reduces sensitivity to single-week reporting spikes. Expected to reduce MAE on the 28 short-lag origins where a single anomalous week can inflate the 1-week difference and cause overshoot.",
+      "implementation_instructions": "Replace the 1-week difference with a 3-week slope. Specifically: identify val_3_ago as the observation whose date is closest to (last_date - 21 days). Compute slope = (last_val - val_3_ago) / 3.0. Prediction = last_val + 0.5 * max(0.0, slope). Fallbacks: if fewer than 4 rows exist, fall back to the parent's 2-row formula (last + 0.5*max(0, last-prev)). If only 1 row, use that value. If 0 rows, prediction=0. Keep the nonnegative clamp and finite check. All other logic (long-lag branch, task.json parsing, file I/O) remains unchanged.",
+      "rationale": "The parent's 1-week difference (last - prev) is highly sensitive to the most recent observation. A 3-week slope averages the trend over more data points, providing a more stable estimate that is less affected by one-week noise while still capturing directional momentum.",
+      "title": "3-week damped trend for short-lag",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-10-26",
+          "2024-11-02",
+          "2024-11-09"
+        ],
+        "expected": "last=55 (2024-11-09), val_3_ago=7 (2024-10-26). slope=(55-7)/3=16. prediction=55+0.5*16=63.0"
+      }
+    },
+    {
+      "direction_id": "n012-d001",
+      "hypothesis": "Using the median of all observations within a 3-week window around the 364-day anchor reduces noise from single-week reporting anomalies in the seasonal reference. Expected to reduce MAE on the 7 long-lag origins where a single anomalous week in the reference year would otherwise distort the forecast.",
+      "implementation_instructions": "In the long-lag branch (lag_days > 60), compute anchor = target_end_date - 364 days. Find all rows with |date - anchor| <= 21 days. If 2 or more rows exist, set forecast = median of their admissions values. If exactly 1 row exists, use that row's value. If 0 rows within 21 days, expand window to 28 days and use the closest row's value (current behavior). If still none, fall back to median of admissions in target month of previous year, then median of all admissions, then 0.0. Keep nonnegative clamp and finite check. Short-lag branch remains unchanged from parent.",
+      "rationale": "The parent selects a single closest observation to the 364-day anchor. If that particular week had a reporting artifact or atypical value, the entire long-lag forecast inherits that error. A centered median over the surrounding 3 weeks is more robust to such single-point noise.",
+      "title": "Centered median seasonal analogue for long-lag",
+      "check": {
+        "case_id": "long_lag",
+        "observation_dates": [
+          "2023-11-18"
+        ],
+        "expected": "Anchor=2023-11-18. From calendar_rows only 2023-11-18 (123) falls within ±21 days. Single-observation median=123.0, same as parent point estimate in this case."
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "c94d5d2828fd107fbeb6f35c57f793fc4f834e3a9bdefb7e9551154b858110f0",
+      "response_sha256": "0329a5dc6781d5e7a100be1f71016ebc11f249dbea6946f58dd5c9b8ec2bd629",
+      "result_sha256": "2e4eb669a6e8888ead3c956b41194723b11c27dbec41b7a581df075a7f7b0164"
+    }
+  ]
+}

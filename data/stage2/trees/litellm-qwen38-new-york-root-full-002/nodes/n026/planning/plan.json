@@ -1,0 +1,62 @@
+{
+  "parent_id": "n026",
+  "context_sha256": "deb360c12d2c7d139381635e6374f100410dc29f6a212cec7cc412eb6c3f3eee",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n026-d000",
+      "hypothesis": "The ratio of last week's admissions to its 364-day seasonal analogue captures this year's relative intensity; applying that ratio to the target's seasonal analogue preserves seasonal shape. Expected to outperform the additive 3-week trend when the season is in a phase where shape (onset, peak, decline) matters more than the immediate slope.",
+      "implementation_instructions": "1. Read task.json (target_end_date) and history.csv (date, admissions). Sort by date.\n2. Compute last_date, last_val, lag_days = (target_end_date - last_date).days.\n3. If lag_days <= 60 (short-lag):\n   a. Find obs closest to (last_date - 364 days) within 28 days. Call it seasonal_last (value sl_val).\n   b. Find obs closest to (target_end_date - 364 days) within 28 days. Call it seasonal_target (value st_val).\n   c. If sl_val exists and sl_val > 0 and st_val exists:\n      ratio = last_val / sl_val\n      prediction = st_val * ratio\n   d. Else (fallback): use parent's 3-week damped trend (find obs closest to last_date-21d, slope=(last_val-val_3_ago)/3, pred=last_val+0.5*max(0,slope)). If <4 rows, use last_val.\n4. If lag_days > 60 (long-lag): use parent's 364-day analogue (closest obs to target-364d within 28d; fallback: median of all, then 0).\n5. Clamp to [0, inf), ensure finite.",
+      "rationale": "The parent's short-lag formula (last + 0.5*max(0,slope)) extrapolates a linear trend, which can overshoot during seasonal peaks or undershoot during transitions. In the check case, the trend gives 63.3 while the seasonal analogue for the target is 178, suggesting the trend is not capturing the full seasonal magnitude.",
+      "title": "Multiplicative seasonal ratio for short-lag",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09",
+          "2023-11-11",
+          "2023-11-25"
+        ],
+        "expected": "seasonal_last=88 (2023-11-11), seasonal_target=178 (2023-11-25), ratio=55/88=0.625, prediction=178*0.625=111.25"
+      }
+    },
+    {
+      "direction_id": "n026-d001",
+      "hypothesis": "Flu season intensity varies year to year. Scaling the 364-day analogue by the ratio of the most recent season's peak to the previous season's peak accounts for this variation. Expected to reduce error on the 7 long-lag origins where the unscaled analogue may be miscalibrated.",
+      "implementation_instructions": "1. Read task.json and history.csv. Sort by date.\n2. Compute last_date, last_val, lag_days.\n3. If lag_days <= 60 (short-lag): use parent's 3-week damped trend (unchanged).\n4. If lag_days > 60 (long-lag):\n   a. Find 364-day analogue: closest obs to (target_end_date - 364d) within 28 days. Call it analogue_val. Fallbacks: median in target month of prev year, median of all, 0.\n   b. Split data at midpoint: first_half = df[:len//2], second_half = df[len//2:].\n   c. prev_peak = max(admissions in first_half). recent_peak = max(admissions in second_half).\n   d. If len(df) >= 10 and prev_peak > 0:\n      scale = recent_peak / prev_peak\n      prediction = analogue_val * scale\n   e. Else (fallback): prediction = analogue_val (parent's unscaled approach).\n5. Clamp to [0, inf), ensure finite.",
+      "rationale": "The parent uses the unscaled 364-day analogue for long-lag, assuming this year's season matches last year's intensity. The 2023-24 season peaked at 411 (2024-04-06); if the 2022-23 peak differs, the analogue at 123 (2023-11-18) is miscalibrated for the 2024-25 season.",
+      "title": "Peak-ratio scaled 364-day analogue for long-lag",
+      "check": {
+        "case_id": "long_lag",
+        "observation_dates": [
+          "2024-04-06",
+          "2023-11-18",
+          "2024-04-27"
+        ],
+        "expected": "analogue=123 (2023-11-18); recent_peak=411 (2024-04-06, in 2nd half); prediction=123*(411/prev_peak) where prev_peak=max of 1st half; if 411>prev_peak then prediction>123"
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "deb360c12d2c7d139381635e6374f100410dc29f6a212cec7cc412eb6c3f3eee",
+      "response_sha256": "dd7ca94e2c51dc696de2f0e52d63606a7c66492f33efd6f6f31c39288ee8f9c9",
+      "result_sha256": "bef67cf4124ab56ee0c5f71b12e570ba8c245a7484c82f482013675dbcbf0ed9"
+    }
+  ]
+}

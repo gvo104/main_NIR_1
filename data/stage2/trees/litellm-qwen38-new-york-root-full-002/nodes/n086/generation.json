@@ -1,0 +1,44 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 8.455753135000123,
+  "input_tokens": 2508,
+  "output_tokens": 1138,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n086",
+  "data_overview_sha256": "28e1883ca1d635b9b9d9e80786fdc61532f642a7c6e5d47b4c0420a9f2905e80",
+  "plan": "Last-observation persistence for short-lag NY influenza hospital admissions.\n\nMechanism:\n1. Read ./input/task.json and ./input/history.csv.\n2. Parse dates; sort history by date.\n3. If history is empty, write prediction 0.0 and return.\n4. Compute gap_days = (target_end_date - last_observation_date).days.\n5. If gap_days <= 21: forecast = float(last observation's admissions value).\n   Rationale: During season transitions, influenza admissions change rapidly.\n   The last value captures the current trajectory, while averaging dilutes it\n   with older values from a different phase of the epidemic curve.\n6. Else: compute analogue_date = target_end_date - 364 days. Find the history\n   observation whose date is closest to analogue_date. If the minimum absolute\n   date difference is <= 28 days, forecast = that observation's value.\n   Otherwise, forecast = median of all admissions.\n7. Clip forecast to max(0, forecast).\n8. Write {\"prediction\": forecast} to ./working/prediction.json.\n\nDeviation from parent: The parent used mean of last 4 for short-lag origins.\nThis version uses only the single last observation, which better captures\nrapid trajectory changes during epidemic onset/offset phases.\n\nFully deterministic, no learned parameters, runs in <1 second.",
+  "prompt_sha256": "c1a071b97f03f5dcfe8893be33d1a3a2cd3ac6511666deb969cb48a75fa88f10",
+  "response_sha256": "c17b29c3ed1d55a299d8c1453032536ddfd2310707f2dfbd6b4ad7052ad65bea",
+  "code_sha256": "74fd3932c4b1d7813c01450877bb02e585f9a6f9deb7d6a031142926af3539cc",
+  "direction": {
+    "direction_id": "n042-d000",
+    "hypothesis": "For the 28 short-lag origins (14-day gap), the single last observation outperforms the mean of the last 4 because influenza admissions change rapidly during season transitions. The last value captures the current trajectory, while averaging dilutes it with older values from a different phase of the epidemic curve.",
+    "implementation_instructions": "1. Read ./input/task.json and ./input/history.csv. 2. Parse dates; sort history by date. 3. If history is empty, write prediction 0.0 and return. 4. Compute gap_days = (target_end_date - last_observation_date).days. 5. If gap_days <= 21: forecast = float(last observation's admissions value). 6. Else: compute analogue_date = target_end_date - 364 days. Find the history observation whose date is closest to analogue_date. If the minimum absolute date difference is <= 28 days, forecast = that observation's value. Otherwise, forecast = median of all admissions. 7. Clip forecast to max(0, forecast). 8. Write {\"prediction\": forecast} to ./working/prediction.json. Fallback: zero denominators are not applicable here since we always have at least one observation when history is non-empty. The method is fully deterministic with no learned parameters.",
+    "rationale": "Ancestor n020 (MAE 349.74) uses the single last observation for short lag, while the parent n042 (MAE 572.13) uses the mean of last 4. The 222-point MAE regression is attributable to the short-lag method change across 28 origins. The short_lag case shows a clear upward trend (5, 7, 15, 55) where the last value (55) is far from the 4-week mean (20.5), indicating the series is in rapid growth and the most recent value is the best predictor.",
+    "title": "Last-observation persistence for short-lag",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09"
+      ],
+      "expected": "gap_days = (2024-11-23 - 2024-11-09).days = 14, which is <= 21, so the short-lag branch is taken; forecast equals 55, the admissions value on 2024-11-09."
+    }
+  },
+  "direction_sha256": "141dc66146f9a06cc2cad3531f56bc1d03093124e232cc655ac3c5fda7734a9e",
+  "planning_parent_id": "n042",
+  "planning_sha256": "0fb7b70720d7e640e06ac603fe3c79dd8fe1c9477c68ba7e7f1afcdff0dfbea3"
+}

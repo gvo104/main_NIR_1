@@ -1,0 +1,62 @@
+{
+  "parent_id": "n015",
+  "context_sha256": "d11a96a69e3e47279d52db672f28345e814cef1d9d8093b47e3e1ef4bc9dbf95",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n015-d000",
+      "hypothesis": "Blending the additive seasonal delta (weight 0.6) with Holt's trend extrapolation (weight 0.4) for short lags should reduce MAE by capturing both the expected seasonal acceleration and the local trend momentum. When the recent trend is strongly upward (e.g., 15→55 in two weeks), the pure additive delta under-predicts because it only encodes last year's seasonal change, not this year's trend strength.",
+      "implementation_instructions": "For h <= 8: (1) Compute additive_delta_forecast = current_obs + (ly_target_val - ly_current_val) as in the parent, using find_closest_obs with max_days=21. (2) Compute holt_forecast via grid search on alpha in [0.1,0.3,0.5,0.7,0.9] and beta in [0.01,0.05,0.1,0.3,0.5], minimizing one-step-ahead MAE on the last 20% of history, then extrapolate h steps. (3) Blend: prediction = 0.6 * additive_delta_forecast + 0.4 * holt_forecast. Fallback: if either ly_current_val or ly_target_val is None, use holt_forecast alone. If n < 4 for Holt's, use additive_delta_forecast alone. If both fail, use current_obs. For h > 8: retain the parent's annual analogue logic unchanged. Clip to max(prediction, 0.0).",
+      "rationale": "n006 (Holt-Seasonal Blend) achieved MAE 263.67, outperforming the parent's 296.23, demonstrating that trend information complements seasonal signals and that a blend of trend and seasonal components is superior to either alone.",
+      "title": "Trend-Adjusted Seasonal Delta",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09",
+          "2023-11-11",
+          "2023-11-25"
+        ],
+        "expected": "Prediction > 55 (last observed value on 2024-11-09) because both components exceed 55: additive delta gives 55+(178-88)=145, and Holt's extrapolates the accelerating trend (15→55) above 55 for h=2, so the 0.6/0.4 blend must exceed 55."
+      }
+    },
+    {
+      "direction_id": "n015-d001",
+      "hypothesis": "For long lags, scaling the annual analogue by the ratio of current season peak to last year's same-period peak (capped at 3x) should reduce MAE when the current flu season is significantly stronger than last year. The parent's raw annual analogue ignores the level shift entirely, leading to systematic under-prediction in strong seasons.",
+      "implementation_instructions": "For h > 8: (1) Find annual_analogue = closest observation to (target_end_date - 364 days) within 365 days, as in the parent. (2) Compute current_peak = max admissions in the most recent 26 weeks of history. (3) Find ly_peak_date = argmax date of current_peak minus 364 days; compute ly_peak = max admissions in the 26-week window centered on ly_peak_date. (4) If ly_peak < 1, set ratio = 1.0 (zero-division fallback). Otherwise ratio = current_peak / ly_peak, capped at 3.0. (5) prediction = annual_analogue * ratio. (6) If no annual analogue found, fall back to current_obs. Clip to max(prediction, 0.0). For h <= 8: retain the parent's additive seasonal delta logic unchanged.",
+      "rationale": "In the long_lag case, the current season peaked at 411 (2024-04-06) while last year's same-period observation (2023-04-29) was only 37, an 11x level shift. The parent predicts 123 (raw annual analogue from 2023-11-18) without adjusting for this, likely under-predicting for a much stronger season.",
+      "title": "Level-Scaled Annual Analogue",
+      "check": {
+        "case_id": "long_lag",
+        "observation_dates": [
+          "2024-04-06",
+          "2023-11-18",
+          "2023-04-29"
+        ],
+        "expected": "Prediction > 123 (the raw annual analogue from 2023-11-18) because current season peak (411 on 2024-04-06) far exceeds last year's same-period value (37 on 2023-04-29), giving a ratio well above 1 that scales the analogue upward."
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "d11a96a69e3e47279d52db672f28345e814cef1d9d8093b47e3e1ef4bc9dbf95",
+      "response_sha256": "343fa4e47d6f8d708021b55317bc14758045e4d388941f56e03f141c1b24d8dc",
+      "result_sha256": "8be3e55c249afbcdde53e9747dd853da6ba1be824247e7dc4ba1588612ab7f90"
+    }
+  ]
+}

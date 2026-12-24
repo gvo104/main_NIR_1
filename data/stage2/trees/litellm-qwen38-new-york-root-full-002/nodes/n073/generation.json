@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 48.553804528999535,
+  "input_tokens": 4142,
+  "output_tokens": 6918,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n073",
+  "data_overview_sha256": "28e1883ca1d635b9b9d9e80786fdc61532f642a7c6e5d47b4c0420a9f2905e80",
+  "plan": "Triangular-Weighted Seasonal Window for Long Lag + Holt's Double Exponential Smoothing for Short Lag.\n\nMechanism:\n- For short lags (h <= 8): Fit Holt's level+trend model via grid search on (alpha, beta)\n  minimizing one-step-ahead MAE on the last 20% of history. Forecast h steps ahead.\n- For long lags (h > 8):\n  1. anchor = target_end_date - 364 days (the annual analogue).\n  2. seasonal_base = triangular-weighted mean of observations within ±28 days of anchor.\n     Weight for observation at date d: w = 1.0 - abs((d - anchor).days) / 28.0\n     seasonal_base = sum(w_i * x_i) / sum(w_i) for all observations with w_i > 0.\n     Fallback: nearest single observation to anchor; if none or <= 0, use Holt forecast h steps\n     clamped nonnegative, or max(y[-1], 0) if unavailable.\n  3. Phase ratio: restrict evidence to observations within ±28 days of anchor.\n     For each such observation d with value x > 0, find d - 364 days within ±3 days\n     in history with value z > 0. If found, record ratio x/z.\n  4. If >= 3 valid ratios: raw = median(ratios), confidence = min(1, count/4),\n     ratio = 1 + (raw - 1) * confidence, capped to [0.5, 2.0].\n     Otherwise ratio = 1.\n  5. prediction = max(0, seasonal_base * ratio).\n\nApplicability: The parent used a uniform mean over ±14 days of the anchor for the seasonal base.\nThis widens the window to ±28 days with triangular weights (peak=1 at anchor, linearly decreasing\nto 0 at edges), incorporating more observations while keeping the anchor most influential.\nThis reduces variance in the seasonal base estimate, particularly for the 7 long-lag origins\n(161-203 day gaps) where the seasonal base is a single dominant component of the forecast.\n\nDeviation: None from the assigned direction.",
+  "prompt_sha256": "65d9448b831dc0db9fe31e8fae42418d741d8e92c4425db7035c2f04829410d6",
+  "response_sha256": "3f2fc66fed6db036bbfbac72de57124dd87ed078b915f2ef5503ff9711e30066",
+  "code_sha256": "cb77bfd583e674441239a832a1b76efd87ad2bf51778fb330083528bd3907515",
+  "direction": {
+    "direction_id": "n035-d001",
+    "hypothesis": "Replacing the uniform mean of observations within plus/minus 14 days of the anchor with a triangular-weighted mean over plus/minus 28 days reduces variance in the seasonal base estimate. The triangular weight (peak=1 at anchor, linearly decreasing to 0 at the window edges) keeps the anchor value most influential while incorporating adjacent weeks, making the base less sensitive to individual noisy observations. This should stabilize the 7 long-lag origins (161-203 day gaps) where the seasonal base is a single dominant component of the forecast.",
+    "implementation_instructions": "Modify only the seasonal_base computation in the long-lag branch (h > 8). Replace the current window (anchor minus 14 days to anchor plus 14 days, uniform mean) with: window from anchor minus 28 days to anchor plus 28 days. For each observation date d in this window, compute weight = 1.0 - abs((d - anchor).days) / 28.0. seasonal_base = sum(weight_i * value_i) / sum(weight_i). If no observations fall in the window, fall back to the nearest single observation (same as parent). If seasonal_base <= 0, fall back to Holt h-step forecast clamped nonnegative (same as parent). All other logic (phase ratio, capping, short-lag branch) remains identical to the parent. Required inputs: history.csv and task.json (same as parent).",
+    "rationale": "In the long_lag fixed input, the anchor is 2023-11-17/18 with value 123 (from calendar_rows). With weekly data, the parent's plus/minus 14-day window captures only 3-4 observations. Widening to plus/minus 28 days with triangular weights incorporates up to 7-8 observations while the anchor still carries the highest weight (1.0 vs 0.5 at 14 days, 0.25 at 21 days). The phase-matched ratio logic remains unchanged.",
+    "title": "Triangular-Weighted Seasonal Window for Long Lag",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2023-11-18",
+        "2024-04-27"
+      ],
+      "expected": "The anchor is 2023-11-17/18 with value 123. The triangular-weighted seasonal base is a convex combination of observations within plus/minus 28 days of the anchor, so it lies between the min and max of those values. The final prediction equals max(0, seasonal_base * ratio) where ratio is capped at 2.0, so prediction is at most 2.0 times the seasonal base."
+    }
+  },
+  "direction_sha256": "9d35f242acd94af7758169059a211e5b1f96bf44feeae774cc30f33c80ddbb07",
+  "planning_parent_id": "n035",
+  "planning_sha256": "159e53383bf31e3ba0af36e5f72d6a99cbf9eb66afecd74f126cec8f6be6dda0"
+}

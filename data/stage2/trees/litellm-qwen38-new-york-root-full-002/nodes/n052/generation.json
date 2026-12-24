@@ -1,0 +1,44 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 20.584747079999943,
+  "input_tokens": 2960,
+  "output_tokens": 2939,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n052",
+  "data_overview_sha256": "28e1883ca1d635b9b9d9e80786fdc61532f642a7c6e5d47b4c0420a9f2905e80",
+  "plan": "Persistence/annual-analogue lag switch for weekly NY influenza admissions.\n\nMechanism:\n- Compute lag_days = (target_end_date - last_observed_date).days.\n- If lag_days <= 60 (short-lag): forecast = admissions of the last row (pure persistence).\n- If lag_days > 60 (long-lag): use annual analogue with fallback hierarchy:\n    1. Admissions value exactly at analogue_date (target_end_date - 364 days) if present\n    2. Closest single observation within ±28 days of analogue_date\n    3. Median of observations in the same calendar month of the previous year\n    4. Median of observations in the same calendar month (any year)\n    5. Median of all available observations\n- Clamp forecast to >= 0; if not finite use 0.0. Write to ./working/prediction.json.\n\nDeviation from parent: The parent used mean of last 3 observations for the\nshort-lag branch, which attenuates recent sharp increases (e.g., 2024-11-09\nvalue of 55 vs last-3 mean of 22.33). This implementation restores pure\npersistence (last observed value) for lag <= 60, which better captures the\ncurrent seasonal state when the latest observation is close to the target\ndate. For long-lag origins, the annual analogue logic uses an exact-date\nmatch first, then closest within 28 days, then month medians as fallbacks.",
+  "prompt_sha256": "23a409137ff90c78f4b441c1323634e185b7aeda87021552e0b7c11a2beccf9c",
+  "response_sha256": "0a10dadc74714e41babad3a0a0fd57d91e5be77de4a0e371ceba2fe3cfe55359",
+  "code_sha256": "4c43501e51c31e9115e1a91ca312982c24327f6164b0153b0524deeae03a4590",
+  "direction": {
+    "direction_id": "n025-d000",
+    "hypothesis": "Short-lag origins (28 of 35) have a 14-day lead, so the latest observation best captures the current seasonal state. Averaging the last 3 observations damps a recent rise, as seen in short_lag where 2024-11-09 is 55 while the last-3 mean is 22.33. Restoring persistence for lag<=60 and a nearest same-week-last-year analogue for lag>60 should recover the n004-level MAE near 350.",
+    "implementation_instructions": "Read ./input/task.json and ./input/history.csv; sort by date. If history is empty, write 0.0. Compute lag_days = (target_end_date - last_observed_date).days. If lag_days <= 60: forecast = admissions of the last row. If lag_days > 60: analogue_date = target_end_date - 364 days. Use the admissions value exactly at analogue_date if present; otherwise the closest observation within 28 days of analogue_date; otherwise the median of observations in target_end_date month in the previous year; otherwise the median of observations in that calendar month in any year; otherwise the median of all observations. Clamp to max(0.0, forecast); if not finite use 0.0; write {'prediction': forecast} to ./working/prediction.json.",
+    "rationale": "Ancestor n004 had MAE 349.74, lower than selected parent n025 MAE 506.10, and the supplied short_lag case shows a sharp recent increase from 15 on 2024-11-02 to 55 on 2024-11-09 that the parent's last-3 mean attenuates.",
+    "title": "Restore persistence/annual-analogue lag switch",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09"
+      ],
+      "expected": "lag_days = 14, so the short-lag branch is taken and the prediction equals the 2024-11-09 admissions value, 55."
+    }
+  },
+  "direction_sha256": "9bce7d11ea69499f26cc828598ded9053ec94476b2e65daffa1a43756b08cccb",
+  "planning_parent_id": "n025",
+  "planning_sha256": "519cedba984e00344fb54b3686253a5ab91682e2314f09aa13cf00805559eca9"
+}

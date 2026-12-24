@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 26.40040322599998,
+  "input_tokens": 2628,
+  "output_tokens": 3486,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n021",
+  "data_overview_sha256": "28e1883ca1d635b9b9d9e80786fdc61532f642a7c6e5d47b4c0420a9f2905e80",
+  "plan": "Multi-year seasonal median for NY influenza hospital admissions.\n\nMechanism:\n1. Read task.json and history.csv.\n2. Compute gap_days = (target_end_date - last_date).days.\n3. If gap_days <= 21: forecast = last admissions value (persistence branch).\n   This handles origins where the most recent observation is close to the target,\n   making the last value the strongest signal.\n4. Else (long-lag origins): for k = 1, 2, 3: compute candidate_date =\n   target_end_date - 364*k days; find all history rows within +/-3 days of\n   candidate_date; collect their admissions values.\n5. If at least one value collected: forecast = median of collected values.\n6. If no values found: forecast = median of all admissions in history.\n7. Clip to max(0, forecast).\n8. Write prediction.json. Fallback: empty history gives 0.\n\nRationale: For long-lag origins (e.g., 203 days), the parent's ratio scaling\nuses recent peak-season values (March-April) to adjust a November target,\ninjecting noise. The multi-year seasonal median directly uses observations at\nthe target's calendar position from prior years, which is a more robust signal\nand avoids cross-season ratio distortion.\n\nDeterministic, no learned parameters, < 1 second runtime.",
+  "prompt_sha256": "fca375865245c78744917423a813d97955ddbe4f96fe66c104b9dac56742bc37",
+  "response_sha256": "3a626fcd4df2bdc1a74fff1efa2e391b0047f04a545a027c5c388347e7753045",
+  "code_sha256": "3231243756f97c498dd147c13551b294e008999f9310139443e7422e40808ec1",
+  "direction": {
+    "direction_id": "n009-d001",
+    "hypothesis": "For the 7 long-lag origins, the parent's ratio scaling uses values from a different season (e.g., April peak) to adjust a November target, injecting noise. Replacing the single analogue + ratio with the median of all available years' observations at the target's calendar position is more robust to single-year outliers and avoids cross-season ratio distortion.",
+    "implementation_instructions": "1. Read task.json and history.csv. 2. Compute gap_days = (target_end_date - last_date).days. 3. If gap_days <= 21: forecast = last admissions value (persistence branch). 4. Else: for k = 1, 2, 3: compute candidate_date = target_end_date - 364*k days; find all history rows within +/-3 days of candidate_date; collect their admissions values. 5. If at least one value collected: forecast = median of collected values. 6. If no values found: forecast = median of all admissions in history. 7. Clip to max(0, forecast). 8. Write prediction.json. Fallback: empty history gives 0. Deterministic, no learned parameters, <1 second runtime.",
+    "rationale": "In the long_lag fixed input, the recent rows are from March-April 2024 (peak flu, values 357-411) while the target is November 2024; the parent's ratio would divide peak-season values by last year's peak-season values, which has no reliable relationship to November intensity. The calendar row 2023-11-18 (123) is a much more direct signal.",
+    "title": "Multi-year seasonal median for long lag",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2024-04-20",
+        "2024-04-13"
+      ],
+      "expected": "gap = 203 days > 21, so the method enters the seasonal branch. It searches for observations near 2023-11-18 (target - 364d) and finds 123; it also searches near 2022-11-20 (target - 728d) which should exist in history. The forecast is the median of those November values, not the April peak values (163, 217, 366) that the parent would use in its ratio."
+    }
+  },
+  "direction_sha256": "3713f05813bb013c74e95a73d5ca52d1ce51898b6d22c0ceef3de18d25f29908",
+  "planning_parent_id": "n009",
+  "planning_sha256": "7557d43bc1223a6963eb364a0363f4e781ffbb7792b1d669824b4634c2bf9755"
+}
