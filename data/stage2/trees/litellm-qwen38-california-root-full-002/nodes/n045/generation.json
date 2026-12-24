@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 27.283521629997267,
+  "input_tokens": 3177,
+  "output_tokens": 3880,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n045",
+  "data_overview_sha256": "e505d4abe4bdef9e1cc6ac80e5b15a8e1c1953ece0eafcc320e8cd02b7061441",
+  "plan": "Multi-year seasonal position mean for long-gap forecasting of weekly California\ninfluenza hospital admissions.\n\nMechanism:\n- Short-gap case (gap_days <= 28, n >= 3): Seasonal ratio scaling (unchanged from parent).\n  (1) A = observation closest to (target_end_date - 364 days) within 14 days\n  (2) B = observation closest to (last_obs_date - 364 days) within 14 days\n  (3) If both A and B are found and B > 0: forecast = last_obs * (A / B)\n  (4) Fallback: persistence (last observation value)\n\n- Long-gap case (gap_days > 28 or n < 3): Multi-year seasonal position mean.\n  (1) For y = 1, 2, 3: window_center_y = target_end_date - 364*y days\n  (2) Collect all observations whose date falls within ±14 days of window_center_y\n  (3) If total collected >= 2: forecast = mean of all collected values\n  (4) If exactly 1 collected: forecast = that value\n  (5) If 0 collected: fall back to parent's 50/50 blend of annual analogue\n     and same-calendar-month mean\n\nRationale: The parent's same-month mean includes observations up to 2 weeks\naway in seasonal position, diluting the signal. This direction uses a tighter\n±14-day window around the exact seasonal position across multiple prior years,\nyielding a more precise seasonal reference.\n\nThe forecast is clipped to be nonnegative and finite.",
+  "prompt_sha256": "a24ee394ff8f5b6f0b47e0e302ce40ff29b8e6658019d05ac213d9e41e9b438b",
+  "response_sha256": "df67cda1fb85c6ba9ebc4cc122c8176781ffced3316b6e6a62a1609c02491ae2",
+  "code_sha256": "08989987e9a74e736789a6bc3f8722b7070f695cf65a8f23fa01a0fcfb83b182",
+  "direction": {
+    "direction_id": "n021-d001",
+    "hypothesis": "For long-gap origins, collecting all observations within ±14 days of the target's seasonal position across every available prior year (target_end_date - 364*y for y=1,2,...) and averaging them yields a more precise and robust seasonal reference than the parent's 50/50 blend of a single annual analogue with a same-calendar-month mean. The same-month mean includes observations up to 2 weeks away in seasonal position, diluting the signal.",
+    "implementation_instructions": "Read history.csv and task.json as in the parent. For the long-gap case (gap_days > 28 or n < 3): (1) Compute seasonal_target = target_end_date - 364 days. (2) For y = 1, 2, 3 (up to 3 prior years), define window_center_y = target_end_date - 364*y. Collect all observations whose date falls within ±14 days of window_center_y. (3) If the collected set has >= 2 observations, forecast = mean of their values. (4) If exactly 1 observation is collected, forecast = that value. (5) If 0 observations are collected, fall back to the parent's original long-gap logic (50/50 blend of annual analogue and same-month mean). For the short-gap case, preserve the parent's seasonal ratio scaling unchanged. Clip to nonnegative, ensure finite.",
+    "rationale": "In the long_lag case, the parent uses 0.5*360 (single analogue at 2023-11-18) + 0.5*same_month_mean. The same-month (November) mean spans the entire month, mixing early-November and late-November values that can differ substantially during a rising or falling season. The 83-row history (2022-10-01 to 2024-04-27) contains November 2022 observations that the parent's same-month mean includes but at imprecise seasonal alignment.",
+    "title": "Multi-year seasonal position mean for long-gap",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2023-11-18",
+        "2024-04-27"
+      ],
+      "expected": "2023-11-18 (value 360) is 2 days from 2023-11-16 (target_end_date - 364), so it is always included in the collected set. The 83-row history spans 2022-10-01 to 2024-04-27 and includes November 2022, so at least one additional observation near 2022-11-16 may be collected. Forecast equals the mean of all collected same-position observations and is finite and nonnegative."
+    }
+  },
+  "direction_sha256": "824179c8d1b0408c4b0cf1f6de418743049189eb0c0841d9aec86073dbb4afee",
+  "planning_parent_id": "n021",
+  "planning_sha256": "6e4956686131fa8e19bee2083365eec6e5738000a52878720b3840edcd17f340"
+}

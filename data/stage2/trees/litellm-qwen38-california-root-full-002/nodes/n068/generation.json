@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 22.9998118600015,
+  "input_tokens": 3266,
+  "output_tokens": 3128,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n068",
+  "data_overview_sha256": "e505d4abe4bdef9e1cc6ac80e5b15a8e1c1953ece0eafcc320e8cd02b7061441",
+  "plan": "Multi-horizon adaptive momentum for weekly California influenza hospital\nadmissions forecasting.\n\nMechanism:\n- Short-lag (gap <= 28 days):\n  Compare 1-week momentum (m1 = y[-1] - y[-2]) with 4-week momentum\n  (m4 = (y[-1] - y[-5]) / 4.0) to determine if the trend is accelerating,\n  decelerating, or mixed.\n  - Accelerating (same sign, |m1| > |m4|): forecast = y[-1] + 0.6 * m1\n  - Decelerating (same sign, |m1| <= |m4|): forecast = y[-1] + 0.3 * m1\n  - Mixed (opposite signs or either is zero): forecast = y[-1] (persistence)\n\n- Long-lag (gap > 28 days):\n  Use annual analogue (target_end_date - 364 days). Find closest history row\n  within 14 days. Fallbacks: median of last 4 observations, then last\n  observation.\n\nRationale: The parent's 8-week OLS trend (MAE 683.04) overfits local noise\ncompared to simpler approaches. An adaptive rule that modulates extrapolation\nstrength based on momentum consistency (1-week vs 4-week) should respond\nbetter to regime changes in the flu season without over-extrapolating.\n\nDeviation: None. Implementation follows the direction instructions exactly.",
+  "prompt_sha256": "e31501fc2558e5803390935923f80d55868f0be224c3c165ac359dd2deb8f88a",
+  "response_sha256": "59feac1d52eae5c32208914f1699c663e6b1b82e0d1bccb34deec48d09837d4b",
+  "code_sha256": "4d75fae743ea1469714f0af3aa6cd384365d7409bf4150a66ef7dae02412198c",
+  "direction": {
+    "direction_id": "n033-d000",
+    "hypothesis": "Comparing 1-week and 4-week momentum reveals whether the flu trend is accelerating or decelerating; adapting the extrapolation coefficient (0.6 accelerating, 0.3 decelerating, 0 mixed) captures momentum without over-extrapolating, expected to reduce MAE on the 28 short-lag origins compared to the parent's fixed 8-week OLS which underperforms n006's simpler 2-point trend.",
+    "implementation_instructions": "1. Read ./input/history.csv (parse date column), sort by date. Read ./input/task.json for target_end_date. 2. Compute gap_days = (target_end_date - last_date).days. 3. If gap_days <= 28 (short-lag): If n < 5, forecast = last_obs. Otherwise: m1 = y[-1] - y[-2]; m4 = (y[-1] - y[-5]) / 4.0. If m1 and m4 have the same sign (both > 0 or both < 0) and abs(m1) > abs(m4): forecast = y[-1] + 0.6 * m1 (accelerating). Elif same sign and abs(m1) <= abs(m4): forecast = y[-1] + 0.3 * m1 (decelerating/steady). Else (opposite signs or either is zero): forecast = y[-1] (mixed, persistence). 4. If gap_days > 28 (long-lag): analogue_date = target_end_date - 364 days. Find closest history row within 14 days; if found use its value, else median of last 4 obs, else last_obs. 5. Clip forecast to max(0, forecast). If not finite, use last_obs. 6. Write {\"prediction\": forecast} to ./working/prediction.json.",
+    "rationale": "The parent's 8-week OLS trend (MAE 683.04) underperforms n006's 2-point trend with fixed beta=0.3 (MAE 465.70), indicating the longer window overfits local noise; an adaptive rule that modulates extrapolation strength based on momentum consistency should outperform both fixed approaches by responding to regime changes in the flu season.",
+    "title": "Multi-horizon adaptive momentum",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2024-11-02",
+        "2024-10-19"
+      ],
+      "expected": "m1 = 142-89 = 53, m4 = (142-70)/4 = 18; both positive and |m1|>|m4|, so accelerating branch: forecast = 142 + 0.6*53 = 173.8"
+    }
+  },
+  "direction_sha256": "74ceb298174cbf01f07eade603597e61383b6515b9045f75553bb2b91bc6c44a",
+  "planning_parent_id": "n033",
+  "planning_sha256": "0c0e2b57109db83596517ca3fd703e69b7115325a9539d639a2af68af5cb58df"
+}

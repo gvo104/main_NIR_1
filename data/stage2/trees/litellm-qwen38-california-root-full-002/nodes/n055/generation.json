@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 26.55109932099731,
+  "input_tokens": 2889,
+  "output_tokens": 3593,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n055",
+  "data_overview_sha256": "e505d4abe4bdef9e1cc6ac80e5b15a8e1c1953ece0eafcc320e8cd02b7061441",
+  "plan": "Long-lag pure seasonal median.\n\nMechanism:\n- When gap <= 60 days: use persistence (last row's admissions) as the forecast.\n- When gap > 60 days: compute seasonal_median via multi-year same-week logic\n  (collect admissions from all prior-year rows within 7 days of\n  target_end_date minus 364*k days for k=1,2,...; take median), then\n  forecast = seasonal_median directly (no blend with last_admissions).\n\nRationale:\nFor long-lag origins (gap > 60 days), the last observation is from a completely\ndifferent season (e.g., April for a November target) and provides no predictive\nsignal for the target week. Removing the persistence component and using the\nmulti-year seasonal median alone reduces bias from the irrelevant cross-season value.\n\nFallbacks:\n- If seasonal_median cannot be computed (no candidates found), use last_admissions.\n- If last_admissions is also unavailable, use overall history median.\n- If history is empty, output 0.\n\nAll date alignment is via calendar dates from task.json. No future observations used.",
+  "prompt_sha256": "f2570f9f408fc86d00e14f7e71259b3c753268d344483af5d9e08c4aa4776152",
+  "response_sha256": "27cd07a4e06699e2d9626cf2b28af7ba8288fdc341408593a31ce27f07585d76",
+  "code_sha256": "f7979a68c596cedbf568427991ca0a80f276882eafd4312bc3aa2994da2ec996",
+  "direction": {
+    "direction_id": "n026-d001",
+    "hypothesis": "For long-lag origins (gap > 60 days), the last observation is from a completely different season (e.g., April for a November target) and provides no predictive signal for the target week. Removing the persistence component and using the multi-year seasonal median alone should reduce bias from the irrelevant cross-season value.",
+    "implementation_instructions": "Read task.json and history.csv as in the parent. Filter history to rows on or before issue_date. Compute gap. If gap <= 60: keep parent's persistence logic (last row's admissions). If gap > 60: compute seasonal_median using the same multi-year same-week logic as the parent (collect admissions within 7 days of target_end_date - 364*k for k=1,2,...; take median). Set forecast = seasonal_median directly (no blend with last_admissions). Fallback: if no seasonal candidates found, use last_admissions; if last_admissions also unavailable, use overall history median; if history empty, output 0. Ensure nonnegative and finite. Write to ./working/prediction.json.",
+    "rationale": "In the long_lag fixed input, the last observation is 151 (2024-04-27, spring) while the target is 2024-11-16 (autumn). The calendar row 2023-04-29: 26 confirms April values are near-zero in some years, making them an unstable and unrepresentative predictor of November admissions. The parent's 50/50 blend drags the forecast toward this irrelevant value.",
+    "title": "Long-lag pure seasonal median",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2023-11-18",
+        "2023-04-29"
+      ],
+      "expected": "Forecast equals the multi-year seasonal median (driven by 2023-11-18 value of 360 and any 2022 November values), not the parent's 0.5*seasonal + 0.5*151 blend of approximately 255."
+    }
+  },
+  "direction_sha256": "13788b309fef841aeff0e7b7ae0aefbb4f3094afe7b5568a091a43ce4c8e4345",
+  "planning_parent_id": "n026",
+  "planning_sha256": "75a92b47f2ab65e73627ca574d6d10610528918c0a8774505e6fd721cf7b389c"
+}

@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 40.14658635199885,
+  "input_tokens": 3377,
+  "output_tokens": 5520,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n091",
+  "data_overview_sha256": "e505d4abe4bdef9e1cc6ac80e5b15a8e1c1953ece0eafcc320e8cd02b7061441",
+  "plan": "Trajectory-corrected multi-week ratio for weekly California influenza hospital admissions.\n\nMechanism:\n- Short-gap case (gap_days <= 28, n >= 3):\n  1. Compute k = min(4, n). For each of the last k observations at date d_i with value v_i,\n     find the observation closest to (d_i - 364 days) within 14 days. If found with value p_i > 0,\n     record ratio r_i = v_i / p_i. Collect valid_ratios (in chronological order).\n  2. Compute A = closest observation to (target_end_date - 364) within 14 days.\n     Compute B = closest observation to (last_date - 364) within 14 days.\n  3. If len(valid_ratios) >= 2 and A is not None and B is not None and B > 0:\n     - r_last = the ratio for the most recent observation that has a valid ratio\n       (since ratios are collected in chronological order, this is valid_ratios[-1]).\n     - If r_last > 0: correction = clip(mean(valid_ratios) / r_last, 0.5, 2.0)\n       forecast = last_obs * (A/B) * correction\n     - Else: forecast = last_obs * (A/B)\n  4. If conditions in step 3 not met: fall back to persistence (forecast = last_obs).\n\n- Long-gap case (gap_days > 28 or n < 3): 50/50 blend of the annual-analogue observation\n  (closest to target_end_date - 364 days within 14 days) with the mean of all same-calendar-month\n  observations across all available years.\n\nKey insight over the parent: The parent computed forecast = last_obs * mean(valid_ratios), which\nmixes the seasonal trajectory and the severity shift into a single number. This implementation\nseparates them: (A/B) captures the trajectory from the last observation's position to the\ntarget's position in the prior-year season, while (mean_ratios / r_last) is a bounded severity\ncorrection that retains the multi-week averaging benefit. This allows each signal to contribute\nits appropriate component.\n\nForecast is clipped to nonnegative and finite.",
+  "prompt_sha256": "ea3e7449cd3465b3b1f7b214e2be9574685b4b9cb5540f89699e17d2ec5370df",
+  "response_sha256": "c5e2772a5814399405a7ac81e792115c0ec3d8014a0fb65b25d1c92d46448b0e",
+  "code_sha256": "e036800904fd8fb9574ffc1c77cddc7e89b565bed7d44466af91ad8b8f0e2dab",
+  "direction": {
+    "direction_id": "n044-d001",
+    "hypothesis": "The multi-week mean ratio captures overall year-over-year severity but discards the seasonal trajectory from the last observation's position to the target's position. Multiplying the trajectory (A/B) by a bounded severity correction (mean_ratios / r_last) restores the trajectory while retaining the multi-week averaging benefit. Expected to outperform both n021 (which ignores multi-week info) and n044 (which ignores trajectory).",
+    "implementation_instructions": "In the short-gap branch (gap_days <= 28, n >= 3): (1) Compute k = min(4, n). For each of the last k observations at date d_i with value v_i, find the observation closest to (d_i - 364 days) within 14 days. If found with value p_i > 0, record ratio r_i = v_i/p_i. Collect valid_ratios. (2) Compute A = closest observation to (target_end_date - 364) within 14 days. Compute B = closest observation to (last_date - 364) within 14 days. (3) If len(valid_ratios) >= 2 and A is not None and B is not None and B > 0: find r_last (the ratio corresponding to the most recent observation; if the most recent has no valid ratio, use the latest one that does). If r_last > 0: correction = clip(mean(valid_ratios) / r_last, 0.5, 2.0). forecast = last_obs * (A/B) * correction. Else: forecast = last_obs * (A/B). (4) If conditions in step 3 not met: fall back to persistence (forecast = last_obs). Long-gap branch unchanged. Clip to nonnegative, ensure finite. Required inputs: history.csv, task.json. Fallback: if fewer than 2 valid ratios or A/B unavailable, use persistence.",
+    "rationale": "In the short_lag case, the last observation (2024-11-09, value 142) has prior-year counterpart 2023-11-11 (231), giving r_last = 0.615. The target's prior-year counterpart is 2023-11-25 (459), giving trajectory A/B = 459/231 = 1.987. The parent computed mean(v_i/p_i) which mixes trajectory and severity into one number, producing an incorrect forecast. Separating them allows each to contribute its appropriate signal.",
+    "title": "Trajectory-corrected multi-week ratio",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2024-11-02",
+        "2023-11-11"
+      ],
+      "expected": "Short-gap branch entered. Valid ratios include 142/231 (for 2024-11-09, prior 2023-11-11) and 89/231 (for 2024-11-02, prior 2023-11-11 within 9 days of 2023-11-02). r_last = 142/231. Trajectory A/B = 459/231. Correction = mean(ratios)/r_last, clipped to [0.5, 2.0]. Forecast = 142 * (459/231) * correction, a positive finite value."
+    }
+  },
+  "direction_sha256": "dad3c9991884f38bf30b801ab49e661bbc6438c4693730191b96b16f9548643d",
+  "planning_parent_id": "n044",
+  "planning_sha256": "c92b0c8d757c4a158d31cb7d17e5aa998e7214e6af7b8b3b8de32d0319bb0b54"
+}

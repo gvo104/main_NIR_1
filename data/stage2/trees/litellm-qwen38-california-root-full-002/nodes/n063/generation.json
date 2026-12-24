@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 40.829252618998,
+  "input_tokens": 3593,
+  "output_tokens": 5517,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n063",
+  "data_overview_sha256": "e505d4abe4bdef9e1cc6ac80e5b15a8e1c1953ece0eafcc320e8cd02b7061441",
+  "plan": "Multi-year seasonal analog with level adjustment for weekly California\ninfluenza hospital admissions.\n\nMechanism:\n- Short-lag (gap <= 28 days):\n  a) Find ly_t = closest row to target-364d within 21d;\n     find 2y_t = closest row to target-728d within 21d.\n  b) seasonal_base = mean of found values (1 or 2).\n  c) Compute avg_cur = mean(last 4 admissions).\n  d) For each of the last 4 rows, find the closest history row to\n     (row_date - 364d) within 7 days. avg_ly = mean of those found values.\n  e) If avg_ly > 0: level_ratio = avg_cur / avg_ly;\n     forecast = seasonal_base * level_ratio.\n  f) Else: forecast = seasonal_base.\n\n- Long-lag (gap > 28 days):\n  a) Find 1y_analog = closest to target-364d within 14d.\n  b) Find 2y_analog = closest to target-728d within 14d.\n  c) forecast = mean of found analogues.\n  d) If none found: median of last 4.\n\n- Fallback: If no seasonal reference found at all, use last_admissions.\n\nDeviation from parent: Instead of a single-year ratio applied to the last\nobservation (short-lag) or a single annual analogue (long-lag), we average\nanalogues from two years back (364d and 728d) to reduce variance when\nindividual flu seasons are atypically strong or weak. For short-lag, the\nlevel adjustment uses the ratio of current 4-week mean to last-year 4-week\nmean, which is more stable than a single-point ratio.\n\nControl check: target_end_date=2024-11-16, last_date=2024-04-27,\ngap=203 days (long-lag branch).\n  1y_analog: closest to 2023-11-18 within 14d -> 360\n  2y_analog: closest to 2022-11-19 within 14d -> found in 83-row history\n  forecast = mean(360, 2y_analog_value), expected in [100, 500].",
+  "prompt_sha256": "9a83d05e707e66efaf4cd096b481fdaa8addb9ba9dc3a902b44a26331ac954fa",
+  "response_sha256": "fb5782aa41e53180b2fe98966b8835927f6897caf3c955714b79ce9efd3264ab",
+  "code_sha256": "54358c4f53c891b507a9d95de8a38c5659ac15e97dd0295621e462aced4b9736",
+  "direction": {
+    "direction_id": "n030-d001",
+    "hypothesis": "Averaging seasonal analogues from two years back (364d and 728d) reduces variance in the forecast when individual flu seasons are atypically strong or weak. For short-lag, anchoring on the mean of two years' target-week values adjusted by current season's relative multi-week strength is more stable than a single-year ratio applied to the last observation.",
+    "implementation_instructions": "1) Read inputs as in parent. 2) Short-lag (gap<=28): a) Find ly_t=closest row to target-364d within 21d; find 2y_t=closest row to target-728d within 21d. b) seasonal_base=mean of found values (1 or 2). c) Compute avg_cur=mean(last 4 admissions). d) Find same 4-week window last year (last_date-364d +/- 3 weeks); compute avg_ly=mean of those 4 values (use closest rows within 7d each). e) If avg_ly>0: level_ratio=avg_cur/avg_ly; forecast=seasonal_base*level_ratio. f) Else: forecast=seasonal_base. 3) Long-lag (gap>28): a) Find 1y_analog=closest to target-364d within 14d. b) Find 2y_analog=closest to target-728d within 14d. c) forecast=mean of found analogues. d) If none found: median of last 4. 4) Clip to >=0, ensure finite. Fallback: if no seasonal reference found at all, use last_admissions. Required inputs: history.csv, task.json.",
+    "rationale": "The parent's long-lag branch uses a single annual analogue (target-364d). With only 7 long-lag origins, each one carries significant weight in MAE. The 2023-11-18 value of 360 may not represent a typical mid-November level if the 2022-23 season differed. Similarly, for short-lag, the single ratio 459/231~1.99 is sensitive to noise in both numerator and denominator.",
+    "title": "Multi-year seasonal analog with level adjustment",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2023-11-18",
+        "2023-04-29"
+      ],
+      "expected": "The 1-year analog at 2023-11-18 has value 360 (from calendar_rows). The 2-year analog near 2022-11-19 should be found in the 83-row history (starting 2022-10-01). The forecast is the mean of both analogues, expected in range [100,500]. The last observation 2024-04-27 (value 151) is in the declining spring phase and is not used directly in the long-lag branch."
+    }
+  },
+  "direction_sha256": "fa977318fc512cdb6164e1009901300847425f355b2b372c7e5de2dcd70ab2cc",
+  "planning_parent_id": "n030",
+  "planning_sha256": "248883749925a4ed09fb093ba2bbfaf06fb0fd8a10e47da90663d28e6aab5e4e"
+}

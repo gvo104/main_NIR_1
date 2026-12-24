@@ -1,0 +1,82 @@
+{
+  "parent_id": "n027",
+  "context_sha256": "f7abc46cc5b2284ae250536315c2aa1daba0f5d80de9460360e0e38e2d5cc2dc",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n027-d000",
+      "hypothesis": "The week-over-week change in flu admissions carries predictive signal for the next week. A damped extrapolation (last + 0.5×trend) captures seasonal momentum during ramp-up and decline phases, improving over pure persistence when the trend is informative and causing no harm when it is near zero.",
+      "implementation_instructions": "Read task.json and history.csv as in the parent. Filter history to rows on or before issue_date. Compute gap = (target_end_date - last_history_date).days. If gap <= 60: if len(history) >= 2, let last = history['admissions'].iloc[-1], prev = history['admissions'].iloc[-2]; forecast = max(0.0, last + 0.5*(last - prev)). If len(history) == 1, forecast = max(0.0, last). If history is empty, forecast = 0. If gap > 60: use the parent's stale_branch function unchanged (multi-year same-week seasonal median with fallbacks). Ensure forecast is finite and nonnegative before writing to ./working/prediction.json.",
+      "rationale": "The persistence baseline (n000, MAE 525.77) outperforms the spike-capped parent (n027, MAE 531.94), indicating the cap introduces net error. The last value alone discards the directional information in the most recent trend, which is most informative during seasonal transitions (early Nov ramp-up, Jan–Feb decline).",
+      "title": "Damped trend persistence for short-lag origins",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09",
+          "2024-11-02"
+        ],
+        "expected": "Enters short-lag branch (gap=14<=60). forecast = 142 + 0.5*(142-89) = 168.5"
+      }
+    },
+    {
+      "direction_id": "n027-d001",
+      "hypothesis": "For stale origins targeting peak flu season, the single most recent prior-year same-week value is a better predictor than the multi-year median because it captures the most current season's intensity, strain, and reporting patterns. The median dilutes a strong recent peak with weaker older seasons.",
+      "implementation_instructions": "Read task.json and history.csv as in the parent. Filter history to rows on or before issue_date. Compute gap. If gap <= 60: use the parent's spike-capped persistence logic unchanged. If gap > 60: iterate k=1,2,3,...; for each k compute anchor = target_end_date - 364*k days; find rows within 7 days of anchor. Use the admissions value from the first k that yields at least one match (i.e., the most recent prior year). If no k yields a match (anchor before first history date with no rows within 7 days), fall back to overall median of history['admissions']. Ensure forecast is finite and nonnegative before writing.",
+      "rationale": "The parent's stale branch averages across all available prior years, which can under-predict when the most recent season was stronger than earlier ones. The 2023-11-18 value of 360 (visible in the long_lag calendar_rows) likely represents a more recent and relevant seasonal intensity than a 2022 value that the median would blend in.",
+      "title": "Most-recent-year seasonal analogue for stale origins",
+      "check": {
+        "case_id": "long_lag",
+        "observation_dates": [
+          "2023-11-18"
+        ],
+        "expected": "Enters stale branch (gap=203>60). k=1 anchor is 2023-11-18; history contains that date with admissions=360. Forecast = 360 (single most-recent-year value, no median with k=2)."
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "f7abc46cc5b2284ae250536315c2aa1daba0f5d80de9460360e0e38e2d5cc2dc",
+      "response_sha256": "ddbe47a07efc19770cad87a7c9ce6a27037d7aafd16000c0e21fef48469926fc",
+      "result_sha256": "bd28dc74fbd7ea49a3cc928d38752a8424c2e8cfe7900a3792e041225d7339ed"
+    },
+    {
+      "directory": "attempts/0002",
+      "role": "primary",
+      "trigger": "primary_retry",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "diagnostic": {
+        "reason": "response_format"
+      },
+      "prompt_sha256": "f7abc46cc5b2284ae250536315c2aa1daba0f5d80de9460360e0e38e2d5cc2dc",
+      "response_sha256": "a0e5911bd94c7d85988f59edd52ad710114b3a852fc3d6561be4191c2da80f06",
+      "result_sha256": "ad4a5946e04cbdf6e5eb2b34b5b9d6bb918f2ed666c31a47275e616e068fa1a8"
+    }
+  ]
+}

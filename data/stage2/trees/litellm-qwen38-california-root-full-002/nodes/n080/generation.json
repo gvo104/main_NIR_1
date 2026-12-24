@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 46.75149827600035,
+  "input_tokens": 3341,
+  "output_tokens": 6494,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n080",
+  "data_overview_sha256": "e505d4abe4bdef9e1cc6ac80e5b15a8e1c1953ece0eafcc320e8cd02b7061441",
+  "plan": "Multi-week robust seasonal ratio for weekly California influenza hospital\nadmissions forecasting.\n\nMechanism: When the gap between the last observation and target_end_date is\n<= 28 days and at least 3 observations are available, compute two estimates\nand blend them with weights 0.3 (damped trend) and 0.7 (seasonal ratio):\n\n(a) Damped linear trend: OLS on last min(6, n) observations with damping\n    factor phi=0.7, extrapolated h = gap_days/7 weekly steps.\n\n(b) Multi-week seasonal ratio: Take the last w=min(3, n) weeks. For each,\n    compute its 364-day-prior date. Find the observation closest to each\n    prior date within 14 days. Let current_mean = mean of the last w\n    admissions, prior_mean = mean of the w corresponding last-year\n    admissions. If prior_mean > 0, ratio = current_mean / prior_mean.\n    Find target_analogue = observation closest to (target_end_date - 364d)\n    within 14 days. forecast_seasonal = ratio * target_analogue.\n    If any prior-date observation is not found or prior_mean <= 0, fall\n    back to the single-point ratio (last_obs * target_analogue /\n    last_obs_analogue). If that also fails, use damped_trend alone.\n\n(c) Blend: forecast = 0.3 * damped_trend + 0.7 * forecast_seasonal.\n\nFallback for long-lag (gap > 28 or n < 3): annual analogue within 14d,\nelse mean of last 4.\n\nRationale: During the rising phase of flu season, week-to-week variability\nis high. Using a 3-week moving average for the seasonal ratio reduces noise\nin the ratio estimate compared to a single-point ratio, producing a more\nstable scaling factor that should reduce MAE on the short-lag origins.\n\nDeviation from parent: The seasonal ratio component now uses a 3-week\naverage in both numerator and denominator instead of a single-point ratio.\nAll other logic (damped trend, blend weights, fallback) is unchanged.",
+  "prompt_sha256": "c1397c9e6c96d3c0dac88c95d22257e9d4ab787670f38afc557a53e682f29671",
+  "response_sha256": "0bf1932ec26d1a943320166852d3f7d72e777578c254ff0e2906013d607d506e",
+  "code_sha256": "df6f37b864bb96e721b4aad503be3d707f4a9cb8e82d7f3b198271a22fbd8801",
+  "direction": {
+    "direction_id": "n039-d000",
+    "hypothesis": "Using a 3-week moving average for the seasonal ratio reduces noise in the ratio estimate compared to a single-point ratio. During the rising phase when week-to-week variability is high (e.g., 30→130→89→142), a multi-week ratio is more stable and should reduce MAE on the 28 short-lag origins.",
+    "implementation_instructions": "Read history.csv and task.json as before. In the short-lag branch (gap≤28, n≥3): (1) Damped linear trend: same as parent (OLS on last min(6,n) weeks, phi=0.7, extrapolate h=gap/7). (2) Multi-week seasonal ratio: take the last w=min(3,n) weeks. For each, compute its 364-day-prior date. Find the observation closest to each prior date within 14 days. Let current_mean = mean of the last w admissions, prior_mean = mean of the w corresponding last-year admissions. If prior_mean > 0, ratio = current_mean / prior_mean. Find target_analogue = observation closest to (target_end_date − 364d) within 14 days. forecast_seasonal = ratio × target_analogue. If any prior-date observation is not found or prior_mean ≤ 0, fall back to the parent's single-point ratio. (3) Blend: forecast = 0.3 × damped_trend + 0.7 × forecast_seasonal. Fallback for long-lag (gap>28 or n<3): same as parent (annual analogue within 14d, else mean of last 4). Clip to ≥0, ensure finite. Write to ./working/prediction.json.",
+    "rationale": "The short-lag case shows high week-to-week variability in the last 6 weeks (30, 30, 70, 130, 89, 142). The parent's single-point ratio (last_obs × target_analogue / last_obs_analogue) uses only one week's value in the numerator, making it sensitive to that week's noise. Averaging over 3 weeks should produce a more reliable scaling factor.",
+    "title": "Multi-week robust seasonal ratio",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-10-26",
+        "2024-11-02",
+        "2024-11-09"
+      ],
+      "expected": "Short-lag branch taken (gap=14≤28, n=111≥3). Multi-week ratio uses last 3 weeks (130, 89, 142) vs their 364-day-prior counterparts; forecast_seasonal is positive and finite; final blend is positive and finite."
+    }
+  },
+  "direction_sha256": "bb6abd840aae6771c7b60cbca35a64f7ccda61e1a3fb9186ed1efd7eae38b9da",
+  "planning_parent_id": "n039",
+  "planning_sha256": "ba530419b7a59b5172de997cc886af57f73c68f57f4dd13fa5eb1e3537d329af"
+}

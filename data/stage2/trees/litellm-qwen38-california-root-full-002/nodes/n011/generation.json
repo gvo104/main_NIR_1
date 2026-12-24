@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 27.778984022999794,
+  "input_tokens": 2894,
+  "output_tokens": 3848,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n011",
+  "data_overview_sha256": "e505d4abe4bdef9e1cc6ac80e5b15a8e1c1953ece0eafcc320e8cd02b7061441",
+  "plan": "Multi-year seasonal median for long-lag origins in weekly California influenza\nhospital admissions forecasting.\n\nMechanism:\n- If the latest released observation is within 14 days of target_end_date, use it\n  directly as a persistence forecast (captures current level for short-lag origins).\n- If gap > 14 days (long-lag), determine the target month and collect all rows\n  whose calendar month falls within [target_month-1, target_month, target_month+1]\n  (mod 12). This captures the seasonal window across all available years.\n  If at least 2 rows match, use their median as the forecast.\n  If fewer than 2 rows match, fall back to the parent's 52-week analogue chain:\n  1. Find the row closest to (target_end_date - 364 days); if within 14 days, use it.\n  2. Else use median of rows matching the analogue's ISO week and ISO year.\n  3. Else use median of rows from Nov 1 to Jan 31 in the analogue's calendar year.\n  4. Else use overall median of all available rows.\n\nThis approach is motivated by the observation that for long-lag origins (e.g.,\n203-day gap), pooling seasonal observations from multiple years provides a more\nrobust estimate than relying on a single 52-week analogue, reducing sensitivity\nto one anomalous season.",
+  "prompt_sha256": "e4678b88c466f64cba0a69a3b1d7c712aa006eb384f5c99992226985fd1ecd9c",
+  "response_sha256": "8c38350e1f20fa71dc202e06ff07457bbe3fb23dff2012d5604c05dea56ae569",
+  "code_sha256": "9718dfe0de66dc6ba4b3f068661aea584aa5464d5036363fc8a7fdd8947a09ab",
+  "direction": {
+    "direction_id": "n004-d001",
+    "hypothesis": "For origins where the last observation is far from the target (gap > 14 days), pooling all observations from the target's calendar month across all available years and taking the median provides a more robust seasonal estimate than a single 52-week analogue, reducing sensitivity to one anomalous season. Expected to improve MAE on the 7 long-lag origins.",
+    "implementation_instructions": "1. Read history.csv and task.json as in the parent. 2. Compute gap = (target_end_date - latest_date).days. 3. If gap <= 14: use the parent's persistence logic (last value) unchanged. 4. If gap > 14: determine the target month (target_end_date.month). Collect all rows where the date's month is within [target_month - 1, target_month, target_month + 1] (mod 12) to capture the seasonal window. If the count of such rows >= 2, set forecast = median of their admissions values. If count < 2, fall back to the parent's 52-week analogue logic (find row closest to target_end_date - 364 days; if within 14 days use it, else ISO-week median, else Nov-Jan median, else overall median). 5. Ensure output is finite and nonnegative. Required inputs: history.csv, task.json. Fallback: if no rows match the month window, use the parent's full analogue chain; if history is empty, output 0.",
+    "rationale": "The long_lag case has a 203-day gap (last obs 2024-04-27, target 2024-11-16); the parent uses a single 52-week analogue (2023-11-18 = 360), but the history also contains November 2022 observations that could provide a second data point for a more stable estimate.",
+    "title": "Multi-year seasonal median for long-lag origins",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2023-11-18",
+        "2024-04-27"
+      ],
+      "expected": "forecast equals the median of all history rows whose date falls in the Oct-Nov-Dec window (months 10, 11, 12), which includes 2023-11-18 (360) and any November 2022 rows; this median should differ from the single-value 52-week analogue of 360 unless only one November row exists"
+    }
+  },
+  "direction_sha256": "c59f9e9eaca335fe2754b6f7f619abc6bdd2775a608392f3b64876f7c1f67b37",
+  "planning_parent_id": "n004",
+  "planning_sha256": "a3db51614e47b8e9e0e72259269c6240602d38c8b2e2964714c47f7f612bbd66"
+}

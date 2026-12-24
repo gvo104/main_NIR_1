@@ -1,0 +1,139 @@
+
+
+```python
+#!/usr/bin/env python3
+"""
+Multi-week Year-over-Year Seasonal Ratio Scaling for weekly California influenza
+hospital admissions.
+
+Mechanism:
+- Short-gap case (gap_days <= 28, n >= 3): Instead of computing a single YoY
+  ratio from two points (as in the parent), this implementation computes ratios
+  from the last k = min(4, n) observations. For each recent observation at date
+  d_i with value v_i, it finds the observation in the full history closest to
+  (d_i - 364 days) within a 14-day window. If found and its value p_i > 0, the
+  ratio v_i / p_i is recorded.
+
+    (1) If at least 2 valid ratios exist: forecast = last_obs * mean(valid_ratios)
+    (2) If exactly 1 valid ratio exists: fall back to the parent's single-ratio
+        logic (A = closest to target_end_date - 364 within 14 days, B = closest
+        to last_obs_date - 364 within 14 days; forecast = last_obs * A/B if B > 0,
+        else persistence).
+    (3) If 0 valid ratios: persistence (last_obs).
+
+  Rationale: Averaging multiple YoY ratios reduces sensitivity to a single
+  anomalous reference week while preserving the seasonal trajectory signal.
+
+- Long-gap case (gap_days > 28 or n < 3): 50/50 blend of the annual-analogue
+  observation (closest to target_end_date - 364 days within 14 days) with the
+  mean of all same-calendar-month observations across all available years
+  (parent logic preserved unchanged).
+
+The forecast is clipped to be nonnegative and finite.
+"""
+
+import json
+import os
+import numpy as np
+import pandas as pd
+
+
+def find_closest_obs(df, target_date, window_days=14):
+    """Find the observation in df closest to target_date within window_days.
+    Returns the admissions value or None if no observation is within the window."""
+    diffs = (df["date"] - target_date).abs()
+    idx = diffs.idxmin()
+    min_diff = diffs.loc[idx]
+    if min_diff <= pd.Timedelta(days=window_days):
+        return float(df["admissions"].iloc[idx])
+    return None
+
+
+def main():
+    history_path = "./input/history.csv"
+    task_path = "./input/task.json"
+    output_path = "./working/prediction.json"
+
+    df = pd.read_csv(history_path, parse_dates=["date"])
+    df = df.sort_values("date").reset_index(drop=True)
+
+    with open(task_path, "r") as f:
+        task = json.load(f)
+
+    target_end_date = pd.Timestamp(task["target_end_date"])
+
+    os.makedirs("./working", exist_ok=True)
+
+    last_date = df["date"].iloc[-1]
+    last_obs = float(df["admissions"].iloc[-1])
+    gap_days = (target_end_date - last_date).days
+    n = len(df)
+
+    if gap_days <= 28 and n >= 3:
+        # Multi-week YoY ratio approach
+        k = min(4, n)
+        recent = df.iloc[-k:].reset_index(drop=True)
+
+        valid_ratios = []
+        for i in range(len(recent)):
+            d_i = recent["date"].iloc[i]
+            v_i = float(recent["admissions"].iloc[i])
+            target_prior = d_i - pd.Timedelta(days=364)
+
+            p_val = find_closest_obs(df, target_prior, window_days=14)
+
+            if p_val is not None and p_val > 0:
+                valid_ratios.append(v_i / p_val)
+
+        if len(valid_ratios) >= 2:
+            forecast = last_obs * float(np.mean(valid_ratios))
+        elif len(valid_ratios) == 1:
+            # Fall back to parent's single-ratio logic
+            target_minus_364 = target_end_date - pd.Timedelta(days=364)
+            A = find_closest_obs(df, target_minus_364, window_days=14)
+
+            last_obs_minus_364 = last_date - pd.Timedelta(days=364)
+            B = find_closest_obs(df, last_obs_minus_364, window_days=14)
+
+            if A is not None and B is not None and B > 0:
+                forecast = last_obs * (A / B)
+            else:
+                forecast = last_obs
+        else:
+            # 0 valid ratios: persistence
+            forecast = last_obs
+    else:
+        # Long-gap: blend annual analogue with multi-year seasonal mean (parent logic)
+        target_minus_364 = target_end_date - pd.Timedelta(days=364)
+        analogue = find_closest_obs(df, target_minus_364, window_days=14)
+
+        if analogue is None:
+            k = min(4, n)
+            analogue = float(df["admissions"].iloc[-k:].mean())
+
+        target_month = target_end_date.month
+        same_month_mask = df["date"].dt.month == target_month
+        same_month_rows = df[same_month_mask]
+
+        if len(same_month_rows) >= 2:
+            seasonal_mean = float(same_month_rows["admissions"].mean())
+        else:
+            seasonal_mean = analogue
+
+        forecast = 0.5 * analogue + 0.5 * seasonal_mean
+
+    # Clip to nonnegative
+    forecast = max(0.0, forecast)
+
+    # Ensure finite
+    if not np.isfinite(forecast):
+        forecast = 0.0
+
+    prediction = {"prediction": float(forecast)}
+    with open(output_path, "w") as f:
+        json.dump(prediction, f)
+
+
+if __name__ == "__main__":
+    main()
+```

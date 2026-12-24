@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 29.492235810997954,
+  "input_tokens": 2700,
+  "output_tokens": 3923,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n051",
+  "data_overview_sha256": "e505d4abe4bdef9e1cc6ac80e5b15a8e1c1953ece0eafcc320e8cd02b7061441",
+  "plan": "Long-lag additive seasonal increment for weekly California influenza\nhospital admissions forecasting.\n\nMechanism:\n- If the latest released observation is within 14 days of target_end_date,\n  use it directly as a persistence forecast (short-lag branch).\n- If gap > 14 days (long-lag branch):\n  - L = latest available admissions, D = latest observation date\n  - A = admissions of the row closest to (target_end_date - 364d) within 21d\n  - P = admissions of the row closest to (D - 364d) within 21d\n  - If both A and P exist: forecast = max(0, L + (A - P))\n    This adapts the 52-week analogue by the observed level shift between\n    the current season's latest phase and its prior-year counterpart.\n  - If only A exists: forecast = A (reduces to parent's 52-week analogue)\n  - If neither exists: fall back to multi-year seasonal median (parent logic)\n\nThis improves over the pure 52-week analogue by incorporating the current\nseason's level shift, which is particularly useful when the current season\nis running higher or lower than the prior year at the same phase.\n\nControl check (issue_date=2024-11-06, target_end_date=2024-11-16):\n  L=151 (2024-04-27), A=360 (2023-11-18), P=26 (2023-04-29)\n  forecast = max(0, 151 + (360-26)) = 485",
+  "prompt_sha256": "686e6f70e9cb7fdda9bfa07acf84c0a6cad05d33a7af43235c92bd390d793fb5",
+  "response_sha256": "2b4edbe2b7d23865e8dc68545c8b6c9327fe0f2752b0ba07cb8afd3636cb6ac8",
+  "code_sha256": "5053ac83dbf57542e65321c06b90bd83c7fa4bb9c376098f8616ae342a1c3b79",
+  "direction": {
+    "direction_id": "n024-d001",
+    "hypothesis": "For long-lag origins, a pure 52-week analogue can repeat and ignores the current season's released level; adding the prior-year increment from the same current phase to the target week to the latest available admissions should adapt forecasts when the current season is higher or lower, with fallback to the parent seasonal logic.",
+    "implementation_instructions": "Read ./input/task.json and ./input/history.csv; parse dates; keep rows with date <= issue_date. If history empty, write 0. Compute gap=(target_end_date-latest_date).days. If gap>14: L=latest admissions, D=latest date. Find A closest to target_end_date-364d within 21d; find P closest to D-364d within 21d. If A and P exist, forecast=max(0.0, L+(A-P)). Else if A exists, forecast=A. Else use parent fallback: median of months target_month-1,target_month,target_month+1 if >=2 rows, else overall median, else 0. If gap<=14, retain parent persistence. Clamp finite nonnegative; write prediction.",
+    "rationale": "Fixed long_lag provides latest 2024-04-27=151, prior-year phase 2023-04-29=26, and target analogue 2023-11-18=360, so the current phase differs greatly from the prior phase and is available at issue date.",
+    "title": "Long-lag additive seasonal increment",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2023-11-18",
+        "2023-04-29"
+      ],
+      "expected": "gap>14 branch; L=151, P=26, A=360, prediction=max(0,151+(360-26))=485."
+    }
+  },
+  "direction_sha256": "6e02e3b94cf1ce7b08da739376d6eff85e8778184ef313d8a0db63b29e68cad9",
+  "planning_parent_id": "n024",
+  "planning_sha256": "cac6f21c2fe82bfaa9e8add33f1f39341f57055df6429ac76927b3fadce15dad"
+}

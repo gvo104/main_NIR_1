@@ -1,0 +1,62 @@
+{
+  "parent_id": "n033",
+  "context_sha256": "7add0d711aeb70718a691c7c3da2b9dc5f882ef46a22b1ba1ffcd1d7fd631902",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n033-d000",
+      "hypothesis": "Comparing 1-week and 4-week momentum reveals whether the flu trend is accelerating or decelerating; adapting the extrapolation coefficient (0.6 accelerating, 0.3 decelerating, 0 mixed) captures momentum without over-extrapolating, expected to reduce MAE on the 28 short-lag origins compared to the parent's fixed 8-week OLS which underperforms n006's simpler 2-point trend.",
+      "implementation_instructions": "1. Read ./input/history.csv (parse date column), sort by date. Read ./input/task.json for target_end_date. 2. Compute gap_days = (target_end_date - last_date).days. 3. If gap_days <= 28 (short-lag): If n < 5, forecast = last_obs. Otherwise: m1 = y[-1] - y[-2]; m4 = (y[-1] - y[-5]) / 4.0. If m1 and m4 have the same sign (both > 0 or both < 0) and abs(m1) > abs(m4): forecast = y[-1] + 0.6 * m1 (accelerating). Elif same sign and abs(m1) <= abs(m4): forecast = y[-1] + 0.3 * m1 (decelerating/steady). Else (opposite signs or either is zero): forecast = y[-1] (mixed, persistence). 4. If gap_days > 28 (long-lag): analogue_date = target_end_date - 364 days. Find closest history row within 14 days; if found use its value, else median of last 4 obs, else last_obs. 5. Clip forecast to max(0, forecast). If not finite, use last_obs. 6. Write {\"prediction\": forecast} to ./working/prediction.json.",
+      "rationale": "The parent's 8-week OLS trend (MAE 683.04) underperforms n006's 2-point trend with fixed beta=0.3 (MAE 465.70), indicating the longer window overfits local noise; an adaptive rule that modulates extrapolation strength based on momentum consistency should outperform both fixed approaches by responding to regime changes in the flu season.",
+      "title": "Multi-horizon adaptive momentum",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09",
+          "2024-11-02",
+          "2024-10-19"
+        ],
+        "expected": "m1 = 142-89 = 53, m4 = (142-70)/4 = 18; both positive and |m1|>|m4|, so accelerating branch: forecast = 142 + 0.6*53 = 173.8"
+      }
+    },
+    {
+      "direction_id": "n033-d001",
+      "hypothesis": "Using the median of all observations within ±10 days of the annual analogue date reduces forecast variance on the 7 long-lag origins compared to the parent's single-point lookup, because week-to-week variability around the flu peak (e.g., 231, 360, 459 in consecutive weeks) can bias a single point substantially.",
+      "implementation_instructions": "1. Read ./input/history.csv (parse date), sort by date. Read ./input/task.json for target_end_date. 2. Compute gap_days = (target_end_date - last_date).days. 3. If gap_days > 28 (long-lag): analogue_date = target_end_date - Timedelta(days=364). Collect all rows where abs(row.date - analogue_date) <= 10 days. If count >= 1: forecast = median of their admissions. If no rows within 10 days: find closest row within 21 days and use its value. If no row within 21 days: if n >= 4 use median of last 4 obs, else last_obs. 4. If gap_days <= 28 (short-lag): use parent logic unchanged. K=8, fit OLS on last min(8,n) obs, project one step. Compute seasonal correction from closest row to (target_end_date - 364 days) within 21 days using same K-window OLS. forecast = trend_proj + seasonal_correction. If no analogue within 21 days, forecast = trend_proj. If n < 4, forecast = last_obs. 5. Clip to max(0, forecast). If not finite, use last_obs. 6. Write {\"prediction\": forecast} to ./working/prediction.json.",
+      "rationale": "The calendar rows reveal high variability around the November peak: 2023-11-11=231, 2023-11-18=360, 2023-11-25=459; the parent's single closest-row approach is sensitive to which exact week is selected, while a median over the window is robust to single-week anomalies.",
+      "title": "Median seasonal analogue window",
+      "check": {
+        "case_id": "long_lag",
+        "observation_dates": [
+          "2023-11-18",
+          "2024-04-27",
+          "2024-04-20"
+        ],
+        "expected": "Analogue date = 2024-11-16 - 364d = 2023-11-18; history rows within ±10 days include 2023-11-11(231), 2023-11-18(360), 2023-11-25(459); median = 360"
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "7add0d711aeb70718a691c7c3da2b9dc5f882ef46a22b1ba1ffcd1d7fd631902",
+      "response_sha256": "93acc63a557de6a4c84db7816fe07b67df02d593eef98361253be30f03140fa4",
+      "result_sha256": "264d409876c6e167d479d7d4b90e347643b77a21e1ed3b138301a6cb3ac724a6"
+    }
+  ]
+}

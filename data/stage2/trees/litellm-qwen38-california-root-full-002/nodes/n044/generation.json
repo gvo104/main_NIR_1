@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 42.3976775020019,
+  "input_tokens": 3180,
+  "output_tokens": 5925,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n044",
+  "data_overview_sha256": "e505d4abe4bdef9e1cc6ac80e5b15a8e1c1953ece0eafcc320e8cd02b7061441",
+  "plan": "Multi-week Year-over-Year Seasonal Ratio Scaling for weekly California influenza\nhospital admissions.\n\nMechanism:\n- Short-gap case (gap_days <= 28, n >= 3): Instead of computing a single YoY\n  ratio from two points (as in the parent), this implementation computes ratios\n  from the last k = min(4, n) observations. For each recent observation at date\n  d_i with value v_i, it finds the observation in the full history closest to\n  (d_i - 364 days) within a 14-day window. If found and its value p_i > 0, the\n  ratio v_i / p_i is recorded.\n\n    (1) If at least 2 valid ratios exist: forecast = last_obs * mean(valid_ratios)\n    (2) If exactly 1 valid ratio exists: fall back to the parent's single-ratio\n        logic (A = closest to target_end_date - 364 within 14 days, B = closest\n        to last_obs_date - 364 within 14 days; forecast = last_obs * A/B if B > 0,\n        else persistence).\n    (3) If 0 valid ratios: persistence (last_obs).\n\n  Rationale: Averaging multiple YoY ratios reduces sensitivity to a single\n  anomalous reference week while preserving the seasonal trajectory signal.\n\n- Long-gap case (gap_days > 28 or n < 3): 50/50 blend of the annual-analogue\n  observation (closest to target_end_date - 364 days within 14 days) with the\n  mean of all same-calendar-month observations across all available years\n  (parent logic preserved unchanged).\n\nThe forecast is clipped to be nonnegative and finite.",
+  "prompt_sha256": "6cdbee00a2596c086c62ab75eb0852e0be9c505eba2ad949b8eafba6bec75b55",
+  "response_sha256": "efa5e0edb47c88078f01cd00d999bdc80b6b313beb28f36aac7630ae585550d0",
+  "code_sha256": "b9f8f49d4c67111bb7f701bd4ef402cc9cf994932608ceeb44002e14f4dad257",
+  "direction": {
+    "direction_id": "n021-d000",
+    "hypothesis": "Averaging year-over-year seasonal ratios computed from the last 3-4 weeks (where corresponding prior-year observations exist within 14 days) reduces sensitivity to a single anomalous reference week while preserving the seasonal trajectory signal. Expected to reduce MAE on origins where one reference point is atypically high or low, without degrading performance when the single ratio is already well-calibrated.",
+    "implementation_instructions": "Read history.csv and task.json as in the parent. For the short-gap case (gap_days <= 28, n >= 3): (1) For each of the last k = min(4, n) observations at dates d_i with values v_i, find the observation in history closest to (d_i - 364 days) within a 14-day window. (2) If found and its value p_i > 0, record ratio_i = v_i / p_i. (3) If at least 2 valid ratios exist, forecast = last_obs * mean(valid_ratios). (4) If exactly 1 valid ratio exists, use the parent's original single-ratio logic (find A closest to target_end_date - 364 within 14 days, B closest to last_obs_date - 364 within 14 days; forecast = last_obs * A/B if B > 0, else persistence). (5) If 0 valid ratios, use persistence (last_obs). For the long-gap case, preserve the parent's 50/50 blend unchanged. Clip to nonnegative, ensure finite.",
+    "rationale": "In the short_lag case, the parent computes ratio = 459/231 ≈ 1.99 from two single points (2023-11-25 and 2023-11-11). If either point is an outlier (e.g., a surge week or a data gap week), the ratio is distorted. The recent observations (30, 30, 70, 130, 89, 142) show a clear rising trend, and the ratio of 2.0 may overstate acceleration if 459 is an atypically high week.",
+    "title": "Multi-week YoY ratio for short-gap",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2024-11-02",
+        "2024-10-26"
+      ],
+      "expected": "At least one valid ratio exists (142/231 from 2024-11-09 matched to 2023-11-11). The forecast is finite, nonnegative, and equals last_obs * mean(valid_ratios) if >=2 ratios are found, or falls back to the parent's single-ratio value (~282) if only 1 is found."
+    }
+  },
+  "direction_sha256": "cff3fd3bd1962ab1f487d3f84466c5cc12bd9baf4cdcce7b84bfb760c4c3db13",
+  "planning_parent_id": "n021",
+  "planning_sha256": "6e4956686131fa8e19bee2083365eec6e5738000a52878720b3840edcd17f340"
+}

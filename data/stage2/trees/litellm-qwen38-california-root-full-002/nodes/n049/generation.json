@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 19.359808785997302,
+  "input_tokens": 3231,
+  "output_tokens": 2656,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n049",
+  "data_overview_sha256": "e505d4abe4bdef9e1cc6ac80e5b15a8e1c1953ece0eafcc320e8cd02b7061441",
+  "plan": "OLS 6-point with slope sign gate for weekly California influenza hospital admissions.\n\nMechanism:\n- If the latest released observation is within 14 days of target_end_date (gap <= 14):\n  - Take the last min(6, len(history)) rows.\n  - If fewer than 2 rows, forecast = last value (persistence fallback).\n  - Otherwise, fit OLS with x = 0..n-1, y = admissions.\n  - If slope >= 0: forecast = intercept + slope*(n-1+h) where h = max(1, gap//7).\n    This captures the rising trend during flu season onset.\n  - If slope < 0: forecast = last_observed_value (persistence).\n    During a declining flu season, linear extrapolation undershoots the true floor;\n    persistence is more reliable.\n  - Clamp to >= 0.\n- If gap > 14: use the 52-week seasonal analogue logic.\n  - Find the history row closest to target_end_date - 364 days (tolerance 14 days).\n  - Fallback: ISO-week match in analogue's ISO year (median).\n  - Fallback: median of Nov 1 – Jan 31 in analogue's calendar year.\n  - Fallback: overall median.\n\nThis direction gates OLS extrapolation on the sign of the fitted slope to avoid\nworst-case undershoot during decline while preserving OLS's strength during rise.\nExpected to match or beat the parent's 515.39 MAE.",
+  "prompt_sha256": "49de7401f7cbc4dccaedae8ea75fd279f07b6f4565e839b60e9bfe53685d7f1c",
+  "response_sha256": "577b02b55761af17f6690114f1e55ac2dd2958c30f3f44265c2a20145e73101f",
+  "code_sha256": "c9c7b2009b0bcb924d12607fb51ab6cb7403152a8dea8351e96cc4e1561301e5",
+  "direction": {
+    "direction_id": "n023-d001",
+    "hypothesis": "When the OLS slope is negative (declining flu season), linear extrapolation can undershoot the true floor; persistence (last observed value) is more reliable. When slope is positive, OLS captures the rising trend. Gating on slope sign avoids the worst-case undershoot during decline while preserving OLS's strength during rise. Expected to match or beat 482.90.",
+    "implementation_instructions": "Read ./input/task.json for target_end_date and issue_date. Read ./input/history.csv, parse dates, sort ascending, filter to date <= issue_date. If empty, write 0. Compute gap = (target_end_date - latest_obs_date).days. If gap <= 14: take the last min(6, len(history)) rows. If fewer than 2 rows, forecast = last value. Otherwise, fit OLS with x = 0..n-1, y = admissions. If slope >= 0: forecast = intercept + slope*(n-1+h) where h = max(1, gap//7). If slope < 0: forecast = last_observed_value. Clamp to >= 0. If gap > 14: compute analogue_date = target_end_date - 364 days. Find the history row closest to analogue_date (tolerance 14 days); if found, use its value. Else, ISO-week match in analogue's ISO year (median). Else, median of Nov 1–Jan 31 in analogue's calendar year. Else, overall median. Fallback: if all admissions are 0, forecast = 0. Write {\"prediction\": forecast} to ./working/prediction.json.",
+    "rationale": "n010 (OLS, 6 points) scored 482.90 MAE. During the declining phase (Mar–May), a linear fit through 6 points of a decelerating decline extrapolates below the actual admissions floor, inflating MAE. Switching to persistence when slope < 0 caps the downside error on those origins without affecting the rising-phase origins that dominate the 28 short-lag cases.",
+    "title": "OLS 6-point with slope sign gate",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-10-26",
+        "2024-11-02",
+        "2024-11-09"
+      ],
+      "expected": "Slope is positive (~23/week from 30→142), so OLS branch is taken and forecast > 142 (last observed)."
+    }
+  },
+  "direction_sha256": "c858d1daf265165d650fee54fd68e5e35bed5551b1035c698952793790dcd023",
+  "planning_parent_id": "n023",
+  "planning_sha256": "63e0be57b9f97f924f9e2676a89dc4b0d01bcfc5c60d5188c7a9885e0a4e086f"
+}

@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 37.30441493100079,
+  "input_tokens": 2657,
+  "output_tokens": 5187,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n009",
+  "data_overview_sha256": "e505d4abe4bdef9e1cc6ac80e5b15a8e1c1953ece0eafcc320e8cd02b7061441",
+  "plan": "Damped Trend with Seasonal-Analogue Blend for weekly California influenza\nhospital admissions.\n\nMechanism:\n- Short-gap case (gap_days <= 28, n >= 3): Fit OLS linear trend to the last\n  min(6, n) observations. Use a damped trend (phi=0.7) to extrapolate to\n  the target date. The damped trend formula is:\n    forecast = level + b * phi * (1 - phi^h) / (1 - phi)\n  where level is the fitted value at the last observation, b is the OLS slope,\n  and h = gap_days / 7.0. This captures upward momentum during the rising\n  phase of flu season while damping the trend to avoid over-extrapolation.\n\n- Long-gap case (gap_days > 28 or n < 3): Blend the annual-analogue\n  observation (closest date to target_end_date - 364 days within 14 days)\n  50/50 with the mean of all same-calendar-month observations across all\n  available years in history. This smooths noise in the single analogue\n  point and provides a more stable long-range seasonal estimate.\n\n  If fewer than 2 same-month rows exist, the blend reduces to the analogue\n  alone (seasonal_mean = analogue). If no annual analogue is within 14 days,\n  the analogue is set to the mean of the last 4 observations.\n\nThe forecast is clipped to be nonnegative and finite.\n\nDeviation from parent: The parent used a simple (undamped) linear trend for\nthe short-gap case. This implementation uses a damped trend (phi=0.7) as\nspecified by the direction. The long-gap fallback is replaced with the\n50/50 blend of annual analogue and multi-year seasonal month mean.",
+  "prompt_sha256": "69d28b1fe2310b4e8db86828e1f692aaf01cc1ea0276129776949b894f406ad6",
+  "response_sha256": "560d2c86ca0ed09114411c3fe8917e8ee030854a5c25fe8719434d24e338f789",
+  "code_sha256": "6993453c479673e33eeddeb042abbafba9164c342e7a980623a97479970d6c86",
+  "direction": {
+    "direction_id": "n003-d001",
+    "hypothesis": "For the 7 long-lag origins (161–203 day gaps), the single annual-analogue point is sensitive to one anomalous week. Blending it 50/50 with the mean of all same-calendar-month observations across all available years in history smooths noise and provides a more stable long-range estimate. Expected to reduce variance in long-lag predictions without biasing toward the current (incomplete) season.",
+    "implementation_instructions": "Read history.csv and task.json. Compute gap_days. If gap_days <= 28 and n >= 3: use damped trend (same as Direction 1 with phi=0.7). If gap_days > 28 or n < 3: (1) Find the annual-analogue observation: closest date to target_end_date - 364 days within 14 days; if none, set analogue = mean of last 4 observations. (2) Determine the calendar month of target_end_date (e.g., 11 for November). Filter history to all rows whose date has the same calendar month. If at least 2 such rows exist, compute seasonal_mean = their admissions mean. Otherwise, set seasonal_mean = analogue. (3) forecast = 0.5 * analogue + 0.5 * seasonal_mean. (4) If no same-month rows exist at all, forecast = analogue (fallback to parent behavior). Clip to nonnegative, ensure finite. Write prediction.json.",
+    "rationale": "The long_lag case has a 203-day gap with the last observation at 2024-04-27. The annual analogue targets 2023-11-18 (value 360). The history spans 2022-10-01 to 2024-04-27, containing approximately 8 November-dated observations (4 from Nov 2022, 4 from Nov 2023). A single point (360) may not represent the typical November level; averaging all November weeks provides a more robust seasonal baseline.",
+    "title": "Blend annual analogue with multi-year seasonal mean for long-lag origins",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2023-11-18",
+        "2024-04-27"
+      ],
+      "expected": "Forecast equals 0.5×360 + 0.5×(mean of all November-dated observations in the 83-row history); this is a finite nonnegative value that differs from 360 unless all November observations equal 360, confirming the blend branch is active."
+    }
+  },
+  "direction_sha256": "d86095360f03ef40a7b3e7b7d1d7c3214c7ca8e837ed168cf67c393b34140e73",
+  "planning_parent_id": "n003",
+  "planning_sha256": "7ce850421fed0a926ebb744a967e38f8dfad8eb92a69e1b9ca5abd1a54474d29"
+}

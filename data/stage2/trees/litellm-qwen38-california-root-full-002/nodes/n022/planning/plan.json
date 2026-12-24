@@ -1,0 +1,85 @@
+{
+  "parent_id": "n022",
+  "context_sha256": "0ff4442e44ccfa2bbe6bdb18636d9a64785cdc2faea50dc85fe8b6dd99b41bc1",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n022-d000",
+      "hypothesis": "The pure trend extrapolation can be biased low when the season is still building toward its peak (e.g., short_lag case: trend gives ~161 but last year same week was 459). Blending with the seasonal anchor provides a floor reflecting seasonal expectations, reducing under-forecasting on rising short-lag origins while the trend still dominates when it is strong.",
+      "implementation_instructions": "1. Read task.json and history.csv as in parent. 2. Compute gap = target_end_date - latest_date. 3. If gap <= 14 (short-lag branch): (a) Compute damped trend forecast exactly as parent (last min(6,len) rows, OLS, 0.8 damping, R² threshold 0.2). (b) Compute 52-week seasonal analogue: analogue_date = target_end_date - 364 days; find closest history row within 14 days; if found, use its value; else use ISO-week median; else use seasonal median; else overall median. (c) If R² >= 0.2 and analogue is available: forecast = 0.6 * trend_forecast + 0.4 * analogue. (d) If R² < 0.2 and analogue is available: forecast = analogue (replace persistence with seasonal anchor). (e) If no analogue available: fall back to parent logic (trend or persistence). 4. If gap > 14: use parent's seasonal analogue logic unchanged. 5. Clamp to >= 0, ensure finite. Fallback: if history has < 3 rows, use last value directly.",
+      "rationale": "In the short_lag fixed input, the last 6 values (30,30,70,130,89,142) yield an OLS slope of ~24.9 with R²≈0.78, giving a damped trend forecast of ~161. However, the 52-week analogue (2023-11-25) is 459, indicating the seasonal peak is much higher. The parent's short-lag branch completely ignores this seasonal context, risking systematic under-forecasting on origins where the season is still ascending.",
+      "title": "Blend damped trend with 52-week seasonal analogue for short-lag",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-10-26",
+          "2024-11-02",
+          "2024-11-09"
+        ],
+        "expected": "R² >= 0.2 triggers the blend branch; forecast = 0.6 * trend(~161) + 0.4 * analogue(459) ≈ 280, which is strictly between the parent's trend-only value (~161) and the pure analogue (459)."
+      }
+    },
+    {
+      "direction_id": "n022-d001",
+      "hypothesis": "When the current season's recent level differs substantially from the same period last year, the raw 52-week analogue is biased. Scaling by a capped seasonal ratio (current_median / last_year_same_period_median) corrects for inter-seasonal intensity variation, improving forecasts on the 7 long-lag origins where the gap is 161-203 days.",
+      "implementation_instructions": "1. Read task.json and history.csv as in parent. 2. Compute gap. 3. If gap > 14 (long-lag branch): (a) Compute 52-week analogue as in parent (closest date within 14 days of target-364; fallbacks: ISO-week median, seasonal median, overall median). (b) Compute seasonal ratio: take last min(6,len) rows of history; for each, compute its date minus 364 days; find all history rows within ±7 days of those shifted dates; compute ratio = median(last_6_admissions) / median(matched_last_year_admissions). (c) If matched_last_year_admissions is empty or its median is 0: ratio = 1.0 (no adjustment). (d) Cap ratio at [0.7, 1.5]. (e) forecast = analogue * ratio. 4. If gap <= 14: use parent's damped trend logic unchanged. 5. Clamp to >= 0, ensure finite. Fallback: if history has < 3 rows, use overall median.",
+      "rationale": "In the long_lag fixed input, the last 6 observations (175,181,150,178,154,151; median≈164.5) are in March-April 2024, while the same period last year (2023-04-29) shows only 26 admissions. The 52-week analogue for target 2024-11-16 is 2023-11-18=360. The current season is clearly much stronger than last year, suggesting the true November value exceeds 360.",
+      "title": "Seasonal ratio scaling for long-lag origins",
+      "check": {
+        "case_id": "long_lag",
+        "observation_dates": [
+          "2024-03-30",
+          "2024-04-06",
+          "2024-04-13"
+        ],
+        "expected": "The seasonal ratio (median of last 6 ≈ 164.5 divided by median of same-period-last-year which includes 2023-04-29=26) far exceeds the 1.5 cap, so the forecast = 360 * 1.5 = 540, which is higher than the parent's unadjusted 360."
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "0ff4442e44ccfa2bbe6bdb18636d9a64785cdc2faea50dc85fe8b6dd99b41bc1",
+      "response_sha256": "36066e58de263315848e9d0c1091ea3765c17bb0f49bece31cb0cce88bd676d3",
+      "result_sha256": "389842d26be15d6a73b4c22882a0e320e36e038e51b5aece4cb9ebad0beebc8e"
+    },
+    {
+      "directory": "attempts/0002",
+      "role": "primary",
+      "trigger": "primary_retry",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "diagnostic": {
+        "reason": "response_format"
+      },
+      "prompt_sha256": "0ff4442e44ccfa2bbe6bdb18636d9a64785cdc2faea50dc85fe8b6dd99b41bc1",
+      "response_sha256": "3926cc723d833a2cd9d8cbaed6392c81aa76bdf68a55b3df891cfad60183b985",
+      "result_sha256": "db46e021557f9dd583210646c6a5f860db6f132f3c074e554381652218e218e6"
+    }
+  ]
+}

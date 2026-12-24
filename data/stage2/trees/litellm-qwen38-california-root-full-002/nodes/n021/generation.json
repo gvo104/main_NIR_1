@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 22.64960921799866,
+  "input_tokens": 3074,
+  "output_tokens": 3495,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n021",
+  "data_overview_sha256": "e505d4abe4bdef9e1cc6ac80e5b15a8e1c1953ece0eafcc320e8cd02b7061441",
+  "plan": "Seasonal Ratio Scaling for weekly California influenza hospital admissions.\n\nMechanism:\n- Short-gap case (gap_days <= 28, n >= 3): Compute a year-over-year ratio\n  that captures the seasonal trajectory at the current point in the season.\n  Specifically:\n    (1) A = observation closest to (target_end_date - 364 days) within 14 days\n    (2) B = observation closest to (last_obs_date - 364 days) within 14 days\n    (3) If both A and B are found and B > 0: forecast = last_obs * (A / B)\n    (4) Fallback: persistence (last observation value) if either A or B is\n        not found or B == 0.\n\n  The ratio A/B encodes the seasonal shape: when the season is rising\n  (A > B), the forecast scales up from the current level; when declining\n  (A < B), it scales down. This directly captures acceleration or\n  deceleration that a linear or damped trend would miss.\n\n- Long-gap case (gap_days > 28 or n < 3): Use the parent's blend logic:\n  50/50 blend of the annual-analogue observation (closest to target_end_date\n  - 364 days within 14 days) with the mean of all same-calendar-month\n  observations across all available years.\n\nThe forecast is clipped to be nonnegative and finite.\n\nDeviation from parent: The parent used a damped OLS trend for the short-gap\ncase. This implementation replaces that with the seasonal ratio scaling as\nspecified by the direction. The long-gap fallback is preserved unchanged.",
+  "prompt_sha256": "bd170e4a6184511b71613d6e58badd57ac75525ff61726bd2b51b0a46d998ed9",
+  "response_sha256": "e3b21c0965735b4114939f7bf79bc085d7394a507c458ef16b92a6004db089f1",
+  "code_sha256": "3a8d817b52e9ef4691331d83abc77462b16217cce6f2d66299cd0ae5a8874cd4",
+  "direction": {
+    "direction_id": "n009-d001",
+    "hypothesis": "The year-over-year ratio of admissions at the target's seasonal position versus the last observation's seasonal position captures the actual seasonal trajectory (acceleration or deceleration) better than a linear trend or flat persistence. When the ratio exceeds 1 (rising season), the forecast scales up from the current level; when below 1 (declining season), it scales down. Expected to outperform persistence specifically when the seasonal ratio deviates meaningfully from 1.",
+    "implementation_instructions": "Read history.csv and task.json. Compute gap_days. If gap_days <= 28 and n >= 3: (1) Find observation closest to (target_end_date - 364 days) within 14 days; call its value A. (2) Find observation closest to (last_obs_date - 364 days) within 14 days; call its value B. (3) If both A and B are found and B > 0: forecast = last_obs * (A / B). (4) Fallback: if either A or B is not found (no observation within 14 days) or B == 0, use persistence (last observation value). If gap_days > 28 or n < 3: use the parent's long-gap blend logic unchanged. Clip to nonnegative, ensure finite, write to prediction.json.",
+    "rationale": "The parent's damped trend assumes a constant (geometrically decaying) rate of change, but flu admissions typically accelerate then plateau then decline within a season; the year-over-year ratio directly encodes the shape of the seasonal curve at the current point, which is information the linear trend discards.",
+    "title": "Seasonal Ratio Scaling for Short-Gap",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2023-11-25",
+        "2023-11-11"
+      ],
+      "expected": "Forecast equals 142 * (459/231) approximately 282.2, since A=459 (2023-11-25, 2 days from target-364=2023-11-23) and B=231 (2023-11-11, 2 days from last_obs-364=2023-11-09), ratio>1 so forecast exceeds last observation."
+    }
+  },
+  "direction_sha256": "884cd62c9287718ea9fc117755b5d96ff3b2614596d3b031b28d364f98ac2627",
+  "planning_parent_id": "n009",
+  "planning_sha256": "6074219daa166de620ee4d7ccb815f7dc5f4b26b1ff7f46ea7f2057cd87149a2"
+}

@@ -1,0 +1,62 @@
+{
+  "parent_id": "n030",
+  "context_sha256": "fefde520fc8ba48ab4d0f35d5b9560f1830e1dbfb140c156583e5022e56c0a4e",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n030-d000",
+      "hypothesis": "A statistical ETS model fitted to all 83-138 weeks of history captures the full seasonal shape and trend simultaneously, using information the parent discards (all data beyond last 4 weeks and 2 seasonal points). Expected to reduce MAE on short-lag origins by producing a smoother, more informed seasonal forecast than a single ratio applied to the last observation.",
+      "implementation_instructions": "1) Read history.csv and task.json as in parent. 2) For short-lag (gap<=28): fit statsmodels ExponentialSmoothing(admissions, trend='add', seasonal='add', seasonal_periods=52, initialization_method='estimated'). Call fit() then forecast(h_weeks) where h_weeks=gap_days/7. Clip to >=0. 3) For long-lag (gap>28): attempt ETS forecast(h_weeks); if h_weeks>20, skip ETS and go to analog. 4) Long-lag analog: find closest row to target-364d within 14 days; if found use it, else median of last 4. 5) Fallback for ETS failure (convergence error, non-finite, or negative after clip): use parent's 0.6*seasonal_ratio+0.4*local_trend for short-lag, or annual analog for long-lag. 6) Ensure output is finite nonnegative float. Required inputs: history.csv (all rows), task.json (target_end_date). Fallback: if statsmodels import fails or model.fit() raises exception, use parent's exact logic.",
+      "rationale": "The parent uses only the last 4 observations for trend and exactly 2 seasonal reference points (ly_target, ly_current), discarding ~105+ weeks of history that contain repeated seasonal cycles. With 1.5-2.5 years of weekly data, a 52-week seasonal state-space model can estimate the seasonal pattern from multiple cycles, reducing sensitivity to any single year's anomalies.",
+      "title": "ETS state-space model with 52-week seasonality",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09",
+          "2023-11-25",
+          "2023-11-11"
+        ],
+        "expected": "ETS model fitted on 111 rows with 52-week seasonality should produce a finite nonnegative forecast for 2024-11-23. The seasonal component should reflect the high Nov-25 value (459) from last year. If ETS fails, the fallback seasonal ratio (0.6*142*459/231 + 0.4*177) yields ~240, so forecast > 150 in either branch."
+      }
+    },
+    {
+      "direction_id": "n030-d001",
+      "hypothesis": "Averaging seasonal analogues from two years back (364d and 728d) reduces variance in the forecast when individual flu seasons are atypically strong or weak. For short-lag, anchoring on the mean of two years' target-week values adjusted by current season's relative multi-week strength is more stable than a single-year ratio applied to the last observation.",
+      "implementation_instructions": "1) Read inputs as in parent. 2) Short-lag (gap<=28): a) Find ly_t=closest row to target-364d within 21d; find 2y_t=closest row to target-728d within 21d. b) seasonal_base=mean of found values (1 or 2). c) Compute avg_cur=mean(last 4 admissions). d) Find same 4-week window last year (last_date-364d +/- 3 weeks); compute avg_ly=mean of those 4 values (use closest rows within 7d each). e) If avg_ly>0: level_ratio=avg_cur/avg_ly; forecast=seasonal_base*level_ratio. f) Else: forecast=seasonal_base. 3) Long-lag (gap>28): a) Find 1y_analog=closest to target-364d within 14d. b) Find 2y_analog=closest to target-728d within 14d. c) forecast=mean of found analogues. d) If none found: median of last 4. 4) Clip to >=0, ensure finite. Fallback: if no seasonal reference found at all, use last_admissions. Required inputs: history.csv, task.json.",
+      "rationale": "The parent's long-lag branch uses a single annual analogue (target-364d). With only 7 long-lag origins, each one carries significant weight in MAE. The 2023-11-18 value of 360 may not represent a typical mid-November level if the 2022-23 season differed. Similarly, for short-lag, the single ratio 459/231~1.99 is sensitive to noise in both numerator and denominator.",
+      "title": "Multi-year seasonal analog with level adjustment",
+      "check": {
+        "case_id": "long_lag",
+        "observation_dates": [
+          "2024-04-27",
+          "2023-11-18",
+          "2023-04-29"
+        ],
+        "expected": "The 1-year analog at 2023-11-18 has value 360 (from calendar_rows). The 2-year analog near 2022-11-19 should be found in the 83-row history (starting 2022-10-01). The forecast is the mean of both analogues, expected in range [100,500]. The last observation 2024-04-27 (value 151) is in the declining spring phase and is not used directly in the long-lag branch."
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "fefde520fc8ba48ab4d0f35d5b9560f1830e1dbfb140c156583e5022e56c0a4e",
+      "response_sha256": "ac58562df2e2a087f6974d40ff1effcbd8ef652069218375bcb98a29f7e4e7fb",
+      "result_sha256": "05a0a31fb9378d97f8940d532c48f5911e3d4f630df381706129a76dcc777eb1"
+    }
+  ]
+}

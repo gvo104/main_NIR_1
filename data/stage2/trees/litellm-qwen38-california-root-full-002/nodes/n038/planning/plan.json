@@ -1,0 +1,109 @@
+{
+  "parent_id": "n038",
+  "context_sha256": "1d33f20d8ff7c6133a53b395bba1020407138ccad8bb5846228d35d1089cfdcf",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n038-d000",
+      "hypothesis": "Parent aggregate 419 is above the seasonal-ratio ancestor 399, while the parent short-lag branch still blends 50/50 with a 6-week trend. The previous-year ratio from last released week to target analogue is a direct same-season level signal; using it as primary when both analogues exist should reduce MAE on the 28 short-lag origins, especially in accelerating winter weeks, and the fixed short_lag case will prioritize 459/231 over a volatile trend.",
+      "implementation_instructions": "Load ./input/history.csv and ./input/task.json; sort by date and align to target_end_date. Compute last_date and gap_days. For gap_days <= 28 and n >= 3: compute damped_trend exactly as the parent from last min(6,n) weeks with phi=0.7. Using 364-day shifts to preserve the Saturday cycle, find target_analogue = closest admission within 14 days of target_end_date-364 days and last_obs_analogue = closest admission within 14 days of last_date-364 days. If both exist, last_obs > 5, and last_obs_analogue > 5, set forecast = last_obs * target_analogue / last_obs_analogue. If any prerequisite is missing, use damped_trend if finite; otherwise use the mean of the last min(4,n) observations. For gap_days > 28, keep the parent long-lag windowed analogue and fallback unchanged. Clip the final value to 0 and replace nonfinite values with 0. No model training is used; all estimates come from released history and calendar dates.",
+      "rationale": "Fixed short_lag shows 2024-11-09=142, 2023-11-25=459, and 2023-11-11=231, so the previous-year ratio is 459/231 about 1.99, a clear seasonal acceleration signal.",
+      "title": "Seasonal-Ratio-Primary Short-Lag Forecast",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09",
+          "2023-11-25",
+          "2023-11-11"
+        ],
+        "expected": "short-lag branch; 2023-11-11=231 > 5, so prediction equals max(0, 142 * 459 / 231) about 282.15, finite and nonnegative."
+      }
+    },
+    {
+      "direction_id": "n038-d001",
+      "hypothesis": "For the 7 long-lag origins, the parent's previous-year winter analogue assumes the current year follows the previous year. The last released observation and its prior-year analogue can indicate a year-over-year shift; a bounded multiplier on the parent long-lag base should reduce bias when the current year is atypical and remain near no-op when the ratio is close to 1. In the fixed long_lag case the 151/26 spring difference becomes a conservative 1.4 multiplier.",
+      "implementation_instructions": "Keep the parent inputs, sorting, gap split, and short-lag logic unchanged. For gap_days > 28, first compute base_forecast using the parent long-lag logic: windowed analogue around target_end_date-364, optionally windowed analogue around target_end_date-728 with the parent 0.7/0.3 blend, and last-4-mean fallback. Use 364-day shifts to preserve the Saturday cycle. Find last_obs_analogue within 14 days of last_date-364. If last_obs > 5 and last_obs_analogue > 5, raw_ratio = last_obs / last_obs_analogue; otherwise raw_ratio = 1. Clip raw_ratio to [0.5, 2.0] and set scale = 1 + 0.4 * (clipped_ratio - 1). Multiply base_forecast by scale. If base_forecast is missing or nonfinite, use the mean of the last min(4,n) observations; if n=0 use 0. Clip the final forecast to 0 and replace nonfinite values with 0. Operations are deterministic and use only released rows.",
+      "rationale": "Fixed long_lag shows the parent can use target analogue 2023-11-18=360 but discards last released 2024-04-27=151 and its annual analogue 2023-04-29=26, a large current-year versus previous-year spring level difference.",
+      "title": "Bounded Seasonal Carry-Over Long-Lag Scaling",
+      "check": {
+        "case_id": "long_lag",
+        "observation_dates": [
+          "2024-04-27",
+          "2023-11-18",
+          "2023-04-29"
+        ],
+        "expected": "long-lag branch; 151/26 is clipped to 2 and scale=1.4, so prediction=1.4*parent long-lag base, where base uses 2023-11-18=360 in the one-year window; finite nonnegative."
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "1d33f20d8ff7c6133a53b395bba1020407138ccad8bb5846228d35d1089cfdcf",
+      "response_sha256": "052a8e931e1d37447cba2f03d0e1760912e2e4373fe46f7e2d983b4491871540",
+      "result_sha256": "b887009cb1f256b6002c3929aa0557d7c4e976770dc3b159c8e7227391bcc77c"
+    },
+    {
+      "directory": "attempts/0002",
+      "role": "primary",
+      "trigger": "primary_retry",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "diagnostic": {
+        "reason": "response_format"
+      },
+      "prompt_sha256": "1d33f20d8ff7c6133a53b395bba1020407138ccad8bb5846228d35d1089cfdcf",
+      "response_sha256": "0b598f25f9a64022fa648319a7b72c7e4b168696f90ff29aaf929736f8e7e470",
+      "result_sha256": "f7ef90a83c2279371c27b4b3e9b9db944749aba93322b01464ee6ae98ac100cc"
+    },
+    {
+      "directory": "attempts/0003",
+      "role": "expert",
+      "trigger": "planning_failure",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 32768,
+        "temperature": 1.0,
+        "reasoning_effort": "xhigh",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "diagnostic": {
+        "reason": "response_format",
+        "message": "invalid direction fields"
+      },
+      "prompt_sha256": "05a616289553be9fc470983fdb53c524836071b8594c35ee2a2071b09aac3b2c",
+      "response_sha256": "5ca2d36f293332d5ff8668c24596c0b791c8ca0f47b191ad110593813312c27b",
+      "result_sha256": "8546cbcd0416a43257452a3fda428789bfd8c26903e08db8e7dc7424a69dbd1f"
+    }
+  ]
+}

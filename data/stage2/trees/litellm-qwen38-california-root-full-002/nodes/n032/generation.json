@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 32.48224501799996,
+  "input_tokens": 2972,
+  "output_tokens": 4253,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n032",
+  "data_overview_sha256": "e505d4abe4bdef9e1cc6ac80e5b15a8e1c1953ece0eafcc320e8cd02b7061441",
+  "plan": "Exponentially Weighted Seasonal Regression for weekly California influenza\nhospital admissions forecasting.\n\nMechanism:\n- Short-lag (gap <= 28 days): Fit weighted least squares regression of\n  admissions on [1, sin(2*pi*iso_week/52), cos(2*pi*iso_week/52), t] where\n  t is the 0-based row index. Exponential decay weights w_i = exp(-lambda *\n  (n-1-i)) with lambda = ln(2)/26 (half-life 26 weeks) give more influence\n  to recent observations, better tracking the current level during active\n  flu season transitions. The WLS is solved by transforming to\n  (W^0.5 * X) beta = (W^0.5 * y) and using np.linalg.lstsq.\n- Long-lag (gap > 28 days): Use the annual analogue (target_end_date - 364\n  days) as the forecast, finding the closest history row within 14 days.\n  Fallbacks: median of last 4 observations, then single last observation.\n\nDeviation from instructions: None. The implementation follows the direction\nspecification exactly.\n\nApplicability: The seasonal regression requires at least 10 observations.\nWith exponential weighting, the model adapts more quickly to level changes\nin the most recent weeks, which is particularly beneficial during the\nrapidly rising phase of flu season. For the control check (target 2024-11-23,\nlast obs 2024-11-09=142, gap=14 days), the weighted regression emphasizes\nthe recent rising values (30, 30, 70, 130, 89, 142) and the seasonal\nfeatures place the target in the rising phase toward last year's 459 peak,\nso the forecast should exceed 142.",
+  "prompt_sha256": "358bce2f4b110be8588d558075a58be1ea8d7667cb3daf8e52b3fb6125d6b587",
+  "response_sha256": "386cb38b56fec4a77ac8b68a028289d8e8c94b7ff1575f9d36333ec2f4c0c5aa",
+  "code_sha256": "b6bfc0fb31a0481a931ae5575c3a2725862f44edc2f3ecd08a7964d9f1e0d41c",
+  "direction": {
+    "direction_id": "n015-d000",
+    "hypothesis": "Weighting recent observations more heavily in the seasonal OLS regression will better track the current level during active flu season transitions, reducing MAE on the 28 short-lag origins where values are changing rapidly week-to-week.",
+    "implementation_instructions": "Read history.csv and task.json as in the parent. Compute gap_days = (target_end_date - last_date).days. If gap_days <= 28 and n >= 10: build the same feature matrix as the parent [1, sin(2*pi*iso_week/52), cos(2*pi*iso_week/52), t] where t = arange(n). Compute exponential decay weights w_i = exp(-lambda * (n-1-i)) with lambda = ln(2)/26 (half-life 26 weeks). Solve the weighted least squares problem: minimize sum(w_i * (y_i - x_i @ beta)^2) via numpy by transforming to (W^0.5 * X) beta = (W^0.5 * y) and using np.linalg.lstsq. Predict at x_target = [1, sin(2*pi*target_iso_week/52), cos(2*pi*target_iso_week/52), n]. Clip to nonnegative. Fallback: if n < 10, use last observation. If any exception, use last observation. For gap_days > 28: use the same annual analogue logic as the parent (find closest row to target_end_date - 364 days within 14 days; fallback to median of last 4, then last observation).",
+    "rationale": "In the short_lag case, admissions rose from 30 (Oct 5) to 142 (Nov 9) over 6 weeks, yet the parent's unweighted OLS over 111 rows gives equal influence to observations from 2 years ago, diluting the recent upward signal and producing a forecast anchored to the multi-year average rather than the current trajectory.",
+    "title": "Exponentially Weighted Seasonal Regression",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-10-26",
+        "2024-11-02",
+        "2024-11-09"
+      ],
+      "expected": "forecast > 142 (the last observation), because the weighted regression emphasizes the recent rising values (130, 89, 142) and the seasonal features place the target in the rising phase toward last year's 459 peak"
+    }
+  },
+  "direction_sha256": "f310669b255f8f41bf0efed4101a0c04053697559caf79e8d7e58bf2ea697025",
+  "planning_parent_id": "n015",
+  "planning_sha256": "59d85e7cdc793ff661bad3b1c906fde042f390760ffe2a4155111571f6b0df45"
+}

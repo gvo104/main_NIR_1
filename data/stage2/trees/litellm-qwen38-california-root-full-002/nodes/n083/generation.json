@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 32.983209966001596,
+  "input_tokens": 2808,
+  "output_tokens": 4514,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n083",
+  "data_overview_sha256": "e505d4abe4bdef9e1cc6ac80e5b15a8e1c1953ece0eafcc320e8cd02b7061441",
+  "plan": "Capped-ratio long-lag seasonal fallback for weekly California influenza\nhospital admissions.\n\nMechanism:\n- When gap_days <= 28 and n >= 3: use damped OLS trend on last 6 weeks\n  (phi=0.7), same as parent.\n- When gap_days <= 28 and n < 3: use last observation.\n- When gap_days > 28 (long-lag branch):\n  - A = admissions at nearest date to (target_end_date - 364) within 14 days\n  - D = admissions at nearest date to (last_date - 364) within 14 days\n  - If A exists and D > 0:\n      index = clip(last_admissions / D, 0.5, 2.0)\n      forecast = 0.5 * A + 0.5 * A * index\n  - If A exists but D is missing or <= 0: forecast = A\n  - If A is missing: mean of last 4 observations (or 0 if none)\n\nRationale: For origins with large gaps (>28 days), the current released\nlevels may indicate a different season intensity than the prior year.\nThe capped ratio (last_admissions / D) captures this relative-level signal\nwhile the cap [0.5, 2.0] limits variance. The 50/50 blend preserves\nseasonality from the prior-year anchor while adjusting for current intensity.\n\nControl check (sample n083):\n  target_end_date=2024-11-16, last_date=2024-04-27, gap_days=203>28\n  A = admissions at 2023-11-18 = 360\n  D = admissions at 2023-04-29 (nearest to 2023-04-28) = 26\n  last_admissions = 151\n  index = clip(151/26, 0.5, 2.0) = 2.0\n  forecast = 0.5*360 + 0.5*360*2.0 = 540",
+  "prompt_sha256": "025f49ff51ef1727b68328683e338bdf1b5f82145d9de2f6092bff6980ce9628",
+  "response_sha256": "18e385801e571768db8d7c46035a979e8191a9135e38ab6d4f77e5a0586699f4",
+  "code_sha256": "5e8b926a82928934eeb1374b595f6b1665f5ed19b6683f1dee66b594d43eafa8",
+  "direction": {
+    "direction_id": "n040-d001",
+    "hypothesis": "For the 7 origins with gap>28, a single prior-year target can misstate season intensity. Scaling it by a capped current/prior same-period index and blending 50/50 with the unadjusted anchor preserves seasonality while limiting variance. Expected to improve long-lag MAE when current released levels indicate a different season intensity, changing the repeated single-annual-analogue fallback.",
+    "implementation_instructions": "Read history.csv and task.json; sort by date. Compute last_date, target_end_date, gap_days. If gap_days>28: find A as admissions at the nearest date to target_end_date-364 within 14 days; find D as admissions at the nearest date to last_date-364 within 14 days. If A exists and D>0, index = clip(last_admissions / D, 0.5, 2.0), forecast = 0.5*A + 0.5*A*index. If A exists but D is missing or <=0, forecast = A. If A is missing, use the parent fallback mean of the last 4 observations, or 0 if no observations. If gap_days<=28, keep the parent damped OLS trend on the last 6 weeks with phi=0.7, using the last observation if fewer than 3 rows. Clip to nonnegative, replace nonfinite with 0, and write the required prediction JSON. No training and no zero-denominator division.",
+    "rationale": "long_lag releases 2023-11-18=360 (target-364), 2023-04-29=26 (last-364), and current last 2024-04-27=151; the parent fallback uses only 360 and ignores this released relative-level signal.",
+    "title": "Capped-ratio long-lag seasonal fallback",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2023-11-18",
+        "2023-04-29",
+        "2024-04-27"
+      ],
+      "expected": "Uses long-lag capped-ratio branch; A=360, D=26, last=151, index=clip(151/26,0.5,2)=2, prediction=0.5*360+0.5*360*2=540, finite nonnegative."
+    }
+  },
+  "direction_sha256": "09ddf6b1a147cbbafdf4240bb964b0474bd2a2d96830d46467b560c740c74889",
+  "planning_parent_id": "n040",
+  "planning_sha256": "6cb048e0bccfb7b57763779a5cc3a384dd1a19f49e560393368beafeb48c0e43"
+}

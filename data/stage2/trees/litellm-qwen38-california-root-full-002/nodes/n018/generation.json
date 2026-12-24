@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 32.90244376899864,
+  "input_tokens": 2824,
+  "output_tokens": 4611,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n018",
+  "data_overview_sha256": "e505d4abe4bdef9e1cc6ac80e5b15a8e1c1953ece0eafcc320e8cd02b7061441",
+  "plan": "Seasonal Ratio Blend for Short-Lag Forecasting of Weekly California\nInfluenza Hospital Admissions.\n\nMechanism: When the gap between the last observation and target_end_date is\n<= 28 days and at least 3 observations are available, compute two estimates\nand blend them 50/50:\n\n(a) Damped linear trend: OLS on last min(6, n) observations with damping\n    factor phi=0.7, extrapolated h = gap_days/7 weekly steps.\n\n(b) Seasonal ratio: target_analogue_date = target_end_date - 364 days;\n    last_obs_analogue_date = last_date - 364 days. Find the observation\n    closest to each analogue date within 14 days. If both are found and\n    last_obs_analogue > 0, then seasonal_forecast = last_obs *\n    (target_analogue / last_obs_analogue). Otherwise fall back to\n    damped_trend alone.\n\nThe blend is: forecast = 0.5 * damped_trend + 0.5 * seasonal_forecast.\n\nRationale: During the rising phase of flu season, the damped linear trend\nunderestimates acceleration because it fits a straight line to a convex\ncurve. The seasonal ratio from the previous year captures the true\nnon-linear shape of the seasonal peak build-up.\n\nFallback: When gap > 28 days or fewer than 3 observations, use an annual\nanalogue (observation closest to target_end_date - 364 days, within 14 days).\nIf no row is within 14 days, fall back to the mean of the last 4 observations.\n\nThe forecast is clipped to be nonnegative and finite.",
+  "prompt_sha256": "5fef8a2083efd3dbf21b00ecccf16677ddb1d22568a914d11def4dc6384a88e6",
+  "response_sha256": "60b5bae2e2bcfcf8592fb9c38716df36ed4c363c199cd2f9202bb8e8697a64c5",
+  "code_sha256": "643a1c5ce865bc0afb616d865c158d7c1c33a0d8f89f032351a2d0c738701d29",
+  "direction": {
+    "direction_id": "n008-d000",
+    "hypothesis": "During the rising phase of flu season the damped linear trend underestimates acceleration because it fits a straight line to a convex curve. The seasonal ratio from the previous year (target_analogue / last_obs_analogue) captures the true non-linear shape. Blending the two at 50/50 should reduce MAE on the 28 short-lag origins where the seasonal ratio is available.",
+    "implementation_instructions": "1. Read history.csv and task.json as in parent. 2. Compute gap_days. 3. If gap_days<=28 and n>=3: (a) Compute damped_trend exactly as parent (OLS on last min(6,n), phi=0.7). (b) Compute seasonal ratio: target_analogue_date = target_end_date - 364d; last_obs_analogue_date = last_date - 364d. Find the observation closest to each date within 14 days. If both found and last_obs_analogue > 0: seasonal_forecast = last_obs * (target_analogue / last_obs_analogue). Otherwise seasonal_forecast = damped_trend. (c) forecast = 0.5 * damped_trend + 0.5 * seasonal_forecast. 4. Else (gap>28 or n<3): use parent fallback (annual analogue within 14d, else mean of last 4). 5. Clip to [0, inf), ensure finite. Fallback for zero denominator: if last_obs_analogue is 0, skip seasonal ratio and use damped_trend alone.",
+    "rationale": "In the short_lag case the last 6 weeks are 30,30,70,130,89,142 showing clear acceleration. The damped trend gives ~169 but the seasonal ratio (459/231≈1.99) applied to the last observation gives ~282, suggesting the linear trend undershoots the seasonal peak build-up.",
+    "title": "Seasonal Ratio Blend for Short-Lag",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2023-11-25",
+        "2023-11-11"
+      ],
+      "expected": "Seasonal ratio branch taken (both analogues within 14 days); forecast = 0.5*~169 + 0.5*(142*459/231) ≈ 225, in range [200, 280]"
+    }
+  },
+  "direction_sha256": "67f99f44593a0c0d4da24b7d0bcbee3002d209976287ba44fcf5e00f93c2c0e2",
+  "planning_parent_id": "n008",
+  "planning_sha256": "6cb95e391bf38443b922149e341d1928e56d06ba4f952ba004893944ccc37682"
+}

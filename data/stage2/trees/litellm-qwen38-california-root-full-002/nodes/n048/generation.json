@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 32.18953866899756,
+  "input_tokens": 3217,
+  "output_tokens": 4341,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n048",
+  "data_overview_sha256": "e505d4abe4bdef9e1cc6ac80e5b15a8e1c1953ece0eafcc320e8cd02b7061441",
+  "plan": "OLS linear trend with 8-point window for short-lag origins, with 52-week seasonal\nanalogue fallback for long-lag origins, for weekly California influenza hospital admissions.\n\nMechanism:\n- If the latest released observation is within 14 days of target_end_date (gap <= 14):\n  - Take the last min(8, len(history)) rows.\n  - If fewer than 3 rows, forecast = last value (persistence fallback).\n  - Otherwise, fit OLS with x = 0..n-1, y = admissions.\n  - forecast = intercept + slope * (n-1+h) where h = max(1, gap//7).\n  - Clamp to >= 0.\n- If gap > 14: use the 52-week seasonal analogue logic (unchanged from parent).\n\nThis direction (n023-d000) reverts from the parent's Holt's double exponential smoothing\nback to OLS linear trend, but widens the window from 6 to 8 points. The hypothesis is that\n8 points yield a more stable slope than 6, reducing variance in trend extrapolation during\nflu onset. The parent (Holt's) achieved MAE 515.39; the earlier OLS-6 variant achieved 482.90.\nWidening to 8 points keeps the proven OLS mechanism while stabilizing the slope estimate\nwithout introducing stale data—8 weeks is still well within a single seasonal phase.",
+  "prompt_sha256": "8549825a53831803ea6b8801cea987a780533fd9d8e34ff1f1e65b71bb9f3d42",
+  "response_sha256": "e3dd91ba8f1ce78a5432d4b6d7e640a6929b017111c94bd24a0ed6037a6f795a",
+  "code_sha256": "a0d5e09c6e49fe9459fb43e9a71d9cf48f2532150cf9b0f190b68da762b806ed",
+  "direction": {
+    "direction_id": "n023-d000",
+    "hypothesis": "OLS on 8 recent points yields a more stable slope than 6 points, reducing variance in the trend extrapolation during flu onset. Expected to match or beat n010's 482.90 MAE by lowering short-lag error on origins where 6 points produce an over-sensitive slope.",
+    "implementation_instructions": "Read ./input/task.json for target_end_date and issue_date. Read ./input/history.csv, parse dates, sort ascending, filter to date <= issue_date. If empty, write 0. Compute gap = (target_end_date - latest_obs_date).days. If gap <= 14: take the last min(8, len(history)) rows. If fewer than 3 rows, forecast = last value (persistence fallback). Otherwise, fit OLS with x = 0..n-1, y = admissions. forecast = intercept + slope*(n-1+h) where h = max(1, gap//7). Clamp to >= 0. If gap > 14: compute analogue_date = target_end_date - 364 days. Find the history row closest to analogue_date (tolerance 14 days); if found, use its value. Else, ISO-week match in analogue's ISO year (median). Else, median of Nov 1–Jan 31 in analogue's calendar year. Else, overall median. Fallback for zero denominators: if all admissions are 0, forecast = 0. Write {\"prediction\": forecast} to ./working/prediction.json.",
+    "rationale": "n010 (OLS, 6 points) achieved MAE 482.90, substantially better than n023 (Holt's, 515.39). The parent's switch to Holt's degraded performance because exponential damping reduces the effective trend during the sharp flu-onset rise. Reverting to OLS with a slightly wider window (8 weeks) keeps the proven mechanism while stabilizing the slope estimate without introducing stale data—8 weeks is still well within a single seasonal phase.",
+    "title": "OLS linear trend with 8-point window",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-10-05",
+        "2024-11-02",
+        "2024-11-09"
+      ],
+      "expected": "OLS slope is positive (rising trend 30→142 over 6+ weeks), so forecast > 142 (last observed value)."
+    }
+  },
+  "direction_sha256": "f07aba1a054b6ab698a1fd4a71c16f1622038a118b6ef856565b76631fe62091",
+  "planning_parent_id": "n023",
+  "planning_sha256": "63e0be57b9f97f924f9e2676a89dc4b0d01bcfc5c60d5188c7a9885e0a4e086f"
+}

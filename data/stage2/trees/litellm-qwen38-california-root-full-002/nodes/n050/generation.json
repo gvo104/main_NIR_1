@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 19.805047378999006,
+  "input_tokens": 2707,
+  "output_tokens": 2622,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n050",
+  "data_overview_sha256": "e505d4abe4bdef9e1cc6ac80e5b15a8e1c1953ece0eafcc320e8cd02b7061441",
+  "plan": "Short-lag proportional seasonal acceleration for weekly California influenza\nhospital admissions forecasting.\n\nMechanism:\n- If the latest released observation is within 14 days of target_end_date\n  (short-lag branch):\n  * L = latest admissions, D = latest date.\n  * A = admissions at the row closest to (target_end_date - 364d) within 21 days.\n  * P = admissions at the row closest to (D - 364d) within 21 days.\n  * If both A and P exist and P > 0: r = clip(A/P, 0.25, 4.0); forecast = L * r.\n    This scales the current level by the prior-year seasonal acceleration ratio,\n    capturing whether the season is moving toward or away from a peak.\n  * Else if A exists: forecast = 0.75*L + 0.25*A (blend current and prior-year).\n  * Else: forecast = L (pure persistence fallback).\n\n- If gap > 14 days (long-lag branch), retain the parent's 52-week analogue\n  primary with seasonal median and overall median fallbacks.\n\nThis direction improves on the parent's simple persistence for short-lag origins\nby incorporating the seasonal trajectory visible in prior-year data. When the\nprior year shows an increase from the week corresponding to the latest observation\nto the week corresponding to the target, the forecast is scaled up accordingly.\n\nNote: The check case shows ratio = 459/231 = 153/77 (reduced fraction), giving\nprediction = 142 * 459/231 ≈ 282.16, confirming the mechanism.",
+  "prompt_sha256": "69ea175813af4d6ae38a89a7799aed97938737a366f69a57d534b0a6ab89e83c",
+  "response_sha256": "9799a8931dad6c324e49a758e5cbb18b8c93b9a8228cca8e9a2c83fe06a7f225",
+  "code_sha256": "ef0c1ebfb9465ca9b5f8dbb39149295bd90c16ae9815c4bad629eaf6dce88230",
+  "direction": {
+    "direction_id": "n024-d000",
+    "hypothesis": "For 14-day-lag origins, pure latest-value persistence can repeat forecasts; scaling the latest value by the prior-year ratio from the latest week to the target week uses the discarded seasonal acceleration and should reduce MAE when the current season is moving toward a peak, with fallback to persistence if the prior week is zero or missing.",
+    "implementation_instructions": "Read ./input/task.json and ./input/history.csv; parse dates; keep rows with date <= issue_date. If history empty, write 0. Compute gap=(target_end_date-latest_date).days. If gap<=14: L=latest admissions, D=latest date. Find A closest to target_end_date-364d within 21d; find P closest to D-364d within 21d. If A and P exist and P>0, r=min(max(A/P,0.25),4.0), forecast=L*r. Else if A exists, forecast=0.75*L+0.25*A; else forecast=L. If gap>14, retain parent long-lag 52-week analogue and median fallback. Clamp finite nonnegative; write prediction.",
+    "rationale": "Parent short branch would output only 2024-11-09=142, while the fixed short_lag input also contains 2023-11-11=231 and 2023-11-25=459, showing a prior-year increase from the latest week to the target week.",
+    "title": "Short-lag proportional seasonal acceleration",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2023-11-11",
+        "2023-11-25"
+      ],
+      "expected": "gap<=14 branch; L=142, P=231, A=459, ratio=153/77 within clip, prediction≈282.16."
+    }
+  },
+  "direction_sha256": "a96c9cf4f3703d5014d18adf635930890010b14860d56032a969f99ef47f6d16",
+  "planning_parent_id": "n024",
+  "planning_sha256": "cac6f21c2fe82bfaa9e8add33f1f39341f57055df6429ac76927b3fadce15dad"
+}

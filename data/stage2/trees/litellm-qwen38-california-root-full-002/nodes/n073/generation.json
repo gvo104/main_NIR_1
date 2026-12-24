@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 16.53652540099938,
+  "input_tokens": 2836,
+  "output_tokens": 2202,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n073",
+  "data_overview_sha256": "e505d4abe4bdef9e1cc6ac80e5b15a8e1c1953ece0eafcc320e8cd02b7061441",
+  "plan": "Long-lag level-shifted seasonal analogue for weekly California influenza\nhospital admissions.\n\nMechanism:\n- Short-lag (gap_days <= 28): forecast = last_admissions (unchanged from parent).\n- Long-lag (gap_days > 28):\n  1. Compute analogue_date = target_end_date - 364 days.\n     Select the nearest history row within +/-14 days as S (seasonal analogue).\n     If no row within +/-14 days, fall back to median of last 4, then last_val, then 0.\n  2. Compute prior_spring_date = last_date - 364 days.\n     Select the nearest history row within +/-14 days as P (prior spring level).\n  3. Let C = last_val (current spring level).\n  4. If P is found and finite: forecast = S + 0.25 * (C - P).\n     If P is missing or nonfinite: forecast = S.\n- Clip to max(0, forecast). Ensure finite.\n\nRationale: When the current spring level is above the same prior-year spring\nweek, the prior-year fall analogue is likely biased low for the current season.\nAdding a damped difference (weight 0.25) between current and prior spring\nlevels corrects year-to-year level shifts while preserving the seasonal\nanalogue as the main anchor.\n\nControl check: gap=203, S=360 (2023-11-18), C=151 (2024-04-27),\nP=26 (2023-04-29) => forecast = 360 + 0.25*(151-26) = 391.25.",
+  "prompt_sha256": "61b22a6b00735bd1140c01ab20540aa6bd894add5966e8b1a8e2a1a2c03d6e27",
+  "response_sha256": "6d7bfccde904d7e085e86edb49c41df900e4aed1177230109c788ab1a8442626",
+  "code_sha256": "78a5a263f29ddc1c10add97c35e33eebcec67745da855d705aa679d1caae5555",
+  "direction": {
+    "direction_id": "n035-d001",
+    "hypothesis": "For long-lag origins, the parent uses only the nearest prior-year week for target_end_date and discards the current-year spring level available as the latest observation. If the current spring level is above the same prior-year spring week, the prior-year fall analogue is likely biased low for the current season. Adding a damped difference between current and prior spring levels should reduce year-to-year bias while preserving the seasonal analogue as the main anchor.",
+    "implementation_instructions": "Read history.csv and task.json; parse dates; keep finite admissions and date <= issue_date. Let last_date/last_val be the final row and gap = (target_end_date - last_date).days. If gap > 28, compute seasonal_analogue_date = target_end_date - 364 days and select the nearest history row within +/-14 days, ties to earlier date, as S. If S is missing, fall back to the parent long-lag fallback (median of last 4 values, then last_val, then 0). Compute prior_spring_date = last_date - 364 days and select the nearest history row within +/-14 days as P; if P is missing or nonfinite, use forecast = S. Otherwise set C = last_val and forecast = S + 0.25 * (C - P). If C is nonfinite, use S. If gap <= 28, leave the parent short-lag branch unchanged. Clip to 0, replace nonfinite values with the parent fallback or 0, and write prediction.json.",
+    "rationale": "The supplied long_lag case has target_end_date 2024-11-16, nearest prior-year target week 2023-11-18=360, latest observation 2024-04-27=151, and matching prior spring week 2023-04-29=26. The parent predicts 360, ignoring that the current spring level is far higher than the prior spring level. n007 shows widening the prior-year seasonal window changed MAE only slightly, so a different discarded signal, current-year level, is a more targeted change.",
+    "title": "Long-lag level-shifted seasonal analogue",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2023-04-29",
+        "2023-11-18"
+      ],
+      "expected": "gap=203 enters the long branch; S=360, C=151, P=26, so prediction = 360 + 0.25 * (151 - 26) = 391.25."
+    }
+  },
+  "direction_sha256": "442f46ac085c82c0d199f77bb0bcd97588f7b812cfc56e8f87f06624758e6b5a",
+  "planning_parent_id": "n035",
+  "planning_sha256": "a3b85177664db4173c319e85c1d51cac62a36a8a6c6c33261a0e41195e8cd57f"
+}

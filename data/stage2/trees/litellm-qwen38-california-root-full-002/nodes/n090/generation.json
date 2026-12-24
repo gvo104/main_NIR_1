@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 35.23904218299867,
+  "input_tokens": 3240,
+  "output_tokens": 4886,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n090",
+  "data_overview_sha256": "e505d4abe4bdef9e1cc6ac80e5b15a8e1c1953ece0eafcc320e8cd02b7061441",
+  "plan": "Stabilized reference points for seasonal ratio scaling for weekly California\ninfluenza hospital admissions.\n\nMechanism:\n- Short-gap case (gap_days <= 28, n >= 3):\n  1. Compute target_prior = target_end_date - 364 days. Find all rows in df\n     where |date - target_prior| <= 14 days. If any exist, A = mean of their\n     admissions; else A = None.\n  2. Compute last_prior = last_date - 364 days. Find all rows in df where\n     |date - last_prior| <= 14 days. If any exist, B = mean of their admissions;\n     else B = None.\n  3. If A is not None and B is not None and B > 0: forecast = last_obs * (A / B).\n  4. Else: forecast = last_obs (persistence).\n\n- Long-gap case (gap_days > 28 or n < 3): 50/50 blend of the annual-analogue\n  observation (closest to target_end_date - 364 days within 14 days) with the\n  mean of all same-calendar-month observations across all available years.\n\nThe key improvement over the parent (n044): instead of averaging multiple\ncross-position YoY ratios (which destroys the seasonal trajectory signal),\nwe stabilize the reference points A and B themselves by averaging all\nobservations within a 14-day window of each reference date. This preserves\nthe trajectory information encoded in A/B while reducing sensitivity to a\nsingle anomalous week.\n\nThe forecast is clipped to be nonnegative and finite.",
+  "prompt_sha256": "abe7f86cee606e9be00190bfa62bef84534aab334b6de14c2c82fe8ab1154638",
+  "response_sha256": "65e1a95627c4a2aa852dc3eb8cadd467dfd1ccc0f26db5829c7819d71b814f79",
+  "code_sha256": "76c070260a6b7eeaa37a0c53d5f911bfe4bd62d82943fc73959be76efd49947b",
+  "direction": {
+    "direction_id": "n044-d000",
+    "hypothesis": "The parent's MAE regression (496→3505) stems from replacing the trajectory signal A/B with a level signal mean(v_i/p_i). By using multiple nearby observations to stabilize A and B rather than averaging cross-position ratios, we preserve the seasonal trajectory while reducing sensitivity to a single anomalous reference week. Expected to recover toward or below n021's MAE of 496.",
+    "implementation_instructions": "In the short-gap branch (gap_days <= 28, n >= 3): (1) Compute target_prior = target_end_date - 364 days. Find all rows in df where |date - target_prior| <= 14 days. If any exist, A = mean of their admissions; else A = None. (2) Compute last_prior = last_date - 364 days. Find all rows in df where |date - last_prior| <= 14 days. If any exist, B = mean of their admissions; else B = None. (3) If A is not None and B is not None and B > 0: forecast = last_obs * (A / B). (4) Else: forecast = last_obs (persistence). Long-gap branch (gap_days > 28 or n < 3) remains unchanged from parent: 50/50 blend of annual analogue and same-month seasonal mean. Clip to nonnegative, ensure finite. Required inputs: history.csv (date, admissions), task.json (target_end_date). Fallback: if no prior-year observations exist within 14 days of either reference date, use persistence (last_obs).",
+    "rationale": "n021 (single A/B ratio) achieved MAE 496.50. n044 (mean of v_i/p_i across recent weeks) achieved MAE 3505.04. The multi-week averaging was intended to reduce sensitivity to one anomalous week, but averaging ratios from different seasonal positions destroys the trajectory information that A/B encodes. The correct application of multi-observation averaging is to stabilize the reference points A and B themselves.",
+    "title": "Stabilized reference points for seasonal ratio",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2023-11-25",
+        "2023-11-11"
+      ],
+      "expected": "Short-gap branch entered (gap=14, n=111). A computed from obs within 14 days of 2023-11-24: includes 2023-11-25 (459). B computed from obs within 14 days of 2023-11-09: includes 2023-11-11 (231). Forecast = 142 * (A/B) where A >= 459 and B includes 231, yielding a positive value greater than last_obs."
+    }
+  },
+  "direction_sha256": "89a5663782f4113dd42347c96281ab1c64a7c180e2ff35a7a270be1f87707e35",
+  "planning_parent_id": "n044",
+  "planning_sha256": "c92b0c8d757c4a158d31cb7d17e5aa998e7214e6af7b8b3b8de32d0319bb0b54"
+}

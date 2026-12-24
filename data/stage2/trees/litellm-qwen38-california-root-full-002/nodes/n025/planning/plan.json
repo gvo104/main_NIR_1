@@ -1,0 +1,76 @@
+{
+  "parent_id": "n025",
+  "context_sha256": "537584771016523caece50d93c5140e58cc664fb22d5f6a066499b1f3671d3d4",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n025-d000",
+      "hypothesis": "When the latest released observation is within 14 days of target_end_date, that week is the best available current-level signal; using only it should lower MAE on the 28 short-lag origins by avoiding dilution with older, possibly different-level weeks.",
+      "implementation_instructions": "Implement a full program that reads ./input/task.json and ./input/history.csv, parses target_end_date, sorts history by date, and keeps only rows on or before issue_date. If history is empty, write prediction 0. Compute gap in days from the latest released date to target_end_date. If gap <= 14, replace the parent short-lag weighted average with forecast equal to the admissions value of the latest row; do not use older weeks. If gap > 14, keep the parent long-lag logic unchanged. No ratios or denominators are used. Coerce the result to float; if it is NaN or infinite, use 0; clamp negative values to 0; write ./working/prediction.json as a JSON object with prediction set to that number. No external data or randomness.",
+      "rationale": "Ancestor n004 with lag-aware persistence had aggregate MAE 516.03, below parent n025's 656.86. In fixed short_lag, the parent's 3-week weighted value would be 0.5*142 + 0.3*89 + 0.2*130 = 123.7, while the latest 2024-11-09 value is 142.",
+      "title": "Short-lag latest-week persistence",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09"
+        ],
+        "expected": "Short-lag branch triggers because 2024-11-09 to target_end_date 2024-11-23 is 14 days, and prediction equals 142.0, the admissions value on 2024-11-09."
+      }
+    },
+    {
+      "direction_id": "n025-d001",
+      "hypothesis": "When the latest released observation is more than 14 days before target_end_date, the value from 364 days before target_end_date is a calendar-matched estimate of the target week's seasonal level; using it before broad month-window pooling should improve winter long-lag origins where the prior-year week is present.",
+      "implementation_instructions": "Implement a full program with the same input handling and empty-history zero fallback. Keep the parent short-lag branch unchanged. For gap > 14, compute analogue_date = target_end_date - 364 days. Find the released history row with the smallest absolute day distance to analogue_date; if several rows tie, choose the earliest date. If the minimum distance is <= 14 days, set forecast to that row's admissions value. Otherwise fall back to the existing parent long-lag logic: month-window median if at least two rows match target_month-1 through target_month+1, then ISO-week/season/overall median fallbacks. Ensure no empty candidate set is used for a forecast; if a candidate set is empty, proceed to the next fallback. No ratios or denominators are used. Coerce to finite nonnegative float and write ./working/prediction.json deterministically.",
+      "rationale": "n011 changed the long-lag branch to a multi-year month-window median and had aggregate MAE 534.66, worse than n004's 516.03. In fixed long_lag, target 2024-11-16 minus 364 days is 2023-11-18, a supplied calendar row with admissions 360.",
+      "title": "Long-lag 364-day seasonal analogue primary",
+      "check": {
+        "case_id": "long_lag",
+        "observation_dates": [
+          "2023-11-18",
+          "2024-04-27"
+        ],
+        "expected": "Long-lag branch triggers because latest 2024-04-27 to target 2024-11-16 is 203 days; the 364-day analogue is 2023-11-18, present in the input, so prediction equals 360.0."
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "expert",
+      "trigger": "stagnation",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 32768,
+        "temperature": 1.0,
+        "reasoning_effort": "xhigh",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "diagnostic": {
+        "reason": "mae_stagnation",
+        "path": [
+          {
+            "node_id": "n004",
+            "mae": 516.0285714285715
+          },
+          {
+            "node_id": "n011",
+            "mae": 534.6571428571428
+          },
+          {
+            "node_id": "n025",
+            "mae": 656.8628571428571
+          }
+        ]
+      },
+      "prompt_sha256": "167f0a3e9463dc7165a6c07815cf257156b6475c3a6c830bcb5d78b7795733ba",
+      "response_sha256": "5b70c3d711419ba52cc37a11a5764fd43994e237f3836efc545cb85d9c67fc4e",
+      "result_sha256": "726c91448ad4f43002627f4f5c7537292947d121375197a74c244c412eb6f8ee"
+    }
+  ]
+}

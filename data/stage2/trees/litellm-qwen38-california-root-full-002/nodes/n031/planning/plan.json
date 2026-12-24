@@ -1,0 +1,62 @@
+{
+  "parent_id": "n031",
+  "context_sha256": "566dfedd50df38783dc09f71c613dcc5bf74441d448c3e6ce73abd36ba27fe56",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n031-d000",
+      "hypothesis": "The bounded amplitude adjustment and current_anchor blend in the parent's long-lag branch introduce systematic bias that worsens MAE on the 7 long-lag origins. Using the raw annual analogue without adjustment should recover n014-level performance (MAE ~454.5) because the adjustment's interaction with the extreme current/prior ratio (152.5/26≈5.9, clipped to 1.5) and the physically meaningless blend with April-level current_anchor (152.5) into a November forecast creates distortion.",
+      "implementation_instructions": "Keep the short-lag branch identical to the parent (seasonal ratio blended with trend). For the long-lag branch (gap > 28 days): (1) Compute analogue_date = target_end_date - 364 days. (2) Find the row in history.csv closest to analogue_date within 14 days. (3) If found, set forecast = that row's admissions value. (4) If not found, fall back to median of the last 4 observations (or last observation if fewer than 4). (5) Clip to nonnegative; if not finite, use last observation. Required inputs: history.csv, task.json. Fallback: if no row within 14 days of analogue_date, use median of last 4 admissions.",
+      "rationale": "The parent's MAE (460.48) is worse than its ancestor n014 (454.55), and the only structural change between them is the long-lag amplitude adjustment and blend. This score regression is direct evidence the modification hurts overall performance.",
+      "title": "Raw annual analogue for long-lag",
+      "check": {
+        "case_id": "long_lag",
+        "observation_dates": [
+          "2024-04-27",
+          "2023-11-18",
+          "2023-04-29"
+        ],
+        "expected": "Forecast equals 360, the admissions value at 2023-11-18 (the annual analogue for target 2024-11-16), with no amplitude scaling or current_anchor blend applied."
+      }
+    },
+    {
+      "direction_id": "n031-d001",
+      "hypothesis": "The parent's short-lag branch uses only 4 data points (last 2 for trend, 2 for the seasonal ratio) out of 111 available rows, discarding the rich multi-year seasonal history. A Holt-Winters model with 52-week seasonality uses all data to jointly estimate level, trend, and seasonal factors, producing more stable forecasts that adapt to the full seasonal shape rather than a single volatile week-to-week ratio.",
+      "implementation_instructions": "For short-lag (gap <= 28 days): (1) Parse history.csv into a date-indexed admissions series. (2) If len(series) >= 104 (two full seasonal cycles), fit statsmodels.tsa.holtwinters.ExponentialSmoothing with trend='add', seasonal='mul', seasonal_periods=52, initialization_method='estimated'. (3) Call fit() with deterministic optimization (method='L-BFGS-B'). (4) Forecast h = round(gap_days / 7) periods ahead. (5) Set forecast = fitted result, clip to 0. (6) Fallback: if len(series) < 104, or fitting raises an exception, or result is not finite, fall back to the parent's short-lag logic (0.6 * seasonal_ratio_fc + 0.4 * trend_fc). For long-lag (gap > 28 days): use the raw annual analogue as in Direction 1 (closest row to target-364 within 14 days, else median of last 4). Required inputs: history.csv, task.json. Ensure determinism by fixing random_state where applicable and using L-BFGS-B optimizer.",
+      "rationale": "The parent's seasonal ratio for the short_lag case is 459/231≈1.99, a single week-to-week ratio from last year that is highly sensitive to which exact weeks are matched. With 111 rows spanning over 2 years, the seasonal pattern is well-determined and a proper model should reduce variance in the ratio estimate.",
+      "title": "Holt-Winters weekly seasonal model for short-lag",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09",
+          "2024-11-02",
+          "2024-10-26"
+        ],
+        "expected": "The Holt-Winters branch is taken (111 rows >= 104 threshold); the model fits successfully and produces a finite nonnegative forecast that differs from the parent's manual blend value of approximately 232.5."
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "566dfedd50df38783dc09f71c613dcc5bf74441d448c3e6ce73abd36ba27fe56",
+      "response_sha256": "c9667432aff163635c3ac07b2131e9d7927a9dd8eadd4fec20401c7cbbd1de4a",
+      "result_sha256": "b1ff980612b54a2d08a3dde0b35d1d9cd79b64f49af0530c88b56be14a6fcf7f"
+    }
+  ]
+}

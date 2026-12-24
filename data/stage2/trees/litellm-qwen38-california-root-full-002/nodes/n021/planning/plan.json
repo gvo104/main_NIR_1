@@ -1,0 +1,61 @@
+{
+  "parent_id": "n021",
+  "context_sha256": "18bbcb6186889b803853b19484bea44b272eab890a785e326c4acb7321cd042b",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n021-d000",
+      "hypothesis": "Averaging year-over-year seasonal ratios computed from the last 3-4 weeks (where corresponding prior-year observations exist within 14 days) reduces sensitivity to a single anomalous reference week while preserving the seasonal trajectory signal. Expected to reduce MAE on origins where one reference point is atypically high or low, without degrading performance when the single ratio is already well-calibrated.",
+      "implementation_instructions": "Read history.csv and task.json as in the parent. For the short-gap case (gap_days <= 28, n >= 3): (1) For each of the last k = min(4, n) observations at dates d_i with values v_i, find the observation in history closest to (d_i - 364 days) within a 14-day window. (2) If found and its value p_i > 0, record ratio_i = v_i / p_i. (3) If at least 2 valid ratios exist, forecast = last_obs * mean(valid_ratios). (4) If exactly 1 valid ratio exists, use the parent's original single-ratio logic (find A closest to target_end_date - 364 within 14 days, B closest to last_obs_date - 364 within 14 days; forecast = last_obs * A/B if B > 0, else persistence). (5) If 0 valid ratios, use persistence (last_obs). For the long-gap case, preserve the parent's 50/50 blend unchanged. Clip to nonnegative, ensure finite.",
+      "rationale": "In the short_lag case, the parent computes ratio = 459/231 ≈ 1.99 from two single points (2023-11-25 and 2023-11-11). If either point is an outlier (e.g., a surge week or a data gap week), the ratio is distorted. The recent observations (30, 30, 70, 130, 89, 142) show a clear rising trend, and the ratio of 2.0 may overstate acceleration if 459 is an atypically high week.",
+      "title": "Multi-week YoY ratio for short-gap",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09",
+          "2024-11-02",
+          "2024-10-26"
+        ],
+        "expected": "At least one valid ratio exists (142/231 from 2024-11-09 matched to 2023-11-11). The forecast is finite, nonnegative, and equals last_obs * mean(valid_ratios) if >=2 ratios are found, or falls back to the parent's single-ratio value (~282) if only 1 is found."
+      }
+    },
+    {
+      "direction_id": "n021-d001",
+      "hypothesis": "For long-gap origins, collecting all observations within ±14 days of the target's seasonal position across every available prior year (target_end_date - 364*y for y=1,2,...) and averaging them yields a more precise and robust seasonal reference than the parent's 50/50 blend of a single annual analogue with a same-calendar-month mean. The same-month mean includes observations up to 2 weeks away in seasonal position, diluting the signal.",
+      "implementation_instructions": "Read history.csv and task.json as in the parent. For the long-gap case (gap_days > 28 or n < 3): (1) Compute seasonal_target = target_end_date - 364 days. (2) For y = 1, 2, 3 (up to 3 prior years), define window_center_y = target_end_date - 364*y. Collect all observations whose date falls within ±14 days of window_center_y. (3) If the collected set has >= 2 observations, forecast = mean of their values. (4) If exactly 1 observation is collected, forecast = that value. (5) If 0 observations are collected, fall back to the parent's original long-gap logic (50/50 blend of annual analogue and same-month mean). For the short-gap case, preserve the parent's seasonal ratio scaling unchanged. Clip to nonnegative, ensure finite.",
+      "rationale": "In the long_lag case, the parent uses 0.5*360 (single analogue at 2023-11-18) + 0.5*same_month_mean. The same-month (November) mean spans the entire month, mixing early-November and late-November values that can differ substantially during a rising or falling season. The 83-row history (2022-10-01 to 2024-04-27) contains November 2022 observations that the parent's same-month mean includes but at imprecise seasonal alignment.",
+      "title": "Multi-year seasonal position mean for long-gap",
+      "check": {
+        "case_id": "long_lag",
+        "observation_dates": [
+          "2023-11-18",
+          "2024-04-27"
+        ],
+        "expected": "2023-11-18 (value 360) is 2 days from 2023-11-16 (target_end_date - 364), so it is always included in the collected set. The 83-row history spans 2022-10-01 to 2024-04-27 and includes November 2022, so at least one additional observation near 2022-11-16 may be collected. Forecast equals the mean of all collected same-position observations and is finite and nonnegative."
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "18bbcb6186889b803853b19484bea44b272eab890a785e326c4acb7321cd042b",
+      "response_sha256": "c6a6e512e993769c08f491b5999ee536ab2a28788c635d664a260be67fe3bcce",
+      "result_sha256": "ece71f3afbb6929b01ed7df2f280257d27e2d56408ef98ea1c239525a4e8c9bb"
+    }
+  ]
+}

@@ -1,0 +1,109 @@
+{
+  "parent_id": "n014",
+  "context_sha256": "e7be145cc9e06ed9cf7955f5775c95f14d1d3cac8695e8182b55f104bcabf4cd",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n014-d000",
+      "hypothesis": "For the 28 short-lag origins (14-day target gap), the parent's seasonal ratio is useful but its trend term uses a fixed one-week beta and ignores the calendar horizon and multi-week momentum. Fitting a 4-week local slope and scaling it by the number of weeks to target should reduce MAE when recent admissions trend, while retaining the prior-year ratio; if the slope or seasonal anchors are unavailable, it falls back to the parent behavior.",
+      "implementation_instructions": "Read ./input/history.csv and ./input/task.json; sort by date and use only supplied rows. Let target=target_end_date, last_date/last be the final row, gap_days=(target-last_date).days. If gap_days<=28: h_weeks=max(0.0,(target-last_date).days/7.0). Take the last up to 4 rows; if at least 2 rows exist, compute the deterministic least-squares slope of admissions versus (date-last_date).days/7; otherwise slope=0. local_fc=last+slope*h_weeks; if local_fc is nonfinite set it to last and clip to >=0. Compute ly_target=target-364d and ly_current=last_date-364d; find the closest history rows within 21 days. If both exist and ly_current>0, ratio=ly_target/ly_current, seasonal_fc=last*ratio, forecast=0.6*seasonal_fc+0.4*local_fc; otherwise forecast=local_fc. If gap_days>28, retain the parent long-lag rule: closest row to target-364 within 14 days, else median of last 4, else last. Clip nonnegative and replace nonfinite values with last before writing prediction.",
+      "rationale": "Parent n014 reduced MAE from 465.7 to 454.5 by adding seasonal ratio, and 28 of 35 origins are 14-day short-lag; short_lag recent rows show 2024-10-19=70, 2024-10-26=130, 2024-11-02=89, 2024-11-09=142, a multi-week rise that the parent's one-week 0.3*(142-89) term underweights for a 14-day target.",
+      "title": "Horizon-aware 4-week trend plus seasonal ratio",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09",
+          "2023-11-11",
+          "2023-11-25"
+        ],
+        "expected": "Short-lag seasonal branch active: 2023-11-11=231 and 2023-11-25=459 are within 21 days of the 364-day anchors; 4-row local trend ending 2024-11-09=142 gives slope 17.5 and local 177, so prediction is finite nonnegative about 240."
+      }
+    },
+    {
+      "direction_id": "n014-d001",
+      "hypothesis": "For the seven long-lag origins (161-203 day gaps), the parent uses only last year's target week and discards current level. When the recent level is above the same prior-year period, the target-week amplitude is likely amplified; a bounded multiplicative adjustment of the annual analogue, blended with the recent median, should reduce systematic under-forecast on elevated seasons and remains close to the parent when current/prior level ratio is near 1.",
+      "implementation_instructions": "Read ./input/history.csv and ./input/task.json; sort by date and use only supplied rows. Let target=target_end_date, last_date/last be the final row, gap_days=(target-last_date).days. If gap_days>28: analogue_date=target-364d; analogue=closest row within 14 days, otherwise median of last 4, otherwise last. current_anchor=median of last 4 rows, otherwise last, otherwise 0. prior_current_date=last_date-364d; prior_current=closest row within 28 days. If analogue is finite and prior_current exists and prior_current>0: scale=min(1.5,max(0.7,current_anchor/prior_current)); adjusted=analogue*scale; forecast=0.75*adjusted+0.25*current_anchor. If prior_current is missing or zero: forecast=analogue. If analogue is missing: forecast=current_anchor. If gap_days<=28, retain the parent short-lag seasonal-ratio/trend logic. Clip nonnegative and replace nonfinite values with last before writing prediction.",
+      "rationale": "The seven long-lag origins are 161-203 days from the last observation; long_lag shows last 2024-04-27=151 and last-4 median 152.5, while 2023-04-29=26 and 2023-11-18=360, so the parent's 360 annual analogue discards a large current/prior level difference.",
+      "title": "Bounded current-amplitude adjusted annual analogue for long lag",
+      "check": {
+        "case_id": "long_lag",
+        "observation_dates": [
+          "2024-04-27",
+          "2023-11-18",
+          "2023-04-29"
+        ],
+        "expected": "Long-lag adjusted branch active: analogue 360 from 2023-11-18, prior_current 26 from 2023-04-29, last-4 median ending 2024-04-27 is 152.5; scale clamps to 1.5, prediction about 0.75*540+0.25*152.5=443.1, finite nonnegative."
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "e7be145cc9e06ed9cf7955f5775c95f14d1d3cac8695e8182b55f104bcabf4cd",
+      "response_sha256": "38b2049aa832d74beb1ace314f20e70bfca83837bd8759a958136a6ca33c6726",
+      "result_sha256": "3c0b994a2c8fc26b98d132a0066bccbb18eaf90264092af300abdb26777b4e59"
+    },
+    {
+      "directory": "attempts/0002",
+      "role": "primary",
+      "trigger": "primary_retry",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "diagnostic": {
+        "reason": "response_format"
+      },
+      "prompt_sha256": "e7be145cc9e06ed9cf7955f5775c95f14d1d3cac8695e8182b55f104bcabf4cd",
+      "response_sha256": "8deb5f1ad3816cbeb8410735180b6a01a327e1e9594df6a0ca3547b38e934d21",
+      "result_sha256": "4c2e25b886c7feb3c6ada67cc2fb11e01c1383d51aa349586b7e2d6246962334"
+    },
+    {
+      "directory": "attempts/0003",
+      "role": "expert",
+      "trigger": "planning_failure",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 32768,
+        "temperature": 1.0,
+        "reasoning_effort": "xhigh",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "diagnostic": {
+        "reason": "response_format",
+        "message": "planner must return exactly 2 directions"
+      },
+      "prompt_sha256": "95586b72ff97506028410fac8dd91cc5254ca61d2c2b0517d163ac6b272c4a0e",
+      "response_sha256": "97f128a6409777650b4e44695426b6a6a93dd03e91fbe9a4debd95c2ad4dd3c2",
+      "result_sha256": "da2c71463dad5f61509b11980225a8433a639714add82b92ce328e292f319486"
+    }
+  ]
+}

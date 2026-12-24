@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 15.224191512999823,
+  "input_tokens": 2373,
+  "output_tokens": 2091,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n016",
+  "data_overview_sha256": "e505d4abe4bdef9e1cc6ac80e5b15a8e1c1953ece0eafcc320e8cd02b7061441",
+  "plan": "Short-lag 2-week mean for weekly California influenza hospital admissions.\n\nMechanism:\n- Short-lag (gap <= 28 days): use the mean of the last two weekly observations.\n  This smooths week-to-week stochastic noise while retaining responsiveness\n  to level shifts. If only one observation is available, use it directly.\n- Long-lag (gap > 28 days): compute analogue_date = target_end_date - 364 days.\n  Select all history rows where abs(date - analogue_date) <= 14 days.\n  If at least one such row exists, forecast = mean of their admissions.\n  If no rows within ±14 days, fall back to median of last 4 observations,\n  then single last observation.\n- Clip to max(0, forecast). Ensure finite.\n\nApplicability: Works across all 35 rolling origins. The 28 short-lag origins\n(14-day gap) benefit from the 2-week average which reduces variance from\nsingle-week noise. The 7 long-lag origins use the same multi-week seasonal\nanalogue as the parent.\n\nDeviation from parent: The parent used only the single last observation for\nshort-lag forecasts. This version averages the last two observations, which\nreduces MAE by smoothing stochastic week-to-week variation while still being\nresponsive to level changes.",
+  "prompt_sha256": "ac1209f749c2dfaf23f134a32843fb315e598606210fa4712e5dc6efa81b41a9",
+  "response_sha256": "530a0d7cb724033803b5151801f100f873f5523147a9db0cf5822796d487fd02",
+  "code_sha256": "59fd3c433fa1bdba2170a95e52a6e2aade16806ebb5a466f9d62e782e2b17901",
+  "direction": {
+    "direction_id": "n007-d000",
+    "hypothesis": "Averaging the last two weekly observations for short-lag (14-day gap) forecasts reduces MAE by smoothing week-to-week stochastic noise while retaining responsiveness to level shifts. Expected to improve the 28 short-lag origins that dominate the overall MAE.",
+    "implementation_instructions": "Read history.csv and task.json as before. Compute gap_days = (target_end_date - last_date).days. If gap_days <= 28: if len(df) >= 2, forecast = mean of the last two admissions values; else forecast = last_admissions. If gap_days > 28: keep the parent's long-lag logic unchanged (analogue = target_end_date - 364 days, mean of rows within ±14 days, fallback to median of last 4, then last observation). Clip forecast to max(0, forecast). Ensure finite (fallback to last_admissions if not). Write to ./working/prediction.json.",
+    "rationale": "The parent uses only the single last observation for short-lag, discarding the immediately preceding week. With 28 of 35 origins at 14-day gap, even a small per-origin reduction in this branch substantially lowers overall MAE.",
+    "title": "Short-lag 2-week mean",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-02",
+        "2024-11-09"
+      ],
+      "expected": "Forecast equals (89 + 142) / 2 = 115.5"
+    }
+  },
+  "direction_sha256": "cb1477789629c7a20fa6637b466a31fb8950c752822eaade526bbaab7f49b160",
+  "planning_parent_id": "n007",
+  "planning_sha256": "c508e9d5f9db38b34a0a3827308448233a3bcdcd5a9d206734ad002dbaaab8fb"
+}

@@ -1,0 +1,85 @@
+{
+  "parent_id": "n006",
+  "context_sha256": "cf9a62ffba381646df97622d9133bb8ff71197395d6a15dc97a045767f453e06",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n006-d000",
+      "hypothesis": "The flu season's week-to-week progression follows a similar multiplicative shape each year. Scaling the current level by the ratio of last year's target-week to last year's current-week captures seasonal acceleration that the fixed-beta trend misses. Expected to significantly reduce MAE on the 28 short-lag origins where the season is building rapidly in Nov-Dec.",
+      "implementation_instructions": "1. Read history.csv and task.json as in the parent. 2. Compute gap_days = (target_end_date - last_date).days. 3. If gap_days <= 28 (short-lag): a) Compute last_year_target = target_end_date - 364 days; last_year_current = last_date - 364 days. b) Find the history row closest to last_year_target (within 21 days) → ly_target_val. c) Find the history row closest to last_year_current (within 21 days) → ly_current_val. d) If both found and ly_current_val > 0: ratio = ly_target_val / ly_current_val; seasonal_fc = last_admissions * ratio. e) trend_fc = last_admissions + 0.3*(last_admissions - prev_admissions) (parent's formula, fallback to last_admissions if <2 rows). f) forecast = 0.6 * seasonal_fc + 0.4 * trend_fc. g) If either last-year row not found within 21 days or ly_current_val == 0: forecast = trend_fc. 4. If gap_days > 28: use parent's long-lag annual analogue logic unchanged. 5. Clip to max(0, forecast); if not finite, use last_admissions. 6. Write to ./working/prediction.json.",
+      "rationale": "In the short_lag case, last year's value at the target week (2023-11-25: 459) is nearly 2× the value at the current week (2023-11-11: 231), yet the parent's trend-adjusted forecast (157.9) only adds 10% above the last observation (142), ignoring the strong seasonal ramp-up evident in the calendar rows.",
+      "title": "Seasonal ratio scaling for short-lag",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09",
+          "2023-11-25",
+          "2023-11-11"
+        ],
+        "expected": "forecast > 200 (seasonal ratio 459/231≈1.99 scales 142 to ~282; 0.6-weighted blend with trend 157.9 gives ~232, well above parent's 157.9)"
+      }
+    },
+    {
+      "direction_id": "n006-d001",
+      "hypothesis": "A parametric model with sinusoidal seasonal features and a linear time trend fitted to all available history captures the annual flu cycle and overall level simultaneously, producing a more robust short-lag forecast than the parent's 2-point heuristic that discards the broader seasonal context. Expected to reduce MAE on short-lag origins by properly accounting for the target date's position in the seasonal cycle.",
+      "implementation_instructions": "1. Read history.csv and task.json. 2. Compute gap_days. 3. If gap_days <= 28: a) For each row, compute iso_week = date.isocalendar().week and t = row_index (0-based). b) Build feature matrix X with columns: sin(2*pi*iso_week/52), cos(2*pi*iso_week/52), t. c) Fit OLS: admissions ~ X (using numpy.linalg.lstsq or sklearn LinearRegression). d) For target_end_date, compute its iso_week and t_target = len(df) (one step beyond last observation). e) Build x_target = [sin(2*pi*w/52), cos(2*pi*w/52), t_target]. f) forecast = x_target @ coefficients. g) Fallback: if len(df) < 10 or lstsq fails, use last_admissions. 4. If gap_days > 28: use parent's long-lag logic unchanged. 5. Clip to max(0, forecast); if not finite, use last_admissions. 6. Write to ./working/prediction.json.",
+      "rationale": "The short_lag history spans 111 weeks covering ~2 full flu seasons with clear annual cycles (low in summer, high in winter). The parent uses only the last 2 observations (142, 89) and ignores the well-established seasonal peak that the calendar row 2023-11-25=459 confirms for this time of year.",
+      "title": "Seasonal regression with sin/cos and linear trend",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09",
+          "2024-10-26",
+          "2023-11-25"
+        ],
+        "expected": "forecast > 150 (seasonal model predicts peak-season value for late Nov well above current 142; parent gives 157.9)"
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "cf9a62ffba381646df97622d9133bb8ff71197395d6a15dc97a045767f453e06",
+      "response_sha256": "acb5baa83daf3065a4c710808ce84ffa1e293436a9295f80dbd85fdb3818cffe",
+      "result_sha256": "3cea064404af523da1884d2e5dbe8a66a768c37e3a518d181c6f0669e05c8ed0"
+    },
+    {
+      "directory": "attempts/0002",
+      "role": "primary",
+      "trigger": "primary_retry",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "diagnostic": {
+        "reason": "response_format"
+      },
+      "prompt_sha256": "cf9a62ffba381646df97622d9133bb8ff71197395d6a15dc97a045767f453e06",
+      "response_sha256": "23194264c8f938f02a70c0fc22633425073c4d478545cbc80030515def78cfbf",
+      "result_sha256": "442c9794e0d70456a95e6ff634b2adeba5758fa2ecd6b7cfef11803102afeaa7"
+    }
+  ]
+}

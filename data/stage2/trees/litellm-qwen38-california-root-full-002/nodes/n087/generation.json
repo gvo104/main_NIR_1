@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 36.28582788800122,
+  "input_tokens": 2242,
+  "output_tokens": 4697,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n087",
+  "data_overview_sha256": "e505d4abe4bdef9e1cc6ac80e5b15a8e1c1953ece0eafcc320e8cd02b7061441",
+  "plan": "Long-Gap Ten-Percent Prior-Year Same-Week Blend for weekly California influenza hospital admissions.\n\nMechanism:\n- Read history sorted by date, take the last observed admissions value.\n- Compute gap_days = (target_end_date - last_date).days.\n- If gap_days <= 150: use pure persistence (last value).\n- If gap_days > 150: attempt to find a prior-year same-week observation.\n  - Target prior date = target_end_date - 364 days (exactly 52 weeks).\n  - Find the history row closest to that date; accept if within 7 days.\n  - If no match within 7 days, try target_end_date - 365 days.\n  - On tie (equal distance), choose the earlier date.\n  - If a valid prior_value is found: forecast = 0.9 * last_value + 0.1 * prior_value.\n  - If no match: fall back to persistence (last_value).\n- Clip to nonnegative, ensure finite.\n\nRationale:\nThe parent (n042) used a 50/50 seasonal blend for long-gap origins, which\nincreased MAE from 525.77 to 540.7. This direction tests a much smaller\n10% weight on the prior-year value, providing a mild seasonal nudge without\nthe large error increase seen with 50/50 blending. The 28 short-gap origins\nuse identical persistence logic as the parent, so any MAE change is\nattributable solely to the 7 long-lag origins.\n\nCheck trace (control input):\n- last_date=2024-04-27, last_value=151\n- target_end_date=2024-11-16\n- gap_days = 203 > 150\n- target_prior_date = 2024-11-16 - 364d = 2023-11-18\n- Row 2023-11-18 exists with admissions=360, diff=0d <= 7d\n- forecast = 0.9*151 + 0.1*360 = 135.9 + 36.0 = 171.9",
+  "prompt_sha256": "02d8f1d75e38efdaa6c1e78c9fc847d67ab05527c794f39ad02b345ff21bd660",
+  "response_sha256": "81eb17050b0db8cc1bd653b1a38f5a36037a1c6c0df4c41d281e39d45756d939",
+  "code_sha256": "10ac1a8e77cd19db2b66458b8520b9c7094f97ba93a0c194c9f9c60b3b6dccb4",
+  "direction": {
+    "direction_id": "n042-d001",
+    "hypothesis": "When the latest observation is 150+ days before target and a prior-year same-week observation is available, moving 10% toward that seasonal value should reduce MAE on the 7 long-lag origins when the stale last value is modestly below the seasonal level, while limiting harm versus the 50/50 blend that increased MAE from 525.77 to 540.7.",
+    "implementation_instructions": "Read history and task. Parse dates, sort, keep date <= issue_date. If n == 0, write 0.0. last_value = final admissions, last_date = final date. gap_days = (target_end_date - last_date).days. If gap_days > 150: find the released row closest to target_end_date - 364 days; if none, try target_end_date - 365 days; accept a match within 7 days, tie choose earlier date. If a finite prior_value is found, forecast = 0.9*last_value + 0.1*prior_value. If no match or prior_value nonfinite, forecast = last_value. If last_value nonfinite, replace with 0 before blending. If gap_days <= 150, forecast = last_value. No denominators; zero matches fall back to persistence. Clip nonnegative, ensure finite, write prediction.",
+    "rationale": "long_lag supplies last observation 2024-04-27=151 and prior-year target-week 2023-11-18=360, while ancestor n042 showed removing the 50/50 seasonal blend improved MAE to the persistence level.",
+    "title": "Long-Gap Ten-Percent Prior-Year Same-Week Blend",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2023-11-18"
+      ],
+      "expected": "gap=203 and prior match 2023-11-18=360, so prediction = 0.9*151 + 0.1*360 = 171.9."
+    }
+  },
+  "direction_sha256": "023ef306239ec46fd89cf360b5c365599b589a98e47c3d865dfc6380a7fdf97a",
+  "planning_parent_id": "n042",
+  "planning_sha256": "3443e886bae8d93bdf749b865a2558a8bbc656ce61654e665d972cba54363a6a"
+}

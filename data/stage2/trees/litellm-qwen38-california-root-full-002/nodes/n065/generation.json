@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 39.258891042998584,
+  "input_tokens": 3479,
+  "output_tokens": 5177,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n065",
+  "data_overview_sha256": "e505d4abe4bdef9e1cc6ac80e5b15a8e1c1953ece0eafcc320e8cd02b7061441",
+  "plan": "Holt-Winters weekly seasonal model for short-lag forecasting of weekly\nCalifornia influenza hospital admissions.\n\nMechanism:\n- Short-lag (gap <= 28 days):\n  a) If len(series) >= 104 (two full 52-week seasonal cycles) and all values\n     are positive, fit statsmodels.tsa.holtwinters.ExponentialSmoothing with\n     trend='add', seasonal='mul', seasonal_periods=52,\n     initialization_method='estimated'. Fit with method='L-BFGS-B' for\n     deterministic optimization. Forecast h = round(gap_days / 7) periods\n     ahead and take the last forecasted value.\n  b) Fallback (len < 104, any non-positive value, fit failure, or non-finite\n     result): use the parent's short-lag logic\n     (0.6 * seasonal_ratio_fc + 0.4 * trend_fc).\n- Long-lag (gap > 28 days): bounded current-amplitude adjusted annual\n  analogue (same as parent).\n\nRationale: The parent's short-lag seasonal ratio uses only 2 data points from\nlast year (a single week-to-week ratio), which is highly volatile. With 104+\nobservations spanning over two years, Holt-Winters jointly estimates level,\ntrend, and seasonal factors, producing a more stable seasonal adjustment that\nadapts to the full seasonal shape.\n\nControl check: With 111 rows, last=2024-11-09 (142), target=2024-11-23:\n  gap_days = 14, h = 2\n  HW branch is taken (111 >= 104, all positive).\n  Model fits and produces a finite nonnegative forecast.",
+  "prompt_sha256": "99a7409cdb3d1f8f383460b26ea69ebe7d5be46a7c8e48eb3bea6396fe16491c",
+  "response_sha256": "097934a6ed32b89c5ec0c5c62d5aed5ac3dff838d5c488cc23b52c21b5d6fcff",
+  "code_sha256": "d1c8e5de213756f4d8459211504629c93b8ba49ddbb4a010ac159469af0c8dc3",
+  "direction": {
+    "direction_id": "n031-d001",
+    "hypothesis": "The parent's short-lag branch uses only 4 data points (last 2 for trend, 2 for the seasonal ratio) out of 111 available rows, discarding the rich multi-year seasonal history. A Holt-Winters model with 52-week seasonality uses all data to jointly estimate level, trend, and seasonal factors, producing more stable forecasts that adapt to the full seasonal shape rather than a single volatile week-to-week ratio.",
+    "implementation_instructions": "For short-lag (gap <= 28 days): (1) Parse history.csv into a date-indexed admissions series. (2) If len(series) >= 104 (two full seasonal cycles), fit statsmodels.tsa.holtwinters.ExponentialSmoothing with trend='add', seasonal='mul', seasonal_periods=52, initialization_method='estimated'. (3) Call fit() with deterministic optimization (method='L-BFGS-B'). (4) Forecast h = round(gap_days / 7) periods ahead. (5) Set forecast = fitted result, clip to 0. (6) Fallback: if len(series) < 104, or fitting raises an exception, or result is not finite, fall back to the parent's short-lag logic (0.6 * seasonal_ratio_fc + 0.4 * trend_fc). For long-lag (gap > 28 days): use the raw annual analogue as in Direction 1 (closest row to target-364 within 14 days, else median of last 4). Required inputs: history.csv, task.json. Ensure determinism by fixing random_state where applicable and using L-BFGS-B optimizer.",
+    "rationale": "The parent's seasonal ratio for the short_lag case is 459/231≈1.99, a single week-to-week ratio from last year that is highly sensitive to which exact weeks are matched. With 111 rows spanning over 2 years, the seasonal pattern is well-determined and a proper model should reduce variance in the ratio estimate.",
+    "title": "Holt-Winters weekly seasonal model for short-lag",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2024-11-02",
+        "2024-10-26"
+      ],
+      "expected": "The Holt-Winters branch is taken (111 rows >= 104 threshold); the model fits successfully and produces a finite nonnegative forecast that differs from the parent's manual blend value of approximately 232.5."
+    }
+  },
+  "direction_sha256": "b65977f03168b15d2130558e177305071f039b06eb4a85b0978d4c153736e62c",
+  "planning_parent_id": "n031",
+  "planning_sha256": "4adb1845e83130ce243ed69fe0cb2a40799fdb2a14655ead3e925fa9e8343393"
+}
