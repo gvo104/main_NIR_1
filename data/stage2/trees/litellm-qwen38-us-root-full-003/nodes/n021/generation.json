@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 20.217759424998803,
+  "input_tokens": 2409,
+  "output_tokens": 3001,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n021",
+  "data_overview_sha256": "b9bbbfc2e41fda1a5d1911b70fa5a15b6389575ae9a314b15858f4b2ce0c89ab",
+  "plan": "Long-gap previous-year same-week analogue.\n\nMechanism:\n  1. Read task.json and history.csv. Parse dates, sort by date.\n  2. Filter: keep rows with date <= issue_date and date < target_end_date.\n  3. If no rows remain, forecast = 0.0.\n  4. Let last_date, y_last = latest row in filtered history.\n  5. Compute gap_days = (target_end_date - last_date).days.\n  6. If gap_days <= 28: forecast = y_last (short-lag: use most recent level).\n  7. Else (long-lag): candidate = target_end_date - 364 days (preserves Saturday).\n     - If candidate exists exactly in filtered history, use its admissions.\n     - Otherwise, find nearest row within 7 days of candidate,\n       preferring smaller |day_diff|, then earlier date on ties.\n     - If no row found within 7 days, fallback to y_last.\n  8. Clip to max(0, forecast), replace nonfinite with 0.0.\n  9. Write prediction.json.\n\nApplicability:\n  When the latest released observation is more than 28 days before\n  target_end_date, the current level is from a different season. The same\n  Saturday 364 days earlier carries the target's seasonal state and is\n  expected to reduce MAE on the 7 long-lag origins.\n\nControl check:\n  issue_date=2024-11-06, target_end_date=2024-11-16, last obs=2024-04-27 (2337).\n  gap_days=203 > 28, candidate=2024-11-16-364d=2023-11-18, admissions=3422.\n  Expected prediction: 3422.",
+  "prompt_sha256": "18f3a0eca754c256cefd1f6b444fe5a8d7364fab0986e1183eb535fc0cbe6393",
+  "response_sha256": "ff96f547e6a5f33513cbbc735a87306bf7b3836ae01bcbbaba7e9aade3c64b19",
+  "code_sha256": "6bff6a16062b7b5b1468ff6484b644984d8cd0be5e624c8d1d823056dc513315",
+  "direction": {
+    "direction_id": "n009-d001",
+    "hypothesis": "When the latest released observation is more than 28 days before target_end_date, the current level is from a different season; the same Saturday 364 days earlier carries the target's seasonal state and is expected to reduce MAE on the 7 long-lag origins.",
+    "implementation_instructions": "Read ./input/task.json and ./input/history.csv. Parse dates, sort by date, and keep rows with date <= issue_date and date < target_end_date. If no rows remain, write 0.0. Let last_date and y_last be the latest row. Compute gap_days=(target_end_date-last_date).days. If gap_days <= 28, forecast=y_last. Else set candidate=target_end_date minus 364 days, which preserves Saturday alignment. If candidate is present in the filtered history, forecast that row's admissions. If not, search for the nearest row to candidate within 7 days, preferring smaller absolute day difference and earlier date; use that value if found. If no seasonal row is found, fallback to y_last. Clip to max(0,forecast), replace nonfinite with 0.0, and write prediction.json with key 'prediction' and value float(forecast). No averaging denominator is used; empty-history fallback returns 0.",
+    "rationale": "Fixed long_lag has last observation 2024-04-27=2337, target 2024-11-16, gap 203 days, and a released prior same-week row 2023-11-18=3422; the parent discards this target-calendar signal and weights late-spring values.",
+    "title": "Long-gap previous-year same-week analogue",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2023-11-18",
+        "2024-04-27"
+      ],
+      "expected": "gap_days=203, so the long-gap branch activates; target_end_date minus 364 days is 2023-11-18 and its released value is 3422, so prediction equals 3422."
+    }
+  },
+  "direction_sha256": "e8d351086b5f1b663f1246483f09bde16881050feced0b102493892f985171fe",
+  "planning_parent_id": "n009",
+  "planning_sha256": "09c7480139658e863253f286ea0148a59b71ce726cf3a58880ff1b15f4a0f7c0"
+}

@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 40.184377739999036,
+  "input_tokens": 3161,
+  "output_tokens": 5743,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n043",
+  "data_overview_sha256": "28e1883ca1d635b9b9d9e80786fdc61532f642a7c6e5d47b4c0420a9f2905e80",
+  "plan": "Long-lag spring-scaled prior-year analogue for weekly NY influenza hospital admissions.\n\nMechanism:\n1. Parse task.json for target_end_date and history.csv for observations.\n2. Compute lag_days = (target_end_date - last_obs_date).days\n3. If lag_days <= 28: prediction = last observed admissions (persistence)\n4. If lag_days > 28: use spring-scaled prior-year analogue:\n   a. Find base: nearest history date to (target_end_date - 364 days) within 21 days\n   b. If base exists, find prior_y: nearest history date to (last_date - 364 days) within 28 days\n   c. If prior_y > 0: compute shrunk interannual spring scale\n      raw = last_y / prior_y; r = 1 + 0.5*(raw - 1); r clipped to [0.5, 2.0]\n      pred = base * r\n   d. If prior_y missing or zero: pred = base (unscaled)\n   e. If no base: fall back to sinusoid\n5. Clip to max(0, pred)\n\nRationale: For origins with 161-203 day lags (target is autumn peak, latest obs is late spring),\nthe current year's spring level may differ from prior year's spring level. By computing the\nratio of current spring to prior spring and applying a shrunk version of that ratio to the\nprior year's autumn analogue, we capture the interannual level shift that the parent's\nunscaled analogue ignores.\n\nDeviation from parent: Only the lag_days > 28 branch is modified. The parent used the raw\nprior-year target analogue without scaling. This version applies a capped interannual spring\nscale to account for level shifts between seasons.",
+  "prompt_sha256": "ab6b2d7d795cfdadd059f481c9a9375e4181bbff12bfdb63a827375d19025655",
+  "response_sha256": "e79596d6d7409a8e137278df9495488bbf449761eb7009e6dc4eb43963628d89",
+  "code_sha256": "7ec28ea49a7ccd2a7966ddfd01bc73eb1ef44d739a086f5b2caea41153c03b2a",
+  "direction": {
+    "direction_id": "n020-d001",
+    "hypothesis": "For the 7 161-203 day origins, the target is autumn peak while the latest observations are late spring. Parent's analogue uses only the nearest prior-year target week and discards the current-year spring level relative to prior-year spring. A shrunk, capped interannual spring scale applied to the prior-year target analogue should improve long-lag MAE when the current season's level is shifted relative to last year.",
+    "implementation_instructions": "Keep parent input parsing, sorting, short-lag persistence, sinusoid fallback, and output format. Replace only the lag_days>28 branch. Let last_date and last_y be the final history row. Compute base as the nearest history date to target_end_date-pd.Timedelta(days=364) within 21 days; if absent, use the parent sinusoid fallback. If base exists, compute prior_date=last_date-pd.Timedelta(days=364) and find the nearest history date within 28 days (prior_y); ties choose the earlier date. If prior_y>0: raw=last_y/prior_y; r=1+0.5*(raw-1); r=min(max(r,0.5),2.0); pred=base*r. Else r=1 and pred=base. If no base, use sinusoid fallback. Clip pred=max(0.0,pred). Fallbacks: empty history->0; missing prior_y or prior_y=0->unscaled base; missing base->sinusoid; zero denominator explicitly handled.",
+    "rationale": "In long_lag, latest row 2024-04-27 is 163, while calendar rows 2023-04-29=37 and 2023-11-18=123 show a current-versus-prior spring contrast and an autumn analog that parent would use without scaling.",
+    "title": "Long-lag spring-scaled prior-year analogue",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2023-11-18",
+        "2024-04-27",
+        "2023-04-29"
+      ],
+      "expected": "lag>28 branch; base 2023-11-18=123, current 2024-04-27=163, prior 2023-04-29=37; raw ratio 4.405, capped shrink r=2.0, finite prediction=246.0."
+    }
+  },
+  "direction_sha256": "455ecc619fd6c1293575760d318a55b0e459ec3c7330edbc8da0d5abf40e49ae",
+  "planning_parent_id": "n020",
+  "planning_sha256": "f1a8d3557f7e835395fb7db37ccf3aac78c3795c728f828c55c2ed19cbfb6750"
+}

@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 14.585692685999675,
+  "input_tokens": 2990,
+  "output_tokens": 1912,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n025",
+  "data_overview_sha256": "b9bbbfc2e41fda1a5d1911b70fa5a15b6389575ae9a314b15858f4b2ce0c89ab",
+  "plan": "Conservative long-lag seasonal blend.\n\nMechanism: For multi-month target lags (target_lag_days > 105), the 52-week\nprior target week provides the correct seasonal phase, but the raw prior-year\nvalue may not fully reflect the current season's intensity. Instead of the\nparent's ratio-based scaling (which overshoots when spring intensity\ndifferences do not persist to November), this implementation uses a fixed\n0.7/0.3 weighted blend of the seasonal anchor and the naive latest value.\n\nSteps:\n1. Read task.json for target_end_date and issue_date.\n2. Read history.csv, parse dates, keep rows with date <= issue_date and finite admissions.\n3. If empty, prediction = 0.\n4. Compute seasonal_val: exact target_end_date - 52 weeks, else nearest within 7 days,\n   else median in [target-56w, target-48w], else latest_val.\n5. Compute target_lag_days = (target_end_date - latest_date).days.\n6. If target_lag_days > 105:\n   prediction = 0.7 * seasonal_val + 0.3 * latest_val\n   (If seasonal_val is None, prediction = latest_val.)\n7. If target_lag_days <= 105: prediction = latest_val.\n8. Clip to >= 0 and write prediction.json.\n\nApplicability: All 35 rolling forecast origins. Minimum data: 1 row.\nDeviation: None; implements the planner direction exactly. The short-lag\nbranch (target_lag_days <= 105) uses the naive latest value, consistent\nwith the parent's short-lag behavior.",
+  "prompt_sha256": "7bce18fa901e1557762e2db1d8f6a37f83f8f751f9fdb3d172411f3bb1c753c1",
+  "response_sha256": "b8664d23ae3d05d5f5da8fe5a2e47774b96bb8ed55b1ac4f66bf418d193480db",
+  "code_sha256": "52ffa2fc3d59fbd214eca401f1a295edaf700b033873109f3c4dc703e7c66d08",
+  "direction": {
+    "direction_id": "n011-d001",
+    "hypothesis": "The parent's ratio-based scaling (factor up to 1.5x) overshoots on long-lag origins because spring intensity differences do not fully persist to the November target. A fixed 0.7/0.3 weighted blend of the 52-week seasonal anchor and the naive latest value is more robust and should reduce the 7 long-lag origins' contribution to MAE.",
+    "implementation_instructions": "1. Read task.json and history.csv as in the parent. 2. Compute target_lag_days = (target_end_date - latest_date).days. 3. If target_lag_days > 105: compute seasonal_val using the parent's 52-week anchor logic (exact match, nearest within 7 days, median in 48-56 week window, fallback to latest_val). prediction = 0.7 * seasonal_val + 0.3 * latest_val. 4. If target_lag_days <= 105: use the short-lag trend from direction 1. 5. Clip to >= 0 and write prediction.json. Fallback for missing seasonal anchor: if seasonal_val is None, prediction = latest_val.",
+    "rationale": "The parent (MAE 6428.6) is worse than the naive baseline (MAE 6332.7). Since 28/35 origins use the identical short-lag branch, the entire degradation comes from the 7 long-lag origins where the ratio scaling amplifies the spring-vs-November intensity mismatch.",
+    "title": "Conservative long-lag seasonal blend",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2023-11-18",
+        "2023-04-29"
+      ],
+      "expected": "prediction = 0.7 * 3422 + 0.3 * 2337 = 3096.5 (approximately 3096 or 3097), which is between the seasonal anchor (3422) and the naive latest (2337)."
+    }
+  },
+  "direction_sha256": "2d19a9c5d40ae8fabec1309e339e812f70a3c98e0a94b99a25fd01e488caa7f5",
+  "planning_parent_id": "n011",
+  "planning_sha256": "6da0fd1d7339e9a97162e895fd3804cfb435eb6738841d7d879859355a91eb51"
+}

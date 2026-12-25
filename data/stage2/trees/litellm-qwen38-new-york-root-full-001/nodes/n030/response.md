@@ -1,0 +1,149 @@
+
+
+```python
+"""
+Short-lag blend: seasonal ratio + linear trend extrapolation.
+
+Mechanism:
+  1. Read history.csv and task.json. Filter to date <= issue_date.
+  2. Compute lag = (target_end_date - last_observation_date).days.
+  3. If lag <= 21 (short-lag branch):
+     a) Seasonal-ratio prediction (same as parent):
+        - Find p_target: admissions at observation closest to (target_end_date - 364d), tol 7d.
+        - Find p_last: admissions at observation closest to (last_date - 364d), tol 7d.
+        - If last > 0, p_last > 0, p_target found:
+            ratio_pred = last * clip(p_target / p_last, 0.25, 4.0)
+          Else ratio_pred = last.
+     b) Trend prediction:
+        - Take the last min(6, len(history)) rows.
+        - Fit a linear regression of admissions on day-offset (days from first of these rows).
+        - Extrapolate to the day-offset corresponding to target_end_date.
+        - Clip to 0 if negative. If fewer than 3 rows or fit fails, trend_pred = last.
+     c) Final prediction = 0.5 * ratio_pred + 0.5 * trend_pred.
+  4. If lag > 21 (long-lag branch):
+     - Seasonal naive: closest obs to (target_end_date - 364d) within 7d.
+     - Fallback: median of all admissions.
+  5. Clamp to nonnegative; replace non-finite with 0.
+  6. If history is empty: prediction = 0.
+
+Applicability: All 35 rolling origins. The blend captures both the prior-year
+seasonal shape and the current multi-week momentum, reducing MAE when the
+season is in a clear rising or falling phase.
+
+Deviations: None. Implements planner direction n014-d000 exactly.
+"""
+
+import json
+import os
+import numpy as np
+import pandas as pd
+
+
+def _find_closest(df, target_ts, tol_days=7):
+    """Return the admissions value at the row closest to target_ts within tol_days, or None."""
+    if df.empty:
+        return None
+    diff = (df["date"] - target_ts).abs()
+    mask = diff <= pd.Timedelta(days=tol_days)
+    if not mask.any():
+        return None
+    closest_idx = diff[mask].idxmin()
+    return float(df.loc[closest_idx, "admissions"])
+
+
+def _trend_prediction(df, target_end_date):
+    """
+    Fit a linear regression on the last min(6, len) rows using day-offset
+    from the first of those rows as the predictor. Extrapolate to target_end_date.
+    Returns the predicted value (clipped to >= 0) or the last value as fallback.
+    """
+    n = min(6, len(df))
+    if n < 3:
+        return float(df["admissions"].iloc[-1])
+
+    recent = df.iloc[-n:].reset_index(drop=True)
+    x0 = recent["date"].iloc[0]
+    x = (recent["date"] - x0).dt.days.values.astype(float)
+    y = recent["admissions"].values.astype(float)
+
+    # Target day-offset
+    x_target = (target_end_date - x0).days
+
+    # Linear regression: y = a + b*x
+    try:
+        if np.allclose(y, y[0]):
+            # All same value, slope is 0
+            return max(0.0, y[0])
+        slope, intercept = np.polyfit(x, y, 1)
+        pred = intercept + slope * x_target
+    except Exception:
+        return float(df["admissions"].iloc[-1])
+
+    if not np.isfinite(pred):
+        return float(df["admissions"].iloc[-1])
+
+    return max(0.0, pred)
+
+
+def main():
+    # Read inputs
+    with open("./input/task.json", "r") as f:
+        task = json.load(f)
+
+    target_end_date = pd.Timestamp(task["target_end_date"])
+    issue_date = pd.Timestamp(task["issue_date"])
+
+    history = pd.read_csv("./input/history.csv", parse_dates=["date"])
+
+    # Keep only observations published by issue_date
+    history = history[history["date"] <= issue_date].reset_index(drop=True)
+
+    if history.empty:
+        prediction = 0.0
+    else:
+        last_date = history["date"].max()
+        lag = (target_end_date - last_date).days
+
+        if lag <= 21:
+            # Short-lag branch: blend seasonal ratio + linear trend
+            last = float(history.loc[history["date"].idxmax(), "admissions"])
+
+            # --- Seasonal ratio prediction ---
+            p_target_date = target_end_date - pd.Timedelta(days=364)
+            p_target = _find_closest(history, p_target_date, tol_days=7)
+
+            p_last_date = last_date - pd.Timedelta(days=364)
+            p_last = _find_closest(history, p_last_date, tol_days=7)
+
+            if last > 0 and p_last is not None and p_last > 0 and p_target is not None:
+                factor = min(4.0, max(0.25, p_target / p_last))
+                ratio_pred = last * factor
+            else:
+                ratio_pred = last
+
+            # --- Trend prediction ---
+            trend_pred = _trend_prediction(history, target_end_date)
+
+            # --- Blend ---
+            prediction = 0.5 * ratio_pred + 0.5 * trend_pred
+        else:
+            # Long-lag branch: seasonal naive
+            analogue_date = target_end_date - pd.Timedelta(days=364)
+            prediction = _find_closest(history, analogue_date, tol_days=7)
+            if prediction is None:
+                prediction = float(history["admissions"].median())
+
+    # Clamp to nonnegative and ensure finite
+    prediction = max(0.0, prediction)
+    if not np.isfinite(prediction):
+        prediction = 0.0
+
+    # Write output
+    os.makedirs("./working", exist_ok=True)
+    with open("./working/prediction.json", "w") as f:
+        json.dump({"prediction": prediction}, f)
+
+
+if __name__ == "__main__":
+    main()
+```

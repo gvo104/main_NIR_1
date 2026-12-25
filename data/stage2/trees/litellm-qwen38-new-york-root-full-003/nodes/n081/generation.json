@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 23.56682378500409,
+  "input_tokens": 3187,
+  "output_tokens": 3263,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n081",
+  "data_overview_sha256": "28e1883ca1d635b9b9d9e80786fdc61532f642a7c6e5d47b4c0420a9f2905e80",
+  "plan": "Seasonal-ratio adjusted persistence for short-lag, with seasonal-analogue/sinusoid for long-lag.\n\nMechanism:\n1. Read task.json for target_end_date. Read history.csv, sort by date.\n2. If n < 1, predict 0.\n3. Compute gap_days = (target_end_date - last_obs_date).days.\n4. If gap_days > 21 (long-lag branch):\n   a. Find closest observation to (target_end_date - 365 days) within ±21 days.\n   b. If found: pred = that observation's value (pure seasonal analogue).\n   c. If not found: pred = sinusoid prediction (one-harmonic for n>=52, two-harmonic for n>=100,\n      closest-to-target-365 for n<52).\n5. If gap_days <= 21 (short-lag branch):\n   a. last_obs_value = most recent observation.\n   b. Find obs_a: closest observation to (last_obs_date - 365 days) within ±14 days.\n   c. Find obs_b: closest observation to (target_end_date - 365 days) within ±14 days.\n   d. If both found and obs_a_value > 0: ratio = obs_b_value / obs_a_value;\n      pred = last_obs_value * ratio.\n   e. If either not found or obs_a_value == 0: pred = last_obs_value (persistence fallback).\n6. Clip to max(0, pred). Write prediction.json.\n\nRationale: In the short-lag case, the season is often ramping up or down. Pure persistence\nassumes flat levels over the gap, ignoring intra-seasonal trends. By scaling the last\nobservation by the ratio of last year's target-week value to last year's value at the\ncorresponding relative position (same offset from last observation), we project the current\nlevel forward using last year's intra-season shape. This captures seasonal acceleration\nor deceleration that persistence misses.\n\nDeviation from parent: The short-lag branch is replaced from pure persistence to\nseasonal-ratio adjusted persistence. The long-lag branch uses the pure seasonal analogue\nwhen available (rather than the parent's 50/50 blend with sinusoid), falling back to\nsinusoid only when no analogue is within ±21 days.",
+  "prompt_sha256": "1f8541240657a8c264e93ea228f018461b5b15181991cb1279d62897a17efd2f",
+  "response_sha256": "95351b08ee8d22285660d1dedaffc8fadf6b98ac0f70e7d20701234d1057eaf3",
+  "code_sha256": "2440653459e9798215d3ff8d90c998debe6b54d1bfae02f6bd4134f1fb8094a5",
+  "direction": {
+    "direction_id": "n039-d001",
+    "hypothesis": "Scaling the last observation by the ratio of last year's target-week value to last year's value at the same relative position as the last observation will improve short-lag forecasts when the season is ramping up or down, because it projects the current level forward using last year's intra-season shape rather than assuming flat persistence over 14 days.",
+    "implementation_instructions": "1. Read task.json for target_end_date. Read history.csv, sort by date. 2. If n < 1, predict 0. 3. Compute gap_days = (target_end_date - last_obs_date).days. 4. If gap_days > 21: use pure seasonal analogue (closest obs to target-365 within ±21 days; if none, sinusoid fallback as in parent). 5. If gap_days <= 21: (a) Compute last_obs_date and last_obs_value. (b) Find obs_a: closest observation to (last_obs_date - 365 days) within ±14 days. (c) Find obs_b: closest observation to (target_end_date - 365 days) within ±14 days. (d) If both found and obs_a_value > 0: ratio = obs_b_value / obs_a_value; pred = last_obs_value * ratio. (e) If either not found or obs_a_value == 0: pred = last_obs_value (pure persistence fallback). 6. Clip to max(0, pred). Write prediction.json.",
+    "rationale": "In the short_lag case, recent values show a clear upward trend (7, 0, 5, 7, 15, 55) while last year progressed from 88 (Nov 11) to 178 (Nov 25), a ratio of ~2x. Pure persistence (55) ignores this seasonal acceleration and likely under-predicts the target week.",
+    "title": "Seasonal-ratio adjusted persistence for short-lag",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2023-11-11",
+        "2023-11-25"
+      ],
+      "expected": "prediction is approximately 55 * (178/88) ≈ 111, which is greater than 55 (pure persistence), reflecting the seasonal-ratio upward adjustment"
+    }
+  },
+  "direction_sha256": "166299dc366389908f697ac49fae5318158a204dc6b17f8b9a649b6a79a8ecba",
+  "planning_parent_id": "n039",
+  "planning_sha256": "7b77ecece436d597dbb1a448341949762a9a21d769f75ac1bb65194afb9df844"
+}

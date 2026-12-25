@@ -1,0 +1,61 @@
+{
+  "parent_id": "n019",
+  "context_sha256": "e49f7f5957b181c45151d5c13f8614abafa5e0cce029b3ef9c487ea7447be80b",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n019-d000",
+      "hypothesis": "The harmonic model (annual sinusoidal fit) captures the seasonal shape and can extrapolate to any target date. For long-lag origins (161-203 days stale), the fitted seasonal cycle should predict November peak values far more accurately than the multi-year seasonal average, as evidenced by n008's MAE of 516.03 vs the parent's 558.48. Expected to reduce MAE on the 7 long-lag origins by replacing the noisy multi-year lookup with a smooth parametric seasonal curve.",
+      "implementation_instructions": "1. Read task.json to get target_end_date. Read history.csv, sort by date. 2. Compute target_lag_days = (target_end_date - last_observed_date).days. 3. If target_lag_days <= 28: prediction = last observed value (persistence, same as parent). 4. If target_lag_days > 28: Fit harmonic regression y = b0 + b1*t + b2*sin(2*pi*t/52) + b3*cos(2*pi*t/52) where t = (date - first_date).days / 7 (week index from first observation). Use numpy lstsq on design matrix [1, t, sin, cos]. 5. Compute target_t = (target_end_date - first_date).days / 7. 6. prediction = b0 + b1*target_t + b2*sin(2*pi*target_t/52) + b3*cos(2*pi*target_t/52). 7. Fallback: if n < 104 (less than 2 full years) or lstsq fails, fall back to parent's multi-year seasonal average (anchor at target_end_date - 364*k, collect within ±14 days, mean). 8. Clip to nonnegative, ensure finite. Write to ./working/prediction.json.",
+      "rationale": "n008 (persistence for short-lag + harmonic for long-lag) achieved MAE 516.03, outperforming the parent n019 (persistence + multi-year seasonal average) at 558.48. The harmonic model's advantage is that it uses all historical data to fit a smooth seasonal curve rather than relying on a narrow ±14-day window that may capture atypical weeks or include too many years' noise.",
+      "title": "Harmonic regression for long-lag origins",
+      "check": {
+        "case_id": "long_lag",
+        "observation_dates": [
+          "2023-11-18",
+          "2023-04-29"
+        ],
+        "expected": "Prediction should be substantially above the last observed value of 151 (April), reflecting the November seasonal peak. Expected branch: prediction > 200, consistent with the 2023-11-18 value of 360 in the calendar rows."
+      }
+    },
+    {
+      "direction_id": "n019-d001",
+      "hypothesis": "During rising or falling influenza seasons, a linear trend fitted over the last 4-8 weeks captures the direction of travel and will be closer to the target than flat persistence. The 28 short-lag origins (14-day gap) benefit from trend adjustment when the season is accelerating or decelerating. Expected to reduce MAE on short-lag origins by tracking the slope of recent admissions.",
+      "implementation_instructions": "1. Read task.json for target_end_date. Read history.csv, sort by date. 2. Compute target_lag_days = (target_end_date - last_observed_date).days. 3. If target_lag_days > 28: use parent's multi-year seasonal average (unchanged). 4. If target_lag_days <= 28: Let n_recent = min(8, len(history)). Take the last n_recent observations. Fit linear regression y = a + b*x where x = 0, 1, 2, ..., n_recent-1 (week index within the window). Compute weeks_ahead = (target_end_date - last_observed_date).days / 7. prediction = a + b*(n_recent - 1 + weeks_ahead). 5. Fallback: if n_recent < 4, use persistence (last observed value). If the fitted slope b is negative and prediction would go below 0, clip to 0. 6. Clip to nonnegative, ensure finite. Write to ./working/prediction.json.",
+      "rationale": "In the short_lag fixed input, recent values show a clear upward trend (30, 30, 70, 130, 89, 142 over 6 weeks). Pure persistence gives 142, but the trend is clearly positive. Last year at the target date (2023-11-25) was 459, suggesting the season is still rising. A trend extrapolation would give a higher, more accurate forecast than the flat last value.",
+      "title": "Linear trend extrapolation for short-lag origins",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-10-19",
+          "2024-10-26",
+          "2024-11-02"
+        ],
+        "expected": "Prediction should be greater than the last observed value of 142, reflecting the clear upward trend in the recent 6 weeks (30, 30, 70, 130, 89, 142). Expected branch: prediction > 142."
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "e49f7f5957b181c45151d5c13f8614abafa5e0cce029b3ef9c487ea7447be80b",
+      "response_sha256": "46a3134c07e9867070528bc41b47341ea249a904766a696c6112654f0c8894ce",
+      "result_sha256": "557c82f64f1c7ebb3cc773cdc6627d0ab88ee0b9f192529b48799cacec06a2b4"
+    }
+  ]
+}

@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 18.139412384000025,
+  "input_tokens": 3988,
+  "output_tokens": 2432,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n072",
+  "data_overview_sha256": "b9bbbfc2e41fda1a5d1911b70fa5a15b6389575ae9a314b15858f4b2ce0c89ab",
+  "plan": "YoY ratio scaling as primary for short-lag origins.\n\nMechanism:\n1. Read task.json for target_end_date; read history.csv sorted by date,\n   coerce admissions to numeric, drop NaNs.\n2. Compute lag_days = (target_end_date - last_observed_date).days.\n3. If lag_days > 28 (long-lag branch):\n   prediction = find_analogue_value(df, target_end_date) using the fallback chain\n   (exact match at target-364d, ±7 days tolerance, same-month±1 in prior year median,\n   last-52 median, 0).\n4. If lag_days <= 28 (short-lag branch):\n   a. analogue_value = find_analogue_value(df, target_end_date) with same fallback chain.\n   b. prior_year_date = last_observed_date - 364 days.\n   c. prior_year_value = find_value_near_date(df, prior_year_date, tolerance_days=7).\n   d. last_value = float(df['admissions'].iloc[-1]).\n   e. If prior_year_value is not None and prior_year_value > 0 and finite:\n      ratio = last_value / prior_year_value\n      prediction = analogue_value * ratio\n   f. Else: prediction = analogue_value (fallback to raw analogue).\n5. Clamp: prediction = max(0.0, float(prediction)); if not finite, set to 0.0.\n6. Write {\"prediction\": prediction} to ./working/prediction.json.\n\nApplicability: This approach anchors to last year's seasonal trajectory (the analogue)\nand only adjusts for amplitude via the YoY ratio at the most recent observation point.\nThis avoids overfitting to noisy week-to-week growth ratios during rapid seasonal\ntransitions, which was the weakness of the parent's geometric-mean WoW extrapolation.\n\nDeviation: None from the planner direction. The implementation follows the specified\nlogic exactly.",
+  "prompt_sha256": "8cf445be3610137d2edd6e840d4bebdcda7939a689cf08e3cdb5c4a04813cb45",
+  "response_sha256": "09fe5bce869b502f9abb99d81c7cab0c91b8b3a0d2c68d71f04e0093c0cdc39a",
+  "code_sha256": "f91635edfdd5ca8bfe8a23977b9a79ed3740e799a944b4aa42fd4a43488e75d5",
+  "direction": {
+    "direction_id": "n035-d000",
+    "hypothesis": "The seasonal ratio approach (n007, MAE 4946) outperforms WoW growth extrapolation (n035, MAE 5940) because it anchors to last year's seasonal trajectory and only adjusts for amplitude, avoiding overfitting to noisy week-to-week ratios during rapid seasonal transitions.",
+    "implementation_instructions": "1. Read task.json for target_end_date; read history.csv sorted by date, coerce admissions to numeric, drop NaNs.\n2. Compute lag_days = (target_end_date - last_observed_date).days.\n3. If lag_days > 28 (long-lag branch): prediction = find_analogue_value(df, target_end_date) using the existing fallback chain (exact match at target-364d, ±7 days tolerance, same-month±1 in prior year median, last-52 median, 0).\n4. If lag_days <= 28 (short-lag branch):\n   a. analogue_date = target_end_date - 364 days.\n   b. analogue_value = find_analogue_value(df, target_end_date) with same fallback chain.\n   c. prior_year_date = last_observed_date - 364 days.\n   d. prior_year_value = find_value_near_date(df, prior_year_date, tolerance_days=7). Returns None if no match.\n   e. last_value = float(df['admissions'].iloc[-1]).\n   f. If prior_year_value is not None and prior_year_value > 0 and finite:\n      ratio = last_value / prior_year_value\n      prediction = analogue_value * ratio\n   g. Else: prediction = analogue_value (fallback to raw analogue).\n5. Clamp: prediction = max(0.0, float(prediction)); if not finite, set to 0.0.\n6. Write {\"prediction\": prediction} to ./working/prediction.json.\n\nRequired inputs: ./input/task.json, ./input/history.csv. Fallback: if history is empty, write 0.0. If prior_year_value is 0 or missing, use raw analogue.",
+    "rationale": "n007 achieved MAE 4946.14 using YoY amplitude scaling, while the current parent n035 achieved 5940.26 using geometric-mean WoW growth for short-lag origins. The 1000-point MAE gap indicates the seasonal ratio signal is more reliable than pure momentum extrapolation across the 28 short-lag validation origins.",
+    "title": "YoY ratio scaling as primary for short-lag",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2023-11-11",
+        "2023-11-25"
+      ],
+      "expected": "Short-lag branch (lag_days=14). Analogue at 2023-11-25 gives 4387; prior-year at 2023-11-11 gives 2776; ratio=2516/2776≈0.906; prediction≈4387*0.906≈3976."
+    }
+  },
+  "direction_sha256": "54eb7efc9694c07442cd5a398978c8b3976172fafaff8ac6fed40e09efbb2548",
+  "planning_parent_id": "n035",
+  "planning_sha256": "fb0a4460dd5baa1f3594f88c303dfa91441982dbfbcece779c3ed806ff46d82d"
+}

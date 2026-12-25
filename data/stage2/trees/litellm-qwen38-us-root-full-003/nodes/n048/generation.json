@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 26.57536453099965,
+  "input_tokens": 3616,
+  "output_tokens": 3464,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n048",
+  "data_overview_sha256": "b9bbbfc2e41fda1a5d1911b70fa5a15b6389575ae9a314b15858f4b2ce0c89ab",
+  "plan": "Trend-dominant short-lag with seasonal fallback for weekly US influenza hospital admissions.\n\nMechanism:\n  - For short-lag origins (lag_days <= 28):\n    1. Compute persistence (last observed value).\n    2. Compute trend_forecast: OLS linear extrapolation on last min(4, n) rows,\n       extrapolated to target_end_date, clipped at 0.\n    3. Compute seasonal_forecast: annual analogue (closest to target - 364 days)\n       scaled by an average seasonal ratio from the last 3 observations.\n    4. Check monotone condition: last 3 admissions are nondecreasing or nonincreasing.\n    5. Check strong condition: |trend - persistence| >= 0.10 * max(persistence, 1)\n       AND sign(trend - persistence) == sign(slope).\n    6. If monotone AND strong: forecast = trend_forecast (trend is primary).\n       Otherwise: forecast = 0.5 * trend_forecast + 0.5 * seasonal_forecast.\n\n  - For long-lag origins (lag_days > 28):\n    Retain the parent's interpolated persistence-analogue blend.\n\nRationale:\n  When recent weekly influenza admissions show clear monotone momentum and the linear\n  trend moves substantially (>=10%) away from the last value, the 50/50 seasonal-ratio\n  blend dilutes the momentum signal. Making the trend primary in these cases should\n  lower MAE relative to the parent's uniform blend.\n\nFallbacks:\n  - If history has 0 rows, prediction is 0.0.\n  - If fewer than 3 rows, trend = persistence.\n  - If fewer than 2 valid seasonal ratios, seasonal_ratio = 1.0.\n  - If annual analogue cannot be computed, seasonal = persistence.\n  - If trend is nonfinite, trend = persistence.\n  - Final forecast is clipped to >= 0 and nonfinite values replaced by persistence.",
+  "prompt_sha256": "e326d937f0f6ecf062e50ed0780e1db91802b7d7b59a9a499a1b82155fa49e6a",
+  "response_sha256": "1e54fa91514aea24d5c375dc0234f48b68a4fab66918263363b06743c37c8bd1",
+  "code_sha256": "d04093e1136e86389906a2da725889b21acfdf4476a80b38f04c41dbc20995de",
+  "direction": {
+    "direction_id": "n023-d000",
+    "hypothesis": "For the 28 origins with 14-day lags, recent weekly influenza momentum is the dominant one-to-two-week signal. When the last three weeks are monotone and the linear trend moves at least 10% away from the last value, the parent's 50/50 seasonal-ratio blend dilutes the momentum; making the trend primary and retaining the seasonal blend only for flat or unstable trends should lower MAE relative to the parent.",
+    "implementation_instructions": "Read ./input/task.json and ./input/history.csv; sort by date; if empty write 0. Compute target_end_date, last_date, lag_days. For lag_days <= 28: persistence=last value. Trend: use last min(4,n) rows; if n<3 trend=persistence, else OLS on day offsets from first window date, extrapolate to target, clip negative to 0; if slope<0 and extrap<window mean use window mean; if nonfinite trend=persistence. Seasonal: annual=closest row to target-364 (ISO-week fallback if <53 rows; else persistence). For last 3 rows, match closest prior-year row with gap 357-371 days and prior value>0; average ratios; if fewer than 2 valid ratios ratio=1; seasonal=ratio*annual, if nonfinite seasonal=persistence. Monotone=last three admissions are nondecreasing or nonincreasing. Strong=abs(trend-persistence) >= 0.10*max(persistence,1) and sign(trend-persistence)==sign(slope). If monotone and strong, forecast=trend; otherwise forecast=0.5*trend+0.5*seasonal. For lag_days >28 retain the parent long-lag persistence-analogue blend unchanged. Final forecast=max(0,forecast), replace nonfinite with persistence. Write ./working/prediction.json.",
+    "rationale": "Ancestor n010, which used trend extrapolation for short-lag origins, had MAE 6139.39, 455.68 better than selected parent n023 MAE 6595.07; the parent's short-lag change was a 50/50 blend with seasonal ratio.",
+    "title": "Trend-dominant short-lag with seasonal fallback",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-10-26",
+        "2024-11-02",
+        "2024-11-09"
+      ],
+      "expected": "Enters short-lag trend-dominant branch: 2024-10-26=1070, 2024-11-02=1440, 2024-11-09=2516 are monotonically increasing, so trend weight is 1 and forecast is the linear trend extrapolation, finite and nonnegative."
+    }
+  },
+  "direction_sha256": "a121d87796d8ed777c542336b24ff323a82a809f46cc8564ea1816a9f0dd2011",
+  "planning_parent_id": "n023",
+  "planning_sha256": "d3717a4a1b9c36d479f76a829415f3fef84dea0832c5a0f732c7fa5600fbd949"
+}

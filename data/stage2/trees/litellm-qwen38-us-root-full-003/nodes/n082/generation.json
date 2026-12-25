@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 26.279146629000024,
+  "input_tokens": 3359,
+  "output_tokens": 3491,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n082",
+  "data_overview_sha256": "b9bbbfc2e41fda1a5d1911b70fa5a15b6389575ae9a314b15858f4b2ce0c89ab",
+  "plan": "Log-linear trend extrapolation for short-lag seasonal forecasting.\n\nMechanism:\n  1. Compute target_lag_days = (target_end_date - last_obs_date).days.\n  2. Short-lag branch (target_lag_days <= 21):\n     - Take the last min(6, n) observations.\n     - Compute x_i = (date_i - first_of_window).days / 7 (time in weeks).\n     - Compute y_i = log(1 + admissions_i).\n     - Fit OLS: y = a + b*x.\n     - Compute x_target = (target_end_date - first_of_window).days / 7.\n     - forecast = exp(a + b * x_target) - 1.\n     - Fallback: if n < 3, use last_obs directly.\n     - Clip to max(0, forecast).\n  3. Long-lag branch (target_lag_days > 21):\n     - Multi-year seasonal mean anchored at target_end_date (unchanged from parent).\n     - Fallback: 1 match use it; 0 matches use median of history.\n  4. Ensure forecast is finite and nonnegative.\n\nRationale:\n  Epidemic admissions grow approximately exponentially, so a log-linear trend\n  fitted to the last 6 weeks captures the acceleration that a constant-ratio\n  assumption discards. This improves MAE on origins where the epidemic is in\n  a rapid growth or decay phase, which characterizes most short-lag origins\n  during seasonal transitions.\n\nControl trace (target_lag_days=14, short-lag branch):\n  Observations: 287, 261, 548, 1070, 1440, 2516\n  x = [0, 1, 2, 3, 4, 5], y = log(1+[287,261,548,1070,1440,2516])\n  OLS fit gives b ≈ 0.475, a ≈ 5.416\n  x_target = 49/7 = 7\n  forecast = exp(5.416 + 0.475*7) - 1 ≈ 6259",
+  "prompt_sha256": "e6e9eacf1c40e0bc4c91f09cad364254e666581524442305ed7916fa6874050d",
+  "response_sha256": "6182912eba2003f03b43a2375aae58ab32e314fe63721416934d91a1a635caaa",
+  "code_sha256": "bbc7751aedb82d1cbb5fa928e902e9146122c9447dfacd34d0f82aec1e5e0d56",
+  "direction": {
+    "direction_id": "n040-d000",
+    "hypothesis": "Epidemic admissions grow approximately exponentially, so a log-linear trend fitted to the last 6 weeks captures the acceleration that the parent's constant-ratio assumption discards. Expected to improve MAE on origins where the epidemic is in a rapid growth or decay phase, which characterizes most short-lag origins during seasonal transitions.",
+    "implementation_instructions": "1. Read task.json and history.csv as in the parent. 2. Compute target_lag_days = (target_end_date - last_obs_date).days. 3. Short-lag branch (target_lag_days <= 21): a) Take the last min(6, n) observations. b) Compute x_i = (date_i - first_of_window).days / 7 for each observation (time in weeks). c) Compute y_i = log(1 + admissions_i). d) Fit OLS: y = a + b*x. e) Compute x_target = (target_end_date - first_of_window).days / 7. f) forecast = exp(a + b * x_target) - 1. g) Fallback: if n < 3, use last_obs directly. h) Clip to max(0, forecast). 4. Long-lag branch (target_lag_days > 21): unchanged from parent (multi-year seasonal mean). 5. Ensure finite and nonnegative. Write to ./working/prediction.json.",
+    "rationale": "The short_lag case shows 6 weeks of data rising from 287 to 2516 (8.8x), a clearly exponential trajectory. The parent's ratio approach (assuming constant intensity multiplier over 2 weeks) yields ~3296, while the log-linear extrapolation yields ~6259. The true value likely lies between these, but the log-linear trend directly models the observed growth dynamics rather than assuming they are fully explained by the seasonal shape.",
+    "title": "Log-linear trend extrapolation for short-lag",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-10-05",
+        "2024-10-26",
+        "2024-11-09"
+      ],
+      "expected": "Log-linear extrapolation of the 6 recent observations (287,261,548,1070,1440,2516) to 2024-11-23 yields approximately 6259, which is well above 4000 and above the last observation of 2516, reflecting the rapid exponential growth."
+    }
+  },
+  "direction_sha256": "e36dbdbd1d5f3a7ad061342e709082ba6715fe15f5d6c971ba6c16d08c6fb76a",
+  "planning_parent_id": "n040",
+  "planning_sha256": "88642532fa86ce4d6dca387ab9335602913136d882e308420c42e51c1ace423a"
+}

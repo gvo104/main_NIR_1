@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 18.756270084995776,
+  "input_tokens": 3297,
+  "output_tokens": 2651,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n079",
+  "data_overview_sha256": "28e1883ca1d635b9b9d9e80786fdc61532f642a7c6e5d47b4c0420a9f2905e80",
+  "plan": "Adaptive damping scaled by slope-to-level ratio for short-lag origins, with seasonal analogue fallback for long lag.\n\nMechanism:\n1. Read task.json to get target_end_date. Read history.csv, sort by date.\n2. If n < 1, predict 0.\n3. Compute gap_days = (target_end_date - last_obs_date).days.\n4. If gap_days <= 21 (short-lag branch):\n   a. If n >= 2: last = admissions.iloc[-1], prev = admissions.iloc[-2].\n      Compute slope = last - prev, level = max(last, 1.0), ratio = abs(slope) / level.\n      Set adaptive damping:\n        - if last == 0: ratio = 0, damping = 0.1 (conservative near-persistence)\n        - elif ratio > 0.5: damping = 0.6 (rapid change, track trajectory)\n        - elif ratio < 0.2: damping = 0.1 (stable, avoid over-correction)\n        - else: damping = 0.4 (moderate, same as parent)\n      pred = last + damping * slope.\n   b. If n == 1: pred = float(admissions.iloc[-1]) (persistence fallback).\n5. If gap_days > 21 (long-lag branch): find the observation closest to\n   (target_end_date - 365 days) within ±21 days; if found use that value,\n   else fall back to the two-harmonic sinusoid model.\n6. Clip to max(0, pred).\n7. Write prediction.json.\n\nRationale: The fixed 0.4 damping is suboptimal across the influenza season.\nDuring rapid ramp-up or decline (|slope|/level > 0.5), higher damping (0.6)\nbetter tracks the true trajectory. During stable periods (|slope|/level < 0.2),\nlower damping (0.1) avoids over-correction from noise. This adaptive rule\nshould reduce MAE by matching forecast aggressiveness to the actual rate of\nseasonal change.\n\nDeviation from parent: The only change is in the short-lag branch (gap_days <= 21),\nreplacing the fixed 0.4 damping with an adaptive rule based on the\nslope-to-level ratio of the last two observations.",
+  "prompt_sha256": "2f1cd337a777b510392dd93a78766b2d906c97988c5c1aeba1eb26ae12891245",
+  "response_sha256": "81e7aff4ad7ff9b6a4c3e273fe4730b873989fd94e7c23fea1e639d4ca976ccf",
+  "code_sha256": "ce420de8e9d827809518cd7379b7e77d02e1c4a203a6feeefdfd0840f3adb0e7",
+  "direction": {
+    "direction_id": "n038-d001",
+    "hypothesis": "The fixed 0.4 damping is suboptimal across the influenza season. During rapid ramp-up or decline (|slope|/level > 0.5), the weekly trend is a strong signal and higher damping (0.6) better tracks the true trajectory. During stable periods (|slope|/level < 0.2), the 2-week difference is mostly noise and lower damping (0.1) avoids over-correction. This adaptive rule should reduce MAE on the 28 short-lag origins by matching forecast aggressiveness to the actual rate of seasonal change.",
+    "implementation_instructions": "1. Read task.json and history.csv as in the parent.\n2. In the short-lag branch (gap_days <= 21):\n   a. If n >= 2: last = admissions.iloc[-1], prev = admissions.iloc[-2]. Compute slope = last - prev, level = max(last, 1.0). Compute ratio = abs(slope) / level.\n   b. Set damping: if ratio > 0.5 then damping = 0.6; elif ratio < 0.2 then damping = 0.1; else damping = 0.4.\n   c. pred = last + damping * slope.\n   d. If n == 1: pred = last.\n3. Long-lag branch unchanged (seasonal analogue with sinusoid fallback).\n4. Clip to max(0, pred). Write prediction.json.\nFallback: if level is 0 (last=0), set ratio=0 and use damping=0.1 (conservative, near-persistence).",
+    "rationale": "For the short_lag case, the last two values are 15 and 55, giving slope=40 and level=55, so the ratio is 40/55≈0.73, well above the 0.5 threshold. The parent uses damping 0.4 giving pred=71. With adaptive damping 0.6, pred=55+0.6*40=79. During the 2024-25 NY influenza season ramp-up (Oct-Nov), weekly admissions were increasing rapidly, so a higher damping that tracks the upward trajectory more closely should reduce underprediction error.",
+    "title": "Adaptive damping scaled by slope-to-level ratio",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-02",
+        "2024-11-09"
+      ],
+      "expected": "Short-lag branch. last=55, prev=15, slope=40, ratio=40/55≈0.73>0.5, so damping=0.6. Predicted value = 55 + 0.6*40 = 79.0, distinct from parent's 71.0."
+    }
+  },
+  "direction_sha256": "af92d7d27e1692cc5425d2312a85b8748299f7a6899434c45dfab19053df4037",
+  "planning_parent_id": "n038",
+  "planning_sha256": "843fcd5e71293ea41bf0c57d51833356023eb2a3b3587629cb201eb16bca0108"
+}

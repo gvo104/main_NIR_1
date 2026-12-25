@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 26.570284277997416,
+  "input_tokens": 3262,
+  "output_tokens": 3659,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n071",
+  "data_overview_sha256": "b9bbbfc2e41fda1a5d1911b70fa5a15b6389575ae9a314b15858f4b2ce0c89ab",
+  "plan": "Prior-year level without ratio scaling for long-lag origins.\n\nMechanism:\n- Short-lag regime (gap_days <= 28): Gated seasonal anchor (unchanged from parent).\n  (1) target_analogue_date = target_end_date - 364 days\n  (2) comparable_date = last_obs_date - 364 days\n  (3) A = admissions at history date closest to target_analogue_date\n  (4) B = admissions at history date closest to comparable_date\n  (5) a_dist = |A_date - target_analogue_date|.days; b_dist = |B_date - comparable_date|.days\n  (6) If a_dist > 21 or b_dist > 21: prediction = last_value (persistence fallback)\n  (7) If B <= 0 or not finite: prediction = last_value\n  (8) ratio = last_value / B\n      If 0.7 <= ratio <= 1.3: prediction = A * clip(ratio, 0.3, 3.0)\n      Else: prediction = last_value\n  (9) If A <= 0 or not finite: prediction = last_value\n  (10) Clamp to >= 0\n\n- Long-lag regime (gap_days > 28): Prior-year level directly (no ratio scaling).\n  (1) target_last_year = target_end_date - 364 days\n  (2) Find the history row with date closest to target_last_year; call it A_date and A.\n  (3) a_dist = |A_date - target_last_year|.days\n  (4) If a_dist <= 21: prediction = A\n  (5) If a_dist > 21: prediction = last_value (persistence fallback, prior-year data too sparse)\n  (6) Clamp to >= 0\n\nKey deviation from parent: The long-lag branch no longer applies ratio scaling\n(A * last_value/B). Instead it uses the prior-year value A directly. The rationale\nis that for long-lag origins (gap > 28 days), the target falls in the next flu\nseason's peak, and the prior-year value at the target date is the best available\nsignal. The ratio scaling was unreliable because it compares the current season's\nend-of-season value to last year's same-date value, producing extreme ratios that\ninflate the forecast.\n\nFallbacks:\n- If no history rows exist (n=0): prediction = 0\n- If n < 3: prediction = last_value",
+  "prompt_sha256": "16631dbe58e83b4a47605ed26bbe741c30d41930a244ac6e6e661f6c857d995c",
+  "response_sha256": "ef8014dbf02b69639d0d0957cae0092eb61c57f54593927cecdb6561a91a0e67",
+  "code_sha256": "090cc12ff8101e83556844654020705a33aa26672b503e1b6af1aaeae29460a8",
+  "direction": {
+    "direction_id": "n034-d001",
+    "hypothesis": "For long-lag origins (gap > 28 days), the target falls in the next flu season's peak. The prior-year value at the target date is the best available signal for the expected level. The parent's ratio scaling (last_value / B) is unreliable because it compares the current season's end-of-season value to last year's same-date value, producing extreme ratios (e.g., 2.57 in the fixed case) that inflate the forecast. Using A directly avoids this distortion. Expected effect: reduces MAE on the 7 long-lag origins.",
+    "implementation_instructions": "For gap_days > 28: (1) target_last_year = target_end_date - 364 days. (2) Find the history row with date closest to target_last_year; call it A_date and A. (3) a_dist = |A_date - target_last_year|.days. (4) If a_dist <= 21: prediction = A. (5) If a_dist > 21: prediction = last_value (persistence fallback, prior-year data too sparse). (6) Clamp to >= 0. For gap_days <= 28 (short-lag): keep the parent's gated seasonal anchor unchanged. Required inputs: history.csv (date, admissions), task.json (target_end_date). Fallback: if no history rows exist (n=0), prediction = 0. If n < 3, prediction = last_value.",
+    "rationale": "In the long_lag fixed case, the last observation is 2337 (2024-04-27, end of flu season declining from 5911). The prior-year value at the target date is 3422 (2023-11-18). The parent computes ratio = 2337/909 = 2.57 and predicts 3422*2.57 = 8795, which is implausibly high for a November peak. The prior-year level 3422 is a more reasonable estimate of next November's peak.",
+    "title": "Prior-year level without ratio scaling for long-lag",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2024-04-20",
+        "2024-04-13"
+      ],
+      "expected": "Prediction equals 3422 (the prior-year value at the target date, from calendar row 2023-11-18), not the parent's ratio-inflated 8795."
+    }
+  },
+  "direction_sha256": "cebf919bfd9acfd18ade87ca50f12e14c700d999bcb7da8e47899f671ca598fa",
+  "planning_parent_id": "n034",
+  "planning_sha256": "768509546f2d89c84ff78e3a38e3ad896309fbaa4f14c9be822a60ad89516422"
+}

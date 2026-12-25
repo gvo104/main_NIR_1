@@ -1,0 +1,62 @@
+{
+  "parent_id": "n009",
+  "context_sha256": "09977d40fc03e95c5f934f3140c731910429ca0caa46f4967e5c1cf009af28ee",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n009-d000",
+      "hypothesis": "The 2023-24 season is far more intense than 2022-23 (peak 411 vs ~37 at same phase). Pure seasonal naive ignores this interannual shift. A damped ratio (ratio^0.5) partially captures the intensity change without over-extrapolating the April-to-November phase difference, expected to reduce MAE on the 7 long-lag origins.",
+      "implementation_instructions": "Read task.json and history.csv as before. Compute weeks_ahead = (target_end_date - last_date).days/7. If weeks_ahead > 4: (1) S_target = admissions of row closest to target_end_date - 364 days. (2) S_recent = admissions of row closest to last_date - 364 days. (3) ratio = last_admissions / S_recent. (4) If S_recent > 0: prediction = S_target * ratio**0.5. Else: prediction = S_target. (5) Clamp to >= 0. For weeks_ahead <= 4, keep the parent's existing short-lag logic unchanged. Fallback: if history is empty, prediction = 0. If only one row exists, S_recent equals that row's value (ratio = 1, prediction = S_target).",
+      "rationale": "In the long_lag case, the current season peaked at 411 (2024-04-06) while last year's same calendar week (2023-04-29) was only 37 — an 11x difference. The parent's pure seasonal naive returns 123 for November 2024, ignoring that the current season is running much hotter.",
+      "title": "Damped YoY ratio for long-lag origins",
+      "check": {
+        "case_id": "long_lag",
+        "observation_dates": [
+          "2024-04-27",
+          "2023-11-18",
+          "2023-04-29"
+        ],
+        "expected": "Branch weeks_ahead > 4 taken. S_target=123, S_recent=37, last=163, ratio=4.405, prediction = 123*(4.405^0.5) ≈ 258 (vs parent's 123)."
+      }
+    },
+    {
+      "direction_id": "n009-d001",
+      "hypothesis": "Single-week observations during early season ramp can be noisy (0, 5, 7, 15, 55 in short_lag). Using the mean of the last 2 weeks for the ratio numerator reduces variance from single-week spikes while preserving the overall intensity signal, expected to stabilize predictions on the 28 short-lag origins.",
+      "implementation_instructions": "Read task.json and history.csv as before. Compute weeks_ahead = (target_end_date - last_date).days/7. If weeks_ahead <= 4: (1) recent_level = mean of the last min(2, n) admissions values. (2) S_target = admissions of row closest to target_end_date - 364 days. (3) S_recent = admissions of row closest to last_date - 364 days. (4) If S_recent > 0: prediction = S_target * (recent_level / S_recent). Else: prediction = S_target. (5) Clamp to >= 0. For weeks_ahead > 4, keep the parent's existing long-lag logic unchanged. Fallback: if n==1, recent_level = that single value. If history empty, prediction = 0.",
+      "rationale": "In the short_lag case, admissions jump from 15 (2024-11-02) to 55 (2024-11-09), a 3.7x single-week spike. The parent's ratio 55/88=0.625 may over-weight this one anomalous week; the 2-week average (35/88=0.40) gives a more stable intensity estimate against last year's 88.",
+      "title": "Two-week average ratio for short-lag",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09",
+          "2024-11-02",
+          "2023-11-25"
+        ],
+        "expected": "Branch weeks_ahead <= 4 taken. recent_level = (55+15)/2 = 35, S_target=178, S_recent=88, prediction = 178*(35/88) ≈ 71 (vs parent's 111)."
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "09977d40fc03e95c5f934f3140c731910429ca0caa46f4967e5c1cf009af28ee",
+      "response_sha256": "d7f2e2c4306d8e6f597996751e5191e36ad6fc14fd193fa8aef832a99396bdcc",
+      "result_sha256": "a319914c5b979785fb712e57e832554aa43ecc60c96a9480633071de290cc5cf"
+    }
+  ]
+}

@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 14.76375635400018,
+  "input_tokens": 2998,
+  "output_tokens": 2049,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n091",
+  "data_overview_sha256": "28e1883ca1d635b9b9d9e80786fdc61532f642a7c6e5d47b4c0420a9f2905e80",
+  "plan": "Ratio-scaled seasonal analogue for NY influenza hospital admissions.\n\nMechanism:\n1. Read task.json and history.csv. Parse dates. Sort history by date.\n2. Compute last_date, last_value from the final row. Compute gap_days = (target_end_date - last_date).days.\n3. If gap_days <= 21 (short-lag branch):\n   a. Find A_target: closest history row to (target_end_date - 364 days) within ±3 days, else ±7 days. If none, A_target = None.\n   b. Find A_base: closest history row to (last_date - 364 days) within ±3 days, else ±7 days. If none, A_base = None.\n   c. If A_target is not None and A_base is not None and A_base > 0:\n      ratio = A_target / A_base\n      forecast = last_value * ratio\n   d. Else (fallback to parent logic):\n      If A_target is not None and last_value < 0.5 * A_target: forecast = max(last_value, 0.4 * A_target)\n      Else: forecast = last_value\n4. If gap_days > 21 (long-lag branch): collect values at target_end_date - 364*k for k=1,2,3 within ±3 days. If at least one found, forecast = median. Else forecast = median of all history.\n5. Clip: forecast = max(0.0, forecast). Write {\"prediction\": forecast} to ./working/prediction.json.\n\nRationale: The ratio of last year's target-position value to last year's\nsame-position-as-last-observation value encodes the expected seasonal growth\nrate. Multiplying the last observed value by this ratio scales it proportionally\nto the seasonal progression, adapting to both strong and weak seasons without\na fixed floor. This is expected to improve over the parent's fixed 0.4 multiplier\nby capturing the actual seasonal dynamics.\n\nDeterministic, no learned parameters, < 1 second runtime.",
+  "prompt_sha256": "15a0d66a2e17b94d3f614faf6acbc89266d7b13420647b0e990f1fc23680f08f",
+  "response_sha256": "2b55c9478a5a38177ebae2f84aae487bcebbad4ce3ddbbfd20d6dcbd02084a8d",
+  "code_sha256": "6b05a31d289ebb6b0d063d7f4d669b4fed270997809291dda1955d83c026c7b1",
+  "direction": {
+    "direction_id": "n044-d001",
+    "hypothesis": "The ratio of last year's target-position value to last year's same-position-as-last-observation value encodes the expected seasonal growth rate. Multiplying the last observed value by this ratio scales it proportionally to the seasonal progression, adapting to both strong and weak seasons without a fixed floor.",
+    "implementation_instructions": "1. Read ./input/task.json and ./input/history.csv. Parse dates. Sort history by date.\n2. Compute last_date, last_value from the final row. Compute gap_days = (target_end_date - last_date).days.\n3. If gap_days <= 21 (short-lag branch):\n   a. Find A_target: closest history row to (target_end_date - 364 days) within ±3 days, else ±7 days. If none, A_target = None.\n   b. Find A_base: closest history row to (last_date - 364 days) within ±3 days, else ±7 days. If none, A_base = None.\n   c. If A_target is not None and A_base is not None and A_base > 0:\n      ratio = A_target / A_base\n      forecast = last_value * ratio\n   d. Else (fallback to parent logic):\n      If A_target is not None and last_value < 0.5 * A_target: forecast = max(last_value, 0.4 * A_target)\n      Else: forecast = last_value\n4. If gap_days > 21 (long-lag branch): collect values at target_end_date - 364*k for k=1,2,3 within ±3 days. If at least one found, forecast = median. Else forecast = median of all history.\n5. Clip: forecast = max(0.0, forecast). Write {\"prediction\": forecast} to ./working/prediction.json.\n\nRequired inputs: task.json, history.csv. Fallback: if A_base is 0 or not found, use parent's floor logic. If history empty, forecast 0.",
+    "rationale": "In the short_lag case, last year's value at the last_date position (2023-11-11) was 88 and at the target position (2023-11-25) was 178, giving a weekly growth ratio of 178/88≈2.02. The parent uses a fixed 0.4 multiplier on the absolute gap, which is the same regardless of how fast the season is progressing. The ratio approach yields 55×2.02≈111.3, adapting to the specific seasonal dynamics.",
+    "title": "Ratio-scaled seasonal analogue",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2023-11-25",
+        "2023-11-11"
+      ],
+      "expected": "Short-lag branch (gap=14). A_target=178 (2023-11-25), A_base=88 (2023-11-11). Ratio=178/88≈2.023. Forecast=55×2.023≈111.3."
+    }
+  },
+  "direction_sha256": "6ebca7508430d7663dfe6372eb68f76a2efab79e0f570b470f8f28fd33403602",
+  "planning_parent_id": "n044",
+  "planning_sha256": "d08ea4580c46955c2cfff3367ca26104cd207331db1a5132b491908b8890d2cd"
+}

@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 28.609785938999266,
+  "input_tokens": 2742,
+  "output_tokens": 3956,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n037",
+  "data_overview_sha256": "e505d4abe4bdef9e1cc6ac80e5b15a8e1c1953ece0eafcc320e8cd02b7061441",
+  "plan": "Blended prior-year ratio for short-lag forecasting of weekly California\ninfluenza hospital admissions.\n\nMechanism:\n- Short-lag (gap <= 28 days): Compute target_analogue = target_end_date - 364d\n  and ref_analogue = last_date - 364d. For each analogue, find the history row\n  with the smallest absolute date distance (tie: earliest date). Accept only if\n  distance <= 7 days. If both analogues are accepted, ref_admissions >= 5, and\n  0.25 <= last_admissions/ref_admissions <= 4.0, compute:\n    seasonal = target_admissions * (last_admissions / ref_admissions)\n    forecast = 0.5 * last_admissions + 0.5 * seasonal\n  Otherwise, forecast = last_admissions.\n- Long-lag (gap > 28 days): Mean of rows within ±28d of target_end_date - 364d;\n  else median of last 4 observations; else last observation.\n- Clip to nonnegative; if nonfinite, use last_admissions.\n\nDeviation from parent: The parent used pure level persistence for short-lag\n(gap <= 28). This version exploits the prior-year seasonal change between the\nweek corresponding to the last observation and the week corresponding to\ntarget_end_date. When the target is in an active seasonal phase (e.g., influenza\nramp-up), the prior-year ratio provides a meaningful adjustment that the\npersistence baseline discards. The 50/50 blend with persistence limits downside\nwhen the current season differs from the prior year.\n\nControl check trace:\n- target_end_date = 2024-11-23, last_date = 2024-11-09, gap = 14 <= 28\n- target_analogue = 2024-11-23 - 364d = 2023-11-24\n- ref_analogue = 2024-11-09 - 364d = 2023-11-09\n- Closest to 2023-11-24: 2023-11-25 (dist=1d, admissions=459) → accepted\n- Closest to 2023-11-09: 2023-11-11 (dist=2d, admissions=231) → accepted\n- ref_admissions=231 >= 5, ratio=142/231≈0.615 ∈ [0.25, 4.0]\n- seasonal = 459 * (142/231) ≈ 282.16\n- forecast = 0.5*142 + 0.5*282.16 ≈ 212.08",
+  "prompt_sha256": "ef7f53d1967217498cb9af0fff61a4c416db3e900b5037ba81da359165be52f8",
+  "response_sha256": "15a5425915e1aab44c1a716da67c0e69ebef0f5898e2ee07d2b3b76e5a57b3ab",
+  "code_sha256": "75084abc58cd9137f3b6f3b5c59f808550088c800574cee4ba52893f45102c74",
+  "direction": {
+    "direction_id": "n017-d001",
+    "hypothesis": "At the 14-day short-lag horizon, the prior-year seasonal change from the week corresponding to the last observation to the week corresponding to target_end_date is a plausible signal; scaling the prior-year target by the current/prior-year same-date ratio and blending 50/50 with persistence should improve forecasts when the target is in an active seasonal phase while avoiding large errors when the current season differs.",
+    "implementation_instructions": "Read ./input/history.csv and ./input/task.json. If gap to target_end_date <=28 days: target_analogue=target_end_date-364d, ref_analogue=last_date-364d. For each analogue select the history row with the smallest abs(date-analogue), tie earliest, and accept only if that distance <=7d. If both accepted and ref_admissions >=5 and 0.25 <= last_admissions/ref_admissions <=4.0, seasonal=target_admissions*last_admissions/ref_admissions and forecast=0.5*last_admissions+0.5*seasonal; otherwise forecast=last_admissions. If gap>28, keep the parent long-lag rule: mean of rows within ±28d of target_end_date-364d, else median of last four, else last. Clip to nonnegative; if nonfinite use last_admissions. Write ./working/prediction.json with the key prediction.",
+    "rationale": "The fixed short_lag case provides last observation 2024-11-09=142 and prior-year rows 2023-11-11=231 and 2023-11-25=459, a 14-day seasonal ramp available at forecast time that the parent’s last-observation rule discards.",
+    "title": "Blended prior-year ratio for short-lag",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2023-11-11",
+        "2023-11-25"
+      ],
+      "expected": "gap 14 takes the short-lag branch; exact analogues 2023-11-11 (231) and 2023-11-25 (459) are found, so forecast=0.5*142+0.5*459*(142/231), about 212.1, finite and nonnegative."
+    }
+  },
+  "direction_sha256": "2949c1489a4dbda3b02eea8d99d7f2c92dd850fffb04cd9899004da17e798717",
+  "planning_parent_id": "n017",
+  "planning_sha256": "70288aa59b7e6ebc448c57c6561e1a9a06f702441a6d77b3bc0528905eb4eac6"
+}

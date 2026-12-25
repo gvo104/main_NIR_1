@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 93.185071118,
+  "input_tokens": 3669,
+  "output_tokens": 11971,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n070",
+  "data_overview_sha256": "b9bbbfc2e41fda1a5d1911b70fa5a15b6389575ae9a314b15858f4b2ce0c89ab",
+  "plan": "Damped Holt-Winters seasonal forecast for short lags, multi-season base for long lags.\n\nMechanism:\n1. Read task.json and history.csv, sort by date, use only published rows.\n2. Compute lag_days = (target_end_date - last_date).days and h = max(1, round(lag_days/7)).\n3. If lag_days <= 28 and len(df) >= 104:\n   - Use last up to 104 rows as training data.\n   - Determine seasonality type: multiplicative if all values > 0, else additive.\n   - Grid search alpha in {0.3,0.6,0.8}, beta in {0.02,0.05,0.1}, gamma in {0.05,0.15,0.3}\n     by minimum one-step-ahead MAE over the last 26 fit rows after warm-up (first 52 rows).\n     Ties broken by smallest parameter values (natural iteration order).\n   - Fit damped Holt-Winters (period 52, damping 0.9) with best parameters.\n   - Forecast h steps ahead, take the h-th value.\n4. If lag_days > 28, len(df) < 104, or fit fails/is nonfinite:\n   - Multi-season base: for k=1,2,3, find value at target_end_date - 364*k (±7 days).\n   - If no candidates found: median of last 52 rows (or 0 if no data).\n   - If one candidate: use it.\n   - If multiple: normalized recency-weighted average with weights 0.75^(k-1).\n5. Clamp to finite nonnegative.\n\nApplicability: The damped seasonal EWES captures current-season acceleration\nin the last several weeks that a single YoY ratio discards. The multi-season\nbase for long lags avoids relying on a single year's analogue.\n\nDeviation: None from the planner direction.",
+  "prompt_sha256": "c86acee0545cd95fdc88add8362e2b0c40a28da6dedfcc1fc694efac9aa73a41",
+  "response_sha256": "dbe87a7cd5c0bae3a19362d1aebbb73ec074b99412ce7ccd0482f0e1b4aef3b9",
+  "code_sha256": "a7a137bd38bc8a0d4e11bdd2bcb6896a65bd6acc0439bd7168b1ac94b7f53985",
+  "direction": {
+    "direction_id": "n034-d000",
+    "hypothesis": "For the 28 lag-14 origins, the last several weeks encode current-season acceleration discarded by the parent's single YoY ratio. A damped Holt-Winters seasonal forecast from the last up to 104 weekly rows should reduce MAE when growth differs from last year's single-week change; long-lag origins use a multi-season same-week base to avoid repeating the parent's single-year analogue.",
+    "implementation_instructions": "Read task.json and history.csv, sort by date, and use only published rows. Let last_date be the final row, lag_days=(target_end_date-last_date).days, and h=max(1, round(lag_days/7)). If lag_days<=28 and len(df)>=104, fit damped additive-trend Holt-Winters on the last up to 104 rows with period 52 and damping 0.9. Try multiplicative seasonality only if all fit values are >0 to avoid zero-denominator issues; otherwise use additive seasonality. Initialize level to the mean of the first 52 values, trend to 0, and seasonal factors to 1 or 0. The only features are past admissions and weekly time index, so training matches the released history and target calendar. Deterministically choose alpha, beta, and gamma from {0.3,0.6,0.8} x {0.02,0.05,0.1} x {0.05,0.15,0.3} by minimum one-step-ahead MAE over the last 26 fit rows after warm-up; ties use the smallest values. Forecast h and take the h-th value. If lag_days>28, len(df)<104, or the fit fails or is nonfinite, use a multi-season base: for k=1,2,3 find exact or +/-7 day values at target_end_date-364*k; if none, use median of the last 52 rows, else 0; if one candidate, use it; if multiple, use normalized recency weights 0.75^(k-1). Clamp to finite nonnegative.",
+    "rationale": "short_lag recent_rows show admissions rising from 1070 on 2024-10-26 to 1440 on 2024-11-02 and 2516 on 2024-11-09, while the parent uses only 2516/2776 and the 2023-11-25 analogue, discarding the multi-week trajectory.",
+    "title": "Damped seasonal EWES for short lags",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-10-26",
+        "2024-11-02",
+        "2024-11-09"
+      ],
+      "expected": "lag_days=14 and history_rows=111, so the short-lag EWES branch is selected; h=2 from 2024-11-09=2516 to 2024-11-23, and the fit includes the rising values 1070, 1440, and 2516."
+    }
+  },
+  "direction_sha256": "0ded7a4828b132ecf63093b4bf4b894c0cb8152255f65abfe81835fa00845568",
+  "planning_parent_id": "n034",
+  "planning_sha256": "554c40c313c932d1493f73d6aca5498344a8073d942180d1afa1fe24597e3a1c"
+}

@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 18.397938050000448,
+  "input_tokens": 3654,
+  "output_tokens": 2557,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n030",
+  "data_overview_sha256": "28e1883ca1d635b9b9d9e80786fdc61532f642a7c6e5d47b4c0420a9f2905e80",
+  "plan": "Ratio-Holt Trend Blend for weekly NY influenza hospital admissions.\n\nMechanism: For short lags (h <= 8), blend the multiplicative seasonal ratio\nforecast with Holt's DEX trend extrapolation at 0.6/0.4 weights. The ratio\ncomponent captures multiplicative interannual variation in flu severity, while\nthe Holt component preserves within-season momentum that the pure ratio discards.\nOn origins with accelerating trends, the Holt component compensates for the\nratio's tendency to under- or over-shoot when the seasonal shape is changing.\n\nFor long lags (h > 8), uses the annual analogue alone.\n\nFallback: If LY_current < 10 or LY_current_diff > 21d (ratio not computable),\nfalls back to 0.5 * holt_fc + 0.5 * analogue.\n\nApplicability: Best when lag is short (h <= 8), same-period-last-year\nobservations exist within a reasonable distance, and LY_current is sufficiently\nlarge (>= 10). The Holt blend adds robustness when seasonal shape is evolving.\n\nDeviation: None from the assigned direction.",
+  "prompt_sha256": "22bf5347ea3cab447ff9b5822e740dc4207054981d5492f6f8d0cc960c66ff51",
+  "response_sha256": "32a6df290314cf758ab8a7a2e38ae54b36d80774017c876e169cd28c8690d856",
+  "code_sha256": "5c46575f201a2f84e5b795a0646096da687a18852e859862d59b82793ae743bf",
+  "direction": {
+    "direction_id": "n014-d000",
+    "hypothesis": "Blending the multiplicative seasonal ratio forecast with Holt's trend extrapolation at 0.6/0.4 weights will reduce MAE by preserving within-season momentum that the parent discards. On origins with accelerating trends (like short_lag where admissions jumped 15→55), the Holt component compensates for the ratio's tendency to under- or over-shoot when the seasonal shape is changing.",
+    "implementation_instructions": "1. Read history.csv and task.json as in the parent. 2. Compute h (horizon in weeks) from last_obs_date to target_end_date. 3. For h > 8: use annual analogue as in the parent (closest observation to target_end_date - 364 days). 4. For h <= 8: (a) Compute the multiplicative ratio forecast: find ly_current (closest obs to last_obs_date - 364d) and ly_target (closest obs to target_end_date - 364d). If ly_current_val >= 10 and diff <= 21d, ratio_fc = ly_target_val * (current_obs / ly_current_val). Otherwise set ratio_fc = None. (b) Fit Holt's DEX via grid search on alpha in [0.1,0.3,0.5,0.7,0.9], beta in [0.01,0.05,0.1,0.3,0.5], minimizing one-step-ahead MAE on last 20% of series. Compute holt_fc = holt_forecast_h(y, best_alpha, best_beta, h). (c) If ratio_fc is not None: prediction = 0.6 * ratio_fc + 0.4 * holt_fc. (d) If ratio_fc is None (fallback): prediction = 0.5 * holt_fc + 0.5 * analogue (same as parent's fallback). 5. Clamp to nonnegative, ensure finite. Fallback for missing prerequisites: if fewer than 4 observations, use last observation. If ly_current_val < 10 or ly_current_diff > 21d, use the Holt+analogue blend fallback.",
+    "rationale": "The parent (n014, MAE 334.04) regressed from its ancestor n006 (MAE 263.67) by replacing the Holt+analogue 50/50 blend with a pure multiplicative ratio, completely discarding the trend signal. The short_lag case shows a strong acceleration (15→55 in two weeks) that a pure ratio (55/88=0.625, forecast≈111) may not capture correctly if the seasonal shape is evolving.",
+    "title": "Ratio-Holt Trend Blend",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2024-11-02",
+        "2024-10-26"
+      ],
+      "expected": "Forecast equals 0.6*(178*55/88) + 0.4*holt_fc, which differs from the parent's pure ratio value of 111.25 because the Holt component (fit on the accelerating 7→15→55 trend) contributes a different estimate."
+    }
+  },
+  "direction_sha256": "27d7daf1ce3235ef1460cc4883acf4d60f8365d9f218ec4d4ea68cfb2d2e2726",
+  "planning_parent_id": "n014",
+  "planning_sha256": "14f7f5a4e89e5360ba0ae3367b4a432dcab828b80ec3e5030fbe82ae7d5d93c5"
+}

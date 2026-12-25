@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 22.31086037899877,
+  "input_tokens": 3289,
+  "output_tokens": 2970,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n046",
+  "data_overview_sha256": "e505d4abe4bdef9e1cc6ac80e5b15a8e1c1953ece0eafcc320e8cd02b7061441",
+  "plan": "Short-lag persistence adjusted by prior-year week-to-week shape.\n\nMechanism:\n- Compute target_lag_days = (target_end_date - last_observation_date).days.\n- If target_lag_days <= 28 (short-lag):\n  (a) base = last admissions value; if NaN, mean of last 4 valid; if none, 0.\n  (b) d_last = last_obs_date - 364 days; d_target = target_end_date - 364 days.\n  (c) For each anchor date, find nearest history row within 14 days.\n      If none within 14 days, linearly interpolate between nearest rows\n      before and after (if both exist), otherwise use nearest available row.\n  (d) If both anchors found and v_target > 0 and v_last > 0:\n        shape = clip(v_target / v_last, 0.5, 2.0)\n      Otherwise: shape = 1.0\n  (e) prediction = base * sqrt(shape)\n  (f) If base is NaN and v_target is valid, use v_target.\n  (g) If no valid numeric result, use 0.\n- If target_lag_days > 28 (long-lag): retain parent's seasonal-current blend\n  (60% seasonal value from 52 weeks ago, 40% mean of last 4 observations).\n\nApplicability: At short lags (<=28 days), the parent simply persists the last\nobservation, discarding the prior-year seasonal trajectory. This adjustment\nscales the persistence by the geometric mean of the prior-year target/current\nratio, capturing expected week-to-week shape changes (e.g., rising flu season).\nWhen the ratio is close to 1 or missing, the adjustment is negligible.\n\nNo material deviation from the planner direction.",
+  "prompt_sha256": "7a529b7b07f514787d2374f3378e740240bf9919d0e0e66da7d58e3f95dda4bf",
+  "response_sha256": "f330647bcc1806810ecae919574951ecc74d50d04c0b2f73684c2325c5e2f2b3",
+  "code_sha256": "384149aa57cd75ee12f5744e6384cf829b2be24be718cd08de511be737ed6ec2",
+  "direction": {
+    "direction_id": "n022-d000",
+    "hypothesis": "At 14-day short lags, the parent discards the previous-year seasonal trajectory. Anchoring to the current last observation and scaling by the geometric mean of the prior-year target/current ratio should reduce MAE when the target week is expected to rise or fall relative to the last observed week, especially in active November flu periods; it should have little effect when the ratio is missing or close to 1.",
+    "implementation_instructions": "Read ./input/task.json and ./input/history.csv; sort by date. Compute target_lag_days = (target_end_date - last_obs_date).days. If target_lag_days <= 28: set base to the last admissions value; if it is NaN, use the mean of the last 4 valid values; if none, base = 0. Compute d_last = last_obs_date - 364 days and d_target = target_end_date - 364 days. For each date, find the nearest history row within 14 days; if none, linearly interpolate between the nearest rows before and after if both exist, otherwise use the nearest available row. If both anchors are found and v_target > 0 and v_last > 0, shape = clip(v_target / v_last, 0.5, 2.0); if either is missing or v_last <= 0, shape = 1.0. prediction = base * sqrt(shape). If base is NaN and v_target is valid, use v_target; if no valid numeric result, use 0. If target_lag_days > 28: retain the parent long-lag blend unchanged, using its seasonal lookup, last-4 current level, 0.6/0.4 weights, and fallbacks. Finally clamp to a finite nonnegative number and write ./working/prediction.json.",
+    "rationale": "The short_lag fixed input contains 2024-11-09=142, 2023-11-11=231, and 2023-11-25=459, giving a prior-year 14-day shape ratio of 459/231 that the current persistence branch ignores.",
+    "title": "Short-lag persistence adjusted by prior-year week-to-week shape",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2023-11-11",
+        "2023-11-25"
+      ],
+      "expected": "short-lag branch: last=142 from 2024-11-09; 52w target anchor=459 from 2023-11-25; 52w last anchor=231 from 2023-11-11; shape=459/231; prediction=142*sqrt(shape)≈200.2, finite nonnegative."
+    }
+  },
+  "direction_sha256": "4a5a85490fcbedfe79b7cd937e76e167e14e257e39d7823f413b810c1dd0ee69",
+  "planning_parent_id": "n022",
+  "planning_sha256": "baf36d5b1fd2f7aaa45a1682f01100a0f3b70ffd5e5ef54463b5b4696ca65b68"
+}

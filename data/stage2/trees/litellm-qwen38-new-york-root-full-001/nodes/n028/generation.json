@@ -1,0 +1,44 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 9.862677638000605,
+  "input_tokens": 2652,
+  "output_tokens": 1226,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n028",
+  "data_overview_sha256": "28e1883ca1d635b9b9d9e80786fdc61532f642a7c6e5d47b4c0420a9f2905e80",
+  "plan": "Restore short-lag persistence: use last observation for gap <= 28 days.\n\nMechanism:\n  - If the gap between the last observed date and target_end_date is <= 28 days:\n      prediction = float(admissions.iloc[-1])  (the most recent released week)\n  - If the gap > 28 days (long-lag branch, unchanged from parent n013):\n      a. Compute target_last_year = target_end_date - 364 days.\n      b. Find the observation whose date is closest to target_last_year; call its value seasonal_val.\n      c. Let last_val = last observed admissions value.\n      d. If seasonal_val > 0 and last_val > 0: prediction = sqrt(seasonal_val * last_val).\n      e. If one is zero: prediction = max(seasonal_val, last_val).\n      f. If both zero: prediction = 0.\n  - Clamp to max(0.0, prediction).\n\nRationale:\n  The parent (n013) used the mean of the last two observations in the short-lag branch,\n  which dilutes the most recent level signal. The direction n013-d000 hypothesizes that\n  the most recent released week is the strongest level signal for short gaps. Replacing\n  the two-week average with the last observation restores responsiveness on the 28\n  short-lag origins. The control check confirms: gap = 14 days, prediction = 55.0.\n\nControl check (sample n028):\n  - target_end_date = 2024-11-23, last_date = 2024-11-09, gap = 14 days <= 28\n  - prediction = float(55) = 55.0",
+  "prompt_sha256": "d58eb2c1668621a343b5bb28b4af0f27195ccfdaf248103f28a0cc50cd0c120e",
+  "response_sha256": "1a87b245bf66a0b8ac41e0bd8202f1d5c3bd8517dd8bf255a6ab943f3868b078",
+  "code_sha256": "013e825ae7333cfb6d51a5917812ebfb62a3b16d6153ab4c04766697f01e6774",
+  "direction": {
+    "direction_id": "n013-d000",
+    "hypothesis": "For 14-day gaps, the most recent released week is the strongest level signal. Replacing the parent's two-week average with the last observation should restore responsiveness on the 28 short-lag origins and lower MAE, especially when adjacent weeks differ as in the short_lag case (15 then 55).",
+    "implementation_instructions": "Modify only the gap_days <= 28 branch in the parent. Read ./input/task.json for target_end_date and ./input/history.csv, sort by date. Compute gap_days from the last row to target_end_date. If gap_days <= 28, set prediction = float(admissions.iloc[-1]) instead of the mean of the last two values. Fallback: if history is empty, prediction = 0.0; if one row exists, the same last-value rule applies. Leave the parent's gap_days > 28 branch unchanged so this direction is independently implementable. Clamp to max(0.0, prediction) and write prediction.json. No division is used, so no zero-denominator fallback is needed.",
+    "rationale": "n001, which used the last observation for gap <= 28, had MAE 349.74, while parent n013 uses the mean of the last two values and has MAE 436.59. The fixed short_lag recent rows show 2024-11-02=15 and 2024-11-09=55, so the parent's average dilutes the latest level.",
+    "title": "Restore short-lag persistence",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09"
+      ],
+      "expected": "gap from 2024-11-09 to 2024-11-23 is 14 <= 28, so the short branch is taken and the output is the last row value, 55.0."
+    }
+  },
+  "direction_sha256": "e73509638344c2012aba10c0ebd025b86c28e47e778167aa755c86683538f0fe",
+  "planning_parent_id": "n013",
+  "planning_sha256": "ac7df0141eed8efdcc5fc366d5e2ded73703bb70aa4727d8b7118d34178d963a"
+}

@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 29.85961563300225,
+  "input_tokens": 2892,
+  "output_tokens": 4122,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n070",
+  "data_overview_sha256": "e505d4abe4bdef9e1cc6ac80e5b15a8e1c1953ece0eafcc320e8cd02b7061441",
+  "plan": "Short-lag last-week forecast adjusted by one-year-ago target/current ratio.\n\nMechanism:\n- Short-lag (gap <= 28 days): Blend the last observation with a seasonally-adjusted\n  estimate. The seasonal adjustment uses the ratio of admissions one year ago at\n  the target week vs one year ago at the current week, capped to [0.5, 2.5].\n  forecast = 0.75 * last_val + 0.25 * (last_val * ratio)\n  This captures within-season progression (rise or decline) that the raw last\n  observation alone would miss.\n- Long-lag (gap > 28 days): Mean of rows within ±14 days of target_end_date - 364 days;\n  fallback to median of last 4 rows, then last_val.\n- Clip to >= 0, ensure finite.\n\nDeviation from parent: The parent used only last_val for short-lag. This version\nblends with a seasonal ratio to capture within-season progression, which should\nreduce MAE when the target week is historically higher or lower than the current\nweek (e.g., during seasonal rise or decline).",
+  "prompt_sha256": "8957add56f67cb2627edd42221d8ba4c98075e8b7e510114e26a372721e57a0a",
+  "response_sha256": "49885e2bfa2ea353773ad78ea7b1c2d8649925efbdd37106189aa2c35d03724c",
+  "code_sha256": "0b14db2ed8bc6b8c53e4a58f51f59028f06fa24d0f91dad0d46b2d6cb2bcebf9",
+  "direction": {
+    "direction_id": "n034-d000",
+    "hypothesis": "At 14-day gaps the parent's last observation captures the current level but discards within-season progression. The one-year-ago target/current admission ratio indicates whether the target week is historically higher or lower than the current week. A capped blend of the last week with this ratio should reduce MAE on short-lag origins during seasonal rise or decline, and it changes the repeated parent output when the ratio is not near 1.",
+    "implementation_instructions": "Read ./input/history.csv and ./input/task.json; sort by date; coerce admissions to numeric; keep rows with date <= issue_date and finite admissions. If no rows, write 0. Let last_date and last_val be the final row and gap=(target_end_date-last_date).days. If gap <= 28: choose target_ref as the finite row closest to target_end_date-364 days within 21 days, and cur_ref closest to last_date-364 days within 21 days; ties choose the earlier date. If target_ref is missing or nonpositive, set forecast=last_val. If cur_ref is missing or <=0, set ratio=1. Otherwise ratio=clip(target_ref/cur_ref, 0.5, 2.5). Set seasonal=last_val*ratio if last_val>0 else (target_ref if target_ref is finite and positive else 0). forecast=0.75*last_val+0.25*seasonal. If gap > 28: use the parent long-lag rule, mean of rows within 14 days of target_end_date-364 days; if none, median of last 4 rows; if none, last_val. Clip forecast to >=0, ensure finite, and write it.",
+    "rationale": "The short_lag case shows last week 2024-11-09=142, one-year-ago target 2023-11-25=459, and one-year-ago current 2023-11-11=231, so the historical target/current ratio is about 1.99 while the parent predicts only 142.",
+    "title": "Short-lag last-week forecast adjusted by one-year-ago target/current ratio",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2023-11-25",
+        "2023-11-11"
+      ],
+      "expected": "short_lag enters gap<=28; using supplied exact refs 2023-11-25=459 and 2023-11-11=231 with last=142, ratio=459/231 is inside the cap; prediction=142*(0.75+0.25*459/231) ~= 177.04, finite and >142."
+    }
+  },
+  "direction_sha256": "9357e224eedf568b70ea384fb9030ce848da07ad7215f7843117d35b92e83cc4",
+  "planning_parent_id": "n034",
+  "planning_sha256": "72030ec1b7ee72b2a5c5de756eacc187be974c2fb86ecbf793af70635f538ce9"
+}

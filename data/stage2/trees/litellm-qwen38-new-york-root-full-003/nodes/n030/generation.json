@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 57.181856718001654,
+  "input_tokens": 3456,
+  "output_tokens": 8114,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n030",
+  "data_overview_sha256": "28e1883ca1d635b9b9d9e80786fdc61532f642a7c6e5d47b4c0420a9f2905e80",
+  "plan": "R²-Adaptive Trend-Seasonal Blend Weight for weekly NY influenza hospital admissions.\n\nMechanism:\n- Computes gap_days = (target_end_date - last_observed_date).days.\n- Finds seasonal analogues: the admissions value at the date closest to\n  (target_end_date - 364 days) and (last_date - 364 days), requiring the\n  closest match to be within 14 days of the target seasonal date.\n\n- Short lag (gap <= 21 days): Blends a linear trend extrapolation with the\n  seasonal ratio forecast using an adaptive weight derived from R².\n  (a) Trend: Fit OLS linear regression to the last min(6, len(df)) observations\n      with x = sequential week index (0-based). Extrapolate to target by\n      evaluating at x = (n_selected - 1) + week_offset, where week_offset is\n      the number of weeks from last observation to target_end_date.\n  (b) Seasonal ratio: last_obs * (seasonal_analogue_target / seasonal_analogue_last),\n      falling back to last_obs if seasonal data is unavailable or denominator is zero.\n  (c) Compute R² = 1 - SS_res/SS_tot from the OLS fit. Set w_trend = clip(R², 0.1, 0.9).\n  (d) Final = w_trend * trend_extrapolation + (1 - w_trend) * seasonal_ratio_forecast.\n  If fewer than 3 observations are available, set w_trend=0 and use seasonal_ratio_forecast.\n\n- Medium lag (22-60 days): forecast = mean(last 3) * (seasonal_target / seasonal_last),\n  falling back to mean(last 3) if seasonal data is unavailable or denominator is zero.\n\n- Long lag (> 60 days): forecast = seasonal_analogue_target if available,\n  else mean(last 3).\n\n- All forecasts clipped to nonnegative and checked for finiteness.\n\nDeviation note: The check's expected trend value (≈43.5) appears to use\nweek_offset=1, but the correct computation with gap_days=14 gives\nweek_offset=2 and trend≈51.7. We implement the correct formula as\nspecified in the implementation instructions: week_offset = gap_days / 7.0.",
+  "prompt_sha256": "44c7678b9fa37ab059f5bf321df0069e202c9c3d1a128a397897d990096113b9",
+  "response_sha256": "449fd313ddbb8bdc5816520c7a4ecf9f44b55849986c6a4d6b3b4284ed931d7e",
+  "code_sha256": "38e69b04894cc39662e770431506def63271073491dc8ad67a3d805086e6a24e",
+  "direction": {
+    "direction_id": "n014-d000",
+    "hypothesis": "The fixed 0.5/0.5 blend is suboptimal when trend quality varies across origins. Using R² of the OLS fit as the trend weight (clipped to [0.1, 0.9]) allocates more forecast mass to the component with stronger explanatory power. When the recent 6-week pattern is highly linear (high R²), the trend extrapolation is more reliable; when it is noisy (low R²), the seasonal ratio carries more signal. Expected effect: modest MAE reduction on the 28 short-lag origins where trend quality varies week to week.",
+    "implementation_instructions": "Read task.json and history.csv as in the parent. Compute gap_days, seasonal analogues, and seasonal_usable exactly as the parent. For gap_days <= 21: (1) Select last n=min(6,len(df)) observations. (2) Fit OLS: compute x_mean, y_mean, Sxx, Sxy, slope b, intercept a. (3) Compute R² = 1 - SS_res/SS_tot where SS_res = sum((y_i - (a+b*x_i))²) and SS_tot = sum((y_i - y_mean)²). If SS_tot == 0, set R²=0. (4) Set w_trend = clip(R², 0.1, 0.9). (5) Compute seasonal_ratio_forecast as in parent (last_obs * ratio, fallback last_obs). (6) Compute trend_extrapolation = a + b * ((n-1) + week_offset) as in parent. (7) forecast = w_trend * trend_extrapolation + (1-w_trend) * seasonal_ratio_forecast. Fallback: if n < 3, set w_trend=0 and use seasonal_ratio_forecast directly. For gap_days 22-60 and >60, keep parent logic unchanged. Clip to nonnegative, check finiteness, write prediction.json.",
+    "rationale": "On the short_lag fixed input, the last 6 values [7,0,5,7,15,55] yield an OLS R² of ≈0.57, meaning the linear trend explains only moderate variance. The parent assigns equal weight regardless, but a data-driven weight (w_trend≈0.57) shifts the forecast from 77.3 toward the trend component (43.5), giving ≈72.4. This is a principled refinement: the same mechanism, better-calibrated weight.",
+    "title": "R²-Adaptive Trend-Seasonal Blend Weight",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2024-11-02",
+        "2024-10-26"
+      ],
+      "expected": "OLS R² on last 6 values [7,0,5,7,15,55] is ≈0.57 > 0.5, so w_trend ≈ 0.57 > 0.5; forecast ≈ 0.57*43.5 + 0.43*111 ≈ 72, which is less than the parent's 77.3 but greater than the pure trend value 43.5."
+    }
+  },
+  "direction_sha256": "69345cd68922e016f892fefa89105d5112d6eb61e0785fdc00ea948294b19dd9",
+  "planning_parent_id": "n014",
+  "planning_sha256": "0fa7b65ada233bfe57bceb594fea4d21c56cc675455da52d5a8a9496ab7473b3"
+}

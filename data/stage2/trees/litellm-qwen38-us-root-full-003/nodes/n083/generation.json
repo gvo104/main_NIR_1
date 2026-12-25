@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 14.69078870299927,
+  "input_tokens": 3416,
+  "output_tokens": 1954,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n083",
+  "data_overview_sha256": "b9bbbfc2e41fda1a5d1911b70fa5a15b6389575ae9a314b15858f4b2ce0c89ab",
+  "plan": "Single-observation ratio numerator for short-lag seasonal forecasting.\n\nMechanism:\n  1. Read task.json and history.csv.\n  2. Compute target_lag_days = (target_end_date - last_obs_date).days.\n  3. Short-lag branch (target_lag_days <= 21):\n     a) Set ratio_num = last_obs (the single last observation, no smoothing).\n     b) Compute seasonal_mean_last: for k=1,2,..., anchor = last_obs_date - 364*k days;\n        collect admissions within 4 days of each anchor; average them.\n     c) Compute seasonal_mean_target: same procedure anchored at target_end_date.\n     d) If both seasonal means are valid (>0):\n        ratio = ratio_num / seasonal_mean_last; forecast = ratio * seasonal_mean_target.\n     e) Fallback: if seasonal_mean_last is None or 0, or seasonal_mean_target is None or 0,\n        use ratio_num as the forecast.\n     f) Clip to max(0, forecast).\n  4. Long-lag branch (target_lag_days > 21):\n     - Multi-year seasonal mean anchored at target_end_date.\n     - Fallback: 1 match use it; 0 matches use median of history.\n  5. Ensure forecast is finite and nonnegative.\n\nRationale:\n  The parent used a 0.6/0.4 weighted average of the last two observations as the\n  ratio numerator, which introduced lag and degraded accuracy. Reverting to the\n  single last observation recovers the responsiveness to the current epidemic\n  state, which is the dominant signal for a 2-week-ahead forecast.\n\nControl trace (target_lag_days=14, short-lag branch):\n  last_obs_date=2024-11-09, last_obs=2516\n  ratio_num = 2516\n  seasonal_mean_last: anchor 2023-11-10 -> match 2023-11-11 (2776)\n  seasonal_mean_target: anchor 2023-11-24 -> match 2023-11-25 (4387)\n  ratio = 2516/2776 ≈ 0.9063; forecast = 0.9063 * 4387 ≈ 3976",
+  "prompt_sha256": "2397bd53af7923a6d6fd1b09181c88d2e51a53ad366c9780da9a8aab71ea4ef4",
+  "response_sha256": "81ac9b1b469acfdde93d135ef7d07fe799e9221ccc8b440f8e66f3e8896ab811",
+  "code_sha256": "5424771facb6e6349426063b804732b0d1f2f5b41c25a59a3d5849a0a4f93a23",
+  "direction": {
+    "direction_id": "n040-d001",
+    "hypothesis": "The parent's 0.6/0.4 weighted average of the last two observations in the ratio numerator introduces lag that degrades accuracy for a 2-week-ahead forecast. Reverting to the single last observation as the intensity estimate recovers the performance of n019 (MAE 6450.6) from the parent's n040 (MAE 7230.4), a gain of approximately 780 MAE points.",
+    "implementation_instructions": "1. Read task.json and history.csv as in the parent. 2. Compute target_lag_days = (target_end_date - last_obs_date).days. 3. Short-lag branch (target_lag_days <= 21): a) Set ratio_num = last_obs (the single last observation, no smoothing). b) Compute seasonal_mean_last: for k=1,2,..., anchor = last_obs_date - 364*k days; collect admissions within 4 days of each anchor; average them. c) Compute seasonal_mean_target: same procedure anchored at target_end_date. d) If both seasonal means are valid (>0): ratio = ratio_num / seasonal_mean_last; forecast = ratio * seasonal_mean_target. e) Fallback: if seasonal_mean_last is None or 0, or seasonal_mean_target is None or 0, use ratio_num as the forecast. f) Clip to max(0, forecast). 4. Long-lag branch (target_lag_days > 21): unchanged from parent (multi-year seasonal mean with 1-match and 0-match fallbacks). 5. Ensure finite and nonnegative. Write to ./working/prediction.json.",
+    "rationale": "Ancestor n019 (single-observation ratio, MAE 6450.6) outperformed n040 (smoothed ratio, MAE 7230.4) by 780 points across all 35 origins. The smoothing was intended to reduce single-week noise but instead reduced responsiveness to the current epidemic state, which is the dominant signal for a 2-week-ahead forecast.",
+    "title": "Revert to single-observation ratio numerator (undo smoothing)",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2023-11-11",
+        "2023-11-25"
+      ],
+      "expected": "With last_obs=2516, seasonal_mean_last=2776 (from 2023-11-11), seasonal_mean_target=4387 (from 2023-11-25): forecast = (2516/2776)*4387 ≈ 3976, which is above the parent's smoothed forecast of ~3296."
+    }
+  },
+  "direction_sha256": "f29faf43240b1248380f1ce55d7868f49ea4c21ea11eebd0dc0baf0868f5c9ff",
+  "planning_parent_id": "n040",
+  "planning_sha256": "88642532fa86ce4d6dca387ab9335602913136d882e308420c42e51c1ace423a"
+}

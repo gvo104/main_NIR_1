@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 15.892135889999963,
+  "input_tokens": 3084,
+  "output_tokens": 2176,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n007",
+  "data_overview_sha256": "28e1883ca1d635b9b9d9e80786fdc61532f642a7c6e5d47b4c0420a9f2905e80",
+  "plan": "Multi-Week Seasonal Window for Long Lag + Holt's Double Exponential Smoothing for Short Lag.\n\nMechanism:\n- For short lags (h <= 8): Fit Holt's level+trend model via grid search on (alpha, beta)\n  minimizing one-step-ahead MAE on the last 20% of history. Forecast h steps ahead.\n- For long lags (h > 8): Compute the annual analogue date (target_end_date - 364 days),\n  then find all observations in history whose date falls within a ±14-day window around\n  that analogue date. If 2 or more observations exist, prediction is their mean.\n  If exactly 1 exists, use that value. If 0 exist (shouldn't happen), use the single\n  closest observation to the analogue date.\n\nApplicability: The multi-week seasonal window reduces forecast variance on long-lag\norigins (161-203 day gaps) where a single-point analogue is fragile. Averaging 2-4\nweeks centered on the annual analogue date provides a more stable seasonal level\nestimate, reducing the impact of any single-week reporting noise or atypical variation.\n\nDeviation: None from the assigned direction.",
+  "prompt_sha256": "26129a09c9f7c199abc6df8304f547d2d5e6ea38e3598a28afd71a268913a591",
+  "response_sha256": "73209dd9d72b3097d56342a76619749e3f5f2fd4b306b8e22cb9f053238a0f69",
+  "code_sha256": "090a0c530fb195aa22aaf4cb61a00fb948166729be07b20494bbcf324cf9c6b1",
+  "direction": {
+    "direction_id": "n002-d001",
+    "hypothesis": "Averaging 2-4 weeks centered on the annual analogue date (target_end_date - 364 days) will reduce forecast variance on the 7 long-lag origins (161-203 day gaps) compared to a single-point analogue. A single week's admissions can be an outlier due to reporting noise or atypical weekly variation; a small window average is more stable and better represents the seasonal level at that time of year.",
+    "implementation_instructions": "For h > 8 (long lag): (1) Compute analogue_target = target_end_date - 364 days. (2) Find all observations in history whose date falls within [analogue_target - 14 days, analogue_target + 14 days]. (3) If 2 or more such observations exist, prediction = mean of their admissions values. (4) If exactly 1 exists, prediction = that value (same as parent). (5) If 0 exist (should not happen given data range, but as fallback), find the single closest observation to analogue_target and use its value. (6) Clamp to max(prediction, 0). For h <= 8: retain parent's Holt's grid search unchanged. Fallback: if len(y) < 4, use max(y[-1], 0). If no finite result, use max(y[-1], 0).",
+    "rationale": "In the long_lag fixed input, the single-point analogue is 2023-11-18 with 123 admissions. The history (83 rows spanning 2022-10-01 to 2024-04-27) contains multiple weeks around 2023-11-18. Using only one point is fragile; averaging the 2-3 available weeks in a ±14-day window reduces the impact of any single-week anomaly.",
+    "title": "Multi-Week Seasonal Window for Long Lag",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2024-04-20",
+        "2023-11-18"
+      ],
+      "expected": "prediction equals the mean of admissions for all history dates within 14 days of 2023-11-18 (includes 123 from 2023-11-18); expected in range [50, 250], confirming use of a multi-week seasonal window rather than a single point"
+    }
+  },
+  "direction_sha256": "efa5e25c1649c88e82b9a73a251cbc858d97c05867c2f61be4b7ec6219047733",
+  "planning_parent_id": "n002",
+  "planning_sha256": "8bd2e8c55850de1ac4b049ced443594e0a4faa7d4dfdc3563f02c6ba1b3a8ee6"
+}

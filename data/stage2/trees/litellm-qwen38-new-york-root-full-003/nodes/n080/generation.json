@@ -1,0 +1,44 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 15.595745227001316,
+  "input_tokens": 3138,
+  "output_tokens": 2199,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n080",
+  "data_overview_sha256": "28e1883ca1d635b9b9d9e80786fdc61532f642a7c6e5d47b4c0420a9f2905e80",
+  "plan": "Pure seasonal analogue for long-lag origins.\n\nMechanism:\n1. Read task.json for target_end_date. Read history.csv, sort by date.\n2. If n < 1, predict 0.\n3. Compute gap_days = (target_end_date - last_obs_date).days.\n4. If gap_days <= 21: pred = last observed admissions (pure persistence).\n5. If gap_days > 21:\n   a. Compute target_last_year = target_end_date - 365 days.\n   b. Find the observation in history whose date is closest to target_last_year.\n   c. If within ±21 days: pred = that observation's admissions value.\n   d. If not within ±21 days, widen search to ±35 days.\n   e. If still not found, fall back to the parent's sinusoid_pred\n      (one-harmonic if n>=52, two-harmonic if n>=100, closest-to-target-365 if n<52).\n6. Clip to max(0, pred). Write prediction.json.\n\nRationale: n018 (pure persistence + pure analogue, MAE 349.74) outperformed\nn039 (persistence + sinusoid-analogue blend, MAE 381.58) by 32 points, directly\nshowing the sinusoid blend is harmful on long-lag origins. The sinusoid fitted\non Oct-Apr data is poorly calibrated for November targets and the blend pulls\nthe forecast away from the true seasonal level.\n\nControl trace (sample n080):\n- target_end_date = 2024-11-16, last_obs = 2024-04-27, gap = 203 days > 21\n- target_last_year = 2023-11-17\n- Closest observation: 2023-11-18 (diff = 1 day, within ±21)\n- pred = 123 (matches expected check)",
+  "prompt_sha256": "993d63e6ef763536d36b2433200d9bf59b62a60cb6da61615bbb4bf2393ccd9e",
+  "response_sha256": "1556ce6bcd5e08e8f3ed5c66a1c893cefcbab51bae92f081c891d8caa61c8a2c",
+  "code_sha256": "d015d3eb57c8e37e10dae2c8fba723de3268b312ad93e8fc2c219d1a8b66e105",
+  "direction": {
+    "direction_id": "n039-d000",
+    "hypothesis": "Removing the sinusoid blend from the long-lag branch and using only the closest seasonal analogue will reduce MAE on the 7 long-lag origins, because the sinusoid fitted on Oct-Apr data is poorly calibrated for November targets and the blend pulls the forecast away from the true seasonal level.",
+    "implementation_instructions": "1. Read task.json for target_end_date. Read history.csv, sort by date. 2. If n < 1, predict 0. 3. Compute gap_days = (target_end_date - last_obs_date).days. 4. If gap_days <= 21: pred = last observed admissions (unchanged). 5. If gap_days > 21: compute target_last_year = target_end_date - 365 days. Find the observation in history whose date is closest to target_last_year. If within ±21 days: pred = that observation's admissions value. If not within ±21 days, widen to ±35 days. If still not found, fall back to the parent's sinusoid_pred (one-harmonic if n>=52, two-harmonic if n>=100, closest-to-target-365 if n<52). 6. Clip to max(0, pred). Write prediction.json. Fallback for zero denominators: not applicable here since no division is used in the analogue branch.",
+    "rationale": "n018 (pure persistence + pure analogue, MAE 349.74) outperformed n039 (persistence + sinusoid-analogue blend, MAE 381.58) by 32 points, directly showing the sinusoid blend is harmful on long-lag origins.",
+    "title": "Pure seasonal analogue for long-lag",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2023-11-18"
+      ],
+      "expected": "prediction equals 123 (the pure analogue value from 2023-11-18), not a 50/50 blend with the sinusoid"
+    }
+  },
+  "direction_sha256": "f5510e8d5b144723064276404dced28d36804844dff09aa5ada301a1d0e9f2d4",
+  "planning_parent_id": "n039",
+  "planning_sha256": "7b77ecece436d597dbb1a448341949762a9a21d769f75ac1bb65194afb9df844"
+}

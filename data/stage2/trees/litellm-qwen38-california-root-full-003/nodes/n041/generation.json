@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 27.80730662699716,
+  "input_tokens": 2646,
+  "output_tokens": 3622,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n041",
+  "data_overview_sha256": "e505d4abe4bdef9e1cc6ac80e5b15a8e1c1953ece0eafcc320e8cd02b7061441",
+  "plan": "Linear trend extrapolation for short-lag origins with multi-year seasonal\naverage for long-lag origins, for weekly California influenza hospital\nadmissions.\n\nMechanism:\n- Compute target_lag_days = (target_end_date - last_observed_date).days\n- If target_lag_days <= 28 (short lag):\n  - Take the last n_recent = min(8, len(history)) observations.\n  - Fit linear regression y = a + b*x where x = 0, 1, ..., n_recent-1.\n  - Compute weeks_ahead = (target_end_date - last_observed_date).days / 7.\n  - prediction = a + b * (n_recent - 1 + weeks_ahead).\n  - If n_recent < 4, fall back to persistence (last observed value).\n  - Clip to nonnegative.\n- If target_lag_days > 28 (long lag):\n  - Multi-year seasonal average (same as parent): for k = 1, 2, ...,\n    find all history rows within ±14 days of target_end_date - 364*k.\n    Prediction = mean of all collected values.\n  - Fallback to overall mean if no values found.\n\nDeviation from parent: Replaces the flat persistence forecast for short-lag\norigins with a linear trend extrapolation. The hypothesis is that during\nrising or falling influenza seasons, the slope of recent admissions captures\nthe direction of travel and will be closer to the target than the last\nobserved value alone.",
+  "prompt_sha256": "4bb542d9257533c8d83c04f43c93f9ca35fb3cde71572f74deb417be891098ac",
+  "response_sha256": "02c35fc88c2646cfbd5ac3381817d8d1149fcfbf93657361ec43c13cef682dcf",
+  "code_sha256": "9a8f420014538da40f8f8de0f1d1c42f4bf17dd606142ca2fc95af174b0d70e5",
+  "direction": {
+    "direction_id": "n019-d001",
+    "hypothesis": "During rising or falling influenza seasons, a linear trend fitted over the last 4-8 weeks captures the direction of travel and will be closer to the target than flat persistence. The 28 short-lag origins (14-day gap) benefit from trend adjustment when the season is accelerating or decelerating. Expected to reduce MAE on short-lag origins by tracking the slope of recent admissions.",
+    "implementation_instructions": "1. Read task.json for target_end_date. Read history.csv, sort by date. 2. Compute target_lag_days = (target_end_date - last_observed_date).days. 3. If target_lag_days > 28: use parent's multi-year seasonal average (unchanged). 4. If target_lag_days <= 28: Let n_recent = min(8, len(history)). Take the last n_recent observations. Fit linear regression y = a + b*x where x = 0, 1, 2, ..., n_recent-1 (week index within the window). Compute weeks_ahead = (target_end_date - last_observed_date).days / 7. prediction = a + b*(n_recent - 1 + weeks_ahead). 5. Fallback: if n_recent < 4, use persistence (last observed value). If the fitted slope b is negative and prediction would go below 0, clip to 0. 6. Clip to nonnegative, ensure finite. Write to ./working/prediction.json.",
+    "rationale": "In the short_lag fixed input, recent values show a clear upward trend (30, 30, 70, 130, 89, 142 over 6 weeks). Pure persistence gives 142, but the trend is clearly positive. Last year at the target date (2023-11-25) was 459, suggesting the season is still rising. A trend extrapolation would give a higher, more accurate forecast than the flat last value.",
+    "title": "Linear trend extrapolation for short-lag origins",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-10-19",
+        "2024-10-26",
+        "2024-11-02"
+      ],
+      "expected": "Prediction should be greater than the last observed value of 142, reflecting the clear upward trend in the recent 6 weeks (30, 30, 70, 130, 89, 142). Expected branch: prediction > 142."
+    }
+  },
+  "direction_sha256": "43b1857309dae21e5a3982ad7d7f18823a948be6d12ea789d6fca6c643690e4e",
+  "planning_parent_id": "n019",
+  "planning_sha256": "e5e95ddab142499a8e84e576bf81340c07eb22778150f9c3c30230df20f1b292"
+}

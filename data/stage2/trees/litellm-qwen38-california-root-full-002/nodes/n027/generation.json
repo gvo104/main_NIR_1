@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 24.28397608600062,
+  "input_tokens": 3055,
+  "output_tokens": 3485,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n027",
+  "data_overview_sha256": "e505d4abe4bdef9e1cc6ac80e5b15a8e1c1953ece0eafcc320e8cd02b7061441",
+  "plan": "Spike-capped persistence for short-lag origins.\n\nMechanism: When the gap between the last released observation and the target\nend date is <= 60 days, we use a spike-capped persistence forecast. The last\nadmissions value is capped at 2x the median of the last 4 weeks (or fewer if\nhistory has fewer rows, minimum 2). This prevents single-week spikes from\ninflating the forecast while leaving normal weeks unchanged.\n\nWhen the gap > 60 days (stale origins), we use the multi-year same-week\nseasonal median from the parent.\n\nFallbacks:\n- If fewer than 2 rows available, use last_admissions directly.\n- If last_admissions is missing or nonfinite, use med4.\n- If history is empty, output 0.\n\nNo division is used. All date alignment is via calendar dates from task.json.",
+  "prompt_sha256": "e8b2563257218e10300b72f3152502e0dc53962ab2256b43350c60dee941d4e9",
+  "response_sha256": "68ba94fafce573c1c7305dc25b9004081d96e1cfe21d275c7e8dbdcd827939bc",
+  "code_sha256": "542f65939450557a9a7fc9caaeff4b919dd89e5ce861f45cacf4596f8feadae1",
+  "direction": {
+    "direction_id": "n012-d001",
+    "hypothesis": "In the 28 short-lag origins, occasional single-week spikes (a week much higher than surrounding weeks) inflate the persistence forecast and increase MAE. Capping the last value at 2x the median of the last 4 weeks reduces error on spike weeks while leaving normal weeks unchanged, yielding a small but consistent MAE reduction across the dominant 28-origin group.",
+    "implementation_instructions": "Read task.json and history.csv as in the parent. Compute gap. If gap <= 60: take the last 4 admissions values (or fewer if history has fewer rows, minimum 2). Compute med4 = median of those values. If last_admissions > 2 * med4, set forecast = 2 * med4; otherwise set forecast = last_admissions. If fewer than 2 rows available, use last_admissions directly. If last_admissions is missing or nonfinite, use med4. If gap > 60: use the parent's stale_branch unchanged. Ensure forecast is nonnegative and finite. All date alignment via task.json target_end_date.",
+    "rationale": "The parent uses pure persistence for all 28 short-lag origins (gap=14 days). Flu admissions are noisy week-to-week; a single spike week (e.g., 142 after 89) can overstate the true next-week level. The fixed short_lag input shows values [70,130,89,142] in the last 4 weeks, where 142 is the max but the median is 109.5, illustrating the spike scenario.",
+    "title": "Spike-capped persistence for short-lag",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-10-26",
+        "2024-11-02",
+        "2024-11-09"
+      ],
+      "expected": "Gap is 14 days (<=60), short-lag branch. Last 4 values are [70, 130, 89, 142], median = 109.5, cap = 219. Since last value 142 < 219, the cap is not triggered and forecast equals 142 (identical to parent persistence on this case)."
+    }
+  },
+  "direction_sha256": "da2215d2a12727a5e3427925fee852f7000317f7e9e68aa8675ba64d316144c3",
+  "planning_parent_id": "n012",
+  "planning_sha256": "dfe8271d9c8ed911e8cae31dac64617a0f047e9c9db2a990ddad407fab9f2e3c"
+}

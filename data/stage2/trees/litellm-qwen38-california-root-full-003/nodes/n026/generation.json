@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 38.11499285999889,
+  "input_tokens": 3101,
+  "output_tokens": 5270,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n026",
+  "data_overview_sha256": "e505d4abe4bdef9e1cc6ac80e5b15a8e1c1953ece0eafcc320e8cd02b7061441",
+  "plan": "Blend Linear Trend with Seasonal Naive for Short-Lag Origins\n\nMechanism:\n- When the target date is within 28 days of the last observation (short-lag,\n  target_lag_days <= 28) and at least 3 observations are available:\n  1. Compute trend_pred: fit OLS to the last min(6, len(df)) observations,\n     extrapolate to predict_x = n + (steps - 1) where steps = max(1, target_lag_days // 7).\n  2. Compute seasonal_naive: find the row closest to (target_end_date - 364 days)\n     with ±14 day tolerance. If found within tolerance, use its value. Otherwise,\n     use the mean of the nearest rows on either side. If history has fewer than 53\n     rows, use day-of-year matching with ±10 day wrap-around tolerance.\n  3. prediction = 0.5 * trend_pred + 0.5 * seasonal_naive.\n  Fallback: if seasonal_naive cannot be computed (no matching row at all),\n  use trend_pred alone.\n\n- When the target date is more than 28 days from the last observation (long-lag),\n  retain the parent's seasonal naive logic unchanged.\n\n- If fewer than 3 rows available, use the mean of all rows.\n\nApplicability:\n- The blend dampens the overshoot of linear trend extrapolation during flu\n  peak/decline by anchoring with the prior-year same-calendar-position value.\n- This is particularly effective on short-lag origins where the parent's\n  2-step extrapolation can be too aggressive.\n\nDeviation from planner direction: None. The implementation follows the\ndirection exactly.",
+  "prompt_sha256": "ffa44b8917146703a7e48e818dec119d665a4348f742ab876e1259dff01c8bf1",
+  "response_sha256": "a280ac7430633ac2b97910af1099a6083dc80b25b61d44f21f18289c17029e50",
+  "code_sha256": "a844f9aacabc4c3abaf45eb2587bb61efa2ecf30d884f17256313617785cba6b",
+  "direction": {
+    "direction_id": "n012-d000",
+    "hypothesis": "The linear trend extrapolated over 2 steps overshoots during flu peak/decline because admissions follow a nonlinear trajectory. Blending the trend estimate with the seasonal naive value (52 weeks before target) at equal weight dampens the overshoot, reducing MAE on the 28 short-lag origins where the parent currently extrapolates 2 steps ahead.",
+    "implementation_instructions": "For short-lag origins (target_lag_days <= 28, len(df) >= 3): (1) Compute trend_pred as in the parent: fit OLS to last min(6, len(df)) observations, extrapolate to predict_x = n + (steps - 1) where steps = max(1, target_lag_days // 7). (2) Compute seasonal_naive: find the row closest to (target_end_date - 364 days) with tolerance ±14 days; if found within tolerance use its value, else use mean of nearest rows on either side; if history < 53 rows use day-of-year matching ±10 days. (3) prediction = 0.5 * trend_pred + 0.5 * seasonal_naive. Fallback: if seasonal_naive cannot be computed (no matching row at all), use trend_pred alone. Enforce nonnegative and finite as in parent. For long-lag origins, retain the parent's seasonal naive logic unchanged.",
+    "rationale": "Ancestor n005 (1-step extrapolation, MAE 508.50) outperformed n012 (2-step corrected extrapolation, MAE 567.45), indicating that the longer linear extrapolation is too aggressive. The seasonal naive provides a stable anchor from the prior year's same calendar position, which the parent computes only in the long-lag branch but discards in the short-lag branch.",
+    "title": "Blend linear trend with seasonal naive for short-lag",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2023-11-25"
+      ],
+      "expected": "Prediction equals 0.5 * trend_extrapolation + 0.5 * 459 (the value at 2023-11-25), yielding a value strictly between the trend estimate (~184) and 459, confirming both signals are combined."
+    }
+  },
+  "direction_sha256": "e0bbe8d717863ed2ce0b4e4935eac8e207a925a9cd13d0a03302803bb380942c",
+  "planning_parent_id": "n012",
+  "planning_sha256": "bd92dc5705df411b4d1cbf996e7b0e2423a5ba07c9dffdbbb42875a87dcc2ca6"
+}

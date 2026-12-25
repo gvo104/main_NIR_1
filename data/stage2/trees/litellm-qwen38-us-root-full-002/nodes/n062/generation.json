@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 41.816162736000024,
+  "input_tokens": 3562,
+  "output_tokens": 5913,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n062",
+  "data_overview_sha256": "b9bbbfc2e41fda1a5d1911b70fa5a15b6389575ae9a314b15858f4b2ce0c89ab",
+  "plan": "Season-strength-scaled annual analogue for long-lag origins with seasonal ratio for short-lag.\n\nMechanism:\n- Compute lag = (target_end_date - last_observed_date).days.\n- If lag <= 28 (short-lag origin):\n  1. Compute last_year_target_date = target_end_date - 364 days.\n     Search history for a row with date == last_year_target_date (exact) or within ±7 days.\n     Take its admissions value as LY_target.\n  2. Compute last_year_pos_date = last_observed_date - 364 days.\n     Search history for a row with date == last_year_pos_date (exact) or within ±7 days.\n     Take its admissions value as LY_pos.\n  3. If both LY_target and LY_pos are found and LY_pos > 0:\n     prediction = LY_target * (last_value / LY_pos). Clip at 0.\n  4. Fallback: if either LY_target or LY_pos is not found, or LY_pos == 0,\n     use damped trend (0.4 * OLS_slope * gap_days + last_value, clipped at 0).\n- If lag > 28 (long-lag origin):\n  1. Compute analogue_date = target_end_date - 364 days.\n     Find annual_analogue from history using fallback chain (exact match, ±7 days,\n     same-month±1 prev-year median, last-52 median).\n  2. Compute current_avg = mean of the last min(4, len(df)) admissions values.\n  3. Compute ly_ref_date = last_observed_date - 364 days.\n     Find ly_ref_value from history (exact match, then ±7 days).\n  4. If ly_ref_value is found and ly_ref_value > 0:\n     season_ratio = current_avg / ly_ref_value\n     prediction = annual_analogue * season_ratio\n  5. Fallback: if ly_ref_value not found or is 0, prediction = annual_analogue (raw analogue).\n- If no rows at all: prediction = 0.\n\nRationale: For long-lag origins, the current season's data reveals the relative strength\nof this season versus last year. Scaling the annual analogue by the ratio of current-season\nlevel to last-year-same-period level should reduce MAE when the current season is notably\nstronger or weaker than last year.\n\nControl check: target_end_date=2024-11-16, last_observed_date=2024-04-27, lag=203.\nanalogue_date = 2023-11-18 → annual_analogue = 3422\ncurrent_avg = mean(4951, 3957, 2860, 2337) = 3526.25\nly_ref_date = 2023-04-29 → ly_ref_value = 909\nseason_ratio = 3526.25 / 909 ≈ 3.879\nprediction = 3422 * 3.879 ≈ 13274 (> 3422, as expected)",
+  "prompt_sha256": "05ab6ba06ee8061b925094c8321f98b9271458a3bea05ceb03bff7f5c39a2249",
+  "response_sha256": "2e8b77ae0e0e51e04e2e65f548eca14ee7b6a8fbbbd0697685e61a591d74d425",
+  "code_sha256": "75a26bc009aed813cc051e8e4bab69d60b2853d82f277715fe8b312cd7f7b212",
+  "direction": {
+    "direction_id": "n030-d000",
+    "hypothesis": "For long-lag origins (7 of 35), the current season's data (e.g., April values for a November target) reveals the relative strength of this season versus last year. Scaling the annual analogue by the ratio of current-season level to last-year-same-period level should reduce MAE on these origins when the current season is notably stronger or weaker than last year.",
+    "implementation_instructions": "1. Read task.json for target_end_date; read history.csv and sort by date. 2. Compute lag = (target_end_date - last_observed_date).days. 3. If lag > 28 (long-lag): (a) Compute analogue_date = target_end_date - 364 days. Find annual_analogue from history using the parent's fallback chain (exact match, ±7 days, same-month±1 prev-year median, last-52 median). (b) Compute current_avg = mean of the last min(4, len(df)) admissions values. (c) Compute ly_ref_date = last_observed_date - 364 days. Find ly_ref_value from history (exact match, then ±7 days). (d) If ly_ref_value is found and ly_ref_value > 0: season_ratio = current_avg / ly_ref_value; prediction = annual_analogue * season_ratio. (e) Fallback: if ly_ref_value not found or is 0, prediction = annual_analogue (raw analogue). 4. If lag <= 28: retain parent's seasonal ratio logic unchanged (LY_target * last_value/LY_pos, with damped trend fallback). 5. Clip prediction at 0. If no rows at all, prediction = 0. Ensure finite.",
+    "rationale": "In the long_lag fixed input, the last observed value is 2337 (2024-04-27) while the same calendar position last year (2023-04-29) is only 909. The raw annual analogue (2023-11-18 = 3422) does not account for this ~2.6x seasonal strength difference, likely under-predicting the November target.",
+    "title": "Season-strength-scaled annual analogue for long-lag",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2024-04-20",
+        "2024-04-13"
+      ],
+      "expected": "The season-strength-scaled branch is taken (ly_ref_value found and > 0). Since current_avg (~3529) greatly exceeds ly_ref_value (~909), the season_ratio > 3, so prediction > 3422 (the raw annual analogue from calendar_rows 2023-11-18)."
+    }
+  },
+  "direction_sha256": "5f924811c689638873cb17576a416b30e9612161788e8cbd23e3047c827bcf28",
+  "planning_parent_id": "n030",
+  "planning_sha256": "ca6a664a511e27a51d1a812e8cbbaab91bd9fa60eea9bec11c027f031fb70890"
+}

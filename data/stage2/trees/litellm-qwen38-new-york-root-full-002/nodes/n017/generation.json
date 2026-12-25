@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 47.60354904499991,
+  "input_tokens": 3474,
+  "output_tokens": 6604,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n017",
+  "data_overview_sha256": "28e1883ca1d635b9b9d9e80786fdc61532f642a7c6e5d47b4c0420a9f2905e80",
+  "plan": "Seasonal-ratio blend for short lag + Multi-week seasonal window for long lag.\n\nMechanism:\n- For short lags (h <= 8): Blend Holt's trend extrapolation with a seasonally-ratio-adjusted anchor.\n  a. Fit Holt's via grid search on (alpha, beta) minimizing one-step-ahead MAE on last 20% of history.\n     Get holt_pred = L + h*T.\n  b. Compute seasonal-ratio forecast:\n     - For the last 8 weeks of history, for each week find the observation at (date - 364 days)\n       within ±3 days. If found and value > 0, compute ratio_i = current_i / last_year_i.\n     - season_ratio = median of valid ratios (fallback: 1.0 if fewer than 3 valid).\n     - Find the observation closest to (target_end_date - 364 days) within ±7 days.\n       Let seasonal_base = its value (fallback: last observed value if none found).\n     - seasonal_pred = season_ratio * seasonal_base.\n  c. prediction = 0.5 * holt_pred + 0.5 * seasonal_pred.\n  d. Clamp to max(prediction, 0.0).\n- For long lags (h > 8): Use multi-week seasonal window (±14 days around annual analogue).\n\nApplicability: The blend reduces over-prediction when the recent trend is steep but the seasonal\npeak is near. The seasonal ratio (scaled by current-to-last-year level) provides a calibrating\nanchor that pulls the forecast toward the expected seasonal level.\n\nDeviation: None from the assigned direction.",
+  "prompt_sha256": "2cac9b63c93f185d904299c5ccd3f40bd8acd271ae528194658344ca3ac00b1a",
+  "response_sha256": "e2fe06053ce40d027abb4220d9046fee9817d1a5889aa95e3a4588fd282082d9",
+  "code_sha256": "4d259c3b2daa8a1cce5190cffdff5c11b4d9a2b3a79e3f45e7a5c0e7d738ef43",
+  "direction": {
+    "direction_id": "n007-d001",
+    "hypothesis": "Blending Holt's trend extrapolation with a seasonally-ratio-adjusted anchor reduces over-prediction when the recent trend is steep but the seasonal peak is near. In the short_lag case, the upward trend (15 to 55) will cause undamped Holt's to overshoot; the seasonal ratio (scaled by current-to-last-year level) provides a calibrating anchor that pulls the forecast toward the expected seasonal level.",
+    "implementation_instructions": "1. Read history.csv and task.json. Compute h = (target_end_date - last_obs_date).days / 7.\n2. If h <= 8 (short lag):\n   a. Fit Holt's via grid search on (alpha in [0.1,0.3,0.5,0.7,0.9], beta in [0.01,0.05,0.1,0.3,0.5]) minimizing one-step-ahead MAE on last 20% of history. Get holt_pred = L + h*T.\n   b. Compute seasonal-ratio forecast:\n      - For the last 8 weeks of history, for each week find the observation at (date - 364 days) within ±3 days. If found and value > 0, compute ratio_i = current_i / last_year_i.\n      - season_ratio = median of valid ratios (fallback: 1.0 if fewer than 3 valid).\n      - Find the observation closest to (target_end_date - 364 days). Let seasonal_base = its value (fallback: last observed value if none found).\n      - seasonal_pred = season_ratio * seasonal_base.\n   c. prediction = 0.5 * holt_pred + 0.5 * seasonal_pred.\n   d. Clamp to max(prediction, 0.0).\n3. If h > 8 (long lag): use parent's multi-week seasonal window unchanged.\n4. Fallback: if seasonal_base is 0 or no seasonal analogue found, use holt_pred alone.\n5. Write prediction to ./working/prediction.json.",
+    "rationale": "In the short_lag fixed input, the last six weeks are [7, 0, 5, 7, 15, 55] showing a sharp acceleration. The seasonal analogue 2023-11-25 had 178 admissions. Pure Holt's will extrapolate the steep trend and likely overshoot the actual seasonal peak; a ratio-adjusted seasonal anchor provides a data-driven upper bound that reflects last year's trajectory at this point in the season.",
+    "title": "Seasonal-ratio blend for short lag",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2023-11-25"
+      ],
+      "expected": "Prediction is finite, nonnegative, and greater than 55 (the last observed value on 2024-11-09). The seasonal analogue of 178 (from 2023-11-25) is incorporated via the ratio blend, producing a forecast that reflects both the recent upward trend and the seasonal level."
+    }
+  },
+  "direction_sha256": "d65ed8ef47564ef348293c25bd1aaf4017a184991d65a5a7d169e83769c22352",
+  "planning_parent_id": "n007",
+  "planning_sha256": "1965b7e171132075b970e0ec153761374ea0f448d7f2d5892c1dc9f90a76a6bd"
+}

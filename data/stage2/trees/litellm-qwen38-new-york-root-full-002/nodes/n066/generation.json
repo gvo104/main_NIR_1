@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 22.948422065999694,
+  "input_tokens": 3861,
+  "output_tokens": 3200,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n066",
+  "data_overview_sha256": "28e1883ca1d635b9b9d9e80786fdc61532f642a7c6e5d47b4c0420a9f2905e80",
+  "plan": "Multiplicative Seasonal Ratio for weekly NY influenza hospital admissions.\n\nMechanism: For short lags (h <= 8), blend two components:\n  1. Multiplicative seasonal ratio (weight 0.6): current_obs * (ly_target_val / ly_current_val),\n     where ly_current_val is the observation closest to last_obs_date - 364 days and\n     ly_target_val is the observation closest to target_end_date - 364 days (both within 21 days).\n  2. Holt's Double Exponential Smoothing (weight 0.4): grid search over alpha and beta\n     minimizing one-step-ahead MAE on the last 20% of history, then extrapolate h steps.\n\n  prediction = 0.6 * seasonal_forecast + 0.4 * holt_forecast\n\nFallbacks:\n  - If ly_current_val <= 5 or either LY value is None: fall back to additive delta\n    (current_obs + ly_target_val - ly_current_val) if available, else Holt's alone.\n  - If n < 4 (insufficient for Holt's): use seasonal_forecast alone.\n  - If both fail: use current_obs.\n\nFor long lags (h > 8): retain the parent's annual analogue logic unchanged\n(closest observation to target_end_date - 364 days within 365 days).\n\nAll predictions clipped to max(prediction, 0.0).\n\nDeviation: None from the assigned direction. The multiplicative ratio correctly\nscales the expected seasonal acceleration with the current level rather than\nadding a fixed absolute increment, which is more appropriate when influenza\nadmissions grow approximately exponentially during a season.",
+  "prompt_sha256": "b4a6e8497bfb6a4036bca04663d91b8a0e260c0030d66247eb02f1000b40a468",
+  "response_sha256": "6e27a74780b6fcc12853520d7477f449d4f53aecd5c44cb609a4d9374a43aecb",
+  "code_sha256": "9936e8c7de8269ab20eee124560ed0b42a31d91444627584a7a6d6d9ffc338a5",
+  "direction": {
+    "direction_id": "n032-d000",
+    "hypothesis": "Influenza admissions grow approximately exponentially during a season, so the proportional seasonal change (ratio) is a more appropriate signal than the absolute change (additive delta). Replacing the additive seasonal component with a multiplicative ratio should reduce MAE on the 28 short-lag origins where the base level is moderate (50-200), because the ratio correctly scales the expected acceleration with the current level rather than adding a fixed absolute increment.",
+    "implementation_instructions": "For h<=8: (1) Compute ly_current_val and ly_target_val as in the parent (closest obs to last_obs_date-364d and target_end_date-364d within 21 days). (2) If ly_current_val > 5 and ly_target_val is not None: seasonal_ratio = ly_target_val / ly_current_val; seasonal_forecast = current_obs * seasonal_ratio. (3) If ly_current_val <= 5 or either LY value is None: fall back to the parent's additive delta (current_obs + ly_target_val - ly_current_val) if available, else use Holt's alone. (4) Compute Holt's forecast as in the parent (grid search alpha in [0.1,0.3,0.5,0.7,0.9], beta in [0.01,0.05,0.1,0.3,0.5], one-step-ahead MAE on last 20%). (5) prediction = 0.6 * seasonal_forecast + 0.4 * holt_forecast. (6) Clip to max(0, prediction). For h>8: retain parent's annual analogue logic unchanged. Fallback for zero denominators: if ly_current_val == 0, use additive delta if ly_target_val available, else Holt's alone, else current_obs.",
+    "rationale": "In the short_lag case, current_obs=55, ly_current≈88 (2023-11-11), ly_target≈178 (2023-11-25). The additive delta gives 55+(178-88)=145, while the multiplicative ratio gives 55*(178/88)≈111. The ratio better reflects the proportional acceleration expected as a flu season progresses from early to mid-November, and avoids over-predicting when the current level is below last year's level.",
+    "title": "Multiplicative seasonal ratio for short lags",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2024-11-02",
+        "2024-10-26"
+      ],
+      "expected": "The seasonal component equals 55*(178/88)≈111 (multiplicative), not 55+(178-88)=145 (additive), so the total forecast is lower than the parent's; specifically the 0.6-weighted seasonal contribution is ≈67 vs ≈87 in the parent"
+    }
+  },
+  "direction_sha256": "f12402422f186fff42b1a2d80b9278dd3b685821796f19448370af5977e54cc3",
+  "planning_parent_id": "n032",
+  "planning_sha256": "b723473b27802418e3c9f50d75beae36df258dc5d2bb35e18227b06ff2fc170c"
+}

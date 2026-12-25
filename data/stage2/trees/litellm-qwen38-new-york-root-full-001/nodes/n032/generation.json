@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 11.247156459998223,
+  "input_tokens": 2897,
+  "output_tokens": 1348,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n032",
+  "data_overview_sha256": "28e1883ca1d635b9b9d9e80786fdc61532f642a7c6e5d47b4c0420a9f2905e80",
+  "plan": "Plain seasonal naive for long lags.\n\nMechanism:\n  1. Read task.json and history.csv; filter to date <= issue_date.\n  2. Compute lag = (target_end_date - last_observation_date).days.\n  3. If lag <= 21: use the last observed admissions value (persistence).\n  4. If lag > 21: find p_target = the observation closest to\n     (target_end_date - 364 days) within a 7-day window.\n     If found, prediction = p_target.\n     If not found, prediction = median of all admissions (or 0 if empty).\n  5. Clamp to nonnegative; replace nonfinite with 0.\n     No ratio correction is applied.\n\nRationale:\n  The parent's sqrt(last/p_last) ratio correction is harmful for long lags\n  (161-203 days) because the stale observation's prior-year analogue is in a\n  completely different seasonal phase, making the ratio noisy and misleading.\n  Reverting to the plain prior-year same-week value should recover the ~13 MAE\n  points lost versus the baseline seasonal naive.\n\nControl trace:\n  target_end_date=2024-11-16, last_date=2024-04-27, lag=203 > 21.\n  p_target_date = 2024-11-16 - 364 days = 2023-11-18.\n  Found at 2023-11-18 with value 123.\n  prediction = 123.\n\nDeviations: None. Implements the planner direction exactly as specified.",
+  "prompt_sha256": "7b924c68c5f39af8bc115af602cc97aa1a0e9d2f11e308e92120ef0df124b1b9",
+  "response_sha256": "a948e334d3570834f64dc943a2fc55ca3678d9f642c75398df734c770c756885",
+  "code_sha256": "9e553978c7e1cacb27de2fe4567bf8f101d57d02634de104ddcb6063eae03adb",
+  "direction": {
+    "direction_id": "n015-d000",
+    "hypothesis": "The ratio correction (sqrt(last/p_last)) is harmful for long lags because the stale observation's prior-year analogue is in a completely different seasonal phase, making the ratio noisy and misleading. Reverting to plain prior-year same-week value should recover ~13 MAE points lost versus n006.",
+    "implementation_instructions": "1. Read task.json and history.csv; filter to date <= issue_date. 2. Compute lag = (target_end_date - last_observation_date).days. 3. If lag <= 21: use last observed value (persistence, unchanged from parent). 4. If lag > 21: find p_target = observation closest to (target_end_date - 364 days) within 7-day window. If found, prediction = p_target. If not found, prediction = median of all admissions (fallback to 0 if history empty). 5. Clamp to nonnegative; replace nonfinite with 0. No ratio correction is applied.",
+    "rationale": "Parent MAE 362.80 is worse than n006 (349.74) which used plain seasonal naive for long lags. The 7 long-lag origins (161-203 day gap) are where the ratio correction operates, and the 13-point degradation is concentrated there.",
+    "title": "Plain seasonal naive for long lags",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2023-11-18",
+        "2023-04-29"
+      ],
+      "expected": "lag=203>21, enters long-lag branch; p_target found at 2023-11-18 with value 123; prediction equals 123 (no ratio correction applied)"
+    }
+  },
+  "direction_sha256": "e1b251188fb85359d89a09deafdb2ee9e7311a4ebf49a20e58e60f8dc31edd82",
+  "planning_parent_id": "n015",
+  "planning_sha256": "6d8a3d7655fdb6361a348a81eb37e1d12353f26cdeda386e46561372e5f40a2b"
+}

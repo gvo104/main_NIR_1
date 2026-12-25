@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 49.02402898699984,
+  "input_tokens": 3192,
+  "output_tokens": 6967,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n024",
+  "data_overview_sha256": "b9bbbfc2e41fda1a5d1911b70fa5a15b6389575ae9a314b15858f4b2ce0c89ab",
+  "plan": "Short-lag linear trend blend for weekly US influenza hospital admissions.\n\nMechanism:\n  - For short/mid-lag origins (lag_days <= 100):\n    1. Take the last n=min(6, len(df)) rows.\n    2. Fit a linear regression of admissions on row index (0..n-1).\n    3. Compute trend_forecast = fitted value at index n (one step ahead).\n    4. Compute R² of the fit.\n    5. If R² >= 0.5 and n >= 3: step_e = 0.5 * trend_forecast + 0.5 * persistence\n       Otherwise: step_e = persistence\n    6. Apply annual-analogue blend:\n       if lag_days <= 28: w_p = 1.0\n       elif lag_days <= 178: w_p = 1.0 - (lag_days-28)/150*0.8\n       else: w_p = 0.2\n       Final = w_p * step_e + (1-w_p) * annual\n\n  - For long-lag origins (lag_days > 100): retain parent's cross-season scale factor.\n\n  Fallbacks:\n    - If history has 0 rows, output 0.0.\n    - If trend_forecast is negative, clip to 0.\n    - If R² is undefined (zero variance), treat as no trend (use persistence).\n    - Ensure output is finite and nonnegative.\n\n  Deviation from plan: None. The plan's \"row index\" is implemented as sequential\n  integer positions (0..n-1) over the last n rows, which captures the local\n  momentum regardless of any calendar gaps within those rows.",
+  "prompt_sha256": "08540de18f1e7164fcdefa874de441b36ca72f22078aeec321c7a954bd11c95d",
+  "response_sha256": "ac35b7ba772417bf62665b32261050b470ecde734512e3cb8dbc23dc3f5a3a65",
+  "code_sha256": "197f5498e0dcdd1f62957f48438b603ed01a344508a070128fc26f1f32545960",
+  "direction": {
+    "direction_id": "n011-d000",
+    "hypothesis": "During strong seasonal trends (rising or falling), the last observed value systematically under- or over-estimates the next week. A linear trend fitted to the last 4-6 observations, blended with persistence, should reduce MAE on the 28 short-lag (14-day) origins by capturing momentum the parent discards.",
+    "implementation_instructions": "1. Read history.csv and task.json as in the parent. 2. Compute lag_days as before. 3. If lag_days <= 100 (short/mid-lag branch): (a) Take the last n=min(6, len(df)) rows. (b) Fit a linear regression of admissions on row index (0..n-1). (c) Compute trend_forecast = fitted value at index n (one step ahead). (d) Compute R^2 of the fit. (e) If R^2 >= 0.5 and n >= 3: forecast = 0.5 * trend_forecast + 0.5 * persistence. Otherwise: forecast = persistence (fallback to parent). (f) Then apply the same annual-analogue blend as the parent: if lag_days <= 28, w_p=1.0; elif lag_days <= 178, w_p = 1.0 - (lag_days-28)/150*0.8; else w_p=0.2. Final = w_p * (step e result) + (1-w_p) * annual. 4. If lag_days > 100: retain the parent's long-lag cross-season scale factor logic unchanged. 5. Fallbacks: if fewer than 3 rows, use persistence. If trend_forecast is negative, clip to 0. Ensure output is finite and nonnegative.",
+    "rationale": "The short_lag case recent rows show a clear accelerating upward trend: 287, 261, 548, 1070, 1440, 2516 over six weeks. The parent uses pure persistence (w_p=1.0 at lag<=28), yielding a forecast of exactly 2516. A linear trend on these points has a positive slope of roughly 450/week, suggesting the true next-week value is likely above 2516 if the season continues rising.",
+    "title": "Short-lag linear trend blend",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2024-11-02",
+        "2024-10-26"
+      ],
+      "expected": "The last three values (1440, 2516, and the point before at 1070) show a strong positive slope; the linear trend forecast at one step ahead exceeds persistence (2516), so the blended short-lag forecast is strictly greater than 2516."
+    }
+  },
+  "direction_sha256": "4dc00c766a704e22691838059240b07a33cc182c1d2007c58c87da2fc05ac575",
+  "planning_parent_id": "n011",
+  "planning_sha256": "cd6f687ec53d93d2b6bfc6891003e601716ce025473ba3af6d85e7127feb1886"
+}

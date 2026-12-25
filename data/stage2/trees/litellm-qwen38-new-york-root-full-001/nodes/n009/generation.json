@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 14.461959931999445,
+  "input_tokens": 2612,
+  "output_tokens": 1810,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n009",
+  "data_overview_sha256": "28e1883ca1d635b9b9d9e80786fdc61532f642a7c6e5d47b4c0420a9f2905e80",
+  "plan": "Seasonal ratio (year-over-year intensity scaling) for weekly NY flu admissions.\n\nMechanism:\n- For short-lag origins (weeks_ahead <= 4): Scale last year's target-week value\n  by the ratio of this year's latest observation to last year's same-week value.\n  This captures both seasonal timing and interannual intensity change.\n  prediction = S_target * (last_admissions / S_recent)\n  where S_target = admissions closest to (target_end_date - 364 days)\n        S_recent  = admissions closest to (last_date - 364 days)\n        last_admissions = admissions of the most recent observation.\n\n- For long-lag origins (weeks_ahead > 4): Use pure seasonal naive — the\n  observation closest to target_end_date - 364 days.\n\nFallbacks:\n- Empty history: prediction = 0.\n- S_recent == 0 or missing: fall back to pure seasonal naive (S_target).\n- Prediction clamped to >= 0.\n\nApplicability: Most useful when the current flu season is ramping and its\nintensity differs from last year. The ratio approach avoids the overshoot of\nlinear trend extrapolation and the under/over-shoot of pure seasonal naive\nwhen interannual intensity changes significantly.",
+  "prompt_sha256": "587311e2fdbf52ee0b8fd8cdf5d780a8ccb8e0dfeee2222066155e2a8c1bb56c",
+  "response_sha256": "d55142a2afd0ea508cf9d352f95554d7ef551f2e41bd2eed1d34faa8d2eaa829",
+  "code_sha256": "c28a910f3cef2f9c11894a568ffb5f33e07fabeb9c44ccf9c33281f8daf63cca",
+  "direction": {
+    "direction_id": "n003-d001",
+    "hypothesis": "The flu season repeats in shape but varies in peak intensity year-over-year. Scaling last year's target-week value by the ratio of this year's latest observation to last year's same-week value captures both seasonal timing and interannual intensity change. For short-lag origins where the current season is ramping, this avoids both the overshoot of linear trend and the under/over-shoot of pure seasonal naive. Expected to improve MAE when the current season's intensity differs from last year's.",
+    "implementation_instructions": "1. Read ./input/task.json for target_end_date; read ./input/history.csv, parse dates, sort by date. 2. If history is empty, write prediction 0. 3. Compute last_date = last row's date; weeks_ahead = (target_end_date - last_date).days / 7. 4. If weeks_ahead > 4 (long-lag): find row closest to target_end_date - 364 days; prediction = that row's admissions. 5. If weeks_ahead <= 4 (short-lag): a) S_target = admissions of row closest to target_end_date - 364 days. b) S_recent = admissions of row closest to last_date - 364 days. c) If S_recent > 0: prediction = S_target * (last_admissions / S_recent). d) Else: prediction = S_target. 6. Clamp prediction to >= 0. 7. Write {\"prediction\": prediction} to ./working/prediction.json. Fallbacks: empty history gives 0; S_recent == 0 or missing gives pure seasonal naive (S_target).",
+    "rationale": "In the short_lag fixed input, recent admissions (55 on 2024-11-09) track below last year's same week (88 on 2023-11-11), indicating a weaker-than-last-year season. Pure seasonal naive would predict 178 (last year's 2023-11-25 value), likely overshooting. The ratio approach yields 178*(55/88)=111.25, adjusting for the observed ~37% lower intensity. The parent's linear trend on the last 6 weeks (7,0,5,7,15,55) would extrapolate a steep slope and likely overshoot further.",
+    "title": "Seasonal ratio (year-over-year intensity scaling)",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2023-11-25",
+        "2023-11-11",
+        "2024-11-09"
+      ],
+      "expected": "prediction equals 178 * (55/88) = 111.25, computed from S_target=178 (2023-11-25), S_recent=88 (2023-11-11), and last_obs=55 (2024-11-09), all present in the fixed input's calendar_rows and recent_rows."
+    }
+  },
+  "direction_sha256": "f00df6a2bae2f15c5ef85cc426e0557858aa1e8e96c346b52619a624df557661",
+  "planning_parent_id": "n003",
+  "planning_sha256": "d72e2319266a60d569200eb7a92809209fff6eee551cd8b465556bf66a3a1c1b"
+}

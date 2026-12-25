@@ -1,0 +1,62 @@
+{
+  "parent_id": "n035",
+  "context_sha256": "21d73c9dab59d524d65d37e69f6574461e8e17ba32a28a840a50a7ba2549011e",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n035-d000",
+      "hypothesis": "The seasonal ratio approach (n007, MAE 4946) outperforms WoW growth extrapolation (n035, MAE 5940) because it anchors to last year's seasonal trajectory and only adjusts for amplitude, avoiding overfitting to noisy week-to-week ratios during rapid seasonal transitions.",
+      "implementation_instructions": "1. Read task.json for target_end_date; read history.csv sorted by date, coerce admissions to numeric, drop NaNs.\n2. Compute lag_days = (target_end_date - last_observed_date).days.\n3. If lag_days > 28 (long-lag branch): prediction = find_analogue_value(df, target_end_date) using the existing fallback chain (exact match at target-364d, ±7 days tolerance, same-month±1 in prior year median, last-52 median, 0).\n4. If lag_days <= 28 (short-lag branch):\n   a. analogue_date = target_end_date - 364 days.\n   b. analogue_value = find_analogue_value(df, target_end_date) with same fallback chain.\n   c. prior_year_date = last_observed_date - 364 days.\n   d. prior_year_value = find_value_near_date(df, prior_year_date, tolerance_days=7). Returns None if no match.\n   e. last_value = float(df['admissions'].iloc[-1]).\n   f. If prior_year_value is not None and prior_year_value > 0 and finite:\n      ratio = last_value / prior_year_value\n      prediction = analogue_value * ratio\n   g. Else: prediction = analogue_value (fallback to raw analogue).\n5. Clamp: prediction = max(0.0, float(prediction)); if not finite, set to 0.0.\n6. Write {\"prediction\": prediction} to ./working/prediction.json.\n\nRequired inputs: ./input/task.json, ./input/history.csv. Fallback: if history is empty, write 0.0. If prior_year_value is 0 or missing, use raw analogue.",
+      "rationale": "n007 achieved MAE 4946.14 using YoY amplitude scaling, while the current parent n035 achieved 5940.26 using geometric-mean WoW growth for short-lag origins. The 1000-point MAE gap indicates the seasonal ratio signal is more reliable than pure momentum extrapolation across the 28 short-lag validation origins.",
+      "title": "YoY ratio scaling as primary for short-lag",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09",
+          "2023-11-11",
+          "2023-11-25"
+        ],
+        "expected": "Short-lag branch (lag_days=14). Analogue at 2023-11-25 gives 4387; prior-year at 2023-11-11 gives 2776; ratio=2516/2776≈0.906; prediction≈4387*0.906≈3976."
+      }
+    },
+    {
+      "direction_id": "n035-d001",
+      "hypothesis": "When the current season's week-over-week growth rate deviates from last year's rate at the same seasonal point, adjusting the YoY-scaled analogue by the relative momentum (damped) captures the trajectory shift that pure seasonal ratio misses, while remaining anchored to the seasonal pattern.",
+      "implementation_instructions": "1. Read task.json for target_end_date; read history.csv sorted by date, coerce admissions to numeric, drop NaNs.\n2. Compute lag_days = (target_end_date - last_observed_date).days.\n3. If lag_days > 28: prediction = find_analogue_value(df, target_end_date) with full fallback chain.\n4. If lag_days <= 28:\n   a. Compute base prediction (same as direction 1):\n      - analogue_value = find_analogue_value(df, target_end_date)\n      - prior_year_value = find_value_near_date(df, last_observed_date - 364d, tol=7)\n      - If prior_year_value > 0: base = analogue_value * (last_value / prior_year_value)\n      - Else: base = analogue_value\n   b. Compute current_momentum:\n      - Take last 4 observations (or fewer if < 4 rows).\n      - Compute WoW ratios r_i = v[i]/v[i-1] for consecutive pairs where v[i-1] > 0.\n      - If >= 2 valid ratios: current_momentum = exp(mean(log(r_i))). Else: current_momentum = None.\n   c. Compute last_year_momentum:\n      - Find rows in df within ±21 days of analogue_date (target_end_date - 364d).\n      - If >= 3 such rows exist: compute their consecutive WoW ratios (denominator > 0).\n      - If >= 2 valid ratios: last_year_momentum = exp(mean(log(r_i))). Else: last_year_momentum = None.\n   d. If current_momentum is not None and last_year_momentum is not None and last_year_momentum > 0:\n      momentum_ratio = current_momentum / last_year_momentum\n      adjustment = momentum_ratio ** 0.5  # square-root dampening\n      prediction = base * adjustment\n   e. Else: prediction = base (no momentum correction available).\n5. Clamp: prediction = max(0.0, float(prediction)); if not finite, set to 0.0.\n6. Write {\"prediction\": prediction} to ./working/prediction.json.\n\nRequired inputs: ./input/task.json, ./input/history.csv. Fallback: if history empty write 0.0. If prior_year_value missing/zero, use raw analogue as base. If last_year_momentum unavailable (insufficient rows near analogue), skip correction and use base only.",
+      "rationale": "The parent's pure WoW growth (MAE 5940) captures momentum but ignores seasonal amplitude; n007's pure YoY ratio (MAE 4946) captures amplitude but ignores momentum. A hybrid that uses YoY ratio as the base and momentum as a damped correction should outperform both by capturing both signals without the instability of pure extrapolation.",
+      "title": "Momentum-adjusted seasonal ratio",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09",
+          "2024-11-02",
+          "2023-11-25"
+        ],
+        "expected": "Short-lag branch. Base≈3976 (same as direction 1). Current WoW ratios from recent rows show strong growth (1440→2516, ratio≈1.75). Last year's momentum near 2023-11-25 computed from history rows in that window. Prediction = base * (momentum_ratio^0.5), expected in range [3000, 5500] reflecting active flu season acceleration."
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "21d73c9dab59d524d65d37e69f6574461e8e17ba32a28a840a50a7ba2549011e",
+      "response_sha256": "504e1d9297975c594e1fabb38d0464f1cb6d78e3a323e4c0ef31080e7cab8d84",
+      "result_sha256": "0e42273294bde85aa109cc9017dde33424e4a32605449c4231d6c5c93d8b433f"
+    }
+  ]
+}

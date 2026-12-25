@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 31.727531709002506,
+  "input_tokens": 2832,
+  "output_tokens": 4347,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n071",
+  "data_overview_sha256": "e505d4abe4bdef9e1cc6ac80e5b15a8e1c1953ece0eafcc320e8cd02b7061441",
+  "plan": "Long-lag prior-year target anchor with capped current-year scale for weekly\nCalifornia influenza hospital admissions.\n\nMechanism:\n- Short-lag (gap <= 28 days): use the last observation directly.\n- Long-lag (gap > 28 days):\n  1. target_anchor: the row closest to (target_end_date - 364 days) within 21 days.\n     Fallback: mean of rows within 28 days of that date; median of last 4; last_val.\n  2. current_anchor: the row closest to (last_date - 364 days) within 21 days.\n     Ties broken by earlier date.\n  3. scale = clip(last_val / current_anchor, 0.75, 1.25) if current_anchor\n     exists and > 0, else 1.\n  4. forecast = target_anchor * scale.\n- Clip to >= 0, ensure finite.\n\nThis direction improves over the parent by incorporating a bounded current-year\nscale factor when the gap is large. The parent used only the prior-year target\nanchor (mean of ±14 days), which ignores that the current year may be running\nabove or below the prior year. The capped ratio adjusts for this without\noverreacting over the multi-month horizon.\n\nControl trace (n071):\n  target_end_date=2024-11-16, last_date=2024-04-27, last_val=151, gap=203>28\n  target_ref=2023-11-18 -> row 2023-11-18=360 -> target_anchor=360\n  current_ref=2023-04-29 -> row 2023-04-29=26 -> current_anchor=26\n  scale=clip(151/26, 0.75, 1.25)=1.25\n  forecast=360*1.25=450.0  (matches expected check)",
+  "prompt_sha256": "a08f11b3a005844bea35d6fc84c12b7210a81206dc7fc68f577129ce5fdea0de",
+  "response_sha256": "fbdec32a66cc786f253534bb88efa6298f4583bc7004d7e59d90932bde0296e1",
+  "code_sha256": "ea6536c38820693eed37747479e0effb0565c45bbe3f9663607971d0ef824247",
+  "direction": {
+    "direction_id": "n034-d001",
+    "hypothesis": "For 161-203-day gaps, the prior-year target date carries the seasonal magnitude, but the parent ignores the current-year scale. A capped ratio of the current last observation to the one-year-ago current date can shift the seasonal anchor when the current year is moderately above or below the prior year at a comparable recent date. The cap prevents overreaction over a multi-month horizon and avoids repeating the parent's unchanged long-lag output.",
+    "implementation_instructions": "Read ./input/history.csv and ./input/task.json; sort by date; coerce admissions to numeric; keep rows with date <= issue_date and finite admissions. If no rows, write 0. Let last_date and last_val be the final row and gap=(target_end_date-last_date).days. If gap <= 28, use last_val as in the parent. If gap > 28: choose target_anchor as the finite row closest to target_end_date-364 days within 21 days; if none, mean rows within 28 days; if none, median of last 4 rows; if none, last_val. Choose current_anchor as the finite row closest to last_date-364 days within 21 days; ties choose the earlier date. If current_anchor is missing or <=0, set scale=1. Otherwise scale=clip(last_val/current_anchor, 0.75, 1.25). forecast=target_anchor*scale. Clip forecast to >=0, ensure finite, and write it.",
+    "rationale": "The long_lag case has prior-year target 2023-11-18=360, current last 2024-04-27=151, and prior-year current 2023-04-29=26, so the current-year scale is far above the prior-year spring and can justify a bounded upward adjustment to the 360 anchor.",
+    "title": "Long-lag prior-year target anchor with capped current-year scale",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2023-11-18",
+        "2023-04-29"
+      ],
+      "expected": "long_lag enters gap>28; using supplied target anchor 2023-11-18=360, current anchor 2023-04-29=26, and last 2024-04-27=151, scale=151/26 is capped at 1.25; prediction=360*1.25=450.0."
+    }
+  },
+  "direction_sha256": "ec66a5a272d4f4eff9dad7bc740c7546710c33b404acc02560bb9e4338855ffb",
+  "planning_parent_id": "n034",
+  "planning_sha256": "72030ec1b7ee72b2a5c5de756eacc187be974c2fb86ecbf793af70635f538ce9"
+}

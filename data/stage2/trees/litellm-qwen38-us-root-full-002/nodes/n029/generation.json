@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 25.816775166000298,
+  "input_tokens": 3078,
+  "output_tokens": 3568,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n029",
+  "data_overview_sha256": "b9bbbfc2e41fda1a5d1911b70fa5a15b6389575ae9a314b15858f4b2ce0c89ab",
+  "plan": "Bounded long-lag severity blend around prior-year target for weekly US influenza hospital admissions.\n\nMechanism:\n- For short-lag origins (0 < gap_days <= 21): use naive prediction (last observed value).\n- For long-lag origins (gap > 21): compute a prior-year anchor at target - 52 weeks\n  (exact match, nearest within 7 days, or median of the 48-56 week window). Then compute\n  a current/prior severity ratio by dividing the last observed value by the observation\n  at last_date - 52 weeks (same lookup logic). The ratio is clipped to [0.5, 2.0] to\n  prevent overforecast from sparse spring data. The final prediction is\n  0.5 * anchor + 0.5 * anchor * ratio, blending the prior-year target with the\n  current-season intensity signal.\n- If gap <= 0: prediction is the last observed value.\n- Fallbacks: if anchor is missing/<=0, use last_y; if base is missing/<=0, use anchor.\n\nApplicability: All 35 rolling forecast origins. Minimum data: 1 row.\nDeterministic O(n) per origin.",
+  "prompt_sha256": "c357be8c79f0cfbc61a84e953e2a6b4a016f8240ab46a5ec46821716b4832a30",
+  "response_sha256": "f3281e53a477865534f89f480689adbe0c3f0cc5d4bca942184baca42c384f40",
+  "code_sha256": "4cf95fdd63f27761b711d1366017f92e3467a440988764fba649be25fa82ef67",
+  "direction": {
+    "direction_id": "n013-d001",
+    "hypothesis": "For 161-203 day origins, the prior-year target week is stable but may miss current-season severity. Blending 50% with a clipped latest-week current/prior ratio should improve long-lag MAE when the current season is stronger or weaker while capping prevents overforecast from sparse spring data.",
+    "implementation_instructions": "Read ./input/history.csv and ./input/task.json; sort by date. If empty write 0. Let target, last_date, last_y, gap as above; if gap<=0 pred=last_y. If gap>21: anchor=prev(target-52 weeks) using exact, nearest 7 days, median 48-56 weeks; if anchor missing/<=0 use last_y or 0. base=prev(last_date-52 weeks). If base missing/<=0, pred=anchor. Else r=last_y/base; if r nonfinite/<=0 pred=anchor; else r=clip(r,0.5,2.0), pred=0.5*anchor+0.5*anchor*r. For gap<=21 use naive pred=last_y, not the parent monotonicity trend, because n001 naive outscored the trend ancestors. Final prediction=max(0, finite), write JSON.",
+    "rationale": "Fixed long_lag shows the latest available 2024-04-27=2337 versus the same prior-year week 2023-04-29=909, while the prior target 2023-11-18=3422. The parent's long-lag anchor alone discards this current-season intensity signal.",
+    "title": "Bounded long-lag severity blend around prior-year target",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2023-04-29",
+        "2023-11-18"
+      ],
+      "expected": "long-lag severity branch: anchor=3422 at 2023-11-18, clipped ratio=clamp(2337/909,0.5,2.0)=2.0, prediction=0.5*3422+0.5*3422*2.0=5133."
+    }
+  },
+  "direction_sha256": "93ec7addb839f164e49668c483384b5f7de0f4c02ad07e3635f9937b51b1c636",
+  "planning_parent_id": "n013",
+  "planning_sha256": "838fd877b58d640b622ee1da38ad8d734c2ce2f153e2631bdf7fd4d269f69dff"
+}

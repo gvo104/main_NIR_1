@@ -1,0 +1,60 @@
+{
+  "parent_id": "n043",
+  "context_sha256": "0efdd1b8152ac61140d5b99e0fd2a6ade626e5c780917e728318c805729a520d",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n043-d000",
+      "hypothesis": "The seasonal-analogue blend for long-gap origins adds more absolute error than it removes because the April persistence level (~151) is closer to the actual October/November target values than the previous year's seasonal level. Reverting to pure persistence across all 35 origins should recover MAE to approximately 525.77, the best score in the ancestor path.",
+      "implementation_instructions": "Read history.csv and task.json. Parse the last row's admissions value as the forecast for all origins regardless of gap length. If history is empty, output 0.0. Clip to nonnegative. No seasonal lookup, no windowing, no blending. Fallback: if n==0, forecast=0.0. This is the simplest possible method with no failure modes beyond the input file being malformed.",
+      "rationale": "n000 (pure persistence, all origins) achieved MAE 525.77. n020 (persistence for short-gap + seasonal-analogue blend for long-gap) achieved 540.70. The parent n043 (two-week average + blend) achieved 628.93. Each addition beyond pure persistence has degraded performance, indicating the blend and averaging introduce more error than signal.",
+      "title": "Pure Persistence for All Origins",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-10-05",
+          "2024-11-09"
+        ],
+        "expected": "Forecast equals 142 (the last observation on 2024-11-09), since pure persistence always outputs the most recent value regardless of gap."
+      }
+    },
+    {
+      "direction_id": "n043-d001",
+      "hypothesis": "For the 7 long-gap origins (161-203 day gaps), the April persistence value (151) overestimates early-October targets (actuals 30-70) because flu admissions decline from their spring peak. Capping the long-gap forecast at min(persistence, annual_analogue) reduces overestimation when the previous year's same-period value is lower than the current April level, while remaining neutral (equal to persistence) when the analogue is higher, as for November targets.",
+      "implementation_instructions": "Read history.csv and task.json. Compute gap_days = (target_end_date - last_date).days. If gap_days <= 28: forecast = last observation (persistence). If gap_days > 28: find the row whose date is closest to (target_end_date - 364 days); if within 14 days, set analogue to that row's admissions, else set analogue to last observation (fallback). forecast = min(last_observation, analogue). Clip to nonnegative. Fallback for empty history: 0.0. Fallback for no valid analogue: persistence. This preserves the parent's interface (single numeric output) and its intended seasonal signal while adding a conservative cap.",
+      "rationale": "The short_lag case reveals actual values of 30, 30, 70, 130 for early-to-mid October 2024, all well below the April persistence level of 151. The 7 long-gap origins target exactly these dates (161-175 day gaps map to Oct 5-19). Persistence errors of 121, 121, 81 for those three origins dominate the long-gap error budget. A lower seasonal analogue from October 2023 would reduce these errors.",
+      "title": "Persistence Short-Gap with Min-of-Persistence-and-Analogue for Long-Gap",
+      "check": {
+        "case_id": "long_lag",
+        "observation_dates": [
+          "2024-04-27",
+          "2023-11-18"
+        ],
+        "expected": "Forecast equals 151: the last observation is 151 (2024-04-27), the annual analogue for target 2024-11-16 is 360 (2023-11-18), and min(151, 360) = 151, so persistence wins."
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "0efdd1b8152ac61140d5b99e0fd2a6ade626e5c780917e728318c805729a520d",
+      "response_sha256": "f422f1b2e3c6e12c89076e3b0d8ce6a4b3fdeaa4ca77ba46114b910e5b239859",
+      "result_sha256": "a6f3d356534d630e61283fc9a8db8ab406d3b34367043d9a44f5dd5f2f4886e5"
+    }
+  ]
+}

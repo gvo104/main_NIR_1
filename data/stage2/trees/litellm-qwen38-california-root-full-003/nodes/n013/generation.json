@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 59.80102806300056,
+  "input_tokens": 2949,
+  "output_tokens": 7796,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n013",
+  "data_overview_sha256": "e505d4abe4bdef9e1cc6ac80e5b15a8e1c1953ece0eafcc320e8cd02b7061441",
+  "plan": "Blend Corrected Trend with Seasonal Naive Anchor\n\nMechanism:\n- Short-lag branch (target within 28 days of last observation, >= 3 rows):\n  1. Fit OLS linear regression to the last 6 observations (minimum 3).\n  2. Compute corrected trend prediction: steps = target_lag_days // 7,\n     predict at x = n + steps - 1 (accounts for actual multi-week lag).\n  3. Compute seasonal naive: find the row closest to target_end_date - 364 days\n     with ±14 day tolerance.\n  4. If seasonal row found: prediction = 0.5 * trend_pred + 0.5 * seasonal_naive.\n     If not found: use pure trend prediction.\n  5. If fewer than 3 rows for trend: use seasonal naive alone; if no seasonal\n     match, use mean of all rows.\n\n- Long-lag branch (target more than 28 days from last observation):\n  Seasonal naive with ±14 day tolerance, falling back to interpolation between\n  nearest rows, day-of-year matching, or overall mean (same as parent).\n\nApplicability:\n- During active flu seasons, pure trend extrapolation can overshoot (near peak)\n  or undershoot (still rising toward a high peak). The seasonal naive provides\n  a robust anchor from prior-year intensity. The 50/50 blend hedges against\n  both over- and under-prediction from either method alone.\n\nNo material deviation from the planner direction.",
+  "prompt_sha256": "9dbb47298375e68649e74c00d26ccbd8769239813ec58c8ced044bd8eebe585f",
+  "response_sha256": "dc41bea4de1f382d6e0e57c0de7afb4dc23b0ee18e27442165659d5a19d66e8c",
+  "code_sha256": "86adc2f5327fda3c7390732916278f4e04a2acd91345dc2d8ec8a3292a59dcf6",
+  "direction": {
+    "direction_id": "n005-d001",
+    "hypothesis": "During active flu seasons, pure trend extrapolation can overshoot (if near peak) or undershoot (if still rising toward a high peak). Blending the corrected trend prediction with the seasonal naive value (admissions 52 weeks before target) provides a robust anchor from prior-year intensity, reducing MAE when the trend slope is noisy or the season shape differs from a linear path.",
+    "implementation_instructions": "In the short-lag branch, after computing the corrected trend prediction (steps = target_lag_days//7, predict at x = n + steps - 1), also compute the seasonal naive: find the row closest to target_end_date - 364 days with ±14 day tolerance (same logic as the parent's long-lag path). If found, set prediction = 0.5 * trend_pred + 0.5 * seasonal_naive. If no seasonal row is within tolerance, use the pure trend prediction. Required inputs: history.csv, task.json. Fallback: if fewer than 3 rows for trend, use seasonal naive alone; if no seasonal match, use trend alone; if neither available, use mean of all rows. Enforce nonnegativity.",
+    "rationale": "In the short_lag case, the corrected trend predicts ~196 while the seasonal naive (2023-11-25) gives 459. The true value likely falls between these, as the 2023-24 season was severe and the 2024-25 season is still rising. A 50/50 blend (~328) hedges against both over- and under-prediction from either method alone.",
+    "title": "Blend corrected trend with seasonal naive anchor",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2023-11-25",
+        "2024-11-02"
+      ],
+      "expected": "The prediction is a 50/50 blend of the corrected trend (~196) and the seasonal naive value 459 (from 2023-11-25), yielding approximately 327-328. The seasonal anchor is found within ±14 days of target-364d = 2023-11-25."
+    }
+  },
+  "direction_sha256": "2f51537e272ee7c283df59224fac69fab7eb40adff87a75e1834b185d7a2cbfa",
+  "planning_parent_id": "n005",
+  "planning_sha256": "05db94a826a559386c6d4fd88b0ddd26cb86c1fd5f082ce0a09e9abe75664e1b"
+}

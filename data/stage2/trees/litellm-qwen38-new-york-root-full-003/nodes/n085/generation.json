@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 24.561353561999567,
+  "input_tokens": 3628,
+  "output_tokens": 3390,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n085",
+  "data_overview_sha256": "28e1883ca1d635b9b9d9e80786fdc61532f642a7c6e5d47b4c0420a9f2905e80",
+  "plan": "Seasonal ratio projection for short-lag origins.\n\nMechanism:\n1. Read task.json and history.csv.\n2. Compute gap_days = (target_end_date - last_obs_date).days.\n3. If gap_days <= 21 (short-lag):\n   a. Find ly_target: closest observation to (target_end_date - 365d) within ±21 days.\n   b. Find ly_last: closest observation to (last_obs_date - 365d) within ±21 days.\n   c. If both found and ly_last > 0: ratio = last_obs_admissions / ly_last.\n      If 0.1 <= ratio <= 10: pred = ly_target * ratio.\n      Else: fall through to damped trend.\n   d. Fallback (damped trend): fit linear trend on last min(4,n) observations,\n      pred = last + 0.6 * slope. If n < 3, pred = last.\n4. If gap_days > 21 (long-lag):\n   Use unscaled seasonal analogue (closest obs to target_end_date - 365d within ±21d).\n   If none found within tolerance, use sinusoid fallback.\n5. Clip to max(0, pred).\n\nDeviation from parent: The short-lag case now uses the multiplicative seasonal\nratio method (ly_target * (last_obs / ly_last)) instead of a damped linear trend.\nThe long-lag case uses the unscaled seasonal analogue without the parent's ratio\nscaling, per the direction's specification.",
+  "prompt_sha256": "0690ff0b09bda1919aabcc87a75215da74960f5c37136ea521f35908045a6811",
+  "response_sha256": "b1c26a700eced80d7f06b09a2197cc322e74a1addc2d02394e8cc36def7e5286",
+  "code_sha256": "dea7336b309eb2b3fafea56ffefd34852c13dc387f04b40c3898c57ff6fbcec7",
+  "direction": {
+    "direction_id": "n041-d001",
+    "hypothesis": "During flu season growth, week-over-week changes are multiplicative, not additive. Scaling last year's target-date value by the ratio of this year's last observation to last year's same-date value captures the epidemic's relative intensity and trajectory shape, outperforming a linear trend during the ramp-up phase.",
+    "implementation_instructions": "1. Read task.json and history.csv. 2. Compute gap_days. 3. If gap_days <= 21: (a) Find ly_target: closest observation to (target_end_date - 365d) within ±21 days. (b) Find ly_last: closest observation to (last_obs_date - 365d) within ±21 days. (c) If both found and ly_last > 0: ratio = last_obs_admissions / ly_last. If 0.1 <= ratio <= 10: pred = ly_target * ratio. Else: fall through to damped trend. (d) Fallback (damped trend): fit linear trend on last min(4,n) observations, pred = last + 0.6 * slope. If n < 3, pred = last. 4. If gap_days > 21: use unscaled seasonal analogue (closest obs to target-365d within ±21d), with sinusoid_fallback if none found. 5. Clip to max(0, pred).",
+    "rationale": "The short_lag case shows values [7, 0, 5, 7, 15, 55] over 6 weeks — clearly multiplicative growth. The parent's linear trend gives ~64.5, but last year at the same point (2023-11-11) was 88 and at the target (2023-11-25) was 178, a 2x increase. This year's ratio (55/88 = 0.625) applied to last year's target gives 111.25, reflecting that the season is at 62.5% of last year's intensity but following a similar trajectory.",
+    "title": "Seasonal ratio projection for short-lag",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2023-11-25",
+        "2023-11-11"
+      ],
+      "expected": "Prediction equals 178 * (55/88) = 111.25, where 178 is the value at 2023-11-25 (ly_target, closest to 2024-11-23 minus 365d) and 88 is the value at 2023-11-11 (ly_last, closest to 2024-11-09 minus 365d = 2023-11-09, within 2 days)."
+    }
+  },
+  "direction_sha256": "108d54796d5f882d6b2bfd65bb8ed590d129cdcd5d6dcf5a85f9ce48a32c3ea2",
+  "planning_parent_id": "n041",
+  "planning_sha256": "5b84b5449e73b21ee837ba954da0f47ee47c7e805fe8adb003ba9f9679b2848b"
+}

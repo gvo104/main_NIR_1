@@ -1,0 +1,84 @@
+{
+  "parent_id": "n001",
+  "context_sha256": "8089388c88e5b23a59abf0176b7b3233f53ace433830d543aaf629c8d9250cfe",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n001-d000",
+      "hypothesis": "When gap ≤ 28 days, scaling last year's seasonal value by the ratio of this year's last observation to last year's same-period observation better captures the expected 2-week-ahead level than pure persistence, because it incorporates the seasonal trajectory shape while adjusting for year-over-year intensity. Expected benefit: reduces underprediction during rising phases and overprediction during declining phases across the 28 short-lag origins.",
+      "implementation_instructions": "1. Read task.json to get target_end_date; read history.csv and sort by date.\n2. Compute gap_days = (target_end_date - last_date).days.\n3. If gap_days <= 28 (short-lag branch):\n   a. Compute target_last_year = target_end_date - 364 days.\n   b. Find the observation in history whose date is closest to target_last_year; call its value seasonal_val.\n   c. Compute last_obs_last_year = last_date - 364 days.\n   d. Find the observation in history whose date is closest to last_obs_last_year; call its value recent_last_year.\n   e. If recent_last_year > 0: ratio = last_val / recent_last_year; prediction = seasonal_val * ratio.\n   f. Else (fallback): prediction = last_val (persistence).\n   g. Clamp prediction to max(0, prediction).\n4. If gap_days > 28 (long-lag branch): keep parent logic (seasonal naive: value closest to target_end_date - 364 days).\n5. Write prediction to ./working/prediction.json.",
+      "rationale": "In the short_lag case, recent values show 7, 0, 5, 7, 15, 55 (clear upward trend), while last year at the target period (2023-11-25) was 178 and at the comparable recent period (2023-11-11) was 88. Pure persistence gives 55, which likely underpredicts if the season continues its upward trajectory toward the seasonal norm of ~178. The ratio method gives 178*(55/88)=111.25, a more informed estimate that respects both the current level and the seasonal shape.",
+      "title": "Seasonal-ratio short-lag forecast",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09",
+          "2023-11-25",
+          "2023-11-11"
+        ],
+        "expected": "Prediction = 178 * (55/88) = 111.25, which is between persistence (55) and raw seasonal (178)."
+      }
+    },
+    {
+      "direction_id": "n001-d001",
+      "hypothesis": "When gap > 28 days, using the geometric mean of last year's seasonal value and the last observed value provides a more robust forecast than last year's value alone, because it incorporates current-year activity as a floor while preserving the seasonal anchor. This prevents underprediction when the current season is stronger than last year's at the same calendar period. Expected benefit: reduces MAE on the 7 long-lag origins where inter-year severity differs.",
+      "implementation_instructions": "1. Read task.json to get target_end_date; read history.csv and sort by date.\n2. Compute gap_days = (target_end_date - last_date).days.\n3. If gap_days > 28 (long-lag branch):\n   a. Compute target_last_year = target_end_date - 364 days.\n   b. Find the observation in history whose date is closest to target_last_year; call its value seasonal_val.\n   c. Let last_val = last observed admissions value.\n   d. If seasonal_val > 0 and last_val > 0: prediction = sqrt(seasonal_val * last_val) (geometric mean).\n   e. Else (fallback): prediction = max(seasonal_val, last_val) if one is zero; if both zero, prediction = 0.\n   f. Clamp prediction to max(0, prediction).\n4. If gap_days <= 28 (short-lag branch): keep parent logic (persistence: last observed value).\n5. Write prediction to ./working/prediction.json.",
+      "rationale": "In the long_lag case, last year's target period (2023-11-18) was 123, but this year's recent activity peaked at 411 (2024-04-06) versus only 37 last year at the comparable date (2023-04-29), indicating a much stronger season this year. The parent predicts 123, which may underpredict. The geometric mean sqrt(163*123)≈141.6 provides a modest upward adjustment that acknowledges current-year strength without over-committing to an extreme ratio.",
+      "title": "Geometric-mean seasonal blend for long lag",
+      "check": {
+        "case_id": "long_lag",
+        "observation_dates": [
+          "2024-04-27",
+          "2023-11-18"
+        ],
+        "expected": "Prediction = sqrt(163 * 123) ≈ 141.6, which is between the last observed value (163) and the seasonal anchor (123)."
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "8089388c88e5b23a59abf0176b7b3233f53ace433830d543aaf629c8d9250cfe",
+      "response_sha256": "d0951194733f5affeecfa00df6056790214b24471a0b84d709c29f352cba6362",
+      "result_sha256": "91d8b9cb2c04c041fce1ff0e00e0ebf5563624d1419335b4627d081c9087dc10"
+    },
+    {
+      "directory": "attempts/0002",
+      "role": "primary",
+      "trigger": "primary_retry",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "diagnostic": {
+        "reason": "response_format"
+      },
+      "prompt_sha256": "8089388c88e5b23a59abf0176b7b3233f53ace433830d543aaf629c8d9250cfe",
+      "response_sha256": "34aaef4859e0006dd7aab46ed9847c1a63b0cbfe6b1dd2cac860c1989f181012",
+      "result_sha256": "281dc7877ac5a1a22de5f77df52c0e178e28402aca59f079efc60c04531927ee"
+    }
+  ]
+}

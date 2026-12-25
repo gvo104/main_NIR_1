@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 10.772558482000022,
+  "input_tokens": 2672,
+  "output_tokens": 1532,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n036",
+  "data_overview_sha256": "e505d4abe4bdef9e1cc6ac80e5b15a8e1c1953ece0eafcc320e8cd02b7061441",
+  "plan": "Narrow robust long-lag seasonal median for forecasting weekly California\ninfluenza hospital admissions.\n\nMechanism:\n- Short-lag (gap <= 28 days): use the most recent observation as the forecast.\n  Level persistence dominates at 1-2 week horizons.\n- Long-lag (gap > 28 days): compute analogue_date = target_end_date - 364 days.\n  Select all history rows where abs(date - analogue_date) <= 14 days.\n  If at least one such row exists, forecast = median of their admissions.\n  If no rows within ±14 days, widen to ±28 days and use median.\n  If still none, fall back to median of last 4 observations, then single last.\n- Clip to max(0, forecast). Ensure finite.\n\nRationale vs parent (±28-day mean, MAE 522.375):\nThe ancestor n007 used a ±14-day seasonal average with MAE 516.046, which is\nlower than the parent's ±28-day mean. A narrower window with a robust central\ntendency (median) should reduce sensitivity to off-peak or anomalous weeks\ncompared to the wider mean, especially on the seven long-lag origins where\nthe target is 161-203 days after the last observation.\n\nControl check trace:\n- target_end_date = 2024-11-16, last_date = 2024-04-27, gap_days = 203 > 28\n- analogue_date = 2024-11-16 - 364 days = 2023-11-18\n- Window ±14 days: [2023-11-04, 2023-12-02]\n- Row 2023-11-18 (admissions=360) falls within the window\n- forecast = median([360]) = 360.0\n- Result is finite and nonnegative.",
+  "prompt_sha256": "7f4ba9bd50c1aedd951e8e8c5aa0f9285fbfebe7d78f4ea93afe63612e3b99d4",
+  "response_sha256": "e8589d92b303942cd5907c38bf69c8fa761ae789bf7fa7bb6d0c9582ffe708b7",
+  "code_sha256": "929e22ef4caade2bb6263ddb24350383e236b1c7d8d0042020982dd8aeec9222",
+  "direction": {
+    "direction_id": "n017-d000",
+    "hypothesis": "Long-lag forecasts should rely on a compact prior-year seasonal window; taking the median of rows within ±14 days of the one-year analogue of target_end_date should reduce sensitivity to off-peak or anomalous weeks compared with the parent’s ±28-day mean, especially on the seven long-lag origins where the target is 161-203 days after the last observation.",
+    "implementation_instructions": "Read ./input/history.csv and ./input/task.json; sort history by date. Let last_date and last_admissions be the final row and target_end_date be parsed from task. If (target_end_date-last_date).days <= 28, forecast=last_admissions. Otherwise analogue=target_end_date-pd.Timedelta(days=364). Select admissions where abs(date-analogue)<=14 days; if any, forecast=float(np.median(selected)). If none, select abs<=28 days and use median; if still none, use the median of the last four admissions when available, otherwise last_admissions. Set forecast=max(0.0, forecast) and if nonfinite replace with last_admissions. Write ./working/prediction.json with the key prediction.",
+    "rationale": "The supplied ancestor path shows n007 (±14-day seasonal average) with MAE 516.046 and n017 (±28-day mean) with MAE 522.375, so the wider mean window is associated with a higher overall MAE and a narrower robust central tendency is a concrete repair to test.",
+    "title": "Narrow robust long-lag seasonal median",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2023-11-18"
+      ],
+      "expected": "gap is 203 days, so the long-lag branch is taken; analogue=target_end_date-364=2023-11-18 and the row 2023-11-18 (360) is inside the ±14-day selection, so the selected set includes 360 and the written forecast is finite and nonnegative."
+    }
+  },
+  "direction_sha256": "0344733850c5d18edf3f4d82bb0fc3be6856ecd030f89d24ed95ccce17e596e5",
+  "planning_parent_id": "n017",
+  "planning_sha256": "70288aa59b7e6ebc448c57c6561e1a9a06f702441a6d77b3bc0528905eb4eac6"
+}

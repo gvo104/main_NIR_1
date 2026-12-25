@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 13.971283851999033,
+  "input_tokens": 3513,
+  "output_tokens": 1918,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n084",
+  "data_overview_sha256": "28e1883ca1d635b9b9d9e80786fdc61532f642a7c6e5d47b4c0420a9f2905e80",
+  "plan": "Unscaled seasonal analogue for long-lag origins, with damped trend for short-lag.\n\nMechanism:\n1. Read task.json and history.csv.\n2. Compute gap_days = (target_end_date - last_obs_date).days.\n3. If gap_days <= 21:\n   - Damped linear trend on last min(4, n) observations with damping factor 0.6.\n   - Fallback to persistence if n < 3.\n4. If gap_days > 21:\n   - Find the observation in history closest to (target_end_date - 365 days)\n     within ±21 days. If found, prediction = that observation's admissions value.\n   - If no observation within 21 days, use sinusoid_fallback.\n5. Clip to max(0, pred).\n\nDeviation from parent (n041): The year-over-year ratio scaling has been removed.\nThe parent multiplied the seasonal analogue by a ratio of recent values to\nlast-year values, which in the long-lag case inflated predictions ~8x (e.g.,\nratio ~7.8x from spring 2024 vs spring 2023). The raw seasonal analogue\nperforms better because the ratio is unreliable when the history contains\nlarge seasonal gaps and the \"current season\" observations are from a different\nseason than the target.",
+  "prompt_sha256": "dc36be95a6f73bb319ac5608c3efc303c9f8dd4f56961a51dec835f71fc7639f",
+  "response_sha256": "552872a1ae3c22edce9ea4cfb5b583fc6d37a6963a25d8e5697175aaa5474260",
+  "code_sha256": "5a1a52b287a756435cb3fb6ae0bd3d5868ff287bcae62dca825565f1df22a52f",
+  "direction": {
+    "direction_id": "n041-d000",
+    "hypothesis": "The parent's ratio scaling multiplies a November seasonal analogue by a spring-intensity ratio (~7.8x in the long_lag case), producing predictions ~8x too high. Removing the ratio and using the raw seasonal analogue will reduce MAE on the 7 long-lag origins, restoring the n019-level performance.",
+    "implementation_instructions": "1. Read task.json and history.csv as before. 2. Compute gap_days = (target_end_date - last_obs_date).days. 3. If gap_days > 21: find the observation in history closest to (target_end_date - 365 days) within ±21 days. If found, set pred = that observation's admissions value. If not found, use the existing sinusoid_fallback. 4. If gap_days <= 21: keep the existing damped linear trend on last min(4,n) observations with damping 0.6 (unchanged from parent). 5. Clip to max(0, pred). Fallback: if n < 1, pred = 0. If the closest observation to target-365d is more than 21 days away, use sinusoid_fallback(dates, admissions, target_end_date).",
+    "rationale": "The parent (n041, MAE 331.13) is worse than its predecessor n019 (MAE 284.99). The only code change between them is the addition of year-over-year ratio scaling for long-lag. In the long_lag fixed input, the last 4 observations (411, 366, 217, 163 from spring 2024) are compared to ~37 from spring 2023, yielding ratio ≈ 7.8, which inflates the November analogue (123) to ~959.",
+    "title": "Unscaled seasonal analogue for long-lag",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2023-11-18",
+        "2024-04-27"
+      ],
+      "expected": "Prediction equals 123 (the admissions value at 2023-11-18, the closest observation to 2024-11-16 minus 365 days = 2023-11-16, within 2 days). No ratio scaling is applied."
+    }
+  },
+  "direction_sha256": "bf3cf71de828f35e935ebf06e8a7ce3eb0494be4b9d396c5ebdb53c1b922230c",
+  "planning_parent_id": "n041",
+  "planning_sha256": "5b84b5449e73b21ee837ba954da0f47ee47c7e805fe8adb003ba9f9679b2848b"
+}

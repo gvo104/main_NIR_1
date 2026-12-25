@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 26.74836919399968,
+  "input_tokens": 3012,
+  "output_tokens": 3220,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n030",
+  "data_overview_sha256": "28e1883ca1d635b9b9d9e80786fdc61532f642a7c6e5d47b4c0420a9f2905e80",
+  "plan": "Short-lag blend: seasonal ratio + linear trend extrapolation.\n\nMechanism:\n  1. Read history.csv and task.json. Filter to date <= issue_date.\n  2. Compute lag = (target_end_date - last_observation_date).days.\n  3. If lag <= 21 (short-lag branch):\n     a) Seasonal-ratio prediction (same as parent):\n        - Find p_target: admissions at observation closest to (target_end_date - 364d), tol 7d.\n        - Find p_last: admissions at observation closest to (last_date - 364d), tol 7d.\n        - If last > 0, p_last > 0, p_target found:\n            ratio_pred = last * clip(p_target / p_last, 0.25, 4.0)\n          Else ratio_pred = last.\n     b) Trend prediction:\n        - Take the last min(6, len(history)) rows.\n        - Fit a linear regression of admissions on day-offset (days from first of these rows).\n        - Extrapolate to the day-offset corresponding to target_end_date.\n        - Clip to 0 if negative. If fewer than 3 rows or fit fails, trend_pred = last.\n     c) Final prediction = 0.5 * ratio_pred + 0.5 * trend_pred.\n  4. If lag > 21 (long-lag branch):\n     - Seasonal naive: closest obs to (target_end_date - 364d) within 7d.\n     - Fallback: median of all admissions.\n  5. Clamp to nonnegative; replace non-finite with 0.\n  6. If history is empty: prediction = 0.\n\nApplicability: All 35 rolling origins. The blend captures both the prior-year\nseasonal shape and the current multi-week momentum, reducing MAE when the\nseason is in a clear rising or falling phase.\n\nDeviations: None. Implements planner direction n014-d000 exactly.",
+  "prompt_sha256": "da0dcea210a9b303f541b3374e2c9f0552b9f66ae24eb7ddfa04658a68d8515e",
+  "response_sha256": "e05ae8e73760815b1c98b50404954916197960964075d46ec728fbef2acb584c",
+  "code_sha256": "b2e8fd01c9c9edc51df3ef7061c41c4c0aa76e3892d3a2726c4efb640d59fdaf",
+  "direction": {
+    "direction_id": "n014-d000",
+    "hypothesis": "The parent's short-lag branch uses only the last observation's level scaled by a prior-year ratio, discarding the multi-week momentum of the current season. Blending a linear trend extrapolation (fit on last 4-6 weeks, projected to target_end_date) with the seasonal-ratio prediction at 50/50 weight captures both the current trajectory and the prior-year seasonal shape, reducing MAE when the season is in a clear rising or falling phase.",
+    "implementation_instructions": "1. Read history.csv and task.json as in the parent. Filter to date <= issue_date. 2. Compute lag = (target_end_date - last_date).days. 3. If lag <= 21 (short-lag branch): a) Compute the seasonal-ratio prediction exactly as the parent: find p_target (closest obs to target_end_date - 364d, tol 7d) and p_last (closest obs to last_date - 364d, tol 7d). If last>0, p_last>0, p_target found: ratio_pred = last * clip(p_target/p_last, 0.25, 4.0). Else ratio_pred = last. b) Compute the trend prediction: take the last min(6, len(history)) rows. Fit a linear regression of admissions on day-index (0-based from first of these rows). Extrapolate to the day-index corresponding to target_end_date. If the extrapolated value is negative, clip to 0. If fewer than 3 rows, set trend_pred = last. c) Final prediction = 0.5 * ratio_pred + 0.5 * trend_pred. 4. If lag > 21 (long-lag branch): use the parent's seasonal naive (closest obs to target_end_date - 364d within 7d; fallback median). 5. Clamp to nonnegative, replace non-finite with 0. Fallback: if history is empty, prediction = 0. If trend fit fails (e.g., all same value), trend_pred = last.",
+    "rationale": "In the short_lag fixed input, the last 6 weeks are 7, 0, 5, 7, 15, 55 — a strong upward trend. The parent's ratio gives 55*(178/88)≈111, but a linear fit extrapolated 2 weeks gives ≈52. The true value likely lies between these, and the blend is more robust to either the trend being noisy or the ratio being miscalibrated.",
+    "title": "Short-lag blend: seasonal ratio + linear trend extrapolation",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2023-11-25",
+        "2023-11-11"
+      ],
+      "expected": "Short-lag branch taken (lag=14). Seasonal ratio = 178/88 ≈ 2.02, ratio_pred ≈ 111. Linear trend slope over last 6 weeks is positive. Blended prediction is strictly between the trend-only extrapolation (~52) and the ratio-only prediction (~111), i.e. between 50 and 112."
+    }
+  },
+  "direction_sha256": "8c88b0f63c655259fbd9376bac14a57e7bccebc2bfa35c85f99d758c7e8e9c2d",
+  "planning_parent_id": "n014",
+  "planning_sha256": "4088b4a8d32bd24ccd585371a1b42f045d6433435eed877b3069bdfaa4e25018"
+}

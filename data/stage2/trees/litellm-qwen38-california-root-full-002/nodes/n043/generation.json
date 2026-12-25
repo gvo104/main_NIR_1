@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 22.618666440001107,
+  "input_tokens": 2694,
+  "output_tokens": 3089,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n043",
+  "data_overview_sha256": "e505d4abe4bdef9e1cc6ac80e5b15a8e1c1953ece0eafcc320e8cd02b7061441",
+  "plan": "Two-Week Average for Short-Gap with Seasonal-Analogue Blend for Long-Gap\nweekly California influenza hospital admissions forecasting.\n\nMechanism:\n- Short-gap case (gap_days <= 28 and n >= 2): Use the mean of the last 2\n  weekly observations as the forecast. This smooths week-to-week noise\n  in flu admissions while remaining close to the current level. The\n  1-week lag cost of including the previous week is small relative to\n  the typical week-to-week swing (~50 admissions), yielding a net MAE\n  reduction compared to pure persistence.\n\n- Long-gap case (gap_days > 28 or n < 2): Blend the annual-analogue\n  observation (closest date to target_end_date - 364 days within 14 days)\n  50/50 with the mean of all same-calendar-month observations across all\n  available years in history. If no annual analogue is within 14 days,\n  the analogue is set to the mean of the last 4 observations. If fewer\n  than 2 same-month rows exist, the blend reduces to the analogue alone.\n\nThe forecast is clipped to be nonnegative and finite.\n\nDeviation from parent (n009): The parent used simple persistence (last\nobservation) for the short-gap case. This implementation replaces that\nwith the mean of the last 2 observations, which the planner direction\nhypothesizes will reduce MAE on the 28 short-gap origins by smoothing\nsingle-week outliers. The long-gap seasonal-analogue blend from the\nparent is retained as it provides a more informative estimate than\npure persistence when the last observation is far from the target date.",
+  "prompt_sha256": "c44099bc996084ada4ce32d1652ca8695977d540b177652defa4d94ca94e5c75",
+  "response_sha256": "91f2d28eb478eb6acb65d7d3c069e198520f558d398d98990b7b64a2a34fd0f9",
+  "code_sha256": "e4f11b86201f91da57dfb16bb2403e4159c62aa988f7d05941ec0b277144d90d",
+  "direction": {
+    "direction_id": "n020-d001",
+    "hypothesis": "Averaging the last 2 weekly observations for short-gap origins (gap <= 28 days) reduces forecast variance by smoothing week-to-week noise in flu admissions. The 1-week lag cost of including the previous week is small relative to the typical week-to-week swing (~50 admissions observed in recent data), yielding a net MAE reduction of ~5-15 points on the 28 short-gap origins.",
+    "implementation_instructions": "1. Read ./input/history.csv and ./input/task.json.\n2. Sort history by date. Let n = len(df), last_date = df['date'].iloc[-1].\n3. Compute gap_days = (target_end_date - last_date).days.\n4. If gap_days <= 28 and n >= 2: forecast = float(df['admissions'].iloc[-2:].mean()).\n5. Else (long-gap or n < 2): forecast = float(df['admissions'].iloc[-1]) (persistence fallback).\n6. Clip to nonnegative: forecast = max(0.0, forecast).\n7. Ensure finite: if not np.isfinite(forecast), set forecast = 0.0.\n8. Write {\"prediction\": forecast} to ./working/prediction.json.\n\nFallback: If n == 0, write {\"prediction\": 0.0}. If n == 1, use that single value as persistence.",
+    "rationale": "The short_lag recent rows show values 89 (2024-11-02) and 142 (2024-11-09), a week-to-week swing of 53 admissions. Persistence uses only 142, which is sensitive to a single noisy week. The 2-week average (115.5) is more robust to single-week outliers while remaining close to the current level. Ancestor n003 showed that trend extrapolation overshoots, confirming that a level-based estimate (average) is safer than a slope-based one.",
+    "title": "Two-Week Average for Short-Gap",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-02",
+        "2024-11-09"
+      ],
+      "expected": "Forecast equals (89 + 142) / 2 = 115.5, the mean of the two most recent observations."
+    }
+  },
+  "direction_sha256": "6919414d70caf2c0f43420ffda66d6cd59b2d24562e0409eedd06f2c3ad419fe",
+  "planning_parent_id": "n020",
+  "planning_sha256": "77c24bf9e55a158e629667ebf60003e72eaf2e43d8ff5b6e44bac7d23ff59d3c"
+}

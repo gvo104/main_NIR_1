@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 36.42074575099832,
+  "input_tokens": 3316,
+  "output_tokens": 4830,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n065",
+  "data_overview_sha256": "28e1883ca1d635b9b9d9e80786fdc61532f642a7c6e5d47b4c0420a9f2905e80",
+  "plan": "Smoothed year-over-year ratio for forecasting weekly New York influenza\nhospital admissions.\n\nMechanism:\n  1. Read history.csv and task.json. Filter to date <= issue_date.\n  2. Compute lag = (target_end_date - last_observation_date).days.\n  3. If lag <= 21 (short-lag branch):\n     a. Build a date→admissions dict for O(1) lookup.\n     b. For each observation in the last 30 observations of history,\n        compute d_prior = d - 364 days. If d_prior exists in the dict\n        and admissions[d_prior] > 0: record ratio = admissions[d] / admissions[d_prior].\n     c. Sort ratios by date.\n     d. If no ratios: fallback to persistence (last_val).\n     e. Apply exponential smoothing with alpha=0.3:\n        s_1 = r_1; s_t = 0.3*r_t + 0.7*s_{t-1}\n     f. forecast = last_val * clamp(s_T, 0.1, 5.0)\n  4. If lag > 21 (long-lag branch):\n     a. analogue_date = target_end_date - 364 days. Find closest row within 7 days.\n     b. If not found: median of all admissions.\n  5. Clamp to nonnegative; replace non-finite with 0.\n\nApplicability: Works for all 35 rolling origins. The smoothed YoY ratio\ncaptures the evolving seasonal relationship between current and prior year,\nreducing variance compared to a single-point ratio while being more\nseasonally aware than Holt's method. For influenza data with strong\nannual seasonality, the ratio of current-season to prior-season values\nis a natural and robust predictor.\n\nDeviations: None. Implements planner direction n031-d001 exactly.",
+  "prompt_sha256": "f4a11080e8e9ea3d6f0b71065983a0171c5c2724b33643d4f50c09ca83bc9edf",
+  "response_sha256": "ab63b0fedf630061c97d3a257bba7b3be96f917288763e37615e0009098b2f5a",
+  "code_sha256": "9018842f8888afa113fc467cc6d88c8e392a5fcc109f2c4ab40e6e3330be67ed",
+  "direction": {
+    "direction_id": "n031-d001",
+    "hypothesis": "Modeling the YoY ratio (current/prior-year) as a time-varying process smoothed over the season provides a more robust seasonal adjustment than a single point ratio. When the current season is consistently stronger or weaker than last year, the smoothed ratio captures the average relative strength rather than being sensitive to one noisy week. Expected to match or beat the simple seasonal ratio by reducing variance in the ratio estimate.",
+    "implementation_instructions": "1. Read ./input/history.csv and ./input/task.json. Filter to date <= issue_date. Sort by date. Build a dict mapping date→admissions for O(1) lookup.\n2. Compute lag = (target_end_date - last_date).days.\n3. If lag <= 21 (short-lag branch):\n   a. For each observation date d in history (last 30 weeks only), compute d_prior = d - 364 days. If d_prior exists in the dict and admissions[d_prior] > 0: record ratio_i = admissions[d] / admissions[d_prior].\n   b. Collect all (date, ratio_i) pairs, sort by date.\n   c. If no ratios available: fallback to persistence (forecast = last_val).\n   d. Otherwise: apply simple exponential smoothing with alpha=0.3: s_1 = r_1; s_t = 0.3*r_t + 0.7*s_{t-1}.\n   e. forecast = last_val * clamp(s_T, 0.1, 5.0) where s_T is the final smoothed value.\n4. If lag > 21 (long-lag branch):\n   a. analogue_date = target_end_date - 364 days. Find closest row within 7 days.\n   b. If not found: median of all admissions.\n5. Clamp to max(0, forecast). Replace non-finite with 0. Write to ./working/prediction.json.",
+    "rationale": "The parent's Holt's method uses all history but ignores seasonality entirely. n014's single-ratio approach is better but discards information from earlier in the season about how the YoY relationship has been evolving. The short_lag case shows the last observation (55) is much lower than the prior-year comparable (88), suggesting a weaker season; earlier ratios in the season would confirm or contradict this pattern.",
+    "title": "Smoothed year-over-year ratio",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2023-11-11",
+        "2024-11-02"
+      ],
+      "expected": "Short-lag branch (lag=14≤21). At least one YoY ratio computed: 2024-11-09 matches 2023-11-11 giving 55/88≈0.625. Smoothed ratio is positive; forecast = 55 × smoothed_ratio > 0 and finite."
+    }
+  },
+  "direction_sha256": "359e334431e06fd53901efc265a6714ae84aff0157b7674ea592e8d22d80746b",
+  "planning_parent_id": "n031",
+  "planning_sha256": "66c96d6211c4efed3c3cb338f5d8f83c206d2ad7e8e3d7bf3c8800afc6fb67cc"
+}

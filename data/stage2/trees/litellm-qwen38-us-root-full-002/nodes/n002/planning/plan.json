@@ -1,0 +1,62 @@
+{
+  "parent_id": "n002",
+  "context_sha256": "ea01e7bb9467c24b17a3b518d13bfc58425c585088ca37165e1ab6ff10765944",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n002-d000",
+      "hypothesis": "For short-lag origins (28 of 35), the last observation is only 14 days before the target, so a linear trend extrapolation on the most recent 6 weeks captures the current trajectory far better than a 52-week-prior seasonal analogue. For long-lag origins (>28 days), the annual analogue remains the best available signal since no recent data is near the target.",
+      "implementation_instructions": "1. Read history.csv and task.json. Parse target_end_date. 2. Compute lag = (target_end_date - last_observed_date).days. 3. If lag <= 28: take the last 6 rows of history. Fit OLS linear regression with x = day offset from first of the 6 (0,7,14,21,28,35) and y = admissions. Extrapolate to x = lag (days from last obs to target). prediction = intercept + slope * (35 + lag). Clip at 0. If fewer than 3 rows available, fall back to the last observed value. 4. If lag > 28: use the annual analogue (target_end_date - 364 days) with the same fallback chain as the parent (exact match, ±7 days, same-month median, last-52 median). 5. Write prediction to ./working/prediction.json.",
+      "rationale": "The parent (annual analogue, MAE 9213.83) performs worse than the simple persistence baseline (MAE 6332.71), indicating that discarding the most recent observations on the 28 short-lag origins is the primary source of error.",
+      "title": "Recent trend extrapolation with seasonal fallback",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09",
+          "2024-10-05",
+          "2023-11-25"
+        ],
+        "expected": "Prediction is strictly greater than 2516 (the last observed value on 2024-11-09) because the 6-week trend is strongly upward (287→2516), so the linear extrapolation 2 weeks ahead exceeds the last point."
+      }
+    },
+    {
+      "direction_id": "n002-d001",
+      "hypothesis": "The annual analogue captures seasonal timing but assumes the current season has the same amplitude as last year. Scaling the analogue by the ratio of this year's value to last year's value at a comparable recent point corrects for year-over-year level shifts, reducing over- or under-prediction when the current season runs at a different intensity.",
+      "implementation_instructions": "1. Read history.csv and task.json. Parse target_end_date. 2. Compute analogue_date = target_end_date - 364 days. Find the analogue value using the parent's fallback chain (exact, ±7 days, same-month median, last-52 median). 3. Compute lag = (target_end_date - last_observed_date).days. 4. If lag <= 28: find the 52-weeks-prior date of the last observation (last_date - 364 days). Look up its value in history (exact or ±7 days). If found and > 0, compute ratio = last_obs_value / prior_year_value. prediction = analogue_value * ratio. Clip at 0. If the prior-year counterpart is not found or is 0, fall back to the raw analogue_value. 5. If lag > 28: prediction = analogue_value (no ratio applied, to avoid phase-mismatch bias). 6. Write prediction to ./working/prediction.json.",
+      "rationale": "In the short_lag case, the comparable prior-year point (2023-11-11 = 2776) exceeds the current point (2024-11-09 = 2516), giving a ratio ≈ 0.91. This suggests the raw analogue (4387) over-predicts by roughly 9%, and the scaled value (~3975) should be closer to the true target.",
+      "title": "Seasonal ratio (YoY amplitude scaling)",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09",
+          "2023-11-11",
+          "2023-11-25"
+        ],
+        "expected": "Prediction is strictly less than 4387 (the exact annual analogue on 2023-11-25) because the ratio 2516/2776 < 1, so the scaled output is below the raw analogue."
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "ea01e7bb9467c24b17a3b518d13bfc58425c585088ca37165e1ab6ff10765944",
+      "response_sha256": "6437b039eedb42beada6eaab874f2c7135b73da6c7fb55df1f14bef8d8ed5cef",
+      "result_sha256": "d4f9dca4b669bcbf84255aea297e3c247be754a8492ce3cc03664d0e502c545d"
+    }
+  ]
+}

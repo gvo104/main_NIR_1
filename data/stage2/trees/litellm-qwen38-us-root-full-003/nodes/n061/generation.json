@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 39.88612286100033,
+  "input_tokens": 3851,
+  "output_tokens": 5337,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n061",
+  "data_overview_sha256": "b9bbbfc2e41fda1a5d1911b70fa5a15b6389575ae9a314b15858f4b2ce0c89ab",
+  "plan": "Additive blend of damped linear trend and seasonal analogue for weekly US influenza hospital admissions.\n\nMechanism:\n- When the last observation is within 28 days of target_end_date (short-lag branch):\n  (a) Damped linear trend: take last 3 observations, compute slope = (val_last - val_first) / weeks_span,\n      trend_forecast = val_last + 0.5 * slope * horizon_weeks where horizon_weeks = (target_end_date - last_date).days / 7.\n  (b) Seasonal analogue: find the observation in history closest to the prior year's Saturday of the target\n      ISO week (within 21 days tolerance).\n  (c) If both available: forecast = 0.5 * trend_forecast + 0.5 * v_seasonal.\n      If only one available, use that one. If neither, use last observation.\n- When gap > 28 (long-lag branch): recency-weighted multi-year seasonal average (up to 3 prior years,\n  weight 0.7^i, 21-day tolerance).\n- Clamp to [0, inf).\n\nDeviation from plan: None. Implementation follows the direction exactly.",
+  "prompt_sha256": "d74cf8fcf62502a1ccf5e3e9b6a5ae78397c1997b593c6509f3a9056b66ad53a",
+  "response_sha256": "b9eee628772969b717579a2038046d9352c228d73e23010bc1cd7da5c9d13f9d",
+  "code_sha256": "ee76dcfeaf3084297aaee4da987a201d7304487174ffadba4e505b702d14fcd4",
+  "direction": {
+    "direction_id": "n029-d001",
+    "hypothesis": "The damped linear trend captures short-term momentum (direction and rate) but lacks a seasonal anchor, while the seasonal analogue provides the expected level but ignores recent momentum. A 50/50 additive blend reduces variance from either signal alone. Expected to outperform the parent's log-linear trend, particularly in peak/declining phases where the log-slope is near zero or negative but the trend still has signal.",
+    "implementation_instructions": "1. Read history.csv and task.json; filter to date <= issue_date and date < target_end_date. 2. Compute gap_days = (target_end_date - last_obs_date).days. 3. If gap_days <= 28 (short-lag branch): (a) Compute damped linear trend: take last 3 observations, slope = (val_last - val_first) / weeks_span, trend_forecast = val_last + 0.5 * slope * horizon_weeks. (b) Compute seasonal analogue: find observation in history closest to prior year's Saturday of target ISO week (within 21 days). Call it v_seasonal. (c) If both trend and seasonal available: forecast = 0.5 * trend_forecast + 0.5 * v_seasonal. (d) If only trend available: use trend. If only seasonal available: use seasonal. If neither: use last observation. 4. If gap_days > 28 (long-lag branch): use recency-weighted multi-year seasonal average (up to 3 prior years, weight 0.7^i, 21-day tolerance). 5. Clamp to [0, inf).",
+    "rationale": "n013 (damped linear trend, MAE 5419) outperformed the parent (log-linear, MAE 6358), confirming the linear trend is a better short-term signal. However, the linear trend alone discards all seasonal information for short-lag forecasts. Blending with the prior-year target-week value adds a seasonal anchor that should reduce error when the trend extrapolation drifts from the expected seasonal level.",
+    "title": "Additive blend of damped linear trend and seasonal analogue",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2024-11-02",
+        "2024-10-26"
+      ],
+      "expected": "trend = 2516 + 0.5×723×2 = 3239; seasonal = 4387; forecast = 0.5×3239 + 0.5×4387 = 3813"
+    }
+  },
+  "direction_sha256": "6d337ac78795c47564ad6aa5755a45e8590a4d6ff4a2cba22ea77cf2196cdbb6",
+  "planning_parent_id": "n029",
+  "planning_sha256": "b457e2d37f31b257f399b55f92271fc9428cb47080a9f2fc0a8e92242e149c2a"
+}

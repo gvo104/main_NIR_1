@@ -1,0 +1,99 @@
+{
+  "parent_id": "n000",
+  "context_sha256": "3e20431a156a0d4af4c92ac46444d3e4f776e1a628ba31c61dd1efe3b3f7bcb3",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n000-d000",
+      "hypothesis": "The admissions value 52 weeks before target_end_date is the best single predictor, as influenza seasonality is highly regular year-over-year.",
+      "implementation_instructions": "Compute target_minus_52w = target_end_date - 364 days. Find the row in history.csv whose date is closest to target_minus_52w (within ±7 days preferred). Forecast = that row's admissions. Fallback: if no row within ±14 days, take the mean of the two closest rows on either side. If history has fewer than 53 rows, use the mean of all rows whose day-of-year is within ±10 days of target's day-of-year. This method is lag-agnostic: it works identically for short_lag and long_lag because it only requires one prior-year observation at the matching seasonal position.",
+      "rationale": "In short_lag, 2023-11-25=459 sits at the same calendar position as target 2024-11-23; in long_lag, 2023-11-18=360 matches target 2024-11-16. Both are in the rising phase of flu season.",
+      "title": "Seasonal Naive: Same Week Last Year",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2023-11-25"
+        ],
+        "expected": "Forecast equals 459, the admissions value on 2023-11-25, which is exactly 52 weeks (364 days) before target_end_date 2024-11-23."
+      }
+    },
+    {
+      "direction_id": "n000-d001",
+      "hypothesis": "In the short-lag regime, the most recent 6 weekly observations follow a locally linear trend that can be extrapolated 1-2 weeks forward to the target date.",
+      "implementation_instructions": "Take the last 6 observations from history.csv. Assign x = 0,1,...,5 (week index from the first of the 6). Fit OLS: y = a + b*x. Compute target_week_offset = (target_end_date - date_of_last_obs).days / 7. Forecast = a + b*(5 + target_week_offset). If the gap from last obs to target exceeds 28 days, fall back to seasonal naive (same-week-last-year). If fewer than 3 rows available, use the mean of available rows. This method is optimal for short_lag (14d gap) and inappropriate for long_lag (203d gap) where the fallback triggers.",
+      "rationale": "In short_lag, the last 6 values (30,30,70,130,89,142) show a clear upward trend consistent with the seasonal rise into flu peak; a linear fit captures this momentum.",
+      "title": "Recent Linear Trend Extrapolation",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-10-26",
+          "2024-11-02",
+          "2024-11-09"
+        ],
+        "expected": "OLS on 6 recent points (30,30,70,130,89,142) gives slope≈22.8/wk, intercept≈24.9. Target is 2 weeks after last obs (x=5→x=7), so forecast = 24.9+22.8*7 ≈ 184."
+      }
+    },
+    {
+      "direction_id": "n000-d002",
+      "hypothesis": "A parametric model with annual and semi-annual sinusoidal components plus linear trend captures the seasonal shape and predicts well at any target date, even when recent data is stale.",
+      "implementation_instructions": "Fit y = b0 + b1*t + b2*sin(2πt/52) + b3*cos(2πt/52) + b4*sin(4πt/52) + b5*cos(4πt/52) via OLS, where t = (date - first_date).days/7 (week index). Minimum 60 rows required; if fewer, fall back to seasonal naive. Predict at t_target = (target_end_date - first_date).days/7. Clip forecast to max(0, predicted). This method uses all available history and is lag-agnostic: for short_lag it leverages the full 111 rows, for long_lag it uses the 83 rows to infer the November position from the fitted seasonal curve.",
+      "rationale": "In long_lag, the 83 available rows span 2022-10 to 2024-04, covering two full seasons; the target 2024-11-16 falls in peak season where 2023-11-18=360 provides an in-sample reference at the same seasonal phase.",
+      "title": "Harmonic Regression with Annual Sinusoidal Cycle",
+      "check": {
+        "case_id": "long_lag",
+        "observation_dates": [
+          "2023-11-18",
+          "2024-04-27"
+        ],
+        "expected": "Forecast for 2024-11-16 must be > 100 (peak season). The 2023-11-18 value of 360 is in training data at the same seasonal phase; the fitted harmonic should predict a comparable magnitude (200-500 range) for the 2024 equivalent position."
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "3e20431a156a0d4af4c92ac46444d3e4f776e1a628ba31c61dd1efe3b3f7bcb3",
+      "response_sha256": "cc83b7dd1210dc0742b0aed0cbdec755d5c32651e2115b999ecadd473498dd36",
+      "result_sha256": "5ce32d8c36c2431796d7ea148ad4948e58d861da16d1810927cda37d45412aaf"
+    },
+    {
+      "directory": "attempts/0002",
+      "role": "primary",
+      "trigger": "primary_retry",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "diagnostic": {
+        "reason": "response_format"
+      },
+      "prompt_sha256": "3e20431a156a0d4af4c92ac46444d3e4f776e1a628ba31c61dd1efe3b3f7bcb3",
+      "response_sha256": "5fb6609c226a435d9a069412bbe8e99bf8606d6ca2e391b3aaf633d36dafeb29",
+      "result_sha256": "4a947b2e90f1e791cb35df91d6d12bae773648d2a4863a14ae9235f58fa39d85"
+    }
+  ],
+  "data_analysis": "OBSERVED: Strong annual cycle with Nov-Dec peaks (2022:3159, 2023:1810) and May-Aug troughs (20-40). Short_lag (14d gap): last obs 2024-11-09=142, values rising sharply (30→142 over 6 weeks). Long_lag (203d gap): last obs 2024-04-27=151, no autumn/winter data for current season. Histories differ in row count (111 vs 83) and slightly in values due to different publication dates. HYPOTHESES: (1) Annual pattern is stable enough for year-over-year analogy. (2) Recent 6-week trend is locally linear and extrapolatable over 2 weeks. (3) A harmonic model captures the seasonal shape to predict at any date. Short-lag regime (28/35 origins) favors trend methods; long-lag (7/35) requires seasonal models."
+}

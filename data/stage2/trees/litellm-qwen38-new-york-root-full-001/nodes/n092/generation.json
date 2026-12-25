@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 12.873216519998095,
+  "input_tokens": 2826,
+  "output_tokens": 1755,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n092",
+  "data_overview_sha256": "28e1883ca1d635b9b9d9e80786fdc61532f642a7c6e5d47b4c0420a9f2905e80",
+  "plan": "No-trend Holt-Winters (level + seasonal only) for weekly NY flu admissions forecasting.\n\nMechanism:\n- When n >= 104 (at least 2 full seasons): Use statsmodels ExponentialSmoothing\n  with additive seasonality (period=52) and NO trend (trend=None). This learns\n  the 52-week seasonal profile and a level, but does not extrapolate a trend\n  component. The rationale is that with only 1-2.6 independent seasonal cycles,\n  the additive trend is poorly identified and likely captures the seasonal\n  rise/fall rather than a true secular trend. Removing it reduces overfitting\n  and should lower MAE on short-lag origins where the model is active.\n  Forecast horizon = (target_end_date - last_date).days // 7 weeks.\n  prediction = max(0, forecast value at the target horizon).\n\n- When n < 104 (insufficient for 2 full seasons): Fall back to single-week\n  seasonal ratio: S_target * (last_value / S_recent), where S_target is\n  the observation closest to target_end_date - 364 days and S_recent is\n  the observation closest to last_date - 364 days. If S_recent == 0,\n  fall back to S_target.\n\nFallbacks:\n- Empty history: prediction = 0.\n- If ExponentialSmoothing raises an exception: fall back to single-week ratio.\n- Prediction clamped to >= 0.\n\nApplicability: Most useful when the seasonal shape is stable year-over-year\nand the apparent drift in the data is due to the seasonal cycle itself\n(rising into peak, falling after peak) rather than a genuine long-term trend.",
+  "prompt_sha256": "20d6ca73583f7432bbcdb8ce5f2d1143bef478110a4a735a3e8d0e064f3be088",
+  "response_sha256": "d9a22ee880d30bf580a28b21a6c79cbc46726b489615fbf9b6b40b4cb03b35dd",
+  "code_sha256": "48ef61760395b59cca99c44b0c4884993923455ddbd17dff43a42a029700399d",
+  "direction": {
+    "direction_id": "n045-d000",
+    "hypothesis": "With only 1–2.6 seasons of data (n=83–138, period=52), the additive trend component is poorly identified and likely captures the seasonal rise/fall rather than a true long-term trend. Removing the trend reduces overfitting and should lower MAE on the 28 short-lag origins where Holt-Winters is active.",
+    "implementation_instructions": "1. Read ./input/task.json for target_end_date and ./input/history.csv (date, admissions), sort by date.\n2. If n == 0: prediction = 0.\n3. If n >= 104: Fit statsmodels ExponentialSmoothing(series, trend=None, seasonal='add', seasonal_periods=52, initialization_method='estimated'). Compute forecast_steps = (target_end_date - last_date).days // 7. If forecast_steps <= 0, prediction = last value. Else prediction = fitted.forecast(forecast_steps)[-1].\n4. If n < 104 or ExponentialSmoothing raises an exception: use the parent's single-week seasonal ratio fallback (S_target * last_value / S_recent, with S_recent==0 guard returning S_target).\n5. Clamp prediction to max(0, value). Write to ./working/prediction.json.\nRequired inputs: history.csv, task.json. Fallback: seasonal ratio on any exception or insufficient history.",
+    "rationale": "The parent uses trend='add' with n ranging from 104 to 138 rows and seasonal_periods=52, meaning the trend is estimated from at most 1.6 independent seasonal cycles. Flu admissions have no meaningful secular trend; the apparent drift is the seasonal cycle itself, which the seasonal component already models.",
+    "title": "No-trend Holt-Winters (level + seasonal only)",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2024-11-02",
+        "2023-11-25"
+      ],
+      "expected": "Model uses trend=None; forecast_steps=2 (last_date 2024-11-09 to target 2024-11-23); prediction is finite, nonnegative, and produced without any trend extrapolation component."
+    }
+  },
+  "direction_sha256": "a7e379d83acdc1ad20945ef0c75ff54e38552f0e08f56e5b59f497080dc64cc3",
+  "planning_parent_id": "n045",
+  "planning_sha256": "576ebdda6c19ab525cf7780081e54a828659394ee47502ef01f0424ce65c878a"
+}

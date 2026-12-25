@@ -1,0 +1,62 @@
+{
+  "parent_id": "n021",
+  "context_sha256": "ae559ce39af143ee88d0d9a64b5f0de5b4fb35c9da124f242276ddcfb1b9875f",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n021-d000",
+      "hypothesis": "For short-lag origins (14-day gap, 28 of 35), the current season's recent level encodes information about season intensity that the one-year-prior analogue alone misses. Blending the mean of the last 4 weeks with the seasonal analogue should reduce MAE by adapting the seasonal prediction to the observed current-season trajectory.",
+      "implementation_instructions": "1. Read task.json and history.csv as in the parent.\n2. Compute lag_days = (target_end_date - last_obs_date).days.\n3. If lag_days <= 28 (short-lag branch):\n   a. Compute seasonal_analogue: find the row nearest to (target_end_date - 365 days); if within 21 days use its value, else fall back to sinusoid.\n   b. Compute recent_mean: mean of the last min(4, n) admissions values.\n   c. If n >= 2: prediction = 0.5 * recent_mean + 0.5 * seasonal_analogue.\n   d. If n < 2: prediction = seasonal_analogue (fallback).\n4. If lag_days > 28: use parent's windowed empirical analogue (±14-day uniform mean, sinusoid fallback).\n5. Clip to max(0, prediction).\n\nRequired inputs: history.csv (date, admissions), task.json (target_end_date).\nFallback: if fewer than 2 rows, use sinusoid directly. If seasonal_analogue fallback triggers (no row within 21 days of one-year-prior), use sinusoid for that component.",
+      "rationale": "The parent's short-lag branch uses only the single nearest one-year-prior observation, completely discarding the recent admissions level. In the short_lag fixed input, the last 6 weeks show an accelerating trend (7, 0, 5, 7, 15, 55) while the one-year-prior analogue is 178. A pure analogue ignores that the current season is building; a blend captures both the seasonal timing and the current intensity.",
+      "title": "Recency-blended seasonal analogue for short-lag origins",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09",
+          "2024-11-02",
+          "2024-10-26"
+        ],
+        "expected": "Enters short-lag branch (lag_days=14). Recent mean of last 4 weeks = (7+7+15+55)/4 = 21. Seasonal analogue from 2023-11-25 = 178. Prediction = 0.5*21 + 0.5*178 = 99.5, which is between the recent level and the seasonal analogue."
+      }
+    },
+    {
+      "direction_id": "n021-d001",
+      "hypothesis": "For long-lag origins (161-203 day gaps, 7 of 35), uniform averaging within the ±14-day window gives equal weight to observations at the window edge as to those near the center. Exponential decay weighting (tau=7 days) concentrates weight on the closest observations to the one-year-prior date, reducing variance from edge-of-window noise and yielding a more accurate peak-season estimate.",
+      "implementation_instructions": "1. Read task.json and history.csv as in the parent.\n2. Compute lag_days = (target_end_date - last_obs_date).days.\n3. If lag_days > 28 (long-lag branch):\n   a. target_last_year = target_end_date - 365 days.\n   b. Select all rows where |row_date - target_last_year| <= 21 days (slightly wider window to capture more candidates).\n   c. For each selected row, compute weight w_i = exp(-|d_i| / 7.0) where d_i = (row_date - target_last_year).days.\n   d. If at least 1 row selected: prediction = sum(w_i * y_i) / sum(w_i).\n   e. If no rows selected: fall back to sinusoid.\n4. If lag_days <= 28: use parent's short-lag branch (single nearest within 21 days, else sinusoid).\n5. Clip to max(0, prediction).\n\nRequired inputs: history.csv (date, admissions), task.json (target_end_date).\nFallback: if no rows within ±21 days of one-year-prior, use sinusoid. The wider ±21-day window with exponential weighting ensures that even with sparse data, the closest observation dominates.",
+      "rationale": "The parent improved marginally (532.714 to 532.157) by moving from a single nearest observation to a uniform ±14-day window. In the long_lag fixed input, the calendar row 2023-11-18 (123) is only 2 days from the one-year-prior center (2023-11-16), while other rows in the window could be 10-14 days away. Exponential weighting with tau=7 gives the 2-day observation weight exp(-2/7)≈0.76 versus exp(-14/7)≈0.14 for an edge observation, better reflecting proximity relevance.",
+      "title": "Exponentially weighted seasonal analogue for long-lag origins",
+      "check": {
+        "case_id": "long_lag",
+        "observation_dates": [
+          "2023-11-18",
+          "2024-04-27",
+          "2024-04-20"
+        ],
+        "expected": "Enters long-lag branch (lag_days=203). One-year-prior center is 2023-11-16. The calendar row 2023-11-18 (123) is 2 days from center, receiving weight exp(-2/7)≈0.76. Prediction is dominated by this value and will be close to 123, with minor adjustment from any other rows in the ±21-day window."
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "ae559ce39af143ee88d0d9a64b5f0de5b4fb35c9da124f242276ddcfb1b9875f",
+      "response_sha256": "8cd7dfcbfa6bb2aef851bd9df56055c6c42774a0d9d31f2272e174c90af5e0f6",
+      "result_sha256": "96a6e6b993f51e04c4b19a90e33e3c763a1b35a16d73a56db385f7d940c1403a"
+    }
+  ]
+}

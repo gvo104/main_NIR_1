@@ -1,0 +1,44 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 11.991133071998775,
+  "input_tokens": 2965,
+  "output_tokens": 1607,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n080",
+  "data_overview_sha256": "e505d4abe4bdef9e1cc6ac80e5b15a8e1c1953ece0eafcc320e8cd02b7061441",
+  "plan": "Short-lag latest-observation persistence for weekly California influenza hospital admissions.\n\nMechanism:\n- Compute target_lag_days = (target_end_date - last_observed_date).days\n- If target_lag_days <= 28: forecast = the last observed admission value (persistence).\n  Rationale: admissions are highly autocorrelated at short horizons, and the recent\n  level can change rapidly (e.g., during a flu surge). The single most recent\n  observation is a stronger short-horizon signal than a 4-week mean, which dilutes\n  the latest information.\n- If target_lag_days > 28: fit a parametric harmonic regression (annual + semi-annual\n  sinusoids, no linear trend) on all available history using least squares.\n  Design matrix: [1, sin(2*pi*t/52), cos(2*pi*t/52), sin(4*pi*t/52), cos(4*pi*t/52)]\n  where t = 0, 1, 2, ..., n-1 for sorted observations.\n  Forecast at t_target = (target_end_date - dates[0]).days / 7.\n- Fallback: if n < 10, lstsq fails, or prediction is non-finite, use the seasonal-naive\n  logic (closest observation to target_end_date - 364 days; if gap > 14, use mean of\n  rows in the target month of target_year - 1; if no rows in that month, use overall mean).\n- Forecast is clipped to nonnegative.\n\nApplicability: Designed for the observed validation regime where ~28 origins have\n~14-day lag (short-lag branch) and ~7 origins have 161-203 day lag (harmonic branch).\nThe short-lag branch is expected to reduce error by using the most recent signal\ndirectly rather than averaging it with older values.",
+  "prompt_sha256": "c67affaacb2c6e4fe753b73b2ae92525d952ef03c3f69686eb52d427a51e49fc",
+  "response_sha256": "a424fca1f488949da25ce721102407f1151b7faac4c465ffbbdb381b31336281",
+  "code_sha256": "3eb258c46d95802be0d9774632422549009f113d7c9a13cf3ae011c8b00df488",
+  "direction": {
+    "direction_id": "n039-d000",
+    "hypothesis": "For target_lag_days <= 28, the latest released weekly admission is the strongest short-horizon signal because admissions are highly autocorrelated and the recent level can change rapidly. Replacing the 4-week mean with the last observation should reduce error on the 28 short-lag validation origins and lower aggregate MAE.",
+    "implementation_instructions": "Read ./input/task.json and ./input/history.csv; sort by date. If n == 0, write 0. Compute last_date = dates[-1] and target_lag_days = (target_end_date - last_date).days. If target_lag_days <= 28, prediction = admissions[-1]. If target_lag_days > 28, use the parent harmonic: with t = 0..n-1 fit least squares to X = [1, sin(2*pi*t/52), cos(2*pi*t/52), sin(4*pi*t/52), cos(4*pi*t/52)] using only released rows, then predict at t_target = (target_end_date - dates[0]).days/7. If n < 10 or prediction is non-finite, fall back to the nearest date to target_end_date - 364 days; if that nearest gap > 14, use the mean of rows in the target month of target_year - 1; if no rows in that month, use the overall mean; if n == 0, use 0. Clip to nonnegative and ensure finite.",
+    "rationale": "The fixed short_lag case has last row 2024-11-09=142 while the parent's 4-week mean of 70, 130, 89, and 142 is 107.75, and ancestor n008 has lower aggregate MAE 516.03 than the parent's 864.22.",
+    "title": "Short-lag latest-observation persistence",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09"
+      ],
+      "expected": "target_lag_days from 2024-11-09 to 2024-11-23 is 14, so the <=28 branch fires and prediction equals the 2024-11-09 admissions value 142."
+    }
+  },
+  "direction_sha256": "fb378b2cf4e398f9c12ada8ce161d67c97ee79053c8e2841dc4253f7e535b656",
+  "planning_parent_id": "n039",
+  "planning_sha256": "b2ebdaaab6dd312c4f4465355bddac0de5c6a3f2d77f73397b4302637784b568"
+}

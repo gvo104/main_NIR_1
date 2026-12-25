@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 49.373897253999985,
+  "input_tokens": 3475,
+  "output_tokens": 6707,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n049",
+  "data_overview_sha256": "b9bbbfc2e41fda1a5d1911b70fa5a15b6389575ae9a314b15858f4b2ce0c89ab",
+  "plan": "Direct 52/104-week anchor ratio for long-lag weekly US influenza hospital admissions forecasting.\n\nMechanism:\n- Short-lag branch (target_lag_days <= 21): Damped linear trend extrapolation from recent observations.\n- Long-lag branch (target_lag_days > 21): 52-week seasonal anchor scaled by a direct ratio of\n  the 52-week anchor to the 104-week anchor, comparing the same calendar point across\n  consecutive seasons to isolate pure severity change without phase contamination.\n\nLong-lag branch details:\n1. Compute anchor_52: exact date at target_end_date - 52 weeks, nearest within 7 days,\n   median in 48-56 week window, else latest_val.\n2. Compute anchor_104: exact date at target_end_date - 104 weeks, nearest within 7 days,\n   median in [target_end_date - 108w, target_end_date - 100w], else None.\n3. If anchor_104 is not None and anchor_104 > 0:\n   ratio = anchor_52 / anchor_104\n   adj = 1.0 + 0.2 * (ratio - 1.0), capped to [0.7, 1.5]\n   prediction = anchor_52 * adj\n4. Else: prediction = anchor_52 (raw anchor, no scaling).\n5. Cap prediction to [0, inf). If not finite, use latest_val.\n\nApplicability: All 35 rolling forecast origins. Minimum data: 1 row.\nDeviation: None; implements the planner direction exactly.",
+  "prompt_sha256": "a64bb6be25dde8f4f0070f180605b73ae425509d400f6e55c43b1e6a08e9ba6c",
+  "response_sha256": "f5b801804a8e6292a7c7f33d891865de5e3b5542a137f099cb5f666432365734",
+  "code_sha256": "b192899d5beab3b908e463cf95bd8d4bf7a49b481cceecfb64ad11f0b96f82ae",
+  "direction": {
+    "direction_id": "n023-d001",
+    "hypothesis": "The parent's peak-based season-strength ratio (max in 26-week windows) is noisy and mixed seasonal phases, which degraded performance (n023 MAE 5766 vs n010 MAE 5380). A direct comparison of the 52-week anchor to the 104-week anchor compares the same calendar point across consecutive seasons, isolating pure severity change without phase contamination.",
+    "implementation_instructions": "1. Compute target_lag_days as in the parent.\n2. If target_lag_days > 21 (long-lag branch):\n   a. Compute anchor_52 exactly as the parent does (exact date at target_end_date - 52w, nearest within 7 days, median in 48-56w window, else latest_val).\n   b. Compute anchor_104: find observation at target_end_date - 104 weeks. Use exact date match, else nearest within 7 days, else median in [target_end_date - 108w, target_end_date - 100w], else None.\n   c. If anchor_104 is not None and anchor_104 > 0:\n      - ratio = anchor_52 / anchor_104\n      - adj = 1.0 + 0.2 * (ratio - 1.0), capped to [0.7, 1.5]\n      - prediction = anchor_52 * adj\n   d. Else (anchor_104 unavailable or zero): prediction = anchor_52 (raw anchor, no scaling).\n   e. Cap prediction to [0, inf). If not finite, use latest_val.\n3. Short-lag branch (target_lag_days <= 21): unchanged from parent.\nRequired inputs: history.csv, task.json. Fallback: if history has fewer than 105 rows, anchor_104 will likely be unavailable; use raw anchor_52.",
+    "rationale": "In the long_lag fixed input, the 52-week anchor is 2023-11-18 (value 3422). The parent's recent_season_window [2023-11-04, 2024-04-27] captures the 2023-24 peak (5911 on 2024-03-23), while prior_season_window [2023-05-07, 2023-11-04] captures the tail of 2022-23. This peak-to-peak comparison conflates phase differences with severity. A 52/104-week anchor ratio directly compares the same November point in consecutive years.",
+    "title": "Direct 52/104-week anchor ratio for long-lag",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2023-11-18",
+        "2024-04-13"
+      ],
+      "expected": "Method finds anchor_52 at 2023-11-18 (value 3422 from calendar_rows). It attempts to find anchor_104 near 2022-11-19 (should exist given 83 rows from 2022-10-01). Prediction should be in [2400, 5100] (i.e., 3422 * [0.7, 1.5]), using the raw anchor if 104-week data is unavailable."
+    }
+  },
+  "direction_sha256": "46d4a52b37b43168d9336f633ae5161a3274f9c6de030f119c53ced547f73b85",
+  "planning_parent_id": "n023",
+  "planning_sha256": "bf79a597bd6044d920572cc18fab878367f0eb1b985b12c14b04546d41424795"
+}

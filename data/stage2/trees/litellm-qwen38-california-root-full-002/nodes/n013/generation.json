@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 36.1539176610022,
+  "input_tokens": 3013,
+  "output_tokens": 4971,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n013",
+  "data_overview_sha256": "e505d4abe4bdef9e1cc6ac80e5b15a8e1c1953ece0eafcc320e8cd02b7061441",
+  "plan": "Multi-year same-week seasonal median with current-season scale factor.\n\nMechanism: For long-lag origins (gap > 60 days), we:\n1. Build the same multi-year same-week candidate set as the parent:\n   rows within 7 days of target_end_date - 364*k for k=1,2,...\n   while anchor >= first history date. Base = median of those admissions.\n2. Compute a scale factor by scanning history from latest backward:\n   for each date d, find the nearest row to d-364 within 14 days\n   (ties choose earlier date). If that prior admissions > 0, set\n   ratio = d_admissions / prior_admissions, clip to [0.5, 1.5],\n   use as scale, and stop. If no valid ratio found, scale = 1.0.\n3. Forecast = max(0, base * scale).\n\nFor short-lag origins (gap <= 60), use the parent's 52-week analogue logic.\n\nThis approach captures seasonal phase via the multi-year median while\nincorporating current-season level information via the latest valid\nsame-week-last-year ratio, addressing the issue that the parent's stale\nmedian discards current-season dynamics.\n\nNo deviation from the selected direction was necessary.",
+  "prompt_sha256": "79a2f684ac1b934d9d53aaeb0f5e5de1e33a4c2d2cd8064a95b2dc192b589234",
+  "response_sha256": "df914cd717aba8b6c58365a76b0a212134f279d32fb51e1a45af7bf33e2710fe",
+  "code_sha256": "087fea4bd159ff3b139e8f8ce0f3459ddb9f390a6b5201bbf602d099926b3704",
+  "direction": {
+    "direction_id": "n005-d001",
+    "hypothesis": "For long-lag origins, the parent's multi-year same-week median captures seasonal phase but discards current-season level. Rescaling that seasonal median by the latest valid same-week-last-year ratio, clipped to 0.5-1.5, should improve the 7 long-lag origins while limiting single-week ratio noise.",
+    "implementation_instructions": "Use the parent pipeline and replace only the gap>60 branch. Build the same multi-year same-week candidate set as the parent: rows within 7 days of target_end_date-364*k for k=1,2,... while anchor>=first history date; base=median of those admissions. If no candidates exist, fall back to the parent's short-branch logic. For scale, scan history from latest backward: for each date d, find the nearest row to d-364 within 14 days (ties choose earlier date). If that prior admissions value is >0, set ratio=d_admissions/prior_admissions, clip it to [0.5,1.5], use it as scale, and stop. Ignore zero denominators; if no valid ratio is found, scale=1.0. Forecast=max(0, base*scale); if not finite, write 0. Keep the gap<=60 branch as in the parent. Fallbacks: empty history -> 0; no seasonal candidates -> parent logic; no valid ratio -> scale 1; zero prior denominators ignored.",
+    "rationale": "Fixed long_lag shows latest 2024-04-27=151, prior-year same week 2023-04-29=26, and prior-year target anchor 2023-11-18=360; the ratio 151/26 is current-season information not used by the parent's stale median.",
+    "title": "Stale-target season-scale from latest prior-year ratio",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2023-04-29",
+        "2023-11-18"
+      ],
+      "expected": "gap is 203>60; latest valid ratio is 151/26 clipped to 1.5, so prediction is 1.5 times the median of history rows within 7 days of 2024-11-16-364*k; 2023-11-18=360 makes that candidate set nonempty."
+    }
+  },
+  "direction_sha256": "42e740d401fd319241e737fd0bad15a22dc7b7d7d2b361c62443802e41f4dd19",
+  "planning_parent_id": "n005",
+  "planning_sha256": "37b27d39a0dfb063508031aa3fd1ced30be44e52edb9b2f7fea767448a2616aa"
+}

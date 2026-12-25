@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 19.68801663300019,
+  "input_tokens": 2531,
+  "output_tokens": 2694,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n008",
+  "data_overview_sha256": "b9bbbfc2e41fda1a5d1911b70fa5a15b6389575ae9a314b15858f4b2ce0c89ab",
+  "plan": "Linear trend extrapolation with lag-based switching.\n\nMechanism:\n  1. Compute target_lag_days = (target_end_date - last_obs_date).days.\n  2. Short-lag branch (target_lag_days <= 21):\n     - Take the last min(6, len(df)) observations.\n     - Assign x = week offset from last observation (0, -1, -2, ...).\n     - Fit y = a + b*x via numpy.polyfit(x, y, 1).\n     - Extrapolate to x = target_lag_days / 7.0.\n     - Clip forecast to max(0, predicted).\n     - Fallback: if fewer than 3 observations, use the last observation value.\n  3. Long-lag branch (target_lag_days > 21):\n     - Use the parent's seasonal mean algorithm: anchor at target_end_date - 364*k,\n       collect matches within 4 days, average them.\n     - Fallback: 1 match use it; 0 matches use median of history.\n  4. Ensure forecast is finite and nonnegative.\n\nApplicability:\n  For short-lag origins (28/35), the recent level and trend are far more\n  informative than a same-calendar-week value from 52+ weeks prior. The linear\n  trend captures seasonal acceleration/deceleration in the current season.\n  For long-lag origins, recent observations are too stale to extrapolate from,\n  so the seasonal mean is retained as a robust fallback.",
+  "prompt_sha256": "04944c7e1f939d7fa00b7f65f5cf3300d6a0e0facb886837b54afcb9c6699318",
+  "response_sha256": "e41145907cf53f2069c71762c1a13bfb99e570eee0feecb2b5e69f9ea16ed142",
+  "code_sha256": "1b566de720f185ba617c10c284ef0f2755736ca1751cf14344d3edb3903fe7ad",
+  "direction": {
+    "direction_id": "n003-d000",
+    "hypothesis": "For the 28 short-lag origins (target_lag_days=14), a linear trend fitted to the last 6 weekly observations and extrapolated 2 weeks ahead captures the seasonal acceleration/deceleration that the parent's distant seasonal analogue misses. This should reduce MAE on the majority of origins by using the most informative recent signal. For long-lag origins, the parent's seasonal mean is retained as a fallback since recent observations are too stale to extrapolate from.",
+    "implementation_instructions": "1. Read task.json to get target_end_date. Read history.csv and sort by date. 2. Compute target_lag_days = (target_end_date - last_obs_date).days. 3. If target_lag_days <= 21 (short-lag branch): take the last min(6, len(df)) observations. Assign x = week offset from last observation (0, -1, -2, ...). Fit y = a + b*x via numpy.polyfit(x, y, 1). Extrapolate to x = target_lag_days / 7.0. Clip forecast to max(0, predicted). Fallback: if fewer than 3 observations, use the last observation value. 4. If target_lag_days > 21 (long-lag branch): use the parent's seasonal mean algorithm (anchor at target_end_date - 364*k, collect matches within 4 days, average them). Fallback: 1 match use it; 0 matches use median of history. 5. Ensure forecast is finite and nonnegative. Write to ./working/prediction.json.",
+    "rationale": "The parent (MAE 12079) is nearly 2x worse than the persistence baseline (MAE 6333), indicating it discards the most predictive signal: the recent level and trend. For 28/35 origins the last observation is only 14 days before the target, making recent observations far more informative than a same-calendar-week value from 52+ weeks prior.",
+    "title": "Linear trend extrapolation with lag-based switching",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2024-11-02",
+        "2024-10-26"
+      ],
+      "expected": "target_lag_days=14 triggers the short-lag linear trend branch; forecast is the linear extrapolation of the last 6 points (287,261,548,1070,1440,2516) to 2 weeks ahead, yielding a value between 2500 and 3500"
+    }
+  },
+  "direction_sha256": "1380f5297a8af125593a45c5a93f25f8804828f1345f2c8ac63e7788bed9eb59",
+  "planning_parent_id": "n003",
+  "planning_sha256": "f59a7de26919da17a80d6f416d6a057f545f7701ef1a615f2128a2325690262d"
+}

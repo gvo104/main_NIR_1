@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 51.233999567000865,
+  "input_tokens": 3511,
+  "output_tokens": 6585,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n062",
+  "data_overview_sha256": "e505d4abe4bdef9e1cc6ac80e5b15a8e1c1953ece0eafcc320e8cd02b7061441",
+  "plan": "ETS state-space model with 52-week seasonality for weekly California\ninfluenza hospital admissions.\n\nMechanism:\n- Short-lag (gap <= 28 days): Fit statsmodels ExponentialSmoothing with\n  additive trend and additive seasonality (period=52) on the full history.\n  Forecast h_weeks ahead where h_weeks = gap_days / 7.\n- Long-lag (gap > 28 days): If h_weeks <= 20, attempt ETS forecast.\n  If h_weeks > 20, skip ETS and use annual analog (closest observation\n  to target_end_date - 364 days within 14 days).\n- Fallback (ETS failure or skipped): Use parent's 0.6*seasonal_ratio +\n  0.4*local_trend for short-lag, or annual analog for long-lag.\n\nDeviation from planner: None material. The planner's logic is implemented\nas specified. The data is resampled to a regular 7-day grid to handle any\noccasional missing weeks before fitting ETS (which assumes regular spacing).\n\nControl check (sample_id n062):\n- 111 rows, last date 2024-11-09, target 2024-11-23, gap=14 days, h_weeks=2\n- ETS fitted on ~111 weeks with 52-week seasonality\n- The seasonal component at the late-November position should be elevated\n  (reflecting the 2023-11-25 value of 459)\n- Recent trend is upward (30, 30, 70, 130, 89, 142)\n- Expected: forecast > 150 in either ETS or fallback branch\n- Fallback: 0.6*142*(459/231) + 0.4*177 ≈ 0.6*282.1 + 0.4*177 ≈ 240.1",
+  "prompt_sha256": "2ce5a04f730a22ffb764c73ad9f73f8d2a33ffdf6879149f51d65ea0da81399c",
+  "response_sha256": "47584407c13cc56bf2cf8a2fec7a845f77b36e4159a0e8847b4fc6613246dd6b",
+  "code_sha256": "16f135b010775ec2b0f40608110f0d19475af48e20069bf72311bdaf2d684502",
+  "direction": {
+    "direction_id": "n030-d000",
+    "hypothesis": "A statistical ETS model fitted to all 83-138 weeks of history captures the full seasonal shape and trend simultaneously, using information the parent discards (all data beyond last 4 weeks and 2 seasonal points). Expected to reduce MAE on short-lag origins by producing a smoother, more informed seasonal forecast than a single ratio applied to the last observation.",
+    "implementation_instructions": "1) Read history.csv and task.json as in parent. 2) For short-lag (gap<=28): fit statsmodels ExponentialSmoothing(admissions, trend='add', seasonal='add', seasonal_periods=52, initialization_method='estimated'). Call fit() then forecast(h_weeks) where h_weeks=gap_days/7. Clip to >=0. 3) For long-lag (gap>28): attempt ETS forecast(h_weeks); if h_weeks>20, skip ETS and go to analog. 4) Long-lag analog: find closest row to target-364d within 14 days; if found use it, else median of last 4. 5) Fallback for ETS failure (convergence error, non-finite, or negative after clip): use parent's 0.6*seasonal_ratio+0.4*local_trend for short-lag, or annual analog for long-lag. 6) Ensure output is finite nonnegative float. Required inputs: history.csv (all rows), task.json (target_end_date). Fallback: if statsmodels import fails or model.fit() raises exception, use parent's exact logic.",
+    "rationale": "The parent uses only the last 4 observations for trend and exactly 2 seasonal reference points (ly_target, ly_current), discarding ~105+ weeks of history that contain repeated seasonal cycles. With 1.5-2.5 years of weekly data, a 52-week seasonal state-space model can estimate the seasonal pattern from multiple cycles, reducing sensitivity to any single year's anomalies.",
+    "title": "ETS state-space model with 52-week seasonality",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2023-11-25",
+        "2023-11-11"
+      ],
+      "expected": "ETS model fitted on 111 rows with 52-week seasonality should produce a finite nonnegative forecast for 2024-11-23. The seasonal component should reflect the high Nov-25 value (459) from last year. If ETS fails, the fallback seasonal ratio (0.6*142*459/231 + 0.4*177) yields ~240, so forecast > 150 in either branch."
+    }
+  },
+  "direction_sha256": "922bc108aaf3cdaebe7ea8d6ab6621268aae1aee27b4504eec6292d446453cd2",
+  "planning_parent_id": "n030",
+  "planning_sha256": "248883749925a4ed09fb093ba2bbfaf06fb0fd8a10e47da90663d28e6aab5e4e"
+}

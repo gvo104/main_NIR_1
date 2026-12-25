@@ -1,0 +1,60 @@
+{
+  "parent_id": "n041",
+  "context_sha256": "48606e6dacecbf7adf09b3e7c458149291a1db1817ea4bbf0f27979520166e6a",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n041-d000",
+      "hypothesis": "OLS on last 6 weeks with damped extrapolation (phi=0.7) produces a more stable slope estimate than Holt's recursive method on 12 weeks, reducing over-extrapolation on noisy flu-season data. Expected to match or beat n008's MAE of 465.63 across the 28 short-lag origins.",
+      "implementation_instructions": "Read history.csv and task.json. Compute gap_days = (target_end_date - last_obs_date).days and h = gap_days/7.0. If gap_days <= 28 and n >= 3: take the last min(6, n) observations, fit OLS slope b on x=[0..k-1], compute damped_sum = phi*(1-phi^h)/(1-phi) with phi=0.7, forecast = y_last + b*damped_sum. If gap_days > 28 or n < 3: find the observation closest to target_end_date - 364 days; if within 14 days use its value, else use mean of last min(4,n) observations. Clip to [0, inf). Fallback: if OLS produces non-finite or negative result, use mean of last 4 observations. Required inputs: history.csv (date, admissions), task.json (target_end_date).",
+      "rationale": "n008 (damped OLS, last 6 weeks, phi=0.7) achieved MAE 465.63, which is 7% better than the parent's 498.97 (windowed Holt, 12 weeks, phi=0.8). The simpler fixed-window OLS avoids the variance introduced by Holt's recursive level-trend coupling on a longer window.",
+      "title": "Damped OLS Trend (n008 mechanism)",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-10-19",
+          "2024-10-26",
+          "2024-11-09"
+        ],
+        "expected": "Forecast > 142 (last observation) and < 200, reflecting positive damped trend over 2 weeks from the rising sequence 70, 130, 142"
+      }
+    },
+    {
+      "direction_id": "n041-d001",
+      "hypothesis": "Averaging all observations within ±14 days of target_end_date - 364 days (typically 3-4 weekly points) reduces week-to-week noise in the annual analogue compared to using a single nearest point, improving accuracy on the 7 long-lag origins where the parent's single-point analogue is the sole forecast mechanism.",
+      "implementation_instructions": "Read history.csv and task.json. Compute gap_days and h as before. If gap_days <= 28 and n >= 3: use damped OLS on last min(6,n) weeks (phi=0.7) as in direction 1. If gap_days > 28: compute anchor = target_end_date - 364 days. Select all rows where |date - anchor| <= 14 days. If count >= 1, forecast = mean of their admissions. If count == 0, expand window to ±21 days; if still 0, fall back to mean of last min(4,n) observations. Clip to [0, inf). Required inputs: history.csv, task.json. Fallback for zero observations in window: mean of last 4.",
+      "rationale": "The parent uses a single nearest observation for the annual analogue. Weekly flu admissions vary substantially (e.g., short_lag calendar rows show 231 vs 459 one week apart), so a single point is a high-variance estimate of the seasonal level. A small window average provides a more robust central tendency.",
+      "title": "Windowed Annual Analogue for Long Gaps",
+      "check": {
+        "case_id": "long_lag",
+        "observation_dates": [
+          "2023-11-18"
+        ],
+        "expected": "Forecast is the mean of observations within ±14 days of 2023-11-18 (which has value 360); expected result in range [250, 450] reflecting the peak-season level"
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "48606e6dacecbf7adf09b3e7c458149291a1db1817ea4bbf0f27979520166e6a",
+      "response_sha256": "6bea38534a4b50098cc8aa573fcc89f0e2d8f8292b0710e41de8cff8102dc87e",
+      "result_sha256": "b45043ac7a6cc0cb54c879e392c4fd6f2b155931b52af7f4cb7ac12ea3afd97a"
+    }
+  ]
+}

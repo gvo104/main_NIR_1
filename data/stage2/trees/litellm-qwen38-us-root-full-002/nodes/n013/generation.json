@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 33.025430595000216,
+  "input_tokens": 2795,
+  "output_tokens": 4634,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n013",
+  "data_overview_sha256": "b9bbbfc2e41fda1a5d1911b70fa5a15b6389575ae9a314b15858f4b2ce0c89ab",
+  "plan": "Monotonicity-gated damped trend with naive fallback for weekly US influenza hospital admissions.\n\nMechanism:\n- For short-lag origins (0 < gap_days <= 21), a monotonicity gate is applied first:\n  the last 3 admissions values (v1, v2, v3 oldest to newest) must be strictly\n  increasing (v1 < v2 < v3). If the gate passes, a damped linear trend is computed\n  from the last up to 4 recent rows (within 35 days of the last observation). The\n  trend slope is the median of per-week slopes between consecutive pairs. The\n  forecast is last_value + 0.8 * slope * (gap_days / 7). If the gate fails, the\n  prediction falls back to the last observed value (naive), avoiding overprediction\n  during peak/decline seasons where values are high but not strictly increasing.\n- For long-lag origins (gap > 21) or when fewer than 3 rows exist, use a seasonal\n  anchor: the observation at target - 52 weeks (exact match, nearest within 7 days,\n  or median of the 48-56 week window), falling back to the last observed value or 0.\n\nApplicability: All 35 rolling forecast origins. Minimum data: 1 row.\nDeterministic O(n) per origin.",
+  "prompt_sha256": "36d0e12906e60f3f1898d8e6495e3756adcce011d819f47fbbcdb1aa58c034c6",
+  "response_sha256": "294d28d76ac8182158ce4dd72b674ce116739ce050013f6a70f5c97fbd6e2e92",
+  "code_sha256": "a0ca5eba3ce9ec97d4edeba7a485f9b1a3e9df64a3433683df44062b213887e3",
+  "direction": {
+    "direction_id": "n005-d001",
+    "hypothesis": "The parent applies the trend whenever the median of recent slopes is positive, which includes peak-season origins where values are high and roughly flat but the median slope is still slightly positive. Requiring the last 3 values to be strictly increasing restricts the trend to confirmed onset, and falling back to the last observation (naive) when the gate fails avoids overprediction during peak and decline.",
+    "implementation_instructions": "Copy the parent source. In the short-lag branch (0 < gap_days <= 21), add a gate before computing the trend: extract the last 3 admissions values v1, v2, v3 (oldest to newest). If v1 < v2 < v3 (strictly increasing), proceed with the parent's trend computation (0.8 * median_slope * gap/7). Otherwise, set prediction = last_y (naive). For long-lag origins (gap > 21), keep the seasonal anchor unchanged. Fallback: if fewer than 3 rows exist, use last_y directly. No new inputs required.",
+    "rationale": "During peak flu season (Dec–Feb), weekly admissions are high and change slowly. The median of 3–4 recent slopes can remain positive even as the series plateaus or begins declining, causing the parent to add a positive trend to an already-elevated level. The naive last-observation is the best single predictor in this regime (it achieves 6333 MAE overall).",
+    "title": "Monotonicity-gated trend with naive fallback",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-10-26",
+        "2024-11-02",
+        "2024-11-09"
+      ],
+      "expected": "Gate passes (1070 < 1440 < 2516, strictly increasing); trend branch active; forecast = 2516 + 0.8*522*2 ≈ 3351"
+    }
+  },
+  "direction_sha256": "60e60fe02253b0840d667646e37594dc037cef8e334c3d9c5a147e24773a4484",
+  "planning_parent_id": "n005",
+  "planning_sha256": "e9e294259dfc4455d5b3dec9a6e405e05bd961d759bf3828ca9c29ab29c8af44"
+}

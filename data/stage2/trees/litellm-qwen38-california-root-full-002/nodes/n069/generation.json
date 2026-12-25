@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 27.216274993003026,
+  "input_tokens": 3261,
+  "output_tokens": 3857,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n069",
+  "data_overview_sha256": "e505d4abe4bdef9e1cc6ac80e5b15a8e1c1953ece0eafcc320e8cd02b7061441",
+  "plan": "Median Seasonal Analogue Window for weekly California influenza hospital\nadmissions forecasting.\n\nMechanism:\n- Short-lag (gap <= 28 days): Same as parent - local OLS trend on last K=8\n  observations projected one step ahead, plus seasonal correction from the\n  closest history row to (target_end_date - 364 days) within 21 days.\n\n- Long-lag (gap > 28 days): Instead of using a single closest-row lookup,\n  compute analogue_date = target_end_date - 364 days, then collect ALL rows\n  within ±10 days of that date. The forecast is the median of those rows'\n  admissions. This reduces sensitivity to single-week anomalies around the\n  flu peak (e.g., 231, 360, 459 in consecutive weeks).\n\nFallbacks for long-lag:\n- If no rows within ±10 days: find closest row within 21 days, use its value.\n- If no row within 21 days: if n >= 4, use median of last 4 observations;\n  else use last observation.\n\nFallbacks for short-lag:\n- If n < 4, use last observation.\n- If no analogue within 21 days, use trend_proj alone.\n\nAll forecasts clipped to nonnegative. Non-finite values replaced with last_obs.\n\nDeviation: None. Implementation follows the direction instructions exactly.",
+  "prompt_sha256": "a703395ea51b4c0b4a785910852775b38cf49ee59332e406a3dc7444343eb7bb",
+  "response_sha256": "12f204570e421431ab1b42eb1764d980d951dcd896ffdefaf4287173236e553c",
+  "code_sha256": "660d396b84fc956cdc3a44c79267ccdd0de709b515875db95afc37d40548b1b7",
+  "direction": {
+    "direction_id": "n033-d001",
+    "hypothesis": "Using the median of all observations within ±10 days of the annual analogue date reduces forecast variance on the 7 long-lag origins compared to the parent's single-point lookup, because week-to-week variability around the flu peak (e.g., 231, 360, 459 in consecutive weeks) can bias a single point substantially.",
+    "implementation_instructions": "1. Read ./input/history.csv (parse date), sort by date. Read ./input/task.json for target_end_date. 2. Compute gap_days = (target_end_date - last_date).days. 3. If gap_days > 28 (long-lag): analogue_date = target_end_date - Timedelta(days=364). Collect all rows where abs(row.date - analogue_date) <= 10 days. If count >= 1: forecast = median of their admissions. If no rows within 10 days: find closest row within 21 days and use its value. If no row within 21 days: if n >= 4 use median of last 4 obs, else last_obs. 4. If gap_days <= 28 (short-lag): use parent logic unchanged. K=8, fit OLS on last min(8,n) obs, project one step. Compute seasonal correction from closest row to (target_end_date - 364 days) within 21 days using same K-window OLS. forecast = trend_proj + seasonal_correction. If no analogue within 21 days, forecast = trend_proj. If n < 4, forecast = last_obs. 5. Clip to max(0, forecast). If not finite, use last_obs. 6. Write {\"prediction\": forecast} to ./working/prediction.json.",
+    "rationale": "The calendar rows reveal high variability around the November peak: 2023-11-11=231, 2023-11-18=360, 2023-11-25=459; the parent's single closest-row approach is sensitive to which exact week is selected, while a median over the window is robust to single-week anomalies.",
+    "title": "Median seasonal analogue window",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2023-11-18",
+        "2024-04-27",
+        "2024-04-20"
+      ],
+      "expected": "Analogue date = 2024-11-16 - 364d = 2023-11-18; history rows within ±10 days include 2023-11-11(231), 2023-11-18(360), 2023-11-25(459); median = 360"
+    }
+  },
+  "direction_sha256": "89c141582be81d00088bbfb7144e711df0b0d5a6ae49b50be10455b9410d0942",
+  "planning_parent_id": "n033",
+  "planning_sha256": "0c0e2b57109db83596517ca3fd703e69b7115325a9539d639a2af68af5cb58df"
+}

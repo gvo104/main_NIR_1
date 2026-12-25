@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 21.975855594999302,
+  "input_tokens": 3133,
+  "output_tokens": 2834,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n077",
+  "data_overview_sha256": "b9bbbfc2e41fda1a5d1911b70fa5a15b6389575ae9a314b15858f4b2ce0c89ab",
+  "plan": "Long-Lag Additive Seasonal Bridge for weekly US influenza hospital admissions.\n\nMechanism:\n- Short-lag regime (target within 28 days of last observation): Fit OLS linear\n  trend on the last min(8, len) observations, extrapolate to target date.\n  (Unchanged from parent.)\n- Long-lag regime (target > 28 days from last observation): Additive seasonal bridge:\n  (1) Compute A as the median of up to 3 history rows with dates closest to\n      target_end_date - 364 days. If fewer than 3 rows exist, use the median of\n      all available rows. If no rows are available, set A = last_value.\n  (2) Compute B as the single history row with date closest to last_obs_date - 364 days.\n  (3) If A and B are finite and B > 0: prediction = last_value + 0.5 * (A - B)\n  (4) If B == 0: prediction = 0.5 * last_value + 0.5 * A\n  (5) If A is non-finite: prediction = last_value\n  (6) Clamp to max(0, prediction)\n\nRationale: The parent's multiplicative ratio (last_value / B) clipped to [0.5, 2.0]\ncan produce repeated overforecasts when the current spring checkpoint is much larger\nthan last year's. The additive bridge transfers half of the prior-year absolute change\nfrom the comparable checkpoint (B) to the target-date analogue (A), preserving\ntarget-date seasonality while anchoring to the current observed level.\n\nApplicability: Best for long-lag origins (>28 days) where prior-year data exists for\nboth the target-date analogue and the comparable checkpoint. The additive form avoids\nextreme multipliers from low-baseline denominators.\n\nDeviation from parent: Replaces the bounded multiplicative ratio in the long-lag branch\nwith a damped additive transfer (0.5 * (A - B)) added to the last observed value.",
+  "prompt_sha256": "1f6f5b029ff399ec7e4a651ed8f9b88de88bbd557a02914dbba56a3221bc039b",
+  "response_sha256": "9a5aaf7e34dbf5e2fd66ec1eaa660009921806c887303335e5277eaa2ebe65f9",
+  "code_sha256": "3c1ea0cbc42a451acb6bdf449f2dae52ea61498d761733a74ed5d6ac31636138",
+  "direction": {
+    "direction_id": "n037-d001",
+    "hypothesis": "For >28-day origins, the parent multiplicative ratio can be clipped to the same upper bound and produce repeated overforecasts when the current spring checkpoint is much larger than last year. A damped additive transfer of the prior-year absolute change from the last-observed checkpoint to the target date should preserve target-date seasonality while using the current level and reducing repeated clipped multipliers.",
+    "implementation_instructions": "Keep the parent short-lag branch unchanged. For gap_days > 28, compute A as the median of up to 3 history rows closest to target_end_date-364 days; if fewer than 3 rows exist, use the median of all available rows, and if no rows are available set A=last_value. Compute B as the single row closest to last_obs_date-364 days. If A and B are finite and B > 0, prediction=last_value + 0.5*(A-B); if B == 0, prediction=0.5*last_value+0.5*A; if A is nonfinite, prediction=last_value. Clamp to 0. For n=0 use 0 and for n=1 use the only value. No future rows are used.",
+    "rationale": "In long_lag, last 2024-04-27=2337, prior-year checkpoint 2023-04-29=909, and prior-year target analogue 2023-11-18=3422; the parent ratio 2337/909 exceeds its 2.0 clip, so an additive bridge gives a different case-specific forecast instead of the clipped ratio.",
+    "title": "Long-Lag Additive Seasonal Bridge",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2023-11-18",
+        "2023-04-29"
+      ],
+      "expected": "gap_days=203 selects the long-lag branch; B is 2023-04-29 (909) and last is 2337, so prediction = 2337 + 0.5*(A-909), where A is the median of the three closest weeks to 2023-11-16 and includes 2023-11-18 (3422)."
+    }
+  },
+  "direction_sha256": "72de30eeb96e5b550f068f5089b8d4cd0ac61de667d513c26f9168ed6077728e",
+  "planning_parent_id": "n037",
+  "planning_sha256": "9e0eadf6c41dd27ad6cadfd5c217c77f02b290cd11ef104c5009ae307d9c5ad7"
+}

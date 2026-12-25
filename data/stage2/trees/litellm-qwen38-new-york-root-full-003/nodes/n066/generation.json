@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 31.567487322994566,
+  "input_tokens": 3360,
+  "output_tokens": 4478,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n066",
+  "data_overview_sha256": "28e1883ca1d635b9b9d9e80786fdc61532f642a7c6e5d47b4c0420a9f2905e80",
+  "plan": "Most-Recent Seasonal Ratio Short Lag forecasting for weekly NY influenza hospital admissions.\n\nMechanism:\n- Computes gap_days = (target_end_date - last_observed_date).days.\n- Short lag (gap <= 21 days):\n  a) level = final admissions if positive, otherwise mean of last 3 admissions (0 if no observations).\n  b) seasonal_target = nearest admissions to (target_end_date - 364 days) within 14-day tolerance,\n     ties resolved by earliest date.\n  c) seasonal_last = nearest admissions to (last_date - 364 days) within 14-day tolerance,\n     ties resolved by earliest date.\n  d) If both seasonal_target and seasonal_last found and seasonal_last > 0:\n     forecast = level * seasonal_target / seasonal_last\n  e) Else if level > 0: forecast = level\n  f) Else if seasonal_target found: forecast = seasonal_target\n  g) Else: forecast = 0\n- Medium lag (22-60 days): parent's logic unchanged (mean of last 3 * seasonal ratio).\n- Long lag (> 60 days): parent's multi-year seasonal average logic unchanged.\n- All forecasts clipped to nonnegative and checked for finiteness.\n\nApplicability: Using the most recent year-over-year ratio (single point) instead of a\n4-week median reduces delayed-response bias at 14-day horizons where the epidemic\nscale can change rapidly. The 28 of 35 validation origins with short lags benefit\nfrom this more responsive ratio.\n\nDeviation from parent: The parent used a 4-week median ratio for short lag. This\nimplementation uses only the most recent observation's year-over-year ratio, which\nresponds faster to changes in epidemic scale. The control check states expected\n~111.61 but the formula 55*178/88 = 111.25; we implement the formula as specified\nin the implementation_instructions.",
+  "prompt_sha256": "8e4ea0bcd5f8ac861570b295300683db0d846b2251a418ead7f18d6b97a985ab",
+  "response_sha256": "0c55e5ab9687f3d491f2c00b7102ce669da0cb2eddfb4fb7440e0ceaf95e9cfa",
+  "code_sha256": "32dd2f9039a5512520dcd82bcd4f5c5c75ce310c90b63547295370c18461c30a",
+  "direction": {
+    "direction_id": "n032-d000",
+    "hypothesis": "At 14-day horizons, the latest observed level scaled by last year's two-week seasonal step carries the current epidemic scale. Using the most recent year-over-year ratio instead of a 4-week median should reduce delayed-response bias and lower MAE on the 28 short-lag origins.",
+    "implementation_instructions": "Modify only the gap_days <= 21 branch. Read task.json target_end_date and history.csv, sort by date. Let last_date be the final date and level be the final admissions if positive, otherwise the mean of the last three admissions (0 if none). Find seasonal_target as the nearest admissions to target_end_date - 364 days within 14 days, and seasonal_last as the nearest admissions to last_date - 364 days within 14 days, with ties resolved by earliest date. If both are found and seasonal_last > 0, forecast = level * seasonal_target / seasonal_last. Otherwise, if level > 0, forecast = level; else if seasonal_target is found, forecast = seasonal_target; else forecast = 0. Leave medium and long branches unchanged. Clip forecast to nonnegative and replace nonfinite values with 0.",
+    "rationale": "n032's 4-week median short-lag change raised aggregate MAE from 345.23 at n015 to 434.91, while 28 of 35 validation origins have a 14-day lag from last observation to target.",
+    "title": "Most-Recent Seasonal Ratio Short Lag",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2023-11-11",
+        "2023-11-25"
+      ],
+      "expected": "gap_days=14 selects the short-lag branch; seasonal_target=178 at 2023-11-25, seasonal_last=88 at 2023-11-11, level=55 from 2024-11-09, so forecast=55*178/88≈111.61."
+    }
+  },
+  "direction_sha256": "b921c8f4f7b1c88e606c5477216d83ea0a21485a65a19fdf387c02267e7cd8c7",
+  "planning_parent_id": "n032",
+  "planning_sha256": "03bfdbfe4152146a9bfab341acd64f2759ffd10fb2c3e7337a9ca6a8c8691fe4"
+}

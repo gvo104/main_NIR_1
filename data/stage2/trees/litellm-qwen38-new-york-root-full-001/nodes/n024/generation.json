@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 45.29474621500049,
+  "input_tokens": 2850,
+  "output_tokens": 5367,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n024",
+  "data_overview_sha256": "28e1883ca1d635b9b9d9e80786fdc61532f642a7c6e5d47b4c0420a9f2905e80",
+  "plan": "Stabilized short-lag seasonal ratio with geometric mean persistence blend.\n\nMechanism:\n  - If gap between last observed date and target_end_date <= 28 days (short-lag branch):\n    1. target_last_year = target_end_date - 364 days\n    2. seasonal_val = admissions closest to target_last_year\n    3. recent_last_year = admissions closest to last_date - 364 days\n    4. last_ratio = last_val / recent_last_year (or 1.0 if recent_last_year <= 0)\n    5. prev_current = admissions closest to last_date - 7 days\n    6. prev_last_year = admissions closest to (prev_current_date - 364 days)\n    7. prev_ratio = prev_current / prev_last_year (if prev_last_year > 0)\n    8. Build list [last_ratio, 1.0], append prev_ratio if available\n    9. Clip each ratio to [0.25, 4.0]\n    10. robust_ratio = median (average of middle two if even count)\n    11. seasonal_pred = seasonal_val * robust_ratio\n    12. prediction = sqrt(max(seasonal_pred, 0) * max(last_val, 1))\n  - If gap > 28 days (long-lag branch): seasonal naive (value closest to target_end_date - 364 days).\n\nApplicability:\n  - Short gaps (<= 28 days): The median-based robust ratio shrinks noisy year-over-year\n    ratios toward 1.0, reducing tail errors when last-year counts are low and the\n    raw ratio is unstable. The geometric mean with persistence then provides a\n    conservative blend.\n  - Long gaps (> 28 days): Anchor to same calendar period last year (seasonal naive).\n\nDeviation from parent: Replaces the raw last_ratio with a robust median of\n[last_ratio, 1.0, prev_ratio] (clipped to [0.25, 4.0]), which stabilizes the\nseasonal-ratio component against noisy single-week comparisons.",
+  "prompt_sha256": "0dbebfa3ffe799c1b7c22bcf72f40b4af7fcaa24809a3ac7fe4e6f56b0288d0c",
+  "response_sha256": "0d69eec36495a5d9c9c97b8d032bc203ccc29301c13ef094f48c61901d56f136",
+  "code_sha256": "7a865a99cd2913b9e7a7a068b912c8a5c0073f78a9111839d9978bb5ae13c120",
+  "direction": {
+    "direction_id": "n011-d000",
+    "hypothesis": "In the 28 origins with 14-28 day gaps, a one-week current/last-year ratio can be noisy or unstable when last-year counts are low. Shrinking that ratio toward 1 with the previous-week ratio and a unit prior, then keeping the parent's geometric mean with persistence, should reduce tail errors and lower MAE on short-lag origins.",
+    "implementation_instructions": "Read ./input/task.json and ./input/history.csv; parse dates and keep date <= issue_date. If history is empty, write 0. Let last_date and last_val be final row. If (target_end_date-last_date).days <= 28: set target_last_year=target_end_date-364d and seasonal_val to admissions closest to that date; if missing, seasonal_val=last_val. Let recent_last_year be admissions closest to last_date-364d. If recent_last_year>0, last_ratio=last_val/recent_last_year, else last_ratio=1. Let prev_current be admissions closest to last_date-7d and prev_last_year closest to prev_current-364d; if prev_last_year>0, prev_ratio=prev_current/prev_last_year, else omit it. Build list [last_ratio, 1.0] and add prev_ratio if available; clip each to [0.25,4.0]; robust_ratio=median (average if even). seasonal_pred=seasonal_val*robust_ratio. prediction=sqrt(max(seasonal_pred,0)*max(last_val,1)). If nonfinite, fall back to last_val, then 0. For gap >28, keep parent seasonal-naive branch. Ensure finite nonnegative output.",
+    "rationale": "short_lag shows 2024-11-09=55, 2023-11-11=88, and 2023-11-25=178; the parent's seasonal-ratio component is 178*(55/88)=111.25 and persistence is 55, so a less noisy ratio around 0.625-1.0 has a clear potential to improve the 2-week-ahead forecast.",
+    "title": "Stabilize short-lag seasonal ratio",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2023-11-11",
+        "2023-11-25"
+      ],
+      "expected": "Short-lag branch; with supplied values seasonal_val=178, last_val=55, recent_last_year=88, last_ratio=0.625; the unit prior makes robust_ratio <=1, so prediction is finite nonnegative and between 55 and 178."
+    }
+  },
+  "direction_sha256": "d930d5a4d0ea8df5adb5f72e6765c8f80f263c17be3832eef75fb2347d4d556f",
+  "planning_parent_id": "n011",
+  "planning_sha256": "c705ec33b4a56042daa4cafa64f3f0c4a5bac7fd57dc49747b1a12a9a7881756"
+}

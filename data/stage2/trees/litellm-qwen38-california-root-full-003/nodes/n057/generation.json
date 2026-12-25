@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 46.76362897599756,
+  "input_tokens": 3179,
+  "output_tokens": 6035,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n057",
+  "data_overview_sha256": "e505d4abe4bdef9e1cc6ac80e5b15a8e1c1953ece0eafcc320e8cd02b7061441",
+  "plan": "Seasonal Ratio Method for Short-Lag Origins\n\nMechanism:\n- Short-lag (target_lag_days <= 28) with sufficient history (len >= 53):\n  1. Compute seasonal_anchor = admissions at the row closest to (target_end_date - 364 days).\n  2. For each of the last 4 observations at date d_i, find the row closest to (d_i - 364 days);\n     compute ratio_i = admissions(d_i) / admissions(d_i - 364 days) where denominator > 0.\n  3. If at least 2 valid ratios exist: prediction = seasonal_anchor * mean(valid_ratios).\n  4. If fewer than 2 valid ratios: fall back to linear trend (last 6 obs, OLS, extrapolate\n     steps = max(1, target_lag_days // 7) beyond the last observed point).\n- Long-lag (target_lag_days > 28) or insufficient history (len < 53):\n  Use the parent's seasonal window average (±7 days around anchor, then ±14 days,\n  then closest single point, then overall mean).\n\nApplicability:\n- The seasonal ratio captures both the seasonal position (via the anchor from the\n  same period last year) and the year-over-year level shift (via the mean of recent\n  YoY ratios). This is particularly effective when the target falls in a seasonally\n  distinct period (e.g., peak flu season) where linear trend extrapolation from\n  recent off-season data would severely underpredict.\n\nDeviation from planner direction: None for the short-lag mechanism. For the long-lag\ncase, the parent's window average is retained as it provides a more robust estimate\nthan a single point and handles edge cases with small calendar gaps.",
+  "prompt_sha256": "8c840a649ae161969b0d81892f1e4ea18dba5fbbfc0683883bfd62e8034b9a5c",
+  "response_sha256": "e169f7379b3a68e7675e208fe2afac034056396f491f79a47046cdf8a1125428",
+  "code_sha256": "f282b59628816f41ae3e19420dd135496bd2720709b622c1fcd1a96b696a93e5",
+  "direction": {
+    "direction_id": "n027-d001",
+    "hypothesis": "A multiplicative seasonal ratio (recent level divided by same-period-last-year level) applied to the target's seasonal anchor captures both the seasonal position and the year-over-year level shift. This outperforms linear trend extrapolation which ignores the known seasonal structure and overfits to 6 noisy points. Expected benefit: improved accuracy on the 28 short-lag origins by leveraging the strong seasonal signal (e.g., anchor 459 vs trend prediction ~181).",
+    "implementation_instructions": "Read task.json and history.csv. Compute target_lag_days = (target_end_date - last_obs_date).days. If target_lag_days <= 28 and len(df) >= 53: (1) Find seasonal_anchor = admissions value at the row closest to (target_end_date - 364 days). (2) For each of the last 4 observations at date d_i, find the row closest to (d_i - 364 days); compute ratio_i = admissions(d_i) / admissions(d_i - 364 days) where denominator > 0. (3) If at least 2 valid ratios exist: prediction = seasonal_anchor * mean(valid_ratios). (4) If fewer than 2 valid ratios: fall back to the parent's linear trend (last 6 obs, OLS, extrapolate steps = max(1, target_lag_days//7)). If target_lag_days > 28: use single-point seasonal naive (row closest to target_end_date - 364 days; fallback to nearest row, then overall mean). Fallback for zero denominators: skip that ratio pair; if all pairs have zero denominators, use linear trend. Enforce nonnegative and finite output.",
+    "rationale": "The persistence baseline (MAE 525.77) nearly matches n005 (MAE 508.50), showing the linear trend adds only ~22 MAE per short-lag origin over persistence. The seasonal anchor (e.g., 459 at 2023-11-25 for target 2024-11-23) carries strong predictive signal that the linear trend completely discards, while the ratio method uses it directly.",
+    "title": "Seasonal ratio method for short-lag",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2023-11-25",
+        "2023-11-11"
+      ],
+      "expected": "Prediction equals 459 (anchor at 2023-11-25) times the mean of valid seasonal ratios; one known ratio is 142/231≈0.615, so prediction should be approximately 270–300, substantially above the linear trend's ~181."
+    }
+  },
+  "direction_sha256": "56a6342e54c0988661f48d162392e266c09e7360d5c31786c6e308017340f6fc",
+  "planning_parent_id": "n027",
+  "planning_sha256": "d9ad7b0473f703640f60a5f9dc7bcbc700f9dac4bd9c634d796f30f8e547e112"
+}

@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 28.49270233599964,
+  "input_tokens": 2783,
+  "output_tokens": 4182,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n030",
+  "data_overview_sha256": "b9bbbfc2e41fda1a5d1911b70fa5a15b6389575ae9a314b15858f4b2ce0c89ab",
+  "plan": "Short-lag blend of seasonal ratio and target analogue for weekly US influenza\nhospital admissions.\n\nMechanism:\n- Short-lag regime (gap_days <= 28):\n  1. Compute last_obs_date and last_obs_admissions from the final history row.\n  2. Find obs_a = closest row to (target_end_date - 364 days), valid if within 28 days.\n  3. Find obs_b = closest row to (last_obs_date - 364 days), valid if within 28 days.\n  4. If obs_a and obs_b are valid and obs_b_admissions > 0:\n       ratio_pred = last_obs_admissions * obs_a_admissions / obs_b_admissions\n     Otherwise:\n       ratio_pred = last_obs_admissions\n  5. If obs_a is valid and obs_a_admissions > 0:\n       prediction = 0.5 * ratio_pred + 0.5 * obs_a_admissions\n     Otherwise:\n       prediction = ratio_pred\n\n- Long-lag regime (gap_days > 28): Use the annual analogue directly.\n    obs_c = observation closest to (target_end_date - 364 days)\n    prediction = obs_c_admissions (if within 28 days, else 0.0)\n\nApplicability: Blending the ratio-adjusted forecast with the last year's\ntarget-week value reduces single-week ratio variance while preserving seasonal\nadjustment. This is especially helpful when the current anchor or denominator\nis an outlier relative to last year.\n\nDeviation from parent: The parent uses only the ratio prediction in the\nshort-lag branch. This version blends 50/50 with the target analogue (obs_a)\nwhen available, reducing variance from noisy single-week ratios.",
+  "prompt_sha256": "ded5bbb9da9a0dfd5100012fc3facb73dda8a461841df47e8948231b8168ce95",
+  "response_sha256": "6f6276826d8c07078490c98e245aab595146c3031f3c00443522f075c1097512",
+  "code_sha256": "2c7925ab31cd954729a3d28a83cc07f450960edac666932c1bb71de849e9468f",
+  "direction": {
+    "direction_id": "n014-d000",
+    "hypothesis": "The parent short-lag forecast uses only the last observed week and a single last-year ratio, which can be noisy when the current anchor or denominator is an outlier. Blending 50/50 with last year's target-week value should reduce single-week ratio variance while preserving the parent's seasonal adjustment, improving the 28 14-day-lag origins especially when the current week is unusually high or low relative to last year.",
+    "implementation_instructions": "Keep the parent regime split and edge cases. For gap_days <= 28, compute last_obs_date and last_obs_admissions from the final history row. Let obs_a be the closest row to target_end_date - 364 days and obs_b the closest row to last_obs_date - 364 days; consider a row valid only if it is within 28 days. If obs_a and obs_b are valid and obs_b_admissions > 0, ratio_pred = last_obs_admissions * obs_a_admissions / obs_b_admissions; otherwise ratio_pred = last_obs_admissions. If obs_a is valid and obs_a_admissions > 0, prediction = 0.5 * ratio_pred + 0.5 * obs_a_admissions; otherwise prediction = ratio_pred. If history is empty output 0.0; if one row output that row. Force finite nonnegative output and use only history.csv rows.",
+    "rationale": "In short_lag, last_obs 2024-11-09 is 2516, the nearest last-year base 2023-11-11 is 2776, and the nearest last-year target 2023-11-25 is 4387, so the parent ratio gives about 3976, below the target analogue 4387; blending uses both the ratio adjustment and the absolute seasonal level.",
+    "title": "Short-lag blend of seasonal ratio and target analogue",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2023-11-25",
+        "2023-11-11"
+      ],
+      "expected": "gap_days=14 selects the short-lag blend; with values 2516, 4387, and 2776 it outputs (2516*4387/2776 + 4387)/2, finite and between 3976 and 4387, about 4181.6."
+    }
+  },
+  "direction_sha256": "3bd788424fc35f5633c4677e9f93b1ab43fc7db513b3705cbbdff0ed84f8b229",
+  "planning_parent_id": "n014",
+  "planning_sha256": "03e178a5c1fae7ea5c09d0d466d6124f92c96e3e4c7a54df30b824901927da4a"
+}

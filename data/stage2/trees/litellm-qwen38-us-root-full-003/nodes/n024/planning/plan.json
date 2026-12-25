@@ -1,0 +1,85 @@
+{
+  "parent_id": "n024",
+  "context_sha256": "3c8e79688e65fd3ef65378c31f826108f8f52d90eef3cf7c21bfa5c2b9a6fa39",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n024-d000",
+      "hypothesis": "A 3-point trend is more responsive to recent acceleration/deceleration in flu admissions. During the rapid rise phase (which dominates short-lag error), the 6-point fit is diluted by older, lower values, underestimating the next step. A 3-point fit captures the current momentum more accurately, reducing MAE on the 28 short-lag origins.",
+      "implementation_instructions": "In the short/mid-lag branch (lag_days<=100), change n from min(6, len(df)) to min(3, len(df)). Keep the existing R² gate: if R²>=0.5 and n>=3, step_e = 0.5*trend_forecast + 0.5*persistence; otherwise step_e = persistence. The linear fit and R² computation remain identical (np.polyfit on x=arange(n)). Fallback: if len(df)<3, use persistence directly. No other changes to the long-lag branch or the annual-analogue blend weights.",
+      "rationale": "In the short_lag case, the last 6 values [287,261,548,1070,1440,2516] show clear acceleration (weekly increments: -26, 287, 522, 370, 1076). The 6-point linear fit gives slope≈434/week and forecast≈2541, while a 3-point fit on [1070,1440,2516] gives slope≈723/week and forecast≈3121. The 3-point better reflects the current trajectory.",
+      "title": "3-point linear trend for short-lag",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-10-26",
+          "2024-11-02",
+          "2024-11-09"
+        ],
+        "expected": "3-point fit on [1070,1440,2516] yields R²≈0.93≥0.5, so step_e=0.5*3121+0.5*2516≈2819, which exceeds the parent's 6-point step_e of ~2528"
+      }
+    },
+    {
+      "direction_id": "n024-d001",
+      "hypothesis": "Holt's method (exponential smoothing with trend) uses exponentially decaying weights, giving more influence to recent observations during rapid changes while retaining memory of the broader trajectory. This adapts the effective window to the data's volatility, potentially reducing error across all seasonal phases (rise, peak, fall) compared to a fixed-window linear regression.",
+      "implementation_instructions": "In the short/mid-lag branch (lag_days<=100), replace the linear regression trend with Holt's method: (1) Take last n=min(6,len(df)) rows. (2) Initialize L=y[0], T=y[1]-y[0]. (3) For t=2..n-1: L=α*y[t]+(1-α)*(L+T); T=β*(L_new-L_old)+(1-β)*T. Use α=0.7, β=0.5 (fixed, deterministic). (4) holt_forecast = L + T. (5) Clip holt_forecast to 0 if negative. (6) step_e = 0.5*holt_forecast + 0.5*persistence. Fallback: if n<2, step_e=persistence. The annual-analogue blend and long-lag branch remain unchanged.",
+      "rationale": "The parent's 6-point linear fit assigns equal weight to all points. In the short_lag example, the oldest point (287) is from a very different regime than the newest (2516), dragging the slope down. Holt's with α=0.7,β=0.5 on the same 6 points yields a forecast of ≈2911 (between the 6-point linear 2541 and 3-point linear 3121), representing an adaptive compromise.",
+      "title": "Holt's exponential smoothing for short-lag",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-10-05",
+          "2024-11-02",
+          "2024-11-09"
+        ],
+        "expected": "Holt's (α=0.7,β=0.5) on all 6 recent rows [287,261,548,1070,1440,2516] yields forecast≈2911; step_e=0.5*2911+0.5*2516≈2714, between the parent's 6-point result (2528) and a 3-point result (2819)"
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "3c8e79688e65fd3ef65378c31f826108f8f52d90eef3cf7c21bfa5c2b9a6fa39",
+      "response_sha256": "adca6f4de47b9baaf9767b9726f0611e360987c012992d68f09112cc2354cd5f",
+      "result_sha256": "ecc8c8d87e76299bb53ab9801eb3d1c695ead8278294e8326d3ed3f84607b157"
+    },
+    {
+      "directory": "attempts/0002",
+      "role": "primary",
+      "trigger": "primary_retry",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "diagnostic": {
+        "reason": "response_format"
+      },
+      "prompt_sha256": "3c8e79688e65fd3ef65378c31f826108f8f52d90eef3cf7c21bfa5c2b9a6fa39",
+      "response_sha256": "af01f55788b3941a10f890857657ec5474ed108dfba3e4e9488a7f518154d2a6",
+      "result_sha256": "f8abe4c736a8ea06d96c615763294f1a47dd6c403c32d73259ad59ab97584ace"
+    }
+  ]
+}

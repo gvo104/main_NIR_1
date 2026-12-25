@@ -1,0 +1,62 @@
+{
+  "parent_id": "n004",
+  "context_sha256": "b26c37d75a03bdfd0bc4199998d4b6a840029c529b27b639a9d28f19eb05e0e9",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n004-d000",
+      "hypothesis": "When flu admissions show a strong recent trend (rising or falling), the proportional seasonal ratio assumes this year's trajectory shape mirrors last year's exactly. Blending with a linear trend extrapolation from the last 4-6 observations captures momentum the ratio discards, reducing error during accelerating or decelerating phases.",
+      "implementation_instructions": "1. Read history.csv and task.json as in the parent. 2. Compute gap_days = (target_end_date - last_date).days. 3. If gap_days <= 28 (short-lag branch): a) Compute seasonal_ratio_pred exactly as the parent (seasonal_val * last_val / recent_last_year, with persistence fallback if recent_last_year == 0). b) Compute trend_pred: take the last min(6, len(df)) observations, fit a linear regression of admissions vs. week-index (0-based), extrapolate to the week-index corresponding to target_end_date (i.e., last_index + gap_days/7). Clamp trend_pred to max(0, trend_pred). c) prediction = 0.5 * seasonal_ratio_pred + 0.5 * trend_pred. 4. If gap_days > 28 (long-lag branch): use seasonal naive as the parent does. 5. Clamp final prediction to max(0, prediction). 6. Fallback: if fewer than 3 observations available, skip the trend component and use seasonal_ratio_pred alone. Write to ./working/prediction.json.",
+      "rationale": "In the short_lag case, the last 6 values (7, 0, 5, 7, 15, 55) show a clear upward acceleration in the final two weeks. The parent's seasonal ratio (178 * 55/88 = 111.25) assumes the same proportional shape as last year, but the recent velocity (15→55, a 3.7x jump in one week) suggests this year's curve may peak differently than last year's, making a trend component informative.",
+      "title": "Trend-blended seasonal ratio",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09",
+          "2023-11-25",
+          "2023-11-11"
+        ],
+        "expected": "Prediction is between 55 (last observed value) and 111.25 (parent seasonal ratio), reflecting a 50/50 blend with an upward trend extrapolation from the recent acceleration (15 to 55)."
+      }
+    },
+    {
+      "direction_id": "n004-d001",
+      "hypothesis": "The seasonal ratio can be noisy when recent_last_year is small (early season) or when the ratio is extreme. Taking the geometric mean of the seasonal-ratio prediction and the last observed value (persistence) produces a more conservative, lower-variance estimate that reduces MAE when the ratio over- or under-shoots.",
+      "implementation_instructions": "1. Read history.csv and task.json as in the parent. 2. Compute gap_days = (target_end_date - last_date).days. 3. If gap_days <= 28 (short-lag branch): a) Compute seasonal_ratio_pred exactly as the parent: find seasonal_val (closest obs to target_end_date - 364d) and recent_last_year (closest obs to last_date - 364d). If recent_last_year > 0: seasonal_ratio_pred = seasonal_val * (last_val / recent_last_year). Else: seasonal_ratio_pred = last_val. b) persistence = last_val. c) prediction = sqrt(max(seasonal_ratio_pred, 0) * max(persistence, 1)). The max(...,1) on persistence avoids log(0) if last_val is 0. 4. If gap_days > 28 (long-lag branch): use seasonal naive as the parent does (closest obs to target_end_date - 364d). 5. Clamp final prediction to max(0, prediction). 6. Fallback: if the history has fewer than 2 rows, prediction = max(last_val, 0). Write to ./working/prediction.json.",
+      "rationale": "In the short_lag case, the ratio is 55/88 = 0.625, giving a prediction of 111.25. The last observed value is 55. The geometric mean sqrt(111.25 * 55) ≈ 78.2 sits between the two, providing a hedge. Across the 28 short-lag origins, cases where the ratio is extreme (very high or very low) will benefit most from this dampening effect, reducing tail errors that inflate MAE.",
+      "title": "Geometric mean of seasonal ratio and persistence",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09",
+          "2023-11-25",
+          "2023-11-11"
+        ],
+        "expected": "Prediction equals sqrt(111.25 * 55) ≈ 78.2, which is the geometric mean of the seasonal-ratio value (178*55/88) and the last observed value (55)."
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "b26c37d75a03bdfd0bc4199998d4b6a840029c529b27b639a9d28f19eb05e0e9",
+      "response_sha256": "01cdc936672c35f307dd47380039e4d3a04059bc28645e13f9d3446f193d1aac",
+      "result_sha256": "a063ef8ecb48d46b7ea7edd378b59fe76d245e444f1bdcdb6a5f84832544467c"
+    }
+  ]
+}

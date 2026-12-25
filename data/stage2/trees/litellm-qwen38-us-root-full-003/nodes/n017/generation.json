@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 13.232746392999616,
+  "input_tokens": 3052,
+  "output_tokens": 1812,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n017",
+  "data_overview_sha256": "b9bbbfc2e41fda1a5d1911b70fa5a15b6389575ae9a314b15858f4b2ce0c89ab",
+  "plan": "Bounded Long-Lag Seasonal Ratio for weekly US influenza hospital admissions.\n\nMechanism:\n- Short-lag regime (target within 28 days of last observation): Fit OLS linear\n  trend on the last min(8, len) observations, extrapolate to target date.\n  (Unchanged from parent.)\n- Long-lag regime (target > 28 days from last observation): Bounded seasonal ratio scaling:\n  (1) Find annual analogue: observation closest to target_end_date - 364 days -> A\n  (2) Find comparable prior-year point: observation closest to (last_obs_date - 364 days) -> B\n  (3) If B > 0 and finite: raw_ratio = last_obs_value / B,\n      adjusted_ratio = clip(raw_ratio, 0.5, 2.0), prediction = A * adjusted_ratio\n  (4) If B is zero or not finite: prediction = A (fallback to raw annual analogue)\n  (5) Clamp to max(0, prediction)\n\nThe key deviation from the parent is the clipping of the ratio to [0.5, 2.0].\nWhen B is small (e.g., early-season or low-activity week), the raw ratio\nlast_obs/B can be extremely large, producing an implausible forecast.\nBounding the ratio keeps winter forecasts in a plausible seasonal range while\nstill allowing the current season to be moderately stronger or weaker than\nthe prior year.\n\nApplicability: Best for long-lag origins where the prior-year analogue exists\nand the current season's relative intensity is captured by the last observation\nrelative to the same week last year. The bound prevents extreme multipliers\nfrom noisy or low-baseline denominators.\n\nDeviation: Replaces only the gap>28 branch's ratio computation with a bounded\nversion; the short-lag linear branch is preserved unchanged from the parent.",
+  "prompt_sha256": "d70e84cdc82791bebd9cda3ba3d692cf4d0bace880b47cb7ed474732c45566ae",
+  "response_sha256": "6dd54e4b61b4a9eded69a1d440033b8727cd46cca197686613b9080a8fe97ee2",
+  "code_sha256": "9feb0a8aca5a5d8032b61c8163b75a820fcaf0a2f0451ba347001369157a9f40",
+  "direction": {
+    "direction_id": "n007-d001",
+    "hypothesis": "For long-lag origins, the parent multiplies the prior-year target analogue by last_obs/B with no bound. When B is small, one noisy prior-year week can create an extreme multiplier. Bounding the ratio should reduce MAE on the seven long-lag origins by keeping winter forecasts in a plausible seasonal range while still allowing the current season to be stronger or weaker than last year. Expected benefit is strongest when B is small and the raw ratio exceeds the clip.",
+    "implementation_instructions": "Implement a standalone variant that replaces only the gap>28 branch; keep the parent short-lag linear branch unchanged. Read ./input/task.json and ./input/history.csv, sort by date. If no rows, write 0.0; if fewer than 3 rows, write the last admission. Let last_date and last_value be the final row, and gap=(target_end_date-last_date).days. If gap>28: set target_analogue_date=target_end_date-364d and comparable_date=last_date-364d. Select A as the admission closest to target_analogue_date and B as the admission closest to comparable_date. If A is missing or not finite, fallback to last_value. If B is positive and finite, raw_ratio=last_value/B, adjusted_ratio=clip(raw_ratio, 0.5, 2.0), prediction=A*adjusted_ratio. If B is zero or not finite, prediction=A. If gap<=28, execute the parent's current OLS linear trend branch exactly. Clamp to finite nonnegative and write the prediction object to ./working/prediction.json. All calculations are O(n) and deterministic.",
+    "rationale": "The released long_lag case exposes the mechanism: A=2023-11-18=3422, B=2023-04-29=909, last_obs=2024-04-27=2337, raw ratio=2337/909 about 2.57 and the unbounded prediction would be 8797. The path MAE rose from 7089.66 at n002 to 7696.01 at n007; without attributing the cause, the code/data pair shows a concrete unbounded multiplier that a bounded variant can remove.",
+    "title": "Bounded long-lag seasonal ratio",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2023-11-18",
+        "2023-04-29"
+      ],
+      "expected": "gap=203 days so the long-lag bounded-ratio branch is used; A=3422 from 2023-11-18, B=909 from 2023-04-29, raw ratio=2337/909 about 2.57 is clipped to 2.0, prediction=3422*2.0=6844."
+    }
+  },
+  "direction_sha256": "fb0a503de539e20544ab3fb0c44690bf041a88b70dd8a360d05acad4b6ef0748",
+  "planning_parent_id": "n007",
+  "planning_sha256": "8232ce61bb427a326893daf087d9e07625bd0967263bee91f4fba625e74ab447"
+}

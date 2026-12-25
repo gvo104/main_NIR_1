@@ -1,0 +1,85 @@
+{
+  "parent_id": "n017",
+  "context_sha256": "c8e75c06a597b1938e2d08cf608cc5f860af019f04963ade0451e8ce6eea7183",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n017-d000",
+      "hypothesis": "The multi-year weighted anchor (weights 0.6^(k-1)) pulls predictions toward earlier-year values, introducing downward bias for long-lag origins. The YoY seasonal ratio captures the current season's amplitude relative to last year and is the dominant signal even when the last observation is months before the target.",
+      "implementation_instructions": "Remove the long-lag branch (lag_days > 28) entirely. Use the same seasonal ratio logic for all origins: (1) Compute analogue_date = target_end_date - 364 days; find value via exact match, then ±7 days, then same-month±1 median of prior year, then last-52 median. (2) Compute prior_year_date = last_observed_date - 364 days; find value via exact match or ±7 days. (3) If prior_year_value is found and > 0: prediction = analogue_value * (last_obs_value / prior_year_value). (4) Otherwise: prediction = analogue_value. (5) Clamp to [0, inf). Required inputs: history.csv (date, admissions), task.json (target_end_date). Fallback: if no prior-year counterpart exists (e.g., history too short), use analogue_value directly.",
+      "rationale": "n007 (seasonal ratio applied to all 35 origins) achieved MAE 4946.14, while n017 (same short-lag logic but multi-year weighted for long-lag) achieved MAE 5176.01. The 230 MAE degradation is entirely attributable to the 7 long-lag origins where the multi-year branch replaces the seasonal ratio.",
+      "title": "Seasonal ratio for long-lag",
+      "check": {
+        "case_id": "long_lag",
+        "observation_dates": [
+          "2024-04-27",
+          "2023-11-18",
+          "2023-04-29"
+        ],
+        "expected": "Prediction = 3422 * (2337/909) ≈ 8798, using last_obs=2337 at 2024-04-27, analogue=3422 at 2023-11-18, prior_year=909 at 2023-04-29."
+      }
+    },
+    {
+      "direction_id": "n017-d001",
+      "hypothesis": "The parent uses only the last observed value in the YoY ratio, discarding the recent trend. When admissions are in a strong upswing (or downswing), the last observation underestimates (or overestimates) the target-week level. Extrapolating a linear trend to the target date provides a better 'current level' estimate for the ratio.",
+      "implementation_instructions": "In the short-lag branch (lag_days <= 28), replace last_obs_value with a trend-extrapolated value: (1) Take the last min(6, n) observations. (2) Fit OLS linear regression of admissions on week-index (0-based from the first of these). (3) Extrapolate to the week-index corresponding to target_end_date (i.e., (target_end_date - first_trend_date).days / 7). (4) If the extrapolated value is negative, clamp to 0. (5) Use this extrapolated value as the numerator in the ratio: prediction = analogue_value * (trend_projected / prior_year_value). (6) Fallback: if fewer than 3 observations available, use last_obs_value directly. (7) If prior_year_value is not found or is 0, use analogue_value. Required inputs: history.csv, task.json. The long-lag branch remains unchanged from the parent (multi-year weighted).",
+      "rationale": "In the short_lag case, the last 6 observations (287, 261, 548, 1070, 1440, 2516) show a steep accelerating upward trend. The last value 2516 likely underestimates the 2024-11-23 target, so the ratio 2516/2776=0.906 under-scales the analogue 4387, yielding 3975 which is probably too low.",
+      "title": "Trend-extrapolated seasonal ratio",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-10-19",
+          "2024-11-09",
+          "2023-11-25"
+        ],
+        "expected": "Linear trend through recent observations (548 at 2024-10-19, 2516 at 2024-11-09) extrapolated to 2024-11-23 yields a value exceeding 2516, so prediction = 4387 * (trend_val/2776) > 4387*(2516/2776) ≈ 3975."
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "c8e75c06a597b1938e2d08cf608cc5f860af019f04963ade0451e8ce6eea7183",
+      "response_sha256": "7079023afaed63bab3bc8fafb207daf750f54c651df6064fd18d004268fe644b",
+      "result_sha256": "9fe56e1e3ca9cf3bcd4807cb6e0efd1adfed6ff9bf9a021842e5c1479b9ab130"
+    },
+    {
+      "directory": "attempts/0002",
+      "role": "primary",
+      "trigger": "primary_retry",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "diagnostic": {
+        "reason": "response_format"
+      },
+      "prompt_sha256": "c8e75c06a597b1938e2d08cf608cc5f860af019f04963ade0451e8ce6eea7183",
+      "response_sha256": "d1daa6fef6b0125d743e1229bdbc585ae43944697a29fe25f579d9e96cfdb6b3",
+      "result_sha256": "b73841c6a5a5f66beb1415d8f94677cbce2e3981e54690d0cc8d77a05a52430b"
+    }
+  ]
+}

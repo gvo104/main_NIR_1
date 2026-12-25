@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 11.453274863000843,
+  "input_tokens": 2662,
+  "output_tokens": 1495,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n004",
+  "data_overview_sha256": "e505d4abe4bdef9e1cc6ac80e5b15a8e1c1953ece0eafcc320e8cd02b7061441",
+  "plan": "Short-lag recent average with seasonal fallback.\n\nMechanism:\n- Compute target_lag_days = (target_end_date - last_observation_date).days.\n- If target_lag_days <= 28 (short-lag): prediction = mean of the last 4 admissions\n  values. This captures the current season's level, which is a much better predictor\n  than a 52-week-ago value when the last observation is only a few days before the target.\n- If target_lag_days > 28 (long-lag): use seasonal naive logic — find the row closest\n  to target_end_date minus 364 days; if within 14 days use that value, else mean of\n  nearest rows on either side; if fewer than 53 rows use day-of-year matching with\n  ±10 day tolerance.\n\nApplicability: 28 of 35 validation origins are short-lag (lag ≤ 28 days), where the\nrecent level signal dominates. For long-lag origins, seasonal alignment remains the\nbest available strategy.\n\nNo material deviation from the planner direction.",
+  "prompt_sha256": "ecf638d7f7d3c481b4966f7792e9b1c7b02b0f00a253a3ca1fb9d6707da9c41a",
+  "response_sha256": "47e1956f3ae14f57d4690d5e36fdc8d24b7ad9a4f9136a30670f55d777254bdd",
+  "code_sha256": "fb6c292b8269a9fb8efe3420ca884070dfa44490223f6130b61f75ac5f93b4ff",
+  "direction": {
+    "direction_id": "n001-d000",
+    "hypothesis": "For the 28 short-lag origins (lag ≤ 28 days), the current season's level (mean of last 4 observations) is a substantially better predictor than the 52-weeks-ago value. Switching to a recent average for short-lag while retaining seasonal naive for long-lag should reduce overall MAE well below the parent's 896.86, approaching or beating the persistence baseline of 525.77.",
+    "implementation_instructions": "1. Read ./input/task.json to get target_end_date and issue_date. Compute target_lag_days = (target_end_date - last_observation_date).days.\n2. Read ./input/history.csv, sort by date.\n3. If target_lag_days <= 28: prediction = mean of the last 4 admissions values. Fallback: if fewer than 4 rows exist, use mean of all available rows.\n4. If target_lag_days > 28: use the parent's seasonal naive logic (find row closest to target_end_date minus 364 days; if within 14 days use that value, else mean of nearest rows on either side; if fewer than 53 rows use day-of-year matching with ±10 day tolerance).\n5. Clip prediction to [0, ∞) and ensure finite. Write to ./working/prediction.json.",
+    "rationale": "Persistence (MAE 525.77) outperforms the parent's seasonal naive (MAE 896.86) by 41%, and 28 of 35 validation origins are short-lag. The parent applies the same 52-week-ago rule uniformly, discarding the strong short-term level signal available at short-lag origins where the last observation is only 14 days before the target.",
+    "title": "Short-lag recent average with seasonal fallback",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2024-11-02",
+        "2024-10-26"
+      ],
+      "expected": "target_lag_days=14 ≤ 28, so the short-lag branch is taken. Mean of last 4 values (142, 89, 130, 70) = 107.75. Prediction should be approximately 108 (range 80–140), not the seasonal value of 459 from 2023-11-25."
+    }
+  },
+  "direction_sha256": "60a05421bb1776c159c83aaf9441f9f05897f3cd7ba53a19adf9c69de3ed0345",
+  "planning_parent_id": "n001",
+  "planning_sha256": "edbd7493841512ec7ea3287432bb260b9e3ed31f49507851249175783743e3f9"
+}

@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 41.99627543099996,
+  "input_tokens": 3026,
+  "output_tokens": 5605,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n031",
+  "data_overview_sha256": "b9bbbfc2e41fda1a5d1911b70fa5a15b6389575ae9a314b15858f4b2ce0c89ab",
+  "plan": "Quadratic trend for short-lag origins with seasonal fallback for long-lag.\n\nMechanism:\n- Compute lag = (target_end_date - last_observed_date).days.\n- If lag <= 28 (short-lag origin):\n  1. Select last min(6, len(df)) rows.\n  2. If fewer than 4 rows, fall back to parent's damped trend.\n  3. Compute x = day-offsets from first selected row, y = admissions.\n  4. Fit quadratic: np.polyfit(x, y, 2) -> [a, b, c].\n  5. Compute x_target = (target_end_date - first_selected_date).days.\n  6. If a > 0 (convex/accelerating): prediction = a*x_target^2 + b*x_target + c, clip at 0.\n  7. If a <= 0 (concave or linear): fall back to parent's damped trend\n     (0.4 * OLS_slope * gap_days + last_value, clipped at 0).\n  8. If prediction not finite, fall back to parent's damped trend.\n- If lag > 28 (long-lag origin): annual analogue fallback chain\n  (exact match, +/-7 days, same-month+/-1 prev year median, last-52 median).\n- Fallback: if no rows at all, prediction = 0.\n\nRationale: During the rising phase of flu season, the recent trajectory often\nshows positive acceleration (convex shape). A quadratic OLS fit captures this\ncurvature and produces a higher prediction than the linear damped trend. When\nthe quadratic coefficient is non-positive (deceleration or linear), we fall\nback to the damped linear trend to avoid over-extrapolation.",
+  "prompt_sha256": "cbc85a79898fd37a2e76fc65617b4c366ce0c96a63c55169e336cbd2ac5039df",
+  "response_sha256": "05733d890f36f3134bcabb8ed76ddd2a75f925d365222bd00eebb5ef43988a01",
+  "code_sha256": "535f8d28ff31927eebaa1d13be1b98e4d1ab7c718e5e627e95ecb21aa57b0c62",
+  "direction": {
+    "direction_id": "n014-d001",
+    "hypothesis": "The recent 6-week trajectory shows positive acceleration (convex shape). A quadratic OLS fit captures this curvature and produces a higher prediction than the linear damped trend during the rising phase of flu season. When the quadratic coefficient is non-positive (deceleration or linear), fall back to the parent's damped linear trend to avoid over-extrapolation.",
+    "implementation_instructions": "For short-lag (lag ≤ 28 days):\n1. Select last min(6, len(df)) rows. If fewer than 4 rows, fall back to parent's damped trend.\n2. Compute x = day-offsets from the first selected row (in days), y = admissions.\n3. Fit quadratic: coeffs = np.polyfit(x, y, 2), giving [a, b, c] where y = a*x² + b*x + c.\n4. Compute x_target = (target_end_date - first_selected_date).days.\n5. If a > 0 (convex/accelerating): prediction = a*x_target² + b*x_target + c. Clip at 0.\n6. If a ≤ 0 (concave or linear): fall back to parent's damped trend (0.4 * OLS_slope * gap_days + last_value, clipped at 0).\n7. If prediction is not finite, fall back to parent's damped trend.\nFor long-lag (lag > 28): retain the parent's annual analogue fallback chain unchanged.\nIf no rows at all: prediction = 0.",
+    "rationale": "In the short_lag case, the six recent values are 287, 261, 548, 1070, 1440, 2516 with week-over-week increments of -26, +287, +522, +370, +1076, confirming strong positive acceleration. The linear OLS slope (~62/day) under-predicts the 14-day-ahead value; a quadratic fit should yield a prediction above 3000, closer to the true trajectory.",
+    "title": "Quadratic trend for short-lag",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-10-05",
+        "2024-11-09"
+      ],
+      "expected": "Quadratic coefficient a > 0 (convex), so the quadratic branch is taken and prediction > 3000, exceeding the parent's damped linear result of ~2864."
+    }
+  },
+  "direction_sha256": "dbfb8fbb73b6eeb6732fd960c2977f3ee874d2bf6b5782d4254648c2db4ddb25",
+  "planning_parent_id": "n014",
+  "planning_sha256": "5ac7ad5bd99d89195c9420baa841ed1126922902376cfbfe3a990a2230fce27b"
+}

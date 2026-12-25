@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 17.944409069999892,
+  "input_tokens": 2662,
+  "output_tokens": 2620,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n032",
+  "data_overview_sha256": "b9bbbfc2e41fda1a5d1911b70fa5a15b6389575ae9a314b15858f4b2ce0c89ab",
+  "plan": "Recency-Weighted Persistence-Seasonal Blend for weekly US influenza hospital admissions.\n\nMechanism:\n- Compute gap_days = (target_end_date - last_obs_date).days\n- Find the annual analogue: the row in history closest to (target_end_date - 364 days) within 28-day tolerance.\n- Short-lag (gap_days <= 28):\n    w_persist = 0.5 + 0.01 * (28 - gap_days)\n    prediction = w_persist * last_obs + (1 - w_persist) * analogue\n  This gives w_persist = 0.64 for gap=14 (the dominant case with 28 origins),\n  and w_persist = 0.5 for gap=28 (matching the parent).\n- Long-lag (gap_days > 28): prediction = analogue (unchanged from parent).\n- Fallback: if no analogue within 28 days, use last_obs for short-lag and 0.0 for long-lag.\n- Clip to nonnegative finite.\n\nApplicability: The parent's equal 50/50 blend (MAE 5423) already outperforms pure\npersistence (MAE 6332). However, when the last observation is very recent (gap=14,\nwhich covers 28 of 35 origins), it is highly informative about next week's level.\nShifting the blend weight from 0.5 to 0.64 on persistence reduces reliance on a\nyear-old seasonal point that may be misaligned due to inter-seasonal variability.\n\nDeviation from parent: Replaces the fixed 0.5/0.5 blend in the short-lag branch with\na recency-weighted formula that increases persistence weight linearly as gap_days\ndecreases from 28 to 0. The long-lag branch is unchanged from the parent.",
+  "prompt_sha256": "6f309cd5a75c559d32c720dbb2299fddca2627e66209c5976ef02188ff3d7ea5",
+  "response_sha256": "b25670369c944b700a6ea602e7cbf4edb0a34445f6e5fd248bec4cf6d5336902",
+  "code_sha256": "62d7dcb29d5af9254925f3fbea56bafa1c4f8405920a14ab4776696071ed451c",
+  "direction": {
+    "direction_id": "n015-d000",
+    "hypothesis": "For gap=14 (the dominant case with 28 origins), the last observation is only 7 days old and highly informative about next week's level. Shifting blend weight from 0.5 to ~0.64 on persistence reduces reliance on a year-old seasonal point that may be misaligned due to inter-seasonal variability. Expected to reduce MAE on short-lag origins by 50-150 points.",
+    "implementation_instructions": "1. Read task.json and history.csv as in parent. 2. Compute gap_days = (target_end_date - last_obs_date).days. 3. Find annual analogue: closest row to target_end_date - 364 days within 28-day tolerance (same as parent). 4. For short-lag (gap <= 28): compute w_persist = 0.5 + 0.01 * (28 - gap_days). For gap=14 this gives w=0.64; for gap=28 gives w=0.5. Prediction = w_persist * last_obs + (1 - w_persist) * analogue. 5. For long-lag (gap > 28): prediction = analogue (unchanged from parent). 6. Fallback: if no analogue within 28 days, use last_obs for short-lag and 0.0 for long-lag (same as parent). 7. Clip to nonnegative finite.",
+    "rationale": "The parent's 50/50 blend (MAE 5423) improves over pure persistence (6332) by ~909 points, confirming the seasonal analogue adds value. However, the linear trend extrapolation (n002, MAE 7089) shows that over-weighting recent direction is harmful; the safe improvement is to modestly increase the weight on the recent level (not its slope) since 7-day-old data is more predictive of next week than 52-week-old data.",
+    "title": "Recency-Weighted Persistence-Seasonal Blend",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2023-11-25"
+      ],
+      "expected": "With gap=14, w_persist=0.64. Prediction = 0.64*2516 + 0.36*4387 ≈ 3189, which is strictly less than the parent's 0.5*2516+0.5*4387=3451.5 because the weight shifted toward the lower last_obs value."
+    }
+  },
+  "direction_sha256": "afc0efd6e5a71c0c631f063c9c949f271d541e5d272535450a3961f81e173d66",
+  "planning_parent_id": "n015",
+  "planning_sha256": "e83f59b3e0e614f5972bdbeec21b6db4fb63eb172f1b526b5adad70bf0e6d6e8"
+}

@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 29.403708871999697,
+  "input_tokens": 2989,
+  "output_tokens": 4018,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n071",
+  "data_overview_sha256": "e505d4abe4bdef9e1cc6ac80e5b15a8e1c1953ece0eafcc320e8cd02b7061441",
+  "plan": "Seasonal ratio scaling for short-lag with seasonal median fallback for\nweekly California influenza hospital admissions.\n\nMechanism:\n1. Read task.json and history.csv. Parse dates, sort by date.\n2. Retain only rows with date <= min(issue_date, target_end_date).\n3. If no rows remain, write 0.0.\n4. Compute lag_days = (target_end_date - last_retained_date).days.\n5. If lag_days <= 28:\n   a) target_ly = target_end_date - 364 days. Find retained row closest\n      to target_ly within ±14 days; call its value ly_target.\n   b) recent_ly_date = last_retained_date - 364 days. Find retained row\n      closest to recent_ly_date within ±14 days; call its value ly_recent.\n   c) If both ly_target and ly_recent exist and ly_recent > 0:\n      forecast = ly_target * (last_retained_admissions / ly_recent).\n   d) Fallback: pure persistence (last_retained_admissions).\n6. If lag_days > 28: seasonal median of rows within ±14 days of\n   target_end_date - 364 days; if none, closest single row.\n7. Clamp to [0, inf]; if nonfinite, write 0.0.\n\nApplicability: The short-lag branch uses the same-week-last-year value\nscaled by the ratio of this year's most recent observation to last year's\nsame-period observation. This captures seasonal acceleration (e.g., rising\nflu season) that pure persistence would miss, while adjusting for\nyear-to-year intensity differences.\n\nDeviation: None from the stated plan.",
+  "prompt_sha256": "3f42ce334fd36877da3f7687442ac0a7b6fcb39d89c056bef402803e3588fcdd",
+  "response_sha256": "3832317d0b8b63ba346efc1395aaf639eac98f3e8e5b92c01084e5ccd4444b2a",
+  "code_sha256": "0856acff3cfa14dc57a4922f3ff6f602a94c52ce6f8a77a18c680f2dc9eeb8a3",
+  "direction": {
+    "direction_id": "n034-d001",
+    "hypothesis": "The same-week-last-year value captures the upcoming seasonal shape (e.g., a rising peak in December-January), and scaling it by the ratio of this year's most recent observation to last year's same-period observation adjusts for year-to-year intensity differences. This should outperform pure persistence when the season is in a rising phase and the inter-year shape is similar, because persistence ignores the expected seasonal acceleration.",
+    "implementation_instructions": "1. Read task.json and history.csv. Parse dates, sort by date. 2. Retain only rows with date <= min(issue_date, target_end_date). 3. If no rows remain, write 0.0. 4. Compute lag_days = (target_end_date - last_retained_date).days. 5. If lag_days <= 28: a) Compute target_ly = target_end_date - 364 days. Find the retained row closest to target_ly (within ±14 days); call its value ly_target. b) Compute recent_ly_date = last_retained_date - 364 days. Find the retained row closest to recent_ly_date (within ±14 days); call its value ly_recent. c) If ly_target and ly_recent both exist and ly_recent > 0: ratio = last_retained_admissions / ly_recent; forecast = ly_target * ratio. d) Fallback: if ly_target not found or ly_recent <= 0 or not finite, fall back to pure persistence (last_retained_admissions). 6. If lag_days > 28: same seasonal median fallback as parent. 7. Clamp to [0, inf]; if nonfinite, write 0.0.",
+    "rationale": "The parent discards all seasonal information in the short-lag branch. The calendar_rows for the short_lag case show 2023-11-25=459 and 2023-11-11=231, indicating a strong seasonal rise last year from 231 to 459 over two weeks. If this year's season tracks a similar shape at a different intensity, the ratio approach captures the expected acceleration that pure persistence (142) would miss.",
+    "title": "Seasonal ratio scaling for short-lag",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2023-11-11",
+        "2023-11-25"
+      ],
+      "expected": "Branch taken: short-lag seasonal ratio. ly_target=459 (2023-11-25), ly_recent=231 (2023-11-11), this_year_recent=142 (2024-11-09). Forecast = 459 * (142/231) ≈ 282.2. The ratio branch is taken because both seasonal references exist and ly_recent > 0."
+    }
+  },
+  "direction_sha256": "1d169bb4092757fc8d5c1d728170211580bcd05881f0531a358e4ea088a26053",
+  "planning_parent_id": "n034",
+  "planning_sha256": "81efcdd7201774052e8028a5d50f5c471586f5a1c68e0fc35ae1c8d189952267"
+}

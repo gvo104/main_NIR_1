@@ -1,0 +1,62 @@
+{
+  "parent_id": "n005",
+  "context_sha256": "dd86d35514fa74309e3c4d72b46cc6c24042b6ba6e155331d4ebcf91b00152c8",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n005-d000",
+      "hypothesis": "For short-lag origins (lag ≤ 28 days), the last observed value is a better point forecast than the mean of the last 3 values because influenza admissions change rapidly during season onset and decline, and the most recent observation captures the current trajectory. Expected effect: reduces MAE on the 28 short-lag origins that dominate the score, moving overall MAE below the current 515.1 toward or below the persistence baseline of 370.457.",
+      "implementation_instructions": "Read task.json and history.csv as before. Compute lag_days = (target_end_date - last_date).days. If lag_days <= 28: forecast = last row's admissions value (persistence). If lag_days > 28: retain the parent's multi-year seasonal average logic (iterate k=1..10, find closest row within ±14 days of target_end_date - 364k, mean of found values, fallback to median). Clip to nonnegative, ensure finite, write to ./working/prediction.json. No new inputs required beyond the existing history.csv and task.json.",
+      "rationale": "The persistence baseline (n000) achieves MAE 370.457 while the parent (n005) achieves 515.1. Since 28 of 35 origins are short-lag, the parent's mean-of-last-3 strategy on these origins is the primary source of degradation relative to n000. The short_lag fixed input shows values 7, 0, 5, 7, 15, 55 — a clear upward trend where the last value (55) is far from the 3-point mean (25.67), illustrating how averaging lags the signal during rapid change.",
+      "title": "Persistence for short-lag origins",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09",
+          "2024-11-02",
+          "2024-10-26"
+        ],
+        "expected": "Forecast equals 55 (the last observed value on 2024-11-09), not the mean of last 3 which would be (15+55+7)/3 ≈ 25.67."
+      }
+    },
+    {
+      "direction_id": "n005-d001",
+      "hypothesis": "For long-lag origins (lag > 28 days), using only the most recent year's same-calendar-week value (k=1) as the forecast is more accurate than averaging across multiple years because epidemic intensity shifts year to year and older seasons carry different structural characteristics that bias the mean. Expected effect: reduces MAE on the 7 long-lag origins by avoiding dilution with less-relevant older seasons.",
+      "implementation_instructions": "Read task.json and history.csv. Compute lag_days. If lag_days <= 28: forecast = last row's admissions (persistence). If lag_days > 28: compute ref = target_end_date - 364 days. Find the row in history whose date is closest to ref within ±14 days. If found, forecast = that row's admissions value. If not found (no row within ±14 days of ref), fall back to the overall median of all admissions in history. Clip to nonnegative, ensure finite, write to ./working/prediction.json. This simplifies the parent's multi-year loop to a single k=1 lookup.",
+      "rationale": "The long_lag fixed input shows the target is 2024-11-16 and the same-week-last-year (2023-11-18) had 123 admissions. The 2023-24 season peaked at 411 (2024-04-06), indicating a much stronger season than 2022-23. Averaging the 2023 value with a 2022 value (from a different epidemic context) would pull the forecast toward a level that may not reflect the 2024-25 season's trajectory. The most recent year's value is the best available proxy for the current season's seasonal pattern.",
+      "title": "Single-year seasonal reference for long-lag origins",
+      "check": {
+        "case_id": "long_lag",
+        "observation_dates": [
+          "2023-11-18",
+          "2024-04-27",
+          "2024-04-20"
+        ],
+        "expected": "Forecast equals 123 (the value at 2023-11-18, which is within ±14 days of 2024-11-16 - 364 = 2023-11-18)."
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "dd86d35514fa74309e3c4d72b46cc6c24042b6ba6e155331d4ebcf91b00152c8",
+      "response_sha256": "8cf1db10394430744dd11357be5f2bc9846df3af9deed79bad86092afa8d3d50",
+      "result_sha256": "b2301fed3e1f2a21718469073c29c07f4eed9dc3d8c2cf6ffccb23d4c2d7d3c9"
+    }
+  ]
+}

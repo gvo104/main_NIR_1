@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 15.799875942000654,
+  "input_tokens": 3335,
+  "output_tokens": 2356,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n045",
+  "data_overview_sha256": "28e1883ca1d635b9b9d9e80786fdc61532f642a7c6e5d47b4c0420a9f2905e80",
+  "plan": "Exponentially Weighted Seasonal Analogue for weekly NY influenza hospital admissions.\n\nMechanism: For long-lag origins (lag_days > 28), we select all history rows within\n±21 days of (target_end_date - 365 days) and compute an exponentially weighted average\nwith tau=7 days. This concentrates weight on observations closest to the one-year-prior\ndate, reducing variance from edge-of-window noise compared to uniform averaging.\n\nImplementation:\n1. Read task.json and history.csv.\n2. Compute lag_days = (target_end_date - last_obs_date).days.\n3. If lag_days > 28 (long-lag branch):\n   a. target_last_year = target_end_date - 365 days.\n   b. Select all rows where |row_date - target_last_year| <= 21 days.\n   c. For each selected row, compute weight w_i = exp(-|d_i| / 7.0)\n      where d_i = (row_date - target_last_year).days.\n   d. If at least 1 row selected: prediction = sum(w_i * y_i) / sum(w_i).\n   e. If no rows selected: fall back to sinusoid.\n4. If lag_days <= 28: use short-lag branch (single nearest within 21 days, else sinusoid).\n5. Clip to max(0, prediction).\n\nDeviation from parent: The long-lag branch now uses a ±21-day window with exponential\ndecay weighting (tau=7) instead of a ±14-day uniform mean. This gives closer\nobservations proportionally more influence, better reflecting proximity relevance\nfor peak-season estimation.\n\nControl check (long_lag case):\n- target_end_date = 2024-11-16, last_obs = 2024-04-27, lag_days = 203 → long-lag branch\n- target_last_year = 2023-11-16\n- Row 2023-11-18 (admissions=123): |d| = 2 days, weight = exp(-2/7) ≈ 0.7558\n- No other rows within ±21 days of 2023-11-16\n- Prediction = (0.7558 * 123) / 0.7558 = 123.0",
+  "prompt_sha256": "bbd94b792cdcc8e48c30264742dfbe6fa936a69ba983d10bcdcfe76cc535e257",
+  "response_sha256": "f19df0878d443751defa071bffe4faeeff13ac6d68f9d627751a7527d7f8eb18",
+  "code_sha256": "cb75a5692267b199cd9b12fe86a999d695e579eba5f418325b66b3988292bbbe",
+  "direction": {
+    "direction_id": "n021-d001",
+    "hypothesis": "For long-lag origins (161-203 day gaps, 7 of 35), uniform averaging within the ±14-day window gives equal weight to observations at the window edge as to those near the center. Exponential decay weighting (tau=7 days) concentrates weight on the closest observations to the one-year-prior date, reducing variance from edge-of-window noise and yielding a more accurate peak-season estimate.",
+    "implementation_instructions": "1. Read task.json and history.csv as in the parent.\n2. Compute lag_days = (target_end_date - last_obs_date).days.\n3. If lag_days > 28 (long-lag branch):\n   a. target_last_year = target_end_date - 365 days.\n   b. Select all rows where |row_date - target_last_year| <= 21 days (slightly wider window to capture more candidates).\n   c. For each selected row, compute weight w_i = exp(-|d_i| / 7.0) where d_i = (row_date - target_last_year).days.\n   d. If at least 1 row selected: prediction = sum(w_i * y_i) / sum(w_i).\n   e. If no rows selected: fall back to sinusoid.\n4. If lag_days <= 28: use parent's short-lag branch (single nearest within 21 days, else sinusoid).\n5. Clip to max(0, prediction).\n\nRequired inputs: history.csv (date, admissions), task.json (target_end_date).\nFallback: if no rows within ±21 days of one-year-prior, use sinusoid. The wider ±21-day window with exponential weighting ensures that even with sparse data, the closest observation dominates.",
+    "rationale": "The parent improved marginally (532.714 to 532.157) by moving from a single nearest observation to a uniform ±14-day window. In the long_lag fixed input, the calendar row 2023-11-18 (123) is only 2 days from the one-year-prior center (2023-11-16), while other rows in the window could be 10-14 days away. Exponential weighting with tau=7 gives the 2-day observation weight exp(-2/7)≈0.76 versus exp(-14/7)≈0.14 for an edge observation, better reflecting proximity relevance.",
+    "title": "Exponentially weighted seasonal analogue for long-lag origins",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2023-11-18",
+        "2024-04-27",
+        "2024-04-20"
+      ],
+      "expected": "Enters long-lag branch (lag_days=203). One-year-prior center is 2023-11-16. The calendar row 2023-11-18 (123) is 2 days from center, receiving weight exp(-2/7)≈0.76. Prediction is dominated by this value and will be close to 123, with minor adjustment from any other rows in the ±21-day window."
+    }
+  },
+  "direction_sha256": "d6737109e79b1759aaab786a6428920cf8f96f0cc5a345e01c593934a66fc10c",
+  "planning_parent_id": "n021",
+  "planning_sha256": "5cb2503e4053b40fe8b5f4957cc59380626ece8fe12a635de34022be20fd8522"
+}

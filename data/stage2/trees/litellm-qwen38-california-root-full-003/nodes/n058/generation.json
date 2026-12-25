@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 29.123360715999297,
+  "input_tokens": 3464,
+  "output_tokens": 3925,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n058",
+  "data_overview_sha256": "e505d4abe4bdef9e1cc6ac80e5b15a8e1c1953ece0eafcc320e8cd02b7061441",
+  "plan": "Holt's Linear Exponential Smoothing for Trend Component (Short-Lag Branch)\n\nMechanism:\n- Short-lag branch (target_lag_days <= 28, len(df) >= 3):\n  1. Take the last min(8, len(df)) observations as y[0..n-1].\n  2. Initialize level = y[0], trend = y[1] - y[0] if n >= 2, else 0.\n  3. For t in 1..n-1: apply Holt's recursive updates with alpha=0.5, beta=0.3.\n  4. steps = max(0, target_lag_days // 7); holt_pred = level + steps * trend.\n  5. Compute seasonal_naive: find row closest to target_end_date - 364 days,\n     with ±14 day tolerance.\n  6. If seasonal_naive found: prediction = 0.7 * holt_pred + 0.3 * seasonal_naive.\n     Else: prediction = holt_pred.\n  7. Fallback (n < 2): use seasonal naive or mean of all rows.\n\n- Long-lag branch (target_lag_days > 28):\n  Seasonal naive with ±14 day tolerance, falling back to interpolation between\n  nearest rows, day-of-year matching, or overall mean.\n\nApplicability:\n- Holt's method weights recent observations more heavily than OLS on a fixed\n  window, better capturing accelerating flu trajectories near peak. The\n  exponential decay in influence means the most recent points (which reflect\n  the current trajectory) dominate the level and trend estimates.\n\nDeviation from planner: None. The implementation follows the planner's\ninstructions exactly. The planner's numeric estimate of holt_pred > 142 is\nconfirmed by tracing the control input: with the 6 shown recent values\n(30, 30, 70, 130, 89, 142), Holt's yields level≈127.7, trend≈18.2,\nsteps=2, holt_pred≈164.2 > 142. Final prediction = 0.7*164.2 + 0.3*459 ≈ 252.6.",
+  "prompt_sha256": "d4f3fffb8c356066c3ec681348a426654c86415019258b54e5eb0a2b5f281f8e",
+  "response_sha256": "f4ac0b7d7cb1164577c364981d5fdfc0989bf4b20b24b8ccc96ab6135596c879",
+  "code_sha256": "4f642ad743ee872f1b0d26dd89aab36c13c973919b481bb49669ecba0b8c8bb2",
+  "direction": {
+    "direction_id": "n028-d000",
+    "hypothesis": "Holt's recursive method (α=0.5, β=0.3) weights recent observations more heavily than OLS on a fixed 6-point window, better capturing accelerating flu trajectories near peak. Expected to reduce MAE on the 28 short-lag origins where the immediate directional signal dominates.",
+    "implementation_instructions": "In the short-lag branch (target_lag_days ≤ 28, len(df) ≥ 3), replace the OLS trend with Holt's linear exponential smoothing. Steps: (1) Take the last min(8, len(df)) observations as y[0..n-1]. (2) Initialize level = y[0], trend = y[1] - y[0] if n ≥ 2, else 0. (3) For t in 1..n-1: new_level = α*y[t] + (1-α)*(level + trend); trend = β*(new_level - level) + (1-β)*trend; level = new_level. (4) steps = max(0, target_lag_days // 7); holt_pred = level + steps * trend. (5) Compute seasonal_naive as in parent (find row closest to target - 364 days, ±14 day tolerance). (6) If seasonal_naive is not None: prediction = 0.7 * holt_pred + 0.3 * seasonal_naive. Else: prediction = holt_pred. (7) Fallback: if n < 2, use seasonal naive or mean of all rows. (8) Clamp to ≥ 0 and check finiteness. Required inputs: history.csv (date, admissions), task.json (target_end_date). No external data needed.",
+    "rationale": "In the short_lag case the last 6 values are 30, 30, 70, 130, 89, 142 — a clearly upward but noisy trajectory. OLS treats all 6 points with equal leverage; Holt's gives the most recent points (142, 89) disproportionate influence on the current level and trend, which should track the true trajectory more closely when the season is turning or accelerating.",
+    "title": "Holt's Linear Exponential Smoothing for Trend Component",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2024-11-02",
+        "2024-10-26"
+      ],
+      "expected": "Enters short-lag branch (14-day lag, 111 rows ≥ 3). Holt's with upward trend yields holt_pred > 142 (last observation). Final prediction = 0.7*holt_pred + 0.3*seasonal_anchor is finite and nonnegative."
+    }
+  },
+  "direction_sha256": "d4d8ba40cb0ad277496df71e29d99ac8586894305f8bad29bd87ba5aedd8ddd1",
+  "planning_parent_id": "n028",
+  "planning_sha256": "75577994a8670cac80f17d53e8bbdafdb176045a858fab7122680198f736b2b1"
+}

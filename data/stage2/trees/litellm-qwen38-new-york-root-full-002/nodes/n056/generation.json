@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 30.19402584799991,
+  "input_tokens": 3169,
+  "output_tokens": 4297,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n056",
+  "data_overview_sha256": "28e1883ca1d635b9b9d9e80786fdc61532f642a7c6e5d47b4c0420a9f2905e80",
+  "plan": "Scaled seasonal analogue for long-lag; damped recent trend for short lag.\n\nMechanism:\n- Short-lag (lag_days <= 60): prediction = last_val + 0.5 * max(0, last_val - prev_val).\n  This captures seasonal onset (positive week-over-week change) while damping noise.\n  If only one row exists, use that value. If no rows, prediction = 0.\n- Long-lag (lag_days > 60):\n  (1) anchor = target_end_date - 364 days. Find the single nearest row to anchor\n      within 28 days (use its value as base).\n  (2) Compute scale: find the 364-day analogue of the last observation\n      (last_date - 364 days, nearest row within 28 days). If found and its value > 0,\n      ratio = last_val / analogue_val, clipped to [0.5, 2.0]. Otherwise ratio = 1.0.\n  (3) forecast = base * ratio.\n  Fallbacks: if no row within 28 days of anchor, expand to 42 days; if still none,\n  use median of all admissions in the target month of the previous year; if none,\n  median of all admissions; if empty, 0.0.\n\nDeviation from parent: Replaces centered median with a single-point 364-day anchor\nscaled by the ratio of the last observation to its own 364-day analogue. This\ncaptures relative seasonal intensity: when this year's season is stronger than\nlast year's at the same calendar point, the target should be proportionally higher.\n\nControl check:\n- target_end_date: 2024-11-16, last row: 2024-04-27 (163)\n- lag_days = (2024-11-16 - 2024-04-27).days = 203 > 60 → long-lag branch\n- anchor = 2024-11-16 - 364d = 2023-11-18, nearest row: 2023-11-18 → base = 123\n- Last obs 364d analogue: 2024-04-27 - 364d = 2023-04-29, nearest row: 2023-04-29 → 37\n- ratio = 163/37 ≈ 4.4 → clipped to 2.0\n- forecast = 123 * 2.0 = 246.0",
+  "prompt_sha256": "e6ebc6654b90c479dcc660018204f4a0b3b466b72702cf0002bca86e75b559e8",
+  "response_sha256": "fab4d2c76193af0576960d545bc4ad4939ef3b9463bd2a68238ec1404233bf95",
+  "code_sha256": "9d7e3393a86409d0f7609681e9f8edac31fff42d0614fecd31c19e184a2bc084",
+  "direction": {
+    "direction_id": "n027-d000",
+    "hypothesis": "The centered median slightly increased MAE vs the single-point analogue (336.06 vs 335.43), suggesting the median dilutes the signal. Scaling the single 364-day anchor by the ratio of the last observation to its own 364-day analogue captures relative seasonal intensity. When this year's season is stronger than last year's at the same calendar point, the November target should be proportionally higher. Expected to reduce long-lag error by 10-30% on the 7 long-lag origins.",
+    "implementation_instructions": "Read task.json for target_end_date and history.csv. Compute lag_days = (target_end_date - last_date).days. If lag_days <= 60, use the parent's short-lag formula (last + 0.5*max(0, last-prev)). If lag_days > 60: (1) anchor = target_end_date - 364 days; find the single nearest row to anchor within 28 days (use its value as base). (2) Compute scale: find the 364-day analogue of the last observation (last_date - 364 days, nearest row within 28 days). If found and its value > 0, ratio = last_val / analogue_val, clipped to [0.5, 2.0]. Otherwise ratio = 1.0. (3) forecast = base * ratio. Fallbacks: if no row within 28 days of anchor, expand to 42 days; if still none, use median of all admissions in the target month of the previous year; if none, median of all admissions; if empty, 0.0. Clamp to nonnegative finite.",
+    "rationale": "n012 (single-point 364-day analogue, MAE 335.43) outperformed n027 (centered median, MAE 336.06), indicating the median window adds noise rather than reducing it. The long_lag case shows last obs 2024-04-27=163 vs its 364-day analogue 2023-04-29=37, a 4.4x ratio, suggesting this year's season is substantially stronger and the unscaled anchor of 123 underestimates the November target.",
+    "title": "Scaled seasonal analogue for long-lag",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2024-04-20",
+        "2024-04-13"
+      ],
+      "expected": "lag_days=203>60 so long-lag branch; anchor=2023-11-18 value=123; last obs 2024-04-27=163, its 364d analogue 2023-04-29=37, ratio=163/37=4.4 clipped to 2.0; forecast=123*2.0=246.0"
+    }
+  },
+  "direction_sha256": "faae8bbc80139205636b831a4606e13f7bae2b150236f1913ac92f9996521069",
+  "planning_parent_id": "n027",
+  "planning_sha256": "e030f80f31316b1bc65f6638c95a54bf3187cdc213bf166c1bf73911b4e90050"
+}

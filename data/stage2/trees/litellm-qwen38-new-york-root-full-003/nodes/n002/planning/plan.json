@@ -1,0 +1,62 @@
+{
+  "parent_id": "n002",
+  "context_sha256": "e13483bfc186ed8fed0fec2e5b4c78d07583357c733d9d785b9c3951c50bc4c7",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n002-d000",
+      "hypothesis": "When the gap is 14 days, the flu epidemic is typically in a growth or decline phase. Multiplying the last observed value by the ratio of last year's target-week value to last year's value at the last-observed date captures the expected seasonal change over the gap, improving accuracy over pure persistence for the 28 short-lag origins.",
+      "implementation_instructions": "Read history.csv and task.json as before. Compute gap_days = (target_end_date - last_date).days. For all branches, find seasonal_analogue_target = admissions value at the date in history closest to (target_end_date - 364 days). Find seasonal_analogue_last = admissions value at the date in history closest to (last_date - 364 days). If gap_days <= 21: if seasonal_analogue_last > 0 and seasonal_analogue_target is found, forecast = last_obs * (seasonal_analogue_target / seasonal_analogue_last); else forecast = last_obs. If 22 <= gap_days <= 60: recent_mean = mean of last 3 observations; if seasonal_analogue_last > 0, forecast = recent_mean * (seasonal_analogue_target / seasonal_analogue_last); else forecast = recent_mean. If gap_days > 60: forecast = seasonal_analogue_target if found, else mean of last 3 observations. Clip to nonnegative. Fallback for missing seasonal data (no observation within 14 days of the target seasonal date): use the parent's logic for that branch.",
+      "rationale": "The parent uses only the last observed value for short lag (MAE 349.74). The short_lag case shows last obs = 55 (2024-11-09) while the seasonal analogue at the target is 178 (2023-11-25) and at the last-obs date is 88 (2023-11-11), indicating a strong seasonal growth of ~2x over 2 weeks that pure persistence misses.",
+      "title": "Seasonal Ratio Adjustment",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09",
+          "2023-11-25",
+          "2023-11-11"
+        ],
+        "expected": "Forecast should be approximately 55 * (178/88) ≈ 111, significantly higher than the parent's 55, reflecting the seasonal growth ratio."
+      }
+    },
+    {
+      "direction_id": "n002-d001",
+      "hypothesis": "Blending the recent level with the seasonal analogue at the target date hedges between 'the current epidemic level persists' and 'last year's pattern repeats.' For short lags a 50/50 blend is balanced; for long lags (>60 days) where the recent level is from a different season, a 70/30 weight toward the seasonal analogue is more appropriate. This reduces variance from either single signal.",
+      "implementation_instructions": "Read history.csv and task.json as before. Compute gap_days. Find seasonal_analogue_target = admissions at the date closest to (target_end_date - 364 days); if no observation within 21 days of that date, set to None. If gap_days <= 21: last_obs = last value; if seasonal_analogue_target is not None, forecast = 0.5 * last_obs + 0.5 * seasonal_analogue_target; else forecast = last_obs. If 22 <= gap_days <= 60: recent_mean = mean of last 3; if seasonal_analogue_target is not None, forecast = 0.5 * recent_mean + 0.5 * seasonal_analogue_target; else forecast = recent_mean. If gap_days > 60: recent_mean = mean of last 3; if seasonal_analogue_target is not None, forecast = 0.7 * seasonal_analogue_target + 0.3 * recent_mean; else forecast = recent_mean. Clip to nonnegative. Fallback: if seasonal_analogue_target is None at any branch, use the parent's original logic for that branch.",
+      "rationale": "The long_lag case shows last obs = 163 (2024-04-27, spring) while the seasonal analogue at target is 123 (2023-11-18, autumn). The parent uses only 123, ignoring that this year's spring peak (411) was much higher than last year's spring (37 on 2023-04-29), suggesting this year's flu season may be stronger overall. A blend captures both signals.",
+      "title": "Weighted Seasonal Blend",
+      "check": {
+        "case_id": "long_lag",
+        "observation_dates": [
+          "2024-04-27",
+          "2023-11-18",
+          "2024-04-13"
+        ],
+        "expected": "Forecast should be 0.7*123 + 0.3*mean(366,217,163) ≈ 86.1 + 74.6 ≈ 161, higher than the parent's 123, reflecting a blend of seasonal and recent-level signals."
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "e13483bfc186ed8fed0fec2e5b4c78d07583357c733d9d785b9c3951c50bc4c7",
+      "response_sha256": "7519e34bf2281d2fc2bd23f2ab483811121b4256c6b4147f4d72e659822f7c59",
+      "result_sha256": "355500c82ebfab38c4029d3396f580e7755a7df76fb8b1fc481e7df938cdb517"
+    }
+  ]
+}

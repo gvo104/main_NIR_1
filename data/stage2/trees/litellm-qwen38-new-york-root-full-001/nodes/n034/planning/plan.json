@@ -1,0 +1,62 @@
+{
+  "parent_id": "n034",
+  "context_sha256": "21936b5228a504560206f635e00e2c54c7a9aadb4a4fa31d9e4d45235094a7a3",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n034-d000",
+      "hypothesis": "The 3-week equal-weight average lags a trending ratio during flu season ramp-up/decline, inflating MAE. Using only the most recent week's ratio (last_value / prior_year_at_last_obs) is more responsive and should restore MAE to ~334 (n016 level).",
+      "implementation_instructions": "In the short-lag branch (days_to_target <= 84): compute base_prior = nearest_value(history, last_obs_date - 364d, window=7d). If base_prior is None or 0, or target_prior is None, fall back to last_value. Otherwise ratio = last_value / base_prior, clip to [0.1, 10.0], prediction = ratio * target_prior. Stale branch (days_to_target > 84): unchanged from parent (target_prior or last_value fallback). Required inputs: history.csv, task.json. Fallback: if no prior-year value found within 7 days of last_obs_date - 364d, use last_value directly.",
+      "rationale": "n016 (single-week ratio + stale fallback) achieved MAE 334.04; the parent's 3-week smoothing regressed to 394.21, a 60-point increase. The smoothing assumption (ratio is noisy and benefits from averaging) is contradicted by the data.",
+      "title": "Single-week ratio (revert 3-week smoothing)",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09",
+          "2023-11-11",
+          "2023-11-25"
+        ],
+        "expected": "Short-lag branch taken (14 days <= 84); ratio = 55/88 = 0.625; prediction = 0.625 * 178 = 111.25"
+      }
+    },
+    {
+      "direction_id": "n034-d001",
+      "hypothesis": "The ratio between current and prior-year admissions trends during seasonal transitions. Linearly extrapolating the ratio from the last two weeks captures this momentum, producing a forecast higher than the single-week ratio during ramp-up and lower during decline, reducing MAE vs both the parent (which lags) and the single-week ratio (which ignores trend).",
+      "implementation_instructions": "In the short-lag branch (days_to_target <= 84): (1) Compute ratio_last = last_value / nearest_value(history, last_obs_date - 364d, window=7d). (2) Compute ratio_prev = prev_value / nearest_value(history, prev_obs_date - 364d, window=7d), where prev_obs is the second-to-last row. (3) If both ratios are valid (denominators > 0), extrapolated_ratio = 2 * ratio_last - ratio_prev, clip to [0.1, 10.0], prediction = extrapolated_ratio * target_prior. (4) If either prior-year value is missing or zero, fall back to single-week ratio (ratio_last * target_prior). (5) If target_prior is None, fall back to last_value. Stale branch unchanged. Required inputs: history.csv (>=2 rows), task.json. Fallback chain: 2-week extrapolation -> single-week ratio -> last_value. Deterministic; no randomness.",
+      "rationale": "The parent's 3-week average (MAE 394) is worse than the single-week ratio (n016, MAE 334), indicating the ratio is trending rather than noisy. A trend extrapolation should outperform both by adapting to the direction of change.",
+      "title": "Two-week ratio trend extrapolation",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09",
+          "2024-11-02",
+          "2023-11-11"
+        ],
+        "expected": "Short-lag branch taken (14 days <= 84); uses last two ratios for linear extrapolation; prediction is finite nonnegative and equals (2*ratio_last - ratio_prev)*178 where ratio_last=55/88=0.625 and ratio_prev=15/prior(2023-11-04)"
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "21936b5228a504560206f635e00e2c54c7a9aadb4a4fa31d9e4d45235094a7a3",
+      "response_sha256": "a32add1d8a06e50c383c3747069b9df11b4b3d386ec0966834cb78b1ace749f9",
+      "result_sha256": "46f857d1cc0c002dc3ab96a7171bd50a9cdf58c3fa9a44ac62dd129a45a20bd2"
+    }
+  ]
+}

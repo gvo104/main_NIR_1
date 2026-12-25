@@ -1,0 +1,44 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 13.615605767998204,
+  "input_tokens": 2645,
+  "output_tokens": 1939,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n048",
+  "data_overview_sha256": "28e1883ca1d635b9b9d9e80786fdc61532f642a7c6e5d47b4c0420a9f2905e80",
+  "plan": "Pure persistence for short-lag origins with annual analogue for long-lag origins.\n\nMechanism:\n- Compute lag_days = (target_end_date - last_observation_date).days\n- If lag_days <= 28 (short-lag branch):\n  forecast = last observed value (pure persistence)\n- If lag_days > 28 (long-lag branch): annual analogue logic\n  ref_date = target_end_date - 364 days; find closest row within ±14 days;\n  fallback to median of same calendar month/year; then overall median.\n\nApplicability: Pure persistence is the strongest short-horizon predictor because\nthe last observed value already reflects the current season level. The geometric\nmean blend (parent) dampens this signal and empirically hurts MAE at 14-day\nhorizons. The long-lag branch retains the annual analogue approach since the\nlast observation may be too stale to be a good predictor.\n\nDeviation from parent: Removed the seasonal reference lookup and geometric mean\ncomputation from the short-lag branch, replacing it with direct persistence.",
+  "prompt_sha256": "edfccdee19128ad74ebb80926ea8d4280a6b2436df977561770ccaa45ffcd29e",
+  "response_sha256": "ff88b022e2dbbb940168fe7062ccaeed45bd14a47789bad64635efbf144a6adb",
+  "code_sha256": "3941186b02bf64e21bbeb05d8a965916e555c908414cb0f11fb02ddd8a427d46",
+  "direction": {
+    "direction_id": "n023-d000",
+    "hypothesis": "The last observed value is a stronger short-horizon predictor than the geometric-mean blend with the seasonal reference. Reverting to pure persistence recovers the MAE advantage demonstrated by n010 (349.74) over n023 (364.23), a ~15-point improvement concentrated in the 28 short-lag origins.",
+    "implementation_instructions": "Modify the short-lag branch (lag_days <= 28) to set forecast = float(df['admissions'].iloc[-1]) directly. Remove the seasonal reference lookup and geometric mean computation from this branch. Keep the long-lag branch (lag_days > 28) unchanged: annual analogue with ref_date = target_end_date - 364 days, closest row within ±14 days, fallback to same-month-year median, then overall median. Fallback: if the history is empty (should not occur given 83+ rows), output 0.0.",
+    "rationale": "n010 used pure persistence for the short-lag branch and achieved MAE 349.74, while n023 (the current parent) uses the geometric mean of persistence and seasonal reference and achieved MAE 364.23. The geometric mean dampens the persistence signal, which is empirically harmful at 14-day horizons where the last value already reflects the current season level.",
+    "title": "Pure persistence for short-lag branch",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09"
+      ],
+      "expected": "forecast equals 55, the last observed admissions value on 2024-11-09"
+    }
+  },
+  "direction_sha256": "a62bc73477825c59880739f68ae8f703959fe549a95ce287d24e59454301dcff",
+  "planning_parent_id": "n023",
+  "planning_sha256": "9ff7d64cb32e196a57ae1fd4abf2e5099de2ccb1d4ceb159440f74a8e93c2eab"
+}

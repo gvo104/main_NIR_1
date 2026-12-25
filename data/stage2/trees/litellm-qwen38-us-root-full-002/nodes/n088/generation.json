@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 22.662178269999913,
+  "input_tokens": 2938,
+  "output_tokens": 2986,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n088",
+  "data_overview_sha256": "b9bbbfc2e41fda1a5d1911b70fa5a15b6389575ae9a314b15858f4b2ce0c89ab",
+  "plan": "Seasonal-blend momentum for short lag, latest-season analogue for long lag.\n\nMechanism:\n- Read history.csv and task.json; sort by date.\n- Let n = len(df), last_date = df['date'].iloc[-1], last_val = df['admissions'].iloc[-1].\n- If n == 0: prediction = 0.\n- If n == 1: prediction = last_val.\n- Else compute w = (target_end_date - last_date).days / 7.0.\n- If w <= 4 (short-lag branch):\n  1. Compute momentum_pred = last_val + 0.3*(last_val - prev_val).\n  2. Determine target ISO week from target_end_date.\n  3. Compute the Saturday of that ISO week in the year (last_obs_date.year - 1).\n  4. Find the closest history date to that Saturday; if within 7 days, set\n     seasonal_ref to its admissions value.\n  5. If seasonal_ref found: prediction = 0.7*momentum_pred + 0.3*seasonal_ref.\n  6. Fallback: if no seasonal reference within 7 days, use momentum_pred alone.\n- If w > 4 (long-lag branch, unchanged from parent):\n  - Determine target ISO week number from target_end_date.\n  - For each distinct calendar year present in history in descending order:\n    Compute the Saturday of that ISO week in that year.\n    Find the closest history date to that Saturday.\n    If within 7 days, select that admissions value and stop.\n  - If no candidate found, fallback to median of admissions in the same calendar\n    month as target_end_date if any, else overall median.\n- Clip to >= 0. Write finite JSON to ./working/prediction.json.\n\nDeviation from parent:\nThe short-lag branch now blends momentum-adjusted persistence (70%) with the\nsame-ISO-week value from the previous year (30%). This anchors the forecast to\nthe typical seasonal level while retaining the current trajectory signal. The\nseasonal reference is most informative during onset/decline when the 2-week\nmomentum is noisy or atypical. The long-lag branch is unchanged.",
+  "prompt_sha256": "9a765aeca0d93066d80be99719789420353bad8d8ee77be69a4be140571ad9c6",
+  "response_sha256": "e05a1e1275098d2d3bb7cddf543cd704b2b461044821aed9aaa9fdd51e1d3806",
+  "code_sha256": "3ec321e92ea4222e6cf72657d399c3cc6a84bd2d083d308beb7d41b406fe9510",
+  "direction": {
+    "direction_id": "n043-d000",
+    "hypothesis": "Blending momentum-adjusted persistence (70%) with the same-ISO-week value from the previous year (30%) reduces MAE on the 28 short-lag origins by anchoring the forecast to the typical seasonal level while retaining the current trajectory signal. The seasonal reference is most informative during onset/decline when the 2-week momentum is noisy or atypical.",
+    "implementation_instructions": "For w <= 4 (short-lag branch): (1) Compute momentum_pred = last_val + 0.3*(last_val - prev_val) as in parent. (2) Determine target ISO week from target_end_date. (3) Compute the Saturday of that ISO week in the year (last_obs_date.year - 1). (4) Find the closest history date to that Saturday; if within 7 days, set seasonal_ref to its admissions value. (5) If seasonal_ref found: prediction = 0.7*momentum_pred + 0.3*seasonal_ref. (6) Fallback: if no seasonal reference within 7 days, use momentum_pred alone (parent behavior). (7) Clip to >= 0. For w > 4: unchanged from parent (latest-season analogue). Required inputs: history.csv, task.json. No fitting; all constants fixed.",
+    "rationale": "The parent's short-lag branch uses only the last 2 observations (last_val and prev_val), discarding the seasonal reference that is available in history. The calendar_rows for short_lag show 2023-11-25 with 4387, a value substantially different from the momentum prediction (~2839), indicating the seasonal signal carries independent information about the expected level at this time of year.",
+    "title": "Seasonal-blend momentum for short lag",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2024-11-02",
+        "2023-11-25"
+      ],
+      "expected": "prediction ≈ 0.7*(2516+0.3*(2516-1440)) + 0.3*4387 ≈ 3303, which is between the momentum value (~2839) and the seasonal reference (4387)"
+    }
+  },
+  "direction_sha256": "aa4f0b912ed6311ebaf11510591b17d4e617e1024ca8191a12959586f297795b",
+  "planning_parent_id": "n043",
+  "planning_sha256": "cc5bec18b24703cf02259796412675d5c56015af0df0a6856b53b5279a4a5934"
+}

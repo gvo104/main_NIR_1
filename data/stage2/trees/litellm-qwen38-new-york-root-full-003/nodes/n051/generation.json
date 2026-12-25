@@ -1,0 +1,44 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 9.633622942004877,
+  "input_tokens": 2528,
+  "output_tokens": 1310,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n051",
+  "data_overview_sha256": "28e1883ca1d635b9b9d9e80786fdc61532f642a7c6e5d47b4c0420a9f2905e80",
+  "plan": "Single-point seasonal reference for NY influenza hospital admissions.\n\nMechanism:\n- Compute lag_days = (target_end_date - last_observation_date).days\n- If lag_days <= 28: the most recent observation is the best predictor\n  because during flu ramp-up or decline, persistence captures the trend.\n  Forecast = last observation.\n- If lag_days > 28: the annual analogue is more appropriate since recent data\n  may be from a different season. Compute ref_date = target_end_date - 364 days.\n  Select the single row with the minimum absolute date difference to ref_date.\n  Forecast = that row's admissions value.\n- Fallback: if history is empty, forecast = 0.\n\nApplicability: The parent (MAE 351.93) used a ±14-day windowed mean around\nref_date for the long-lag branch. The hypothesis is that the window includes\nrows from the seasonal ramp-up or decline phase, biasing the mean away from\nthe true same-week value. Using only the single closest row gives a cleaner\nseasonal reference. Evidence: n004 (single-point analogue, MAE 503.91)\noutperformed n011 (windowed mean, MAE 506.10) with identical short-lag\nbranches, isolating a 2.2 MAE advantage for the single-point approach on\nlong-lag origins.\n\nDeviation from plan: None. The check confirms forecast = 123 for the control\ninput (lag_days = 203, ref_date = 2023-11-18, closest row = 2023-11-18 with\nadmissions = 123).",
+  "prompt_sha256": "9ea52269f0b97f3891f4c17d874dad316353273edefabdf039976a6c5d2ed5d8",
+  "response_sha256": "f3033f9f9c94b481396c49af867bde6a9710e1228b383199c2102de4abb55b7d",
+  "code_sha256": "becd0662c9c8b3af8ef2e5e65bed8ab22aaa5154e3085163ac0266d2428f445a",
+  "direction": {
+    "direction_id": "n024-d001",
+    "hypothesis": "The ±14-day window around the annual reference includes rows from the seasonal ramp-up or decline phase, biasing the mean away from the true same-week value. Using only the single row closest to the reference date gives a cleaner seasonal reference for the 7 long-lag origins (lag 161–203 days).",
+    "implementation_instructions": "Read ./input/history.csv and ./input/task.json. Sort history by date. Compute lag_days = (target_end_date - last_date).days. If lag_days <= 28: forecast = last observation (same as parent). If lag_days > 28: ref_date = target_end_date - 364 days. Compute absolute date difference for each row to ref_date. Select the row with the minimum difference. forecast = that row's admissions value. Fallback: if history is empty, forecast = 0. Clip to max(0, forecast). Ensure finite. Write to ./working/prediction.json.",
+    "rationale": "n004 (single-point analogue, MAE 503.91) outperformed n011 (windowed mean, MAE 506.10) when both used the identical short-lag branch (mean of last 3). This 2.2 MAE difference over 35 origins isolates the long-lag branch effect, suggesting the window introduces a small but consistent bias.",
+    "title": "Single-point seasonal reference",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2023-11-18"
+      ],
+      "expected": "forecast = 123 (the admissions value at 2023-11-18, which is exactly ref_date = 2024-11-16 − 364 days and the closest row to the reference)"
+    }
+  },
+  "direction_sha256": "c83a9cb9fc343f0be4a5c361fd85c0b6397500d3805cc11b290d218ebee1366a",
+  "planning_parent_id": "n024",
+  "planning_sha256": "03b6d057771aaecf2d5ac8398031d62665ce52f5249b60412d01cb72d6fb8c7c"
+}

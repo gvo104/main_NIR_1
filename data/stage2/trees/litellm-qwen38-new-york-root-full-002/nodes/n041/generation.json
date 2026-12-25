@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 43.27275486399958,
+  "input_tokens": 2638,
+  "output_tokens": 5685,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n041",
+  "data_overview_sha256": "28e1883ca1d635b9b9d9e80786fdc61532f642a7c6e5d47b4c0420a9f2905e80",
+  "plan": "Season-strength ratio scaling for long-lag forecasting of weekly NY influenza\nhospital admissions.\n\nMechanism:\n- Compute h = max(1, round((target_end_date - last_obs_date).days / 7)).\n- If h <= 4 (short-lag): use persistence (forecast = last observed admissions).\n- If h > 4 (long-lag):\n    a) Compute analogue_date = target_end_date - 364 days.\n    b) Find the single closest observation to analogue_date; call its value analogue_value.\n    c) Define flu seasons: a season spans from the first Saturday on/after Oct 1\n       to the last Saturday on/before May 31 of the following year. A date's season\n       year is its calendar year if month >= 10, else its calendar year - 1.\n    d) Identify the season containing the last observation (most_recent_season)\n       and the immediately preceding season (prior_season).\n    e) peak_most_recent = max admissions in most_recent_season rows.\n    f) peak_prior = max admissions in prior_season rows.\n    g) If peak_prior > 0 and peak_most_recent > 0:\n         ratio = peak_most_recent / peak_prior\n         forecast = analogue_value * ratio\n    h) Fallback: if peak_prior == 0 or prior_season has no rows, forecast = analogue_value.\n       If most_recent_season has no rows, forecast = 0.\n- Clip to max(0, forecast).\n\nRationale: The parent uses only the absolute value at the annual analogue date,\nignoring whether the season that produced that analogue was stronger or weaker\nthan the most recently observed season. If the current season peaked higher than\nlast year, the upcoming season's value at the same calendar point is likely\nproportionally higher. This multiplicative adjustment captures cross-season\nmagnitude information the parent discards.",
+  "prompt_sha256": "19ab34b5f6f56ebb7bccbb05ed99c8ec722a532daf557cc307c147b8d0132389",
+  "response_sha256": "49dd5e1f3cc0cbeb3e49fbc7d39e0393761bd279493daf65f47b9296372885b5",
+  "code_sha256": "45d1c992555587c904afaff1ebb09fea051203c5839fdf6480a3bc95e5c2df0a",
+  "direction": {
+    "direction_id": "n019-d001",
+    "hypothesis": "The relative peak intensity of the most recent season versus the prior season provides a multiplicative adjustment to the annual analogue. If the current season peaked higher than last year, the upcoming season's value at the same calendar point will also be proportionally higher. This uses information the parent discards (cross-season magnitude comparison).",
+    "implementation_instructions": "1. Read inputs. Compute h as before. If h <= 4: persistence. 2. If h > 4: a) analogue_date = target_end_date - 364 days. b) Find single closest observation to analogue_date, call its value analogue_value. c) Define season boundaries: a flu season spans from the first Saturday on or after October 1 to the last Saturday on or before May 31 of the following year. d) Identify the season containing the last observation (most_recent_season) and the immediately preceding season (prior_season). e) peak_most_recent = max admissions in most_recent_season rows. f) peak_prior = max admissions in prior_season rows. g) If peak_prior > 0 and peak_most_recent > 0: ratio = peak_most_recent / peak_prior; forecast = analogue_value * ratio. h) Fallback: if peak_prior == 0 or prior_season has no rows, forecast = analogue_value. If most_recent_season has no rows, forecast = 0. 3. Clip to max(0, forecast). 4. Write output.",
+    "rationale": "The parent uses only the absolute value at the analogue date, ignoring whether the season that produced that analogue was stronger or weaker than the most recently observed season. The long_lag case shows the 2023-24 season peaked at 411 (2024-04-06) while the analogue date 2023-11-18 has value 123; if the 2022-23 season peaked lower than 411, the true 2024-25 value at the target date is likely above 123.",
+    "title": "Season-strength ratio scaling",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-06",
+        "2023-11-18"
+      ],
+      "expected": "forecast equals 123 * (peak_2023_24 / peak_2022_23) where peak_2023_24 is the max admissions in the Oct-2023 to May-2024 season (at least 411 per 2024-04-06); if peak_2022_23 < 411 then forecast > 123, otherwise forecast <= 123"
+    }
+  },
+  "direction_sha256": "90dc904b8db3cda7c8b1db30d1eeb74a98ddb2940871b530df59f785c20fe454",
+  "planning_parent_id": "n019",
+  "planning_sha256": "0b6a0f9d5e913b61bebd0d699bd7ab0a29c41d79366db4a6feea12b4b3d96688"
+}

@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 56.92146999000033,
+  "input_tokens": 2902,
+  "output_tokens": 7920,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n047",
+  "data_overview_sha256": "28e1883ca1d635b9b9d9e80786fdc61532f642a7c6e5d47b4c0420a9f2905e80",
+  "plan": "Long-lag seasonal-kernel interpolation for weekly NY influenza hospital admissions.\n\nMechanism:\n- Read task.json and history.csv, sort by date.\n- Compute lag_days = (target_end_date - last_observed_date).days.\n- If lag_days <= 60: forecast = last observed admissions value (persistence).\n- If lag_days > 60: compute P = target_end_date - 364 days.\n  - Seasonal set = rows with |date - P| <= 49 days.\n  - If nonempty: forecast = weighted mean with w = exp(-|date - P| / 14).\n  - If weight sum is zero or not finite: use unweighted mean of seasonal set.\n  - If seasonal set is empty: fall back to parent long-lag hierarchy:\n    1. Closest within 14d of P\n    2. Closest within 28d of P\n    3. Median same month previous year\n    4. Median same month any year\n    5. Median all\n- Clip to max(0.0, finite value) and write prediction.json.\n\nRationale: For long lags (161-203 days), the parent's hard nearest previous-year\nweek can repeat the same value for nearby target dates and ignores the smooth\nseasonal curve. A distance-weighted kernel over previous-year rows within 49 days\nof target-364 makes the forecast depend on the exact target date, expected to\nreduce repeated forecasts and lower MAE on the 7 long-lag origins.\n\nControl check: target_end_date=2024-11-16, last obs=2024-04-27 (lag=203>60),\nP=2023-11-18, 2023-11-18=123 is 0 days from P (within 49d window),\n2024-04-27=163 is ~160 days from P (outside window, not used).\nForecast = 123.0 (finite, nonnegative).",
+  "prompt_sha256": "691398a8d8d1c564e6456ddf15cdcc03fa34ddd185e5ecb45206533d8d5ae705",
+  "response_sha256": "4e5a3fa52a79ddf8f7988af2c982fb43fb46f894554d835302d6ad487987a8e3",
+  "code_sha256": "a944a2037dd0d097a6cf30fe87b615e6564a40b300e829cad41063a20641e7f0",
+  "direction": {
+    "direction_id": "n022-d001",
+    "hypothesis": "For 161-203-day lags the parent's hard nearest previous-year week can repeat the same value for nearby targets and ignores the smooth seasonal curve. A distance-weighted kernel over previous-year rows within 49 days of target-364 makes long-lag forecasts depend on the exact target date, expected to reduce repeated forecasts and lower MAE on the 7 long-lag origins.",
+    "implementation_instructions": "Use the parent input/output contract. Read task.json and history.csv, sort by date. If history is empty, write 0. Compute last_date and lag_days=(target_end_date-last_date).days. If lag_days<=60, keep parent persistence. Else compute P=target_end_date-364d. Seasonal set=rows with |date-P|<=49d. If nonempty, forecast=weighted mean of admissions with w=exp(-|date-P|/14d); if weight sum is zero or not finite, use unweighted mean. If no seasonal set, fallback to parent long-lag hierarchy: closest within 14d of P, closest within 28d, median same month previous year, median same month any year, median all. Clip to max(0.0, finite value) and write prediction.json.",
+    "rationale": "long_lag has target 2024-11-16, P=2023-11-16, released 2023-11-18=123, and latest 2024-04-27=163; the single-nearest parent logic discards neighboring previous-year weeks that differentiate target dates.",
+    "title": "Long-lag seasonal-kernel interpolation",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2023-11-18",
+        "2024-04-27"
+      ],
+      "expected": "lag=203 selects long branch; P=2023-11-16, 2023-11-18=123 is 2 days from P and receives the largest seasonal weight, while 2024-04-27=163 is outside the 49-day seasonal window and is not used; output finite nonnegative."
+    }
+  },
+  "direction_sha256": "1353ba64ce2145efa4bf73c92d006eecc6f49859182b6e5d12949efefd35db0b",
+  "planning_parent_id": "n022",
+  "planning_sha256": "67226f46e805600bcf0ac9293154e78eb078ac460b68f7fc32ff4d71a173fce3"
+}

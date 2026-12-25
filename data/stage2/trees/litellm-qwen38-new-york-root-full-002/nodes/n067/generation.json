@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 24.230336395999984,
+  "input_tokens": 3840,
+  "output_tokens": 3351,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n067",
+  "data_overview_sha256": "28e1883ca1d635b9b9d9e80786fdc61532f642a7c6e5d47b4c0420a9f2905e80",
+  "plan": "Peak-Ratio Adjusted Annual Analogue for long-lag weekly NY influenza hospital admissions.\n\nMechanism:\nFor short lags (h <= 8): Blend additive seasonal delta (weight 0.6) with Holt's Double\nExponential Smoothing (weight 0.4), same as parent.\n\nFor long lags (h > 8):\n1. Find the annual analogue: closest observation to target_end_date - 364 days within 365 days.\n2. Split history at midpoint index n//2. Compute first_half_peak = max(y[:n//2]) and\n   second_half_peak = max(y[n//2:]).\n3. If both peaks > 0: ratio = second_half_peak / first_half_peak, clipped to [0.5, 2.0].\n   prediction = annual_analogue * ratio.\n4. Fallback: if n < 10 or either peak is 0, use raw annual analogue.\n5. If annual analogue is None (no obs within 365 days), use current_obs.\n6. Clip to max(0, prediction).\n\nRationale: For long-lag origins, the raw annual analogue ignores the relative severity of\nthe current season versus the prior season. If the current season's peak is higher (or lower)\nthan the prior season's, the November/December levels will likely scale proportionally.\n\nDeviation: None from the assigned direction.",
+  "prompt_sha256": "9ee60eec5be259c1dbaf5e0187f09184db58e963ceee126aff14ba94f72d8f27",
+  "response_sha256": "a732e5db18d6d862b4cb2bb5b86630319b7aef4df3177b98ce8de321d1034da8",
+  "code_sha256": "29cde94b9559300e03a544f28005bf73140bd5fb919aa7654f2a173a6a5a3d00",
+  "direction": {
+    "direction_id": "n032-d001",
+    "hypothesis": "For long-lag origins (h>8, 7 of 35), the raw annual analogue ignores the relative severity of the current season versus the prior season. If the current season's peak is higher (or lower) than the prior season's, the November/December levels will likely scale proportionally. Adjusting the annual analogue by the ratio of the two season peaks should reduce MAE on these 7 origins by incorporating cross-season severity information the parent discards.",
+    "implementation_instructions": "For h>8: (1) Find the annual analogue as in the parent (closest obs to target_end_date-364d within 365 days). (2) Split the history at the midpoint index n//2. Compute first_half_peak = max(y[:n//2]) and second_half_peak = max(y[n//2:]). (3) If both peaks are > 0: ratio = second_half_peak / first_half_peak; ratio = clip(ratio, 0.5, 2.0); prediction = annual_analogue * ratio. (4) Fallback: if n < 10 (insufficient for two halves) or either peak is 0, use the raw annual analogue. (5) If the annual analogue itself is None (no obs within 365 days), use current_obs. (6) Clip to max(0, prediction). For h<=8: retain parent's blend logic unchanged. Required inputs: history.csv (sorted by date), task.json for target_end_date. No external data needed.",
+    "rationale": "In the long_lag case (83 rows, 2022-10-01 to 2024-04-27), the current season peaked at 411 (2024-04-06) while the prior season's tail was only 37 (2023-04-29), indicating a much stronger current season. The raw annual analogue of 123 (from 2023-11-18) likely underpredicts because it does not account for the overall severity increase.",
+    "title": "Peak-ratio adjusted annual analogue for long lags",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-06",
+        "2024-04-27",
+        "2023-04-29"
+      ],
+      "expected": "The forecast equals 123 * clip(max(y[41:])/max(y[:41]), 0.5, 2.0); since max(y[41:])=411 and max(y[:41]) is the 2022-2023 season peak (likely 200-400), the ratio is in [1.0, 2.0] and the forecast exceeds 123, differing from the parent's raw analogue"
+    }
+  },
+  "direction_sha256": "bb84d872b45c148f58b76b1ce9d83556caff15f058a3104c46a07920f74357cb",
+  "planning_parent_id": "n032",
+  "planning_sha256": "b723473b27802418e3c9f50d75beae36df258dc5d2bb35e18227b06ff2fc170c"
+}

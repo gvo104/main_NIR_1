@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 12.820333070998458,
+  "input_tokens": 2745,
+  "output_tokens": 1690,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n066",
+  "data_overview_sha256": "b9bbbfc2e41fda1a5d1911b70fa5a15b6389575ae9a314b15858f4b2ce0c89ab",
+  "plan": "Three-Week Average Level Blend for weekly US influenza hospital admissions.\n\nMechanism:\n- Compute gap_days = (target_end_date - last_obs_date).days\n- Find the annual analogue: the row in history closest to (target_end_date - 364 days) within 28-day tolerance.\n- Short-lag (gap_days <= 28):\n    recent_level = mean of the last min(3, n) observations\n    w_persist = 0.5 + 0.01 * (28 - gap_days)\n    prediction = w_persist * recent_level + (1 - w_persist) * analogue_admissions\n  If no analogue: prediction = recent_level\n- Long-lag (gap_days > 28): prediction = analogue (or 0.0 if no analogue).\n- Fallback: if n < 3, use mean of all available observations as recent_level.\n- Clip to nonnegative finite.\n\nDeviation from parent: Replaces the single last observation (last_obs_admissions)\nwith the mean of the last 3 observations (recent_level) as the persistence component.\nThis reduces variance from single-week noise. On the 28 short-lag origins where the\nseasonal trajectory is relatively smooth, a 3-week average is a more stable estimate\nof the current level, lowering MAE.\n\nControl check:\n  target_end_date = 2024-11-23, last_obs_date = 2024-11-09, gap_days = 14\n  recent_level = mean(1070, 1440, 2516) = 1675.33\n  w_persist = 0.5 + 0.01*(28-14) = 0.64\n  analogue = 4387 (from 2023-11-25)\n  prediction = 0.64*1675.33 + 0.36*4387 ≈ 2651",
+  "prompt_sha256": "bf4afa33714296f061dc7cb8f3b806104e39d4b3270215760e6ec28a4e715404",
+  "response_sha256": "b211af203e815bc03a3a2960918f8d0322a5dce83bdde08c1bd70f295881e03d",
+  "code_sha256": "43cfc9b0f93a229f20eb619e8a2ada5a283214e755da5d8330209f2fa2e2d8d6",
+  "direction": {
+    "direction_id": "n032-d000",
+    "hypothesis": "Replacing the single last observation with the mean of the last 3 weeks as the persistence component reduces variance from single-week noise. On the 28 short-lag origins where the seasonal trajectory is relatively smooth, a 3-week average is a more stable estimate of the current level, lowering MAE.",
+    "implementation_instructions": "1. Read history.csv and task.json as in the parent. 2. Compute gap_days = (target_end_date - last_obs_date).days. 3. Find the annual analogue as in the parent (closest row to target_end_date - 364 days, within 28-day tolerance). 4. Short-lag branch (gap_days <= 28): compute recent_level = mean of the last min(3, n) observations from history. If has_analogue: w_persist = 0.5 + 0.01*(28 - gap_days); prediction = w_persist * recent_level + (1 - w_persist) * analogue_admissions. Else: prediction = recent_level. 5. Long-lag branch (gap_days > 28): unchanged from parent (pure analogue or 0.0 fallback). 6. Clip to nonnegative finite. Required inputs: history.csv, task.json. Fallback: if n < 3, use mean of all available observations as recent_level.",
+    "rationale": "In the short_lag case, the last 3 weeks (1070, 1440, 2516) show a rising trajectory but the single last value (2516) may overstate the level if the rate of increase is decelerating. The 3-week mean (1675) is more robust to single-week volatility while still reflecting the recent regime.",
+    "title": "Three-Week Average Level Blend",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-10-26",
+        "2024-11-02",
+        "2024-11-09"
+      ],
+      "expected": "prediction = 0.64 * mean(1070, 1440, 2516) + 0.36 * 4387 = 0.64*1675.3 + 0.36*4387 ≈ 2651"
+    }
+  },
+  "direction_sha256": "b2743d545bcbffc078148fdbabe9b4f4ff82368e8e7622d3e036bb3c544da7e8",
+  "planning_parent_id": "n032",
+  "planning_sha256": "34789735c9fde4f8fe6a08538dc5ac0656e618e6e27e5b9982d861e66a299b38"
+}

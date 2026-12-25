@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 13.882377794001513,
+  "input_tokens": 2515,
+  "output_tokens": 1752,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n004",
+  "data_overview_sha256": "e505d4abe4bdef9e1cc6ac80e5b15a8e1c1953ece0eafcc320e8cd02b7061441",
+  "plan": "Lag-aware persistence with 52-week seasonal fallback for weekly California influenza\nhospital admissions.\n\nMechanism:\n- If the latest released observation is within 14 days of target_end_date, use it\n  directly as a persistence forecast (captures current level for short-lag origins).\n- Otherwise, fall back to the parent's 52-week seasonal analogue logic:\n  1. Find the row closest to (target_end_date - 364 days); if within 14 days, use it.\n  2. Else use median of rows matching the analogue's ISO week and ISO year.\n  3. Else use median of rows from Nov 1 to Jan 31 in the analogue's calendar year.\n  4. Else use overall median of all available rows.\n\nThis hybrid approach exploits the fact that 28 of 35 validation origins have\ntarget_lag_days=14 (fresh data available), while retaining seasonal reasoning\nfor stale origins where the last observation is far from the target.",
+  "prompt_sha256": "9d2374b73315d6084457b11a2070881e182822b089d328cd726b9aee978c089c",
+  "response_sha256": "4c213ab5d1db9d6aae79c401e8ca36a04be5393cc6a385fe31bc3d0fbbf56583",
+  "code_sha256": "ac1fe14843e3d29b7183e6c55f662dba0875896f6e7b18e4078aee3bde7e27da",
+  "direction": {
+    "direction_id": "n001-d000",
+    "hypothesis": "When the latest released observation is within 14 days of target_end_date, the last released week is a direct estimate of current level; using it for the 28 short-lag origins should reduce MAE relative to always using the 52-week analogue, while retaining the parent's seasonal analogue for stale origins.",
+    "implementation_instructions": "Read ./input/task.json and ./input/history.csv; parse dates, sort ascending, and keep rows on or before issue_date if present. If history is empty, write {\"prediction\": 0} and exit. Let latest be the last remaining date and gap=(target_end_date-latest).days. If gap<=14, forecast=float(latest admissions). Else use the parent's seasonal logic: analogue=target_end_date-364 days; if a row within 14 days of analogue exists, use its admissions; else use the median of rows with the analogue ISO week and ISO year; else use the median of rows from Nov 1 to Jan 31 in the analogue year; else use the overall median. If no usable rows, forecast=0. Clamp to finite nonnegative and write {\"prediction\": forecast} to ./working/prediction.json.",
+    "rationale": "The annual analogue parent has aggregate MAE 896.857, whereas the persistence ancestor has 525.771, and 28 of 35 validation origins have target_lag_days=14, so fresh recent data is available for most origins.",
+    "title": "Lag-aware persistence with 52-week seasonal fallback",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2023-11-25"
+      ],
+      "expected": "gap=14 selects the persistence branch, so prediction is 142 from the 2024-11-09 row, not the 2023-11-25 analogue value 459."
+    }
+  },
+  "direction_sha256": "2fb977ee5caad0c39a75aa0116f6a57ffbcf603566718ca5d20c9fcfffa6abc8",
+  "planning_parent_id": "n001",
+  "planning_sha256": "1a903d3a41d20b3d2404586bd8e922f83fc698bb4639732b1d37255f395f5873"
+}

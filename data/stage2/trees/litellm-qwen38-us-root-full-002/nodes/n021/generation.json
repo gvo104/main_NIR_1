@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 19.90589931700015,
+  "input_tokens": 2845,
+  "output_tokens": 2805,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n021",
+  "data_overview_sha256": "b9bbbfc2e41fda1a5d1911b70fa5a15b6389575ae9a314b15858f4b2ce0c89ab",
+  "plan": "Shrunken short-lag OLS trend with multi-year seasonal long-lag fallback for weekly US influenza hospital admissions.\n\nMechanism:\n- Read history.csv and task.json; sort by date.\n- Compute w = (target_end_date - last_obs_date).days / 7.0.\n- If n == 0: prediction = 0. If n == 1: prediction = last value.\n- If n >= 2 and w <= 4 (short-lag branch):\n    Fit OLS on last min(6, n) observations with x = 0..m-1.\n    Compute trend_pred = a + b * ((m-1) + w).\n    prediction = 0.5 * last_val + 0.5 * trend_pred (midpoint between persistence and full OLS extrapolation).\n    This halves slope-driven overshoot while retaining onset direction.\n- If n >= 2 and w > 4 (long-lag branch):\n    Determine target ISO week from target_end_date.\n    For each distinct calendar year in history, compute the Saturday of that ISO week.\n    Find the closest history date to that Saturday; include it only if within 7 days.\n    prediction = mean of collected values.\n    Fallback: if no values collected, use overall median of admissions.\n- Clip to >= 0. Write finite JSON.\n\nDeviation from parent: The short-lag branch replaces the unshrunken OLS extrapolation\nwith the midpoint between the last observed value and the OLS trend prediction.\nThis reduces overshoot on flat or noisy origins while preserving directional signal.",
+  "prompt_sha256": "4493bd1dcffeae4c00637fef330f79c32dc62b5012b752aa825ef0a93f9f2b8f",
+  "response_sha256": "3dd1e95fed5987294031fb4292f9bc254fcfa9a333f3860413cb4eff0e1816e7",
+  "code_sha256": "23d50e7dded88bd19382f23a99cd1ff3bd0835d1a9838ef0f0ce0f63db664653",
+  "direction": {
+    "direction_id": "n009-d001",
+    "hypothesis": "At 14-day lead, a six-week OLS slope contains onset direction, but extrapolating the full fitted line can overshoot. Replacing the parent forecast with the midpoint between the last observation and the OLS trend halves slope-driven error while retaining direction, expected to lower short-lag MAE on flat or noisy origins while keeping the parent multi-year seasonal average for long lag.",
+    "implementation_instructions": "Read history and task; sort by date. If n==0 write 0; if n==1 write last_val. Compute w. If w<=4: m=min(6,n); y=last m admissions; x=0..m-1; fit OLS a,b; trend_pred=a+b*((m-1)+w); prediction=0.5*last_val+0.5*trend_pred; clip to >=0. If w>4: compute target ISO week; for each distinct year in history, compute Saturday of that ISO week, find closest history date, and include its admissions if within 7 days. If any values included, prediction=mean(values); else fallback to median of same calendar month as target if available, else overall median. Clip to >=0 and write finite JSON. Deterministic O(n) with standard library.",
+    "rationale": "Parent MAE 6730 is worse than n000 persistence 6332 and n003 6423, and 28 of 35 validation origins use the parent's short-lag OLS branch, making unshrunken short-lag extrapolation a plausible source of degradation.",
+    "title": "Shrunken short-lag OLS trend with multi-year seasonal long-lag fallback",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2024-11-02",
+        "2024-10-26"
+      ],
+      "expected": "w=(2024-11-23-2024-11-09).days/7=2 uses short branch; last value is 2516 and the OLS trend on the six supplied recent rows is approx 2975.1, so the midpoint forecast is approx 2745.6 and lies between 2516 and 2975."
+    }
+  },
+  "direction_sha256": "e1d872e24dd1bbacf530c53d119fc36702adf4b9cfa31a151e3a89d084ee76d7",
+  "planning_parent_id": "n009",
+  "planning_sha256": "21598c3f02b773c7598efd2adaf4258eef13dfaeb3f996f426c7b4a929876ef0"
+}

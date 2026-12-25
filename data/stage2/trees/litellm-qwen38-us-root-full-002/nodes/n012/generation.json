@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 13.951665876999868,
+  "input_tokens": 2742,
+  "output_tokens": 1903,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n012",
+  "data_overview_sha256": "b9bbbfc2e41fda1a5d1911b70fa5a15b6389575ae9a314b15858f4b2ce0c89ab",
+  "plan": "Short-lag damped trend with seasonal fallback for weekly US influenza hospital admissions.\n\nMechanism:\n- For short-lag origins (0 < gap_days <= 21), compute a damped linear trend from\n  the last up to 4 recent rows (within 35 days of the last observation). The trend\n  slope is the median of per-week slopes between consecutive pairs. The forecast\n  is last_value + 0.5 * slope * (gap_days / 7). The 0.5 attenuation factor reduces\n  overprediction during rapid onset/peak periods relative to the parent's 0.8 factor.\n- For long-lag origins or when trend preconditions fail, use a seasonal anchor:\n  the observation at target - 52 weeks (exact match, nearest within 7 days, or\n  median of the 48-56 week window), falling back to the last observed value or 0.\n\nApplicability: All 35 rolling forecast origins. Minimum data: 1 row.\nDeterministic O(n) per origin.\n\nDeviation from parent: Changed damping multiplier from 0.8 to 0.5 in the short-lag\ntrend branch to reduce overprediction during active trend periods.",
+  "prompt_sha256": "e03378344db66fe89040ad2ee39a6c2e84302fba34323a5793a9758f7a69f6a3",
+  "response_sha256": "468d5de50fee2d09612fbeb2fab9de788ec3d93aac4b052b81a7d6e53281d029",
+  "code_sha256": "79fa42ebbd927978591630443d1f6c0b38f25e8eda7c4cf026a941b972d6bfdb",
+  "direction": {
+    "direction_id": "n005-d000",
+    "hypothesis": "The parent's 0.8 damping factor overpredicts during onset and peak by roughly 37.5% relative to the optimal trend contribution. Reducing to 0.5 should lower MAE on the 28 short-lag origins where the trend is active, moving the overall score closer to the naive baseline of 6333.",
+    "implementation_instructions": "Copy the parent source. In the short-lag trend branch, change the damping multiplier from 0.8 to 0.5: p = last_y + 0.5 * s * (gap_days / 7.0). All other logic (slope computation, seasonal anchor fallback, gap threshold) remains identical. No new inputs required. Fallback: if slopes list is empty or median is non-positive, fall through to seasonal anchor as in the parent.",
+    "rationale": "The parent (MAE 6413.29) is 80 points worse than the naive last-observation baseline (MAE 6332.71), indicating the trend contribution adds net error across the 28 short-lag origins. The trend is most aggressive when the median slope is large (rapid onset), which is precisely when overprediction risk is highest.",
+    "title": "Damped trend with 0.5 attenuation",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-10-26",
+        "2024-11-02",
+        "2024-11-09"
+      ],
+      "expected": "Trend branch activates (median slope 522 > 0); forecast = 2516 + 0.5*522*2 = 3038.0"
+    }
+  },
+  "direction_sha256": "f5cbd449b5bf0d7026a41974514bcb191ac26c2baa121108bf46ae882b38a928",
+  "planning_parent_id": "n005",
+  "planning_sha256": "e9e294259dfc4455d5b3dec9a6e405e05bd961d759bf3828ca9c29ab29c8af44"
+}

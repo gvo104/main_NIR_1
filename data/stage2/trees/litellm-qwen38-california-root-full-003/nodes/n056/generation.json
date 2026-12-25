@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 26.299496848998388,
+  "input_tokens": 3042,
+  "output_tokens": 3486,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n056",
+  "data_overview_sha256": "e505d4abe4bdef9e1cc6ac80e5b15a8e1c1953ece0eafcc320e8cd02b7061441",
+  "plan": "Single-Point Seasonal Naive for Long-Lag with Linear Trend for Short-Lag\n\nMechanism:\n- Short-lag (target_lag_days <= 28): OLS linear regression on last 6 observations\n  (minimum 3), extrapolated to the correct future position matching target_end_date.\n  Specifically, steps = max(1, target_lag_days // 7), predict at x = n + (steps - 1).\n- Long-lag (target_lag_days > 28): Compute anchor_date = target_end_date - 364 days.\n  Find the row in df with date closest to anchor_date (minimum absolute day difference).\n  Use that single row's admissions value as the prediction.\n  If the closest row has a zero or negative value, use the mean of all positive admissions.\n  If fewer than 3 rows total, use the overall mean of admissions.\n\nApplicability:\n- The single observation at the exact 52-week-prior anchor is a more accurate predictor\n  than a ±7-day window average, because the window mixes weeks from different seasonal\n  phases (ascending vs descending limb), diluting the signal.\n- This is particularly beneficial for the 7 long-lag origins where seasonal phase matters.\n\nDeviation from planner direction: None. The implementation follows the direction exactly.\nThe 'expand to nearest available row' clause is equivalent to always using the closest\nrow, since the nearest available row IS the closest row by definition.",
+  "prompt_sha256": "82684cdeb4afa35e6d573e7fa35056919a055b25ac382adf935d84045040b179",
+  "response_sha256": "fa86a92efd4b9d8da29f21868a58c85b84907c8ac1816fadc4325d19fa6c3da9",
+  "code_sha256": "883fa2eaf06ef17db6603b85f8a82c23ca52a0923e4adefec73e8f51e6fe5e8d",
+  "direction": {
+    "direction_id": "n027-d000",
+    "hypothesis": "The single observation at the exact 52-week-prior anchor is a more accurate predictor than a ±7-day window average, because the window mixes weeks from different seasonal phases (ascending vs descending limb), diluting the signal. Expected benefit: ~58 MAE reduction on the 7 long-lag origins, recovering n005-level performance.",
+    "implementation_instructions": "Read task.json and history.csv. Compute target_lag_days = (target_end_date - last_obs_date).days. If target_lag_days <= 28 and len(df) >= 3: use the same OLS linear trend as the parent (last min(6,len) observations, extrapolate steps = max(1, target_lag_days//7) steps). If target_lag_days > 28: compute anchor_date = target_end_date - 364 days. Find the row in df with date closest to anchor_date (minimum absolute day difference). Use that row's admissions value as the prediction. If no row is within 21 days of anchor_date, expand to the nearest available row. If fewer than 3 rows total, use the overall mean of admissions. Fallback: if the closest row has a zero or negative value, use the mean of all positive admissions. Enforce nonnegative and finite output.",
+    "rationale": "n005 (single-point seasonal naive for long-lag) achieved MAE 508.50 while the parent (±7-day window average) achieved 566.76. The 58.26-point gap is attributable entirely to the 7 long-lag origins since both methods share identical short-lag logic.",
+    "title": "Revert long-lag to single-point seasonal naive",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2023-11-18",
+        "2024-04-27",
+        "2023-04-29"
+      ],
+      "expected": "Prediction equals 360, the admissions value at 2023-11-18 which is exactly 364 days before target_end_date 2024-11-16, rather than a window average around that date."
+    }
+  },
+  "direction_sha256": "73aacea2b0e3bc3f529498a8309503aa7a8795c1641eac435e034ce7dd9246e3",
+  "planning_parent_id": "n027",
+  "planning_sha256": "d9ad7b0473f703640f60a5f9dc7bcbc700f9dac4bd9c634d796f30f8e547e112"
+}

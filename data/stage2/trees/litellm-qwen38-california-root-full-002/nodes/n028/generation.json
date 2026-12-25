@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 18.576471008000226,
+  "input_tokens": 3465,
+  "output_tokens": 2542,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n028",
+  "data_overview_sha256": "e505d4abe4bdef9e1cc6ac80e5b15a8e1c1953ece0eafcc320e8cd02b7061441",
+  "plan": "Recent-level seasonal blend for short-lag origins.\n\nMechanism:\n- For short-lag origins (gap <= 60 days between latest history date and target_end_date):\n  P = admissions at the latest history date (persistence signal).\n  S = 52-week seasonal anchor: nearest row to (target_end_date - 364 days) within 14 days;\n      fallback: median of rows in the analogue's ISO year+week;\n      fallback: median of Nov 1 – Jan 31 in the analogue calendar year;\n      fallback: overall median.\n  Forecast = 0.7 * P + 0.3 * S.\n  If S is missing/nonfinite, use P; if P is missing/nonfinite, use S.\n\n- For long-lag origins (gap > 60 days):\n  Retain the parent's stale branch: multi-year same-week seasonal median\n  (rows within 7 days of target_end_date - 364*k for k=1,2,...) scaled by\n  the latest valid same-week-last-year ratio clipped to [0.5, 1.5].\n\nThis direction improves on the parent by incorporating the current-season\nlevel (persistence) at short lead times, where the 52-week analogue alone\nmay be far from the true level if the current season is milder or stronger.\n\nNo deviation from the selected direction was necessary.",
+  "prompt_sha256": "a15388396516d808d9507811571cf83f2ef27bdeb99ea3569ecef2309459911e",
+  "response_sha256": "8584e2611cbcf2b41ce19df7b0c13604d4478c3925608fb7b0b2253bc1f31a68",
+  "code_sha256": "258577e66ece859734c13ff8b901c48d2f3a6f42d6063e11750027c84da7680c",
+  "direction": {
+    "direction_id": "n013-d000",
+    "hypothesis": "At the 14-day lead time present on 28 validation origins, current admissions are a strong persistence signal, as indicated by ancestor n000's MAE of 525.77 versus the parent's 932.59. The parent's short branch discards this by using only the 52-week analogue. Blending a recent persistence estimate with the 52-week seasonal anchor should reduce MAE when the current season is milder or stronger than last year, especially at short lead times.",
+    "implementation_instructions": "Load task.json and history.csv; parse dates; sort by date; keep only rows with date <= issue_date. If history is empty, write prediction 0. Compute latest_date as the last history date and gap = (target_end_date - latest_date).days. If gap <= 60: let P be the admissions value at latest_date. Let S be the parent 52-week seasonal estimate: nearest row to target_end_date - 364 days within 14 days; if none, median of rows in the analogue ISO year and ISO week; if none, median of rows from Nov 1 through Jan 31 in the analogue calendar year; if none, overall median. If S is missing or nonfinite, use P; if P is missing or nonfinite, use S. Forecast = 0.7*P + 0.3*S. If gap > 60, retain the parent stale branch unchanged. Finally clip to >=0 and replace nonfinite values with 0. Required inputs are the released history and task dates only. Fallbacks cover empty history, missing seasonal anchor, missing recent value, and nonfinite arithmetic.",
+    "rationale": "The short_lag case contains latest released observation 2024-11-09 with admissions 142, while the parent's 52-week anchor row 2023-11-25 has admissions 459, showing a current-season level far from the parent's sole short-branch estimate.",
+    "title": "Recent-level seasonal blend for short-lag",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2023-11-25"
+      ],
+      "expected": "gap=14 selects the short-lag blend; P=142 from 2024-11-09, S=459 from 2023-11-25, so prediction = 0.7*142 + 0.3*459 = 237.1."
+    }
+  },
+  "direction_sha256": "0ab8c18fea01ac94c76d71cc1fe45defc6ec25cd7120cf66120e5091aba9c814",
+  "planning_parent_id": "n013",
+  "planning_sha256": "2cbb1ef5db5065949c1d1886fa591ae8d9cefc18d849d57b647d74cde30a5dcc"
+}

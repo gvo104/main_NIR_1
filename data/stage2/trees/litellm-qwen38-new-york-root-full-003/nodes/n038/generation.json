@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 13.687310671004525,
+  "input_tokens": 2987,
+  "output_tokens": 1908,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n038",
+  "data_overview_sha256": "28e1883ca1d635b9b9d9e80786fdc61532f642a7c6e5d47b4c0420a9f2905e80",
+  "plan": "Damped momentum for short-lag origins, with seasonal analogue fallback for long lag.\n\nMechanism:\n1. Read task.json to get target_end_date. Read history.csv, sort by date.\n2. If n < 1, predict 0.\n3. Compute gap_days = (target_end_date - last_obs_date).days.\n4. If gap_days <= 21 (short-lag branch):\n   a. If n >= 2: pred = last + 0.4 * (last - prev), where last = admissions.iloc[-1],\n      prev = admissions.iloc[-2]. This captures weekly momentum during ramp-up or\n      decline phases that pure persistence discards.\n   b. If n == 1: pred = float(admissions.iloc[-1]) (persistence fallback).\n5. If gap_days > 21 (long-lag branch): find the observation closest to\n   (target_end_date - 365 days) within ±21 days; if found use that value,\n   else fall back to the two-harmonic sinusoid model.\n6. Clip to max(0, pred).\n7. Write prediction.json.\n\nRationale: During influenza ramp-up and decline phases, the slope between the\nlast two weekly observations captures momentum that pure persistence ignores.\nThe 0.4 damping factor prevents over-extrapolation while still adjusting for\nthe recent trend direction. For the 28 short-lag origins (gap=14 days), this\nshould reduce MAE compared to the parent's pure persistence approach.\n\nDeviation from parent: The only change is in the short-lag branch (gap_days <= 21),\nreplacing pure persistence with a damped linear extrapolation when at least\ntwo observations are available.",
+  "prompt_sha256": "a0d1a07b7af33f40707abe0d7179254cb9896fb80c529cace77d17a5b43011c2",
+  "response_sha256": "2ea9e452bcc02911ce77e72ea3fbb07d789aa368ae9507dea8e1a05cc1314dfe",
+  "code_sha256": "86b635edd153f333c87585e7b753c0c3fed2ed4bf14ca356a24175243df57385",
+  "direction": {
+    "direction_id": "n018-d000",
+    "hypothesis": "During influenza ramp-up and decline phases, a damped linear trend extrapolated from the last two observations captures momentum that pure persistence discards, reducing MAE on the 28 short-lag origins where gap=14 days.",
+    "implementation_instructions": "1. Read task.json for target_end_date. Read history.csv, sort by date.\n2. If n < 1, predict 0.\n3. Compute gap_days = (target_end_date - last_obs_date).days.\n4. If gap_days <= 21:\n   a. If n >= 2: pred = last + 0.4 * (last - prev), where last = admissions.iloc[-1], prev = admissions.iloc[-2]. Clip to max(0, pred).\n   b. If n == 1: pred = float(admissions.iloc[-1]) (persistence fallback).\n5. If gap_days > 21: use parent logic (seasonal analogue within ±21 days of target-365, else sinusoid fallback).\n6. Write prediction.json.\nRequired inputs: history.csv (date, admissions), task.json (target_end_date). Fallback for n<2 in short-lag: single-value persistence. Fallback for no seasonal analogue in long-lag: sinusoid as in parent.",
+    "rationale": "The short_lag case shows recent values 7, 0, 5, 7, 15, 55 — a clear accelerating trend. Pure persistence (55) ignores the slope between 15 and 55, which represents a weekly increase of 40. A damped extrapolation would predict higher, better matching the ongoing seasonal ramp.",
+    "title": "Damped momentum for short-lag origins",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-02",
+        "2024-11-09"
+      ],
+      "expected": "Enters short-lag branch (gap=14). last=55, prev=15. pred = 55 + 0.4*(55-15) = 71.0. Prediction should be 71.0 (not 55 as in parent)."
+    }
+  },
+  "direction_sha256": "6d5cf44f97d837f1cf5b3db34a215dd4190790c661af61f91ba84808ca24eb12",
+  "planning_parent_id": "n018",
+  "planning_sha256": "e5f71ef0104f4030b3200fae8909d01bac2f05e6dda37f9908f96f65232c9a05"
+}

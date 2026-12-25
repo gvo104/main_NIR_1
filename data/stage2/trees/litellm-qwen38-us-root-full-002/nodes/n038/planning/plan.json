@@ -1,0 +1,62 @@
+{
+  "parent_id": "n038",
+  "context_sha256": "1cbd48dfb2b765f49c824e46230dc45c46426cae8a01fc961f9b6d5fda0f5f7c",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n038-d000",
+      "hypothesis": "Replacing single-point prior-year values with 3-week averages in the seasonal ratio reduces week-to-week noise, producing more stable short-lag predictions. Since 28 of 35 origins are short-lag, even small per-origin MAE reductions compound to meaningful overall improvement.",
+      "implementation_instructions": "In the short-lag branch (n>=2, w<=4), modify the seasonal ratio computation as follows: (1) For ta: instead of taking the single closest row to target_end_date - 364d, find that index then average the admissions values at indices [idx-1, idx, idx+1] (clipped to valid range). (2) For cp: instead of taking the single closest row to last_obs_date - 364d, find that index then average the admissions values at indices [idx-1, idx, idx+1] (clipped to valid range). (3) Keep the same 7-day proximity check (use the center point's distance). (4) Keep ratio clipping at [0.25, 4.0] and the 0.5/0.5 blend weight unchanged. (5) Fallback: if fewer than 2 valid indices exist for either average, use the single point as before. All other branches (damped trend, long-lag, n=1, n=0) remain identical.",
+      "rationale": "The parent's seasonal ratio uses exactly one row for ta_value (closest to target_end_date - 364d) and one row for cp_value (closest to last_obs_date - 364d). Influenza admissions have high week-to-week variability during seasonal transitions, so a single point can deviate substantially from the local seasonal level, introducing noise into the ratio and the final blend.",
+      "title": "Multi-week smoothed seasonal ratio for short-lag",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09",
+          "2023-11-25",
+          "2023-11-11"
+        ],
+        "expected": "Enters short-lag ensemble branch (w=2.0<=4); prediction > 2516 (last observed value) because both damped trend (rising 287→2516) and smoothed seasonal (prior-year ~4387 scaled by ratio <1) exceed the last observation."
+      }
+    },
+    {
+      "direction_id": "n038-d001",
+      "hypothesis": "Scaling the prior-year analogue by a current-to-prior season level ratio captures year-over-year shifts in disease intensity, improving the 7 long-lag origins where the current season may run at a different level than the prior year at the comparable point.",
+      "implementation_instructions": "In the long-lag branch (n>=2, w>4), add a level adjustment: (1) Compute the multi-week analogue as before (mean of 3 rows around target_end_date - 364d). (2) Find the closest row to last_obs_date - 364d; call its value prior_ref. (3) If prior_ref > 0 and the closest row is within 14 days of the target date, compute ratio = last_value / prior_ref, clip to [0.5, 2.0], and set prediction = max(0, analogue * ratio). (4) Fallback: if prior_ref is missing, zero, or the closest row is more than 14 days away, use the unadjusted analogue (current parent behavior). All other branches remain identical.",
+      "rationale": "The parent's long-lag branch uses the raw multi-week prior-year analogue without any adjustment for the current season's level. In the fixed long_lag case, the current spring (2337 at 2024-04-27) is ~2.6x the prior spring (909 at 2023-04-29), suggesting the current season is running much higher, yet the parent predicts only ~3422 (the raw prior-year fall value).",
+      "title": "Level-adjusted annual analogue for long-lag",
+      "check": {
+        "case_id": "long_lag",
+        "observation_dates": [
+          "2024-04-27",
+          "2023-11-18",
+          "2023-04-29"
+        ],
+        "expected": "Enters long-lag branch (w≈29>4); prediction > 3422 (raw prior-year analogue at 2023-11-18) because the level ratio 2337/909≈2.57 clipped to 2.0 scales the analogue upward to ~6844."
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "1cbd48dfb2b765f49c824e46230dc45c46426cae8a01fc961f9b6d5fda0f5f7c",
+      "response_sha256": "8b5ced0d1167eca7cb68115b6e30ba6797b5a5126a4cf6830a0f3d8ada64f3df",
+      "result_sha256": "bd24f5bb94749df5dca72abb9547ae00f6a175749c4450ed31aa7114488b8787"
+    }
+  ]
+}

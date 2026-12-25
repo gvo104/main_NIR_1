@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 22.06776053500107,
+  "input_tokens": 3146,
+  "output_tokens": 3217,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n016",
+  "data_overview_sha256": "b9bbbfc2e41fda1a5d1911b70fa5a15b6389575ae9a314b15858f4b2ce0c89ab",
+  "plan": "Short-lag seasonal-anchor forecast for weekly US influenza hospital admissions.\n\nMechanism:\n- Short-lag regime (target within 28 days of last observation): Seasonal anchor\n  using calendar-aligned prior-year values:\n  (1) target_analogue_date = target_end_date - 364 days\n  (2) comparable_date = last_obs_date - 364 days\n  (3) A = admission at history date closest to target_analogue_date\n  (4) B = admission at history date closest to comparable_date\n  (5) If closest A or B date is more than 84 days from its anchor, fallback to last_value\n  (6) If B > 0: ratio = last_value / B, clip to [0.5, 2.0], prediction = A * ratio\n  (7) If B == 0: prediction = A (if positive and finite), else last_value\n  (8) If A not positive/finite: prediction = last_value\n\n- Long-lag regime (target > 28 days from last observation): Seasonal ratio scaling\n  (unchanged from parent):\n  (1) A = admission closest to target_end_date - 364 days\n  (2) B = admission closest to last_obs_date - 364 days\n  (3) If B > 0: prediction = A * (last_value / B)\n  (4) If B == 0: prediction = A\n  (5) Clamp to non-negative\n\nDeviation from parent: The short-lag branch is replaced from OLS linear trend\nextrapolation to a seasonal anchor approach that uses calendar-aligned prior-year\nobservations. The long-lag branch is preserved unchanged from the parent.",
+  "prompt_sha256": "e5f6d519255f67e6d1d7936464a551a804481cdd41b1a41bab0428d3da8dcf66",
+  "response_sha256": "3596d63123cd0b20d4ff4722a9f2b4dc73fffde7f33ac26893375a2b37c726c1",
+  "code_sha256": "a934ff4af3c546c5f54422ec43fe81197e6940d74b88dd33a4a841c65acb0f1b",
+  "direction": {
+    "direction_id": "n007-d000",
+    "hypothesis": "For targets within 28 days of the last released week, the parent's OLS trend uses only the last 8 weeks and can over-extrapolate a steep flu upturn. Anchoring the forecast to the same calendar week last year, scaled by the latest observation relative to that same prior-year week, should reduce MAE on short-lag origins by using calendar information the parent discards. Expected benefit is largest when the recent slope is steep or noisy and the prior-year target/comparable weeks exist in history.",
+    "implementation_instructions": "Implement a standalone variant that replaces only the gap<=28 branch; keep the parent long-lag branch unchanged. Read ./input/task.json and ./input/history.csv, sort by date. If no rows, write 0.0; if fewer than 3 rows, write the last admission. Let last_date and last_value be the final row, and gap=(target_end_date-last_date).days. If gap<=28: set target_analogue_date=target_end_date-364d and comparable_date=last_date-364d. Choose A as the admission at the history date closest to target_analogue_date, and B as the admission at the date closest to comparable_date. If the closest A or B date is more than 84 days from its anchor, fallback to last_value. Otherwise, if B is positive and finite, compute ratio=last_value/B, clip ratio to [0.5, 2.0], and set prediction=A*ratio if A is positive and finite, else last_value. If B is zero or not positive, prediction=A if A is positive and finite, else last_value. If gap>28, execute the parent's current long-lag seasonal ratio logic exactly. Clamp to finite nonnegative and write the prediction object to ./working/prediction.json. This uses only released history and target dates; no future data are used.",
+    "rationale": "In the supplied short_lag case, target_end 2024-11-23 has prior-year target 2023-11-25 with 4387 admissions and prior-year last-observation week 2023-11-11 with 2776; the latest released observation 2024-11-09 is 2516. The parent short-lag branch does not use these calendar values. A seasonal anchor yields 4387*2516/2776, about 3976.11, a finite phase-consistent estimate, while the ancestor path shows a simpler persistence MAE of 6332.71 was lower than the linear branch's 7089.66, supporting a less trend-extrapolating short-lag mechanism.",
+    "title": "Short-lag seasonal-anchor forecast",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2023-11-25",
+        "2023-11-11"
+      ],
+      "expected": "gap=14 days so the short-lag seasonal-anchor branch is used; A=4387 from 2023-11-25, B=2776 from 2023-11-11, ratio=2516/2776=0.906 inside the clip, prediction=4387*2516/2776 about 3976.11."
+    }
+  },
+  "direction_sha256": "b04357b5da8a9c16f62d58d33321c083daa61a913196be45e5f5cf53e6f0a889",
+  "planning_parent_id": "n007",
+  "planning_sha256": "8232ce61bb427a326893daf087d9e07625bd0967263bee91f4fba625e74ab447"
+}

@@ -1,0 +1,62 @@
+{
+  "parent_id": "n019",
+  "context_sha256": "8d1dace51a35e3c69207d47136aece0a8b701b35d7b47d835b429e6983e17a99",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n019-d000",
+      "hypothesis": "The parent extrapolates only 0.6 weekly steps from the last observation, but the actual gap to target_end_date is 14 days (2 weeks) for all 28 short-lag origins. Correcting the extrapolation distance to 0.6 * (gap_days/7) * b will better track epidemic momentum over the true forecast horizon, reducing systematic under-prediction during ramp-up and over-prediction during ramp-down.",
+      "implementation_instructions": "1. Read task.json and history.csv as before. 2. Compute gap_days = (target_end_date - last_obs_date).days. 3. If gap_days <= 21 and n >= 3: take last k=min(4,n) observations, fit OLS slope b as before. Compute gap_weeks = gap_days / 7.0. Prediction = recent[-1] + 0.6 * gap_weeks * b. 4. If gap_days > 21: use the same seasonal analogue logic as parent (closest obs to target-365d within ±21 days, else sinusoid fallback). 5. If n < 3 and gap_days <= 21: persistence fallback. 6. Clip to max(0, pred). Fallback: if gap_weeks < 0.5 (should not happen for valid inputs), use persistence.",
+      "rationale": "In the short_lag fixed input, the last observation is 2024-11-09 and target_end_date is 2024-11-23, a 14-day (2-week) gap. The parent's formula recent[-1] + 0.6*b moves only 0.6 of one weekly step forward, ignoring that the target is two full weeks ahead. With recent values [5,7,15,55], slope b=15.8, the parent predicts 64.48 but the horizon-corrected value is 55+1.2*15.8=73.96, better aligned with the steep upward trajectory.",
+      "title": "Horizon-corrected damped trend",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-10-26",
+          "2024-11-02",
+          "2024-11-09"
+        ],
+        "expected": "Prediction should be approximately 74 (55 + 1.2*15.8), exceeding the parent's 64.48, reflecting the 2-week extrapolation horizon rather than 1 step."
+      }
+    },
+    {
+      "direction_id": "n019-d001",
+      "hypothesis": "For the 7 long-lag origins (gaps 161-203 days), the parent uses only the closest observation to target-365d, discarding information about the current season's relative intensity. Scaling the seasonal analogue by the ratio of the current season's recent level to the same calendar period last year captures year-over-year epidemic strength differences, which can be large (e.g., 2024 spring peak ~411 vs 2023 spring ~37).",
+      "implementation_instructions": "1. Read task.json and history.csv. 2. Compute gap_days. If gap_days > 21: (a) Find seasonal_analogue: observation closest to target_end_date - 365 days within ±21 days. If none, use sinusoid fallback. (b) Compute ratio: take last 4 observations (current season tail). Find 4 observations in history closest to those same calendar dates minus 365 days (i.e., same period last year). ratio = mean(current_4) / max(mean(last_year_4), 1.0). (c) If ratio is finite and 0.1 <= ratio <= 10: prediction = seasonal_analogue * ratio. Else: prediction = seasonal_analogue. 3. If gap_days <= 21: use parent's damped trend (with horizon correction as in direction 1, or original if implementing independently). 4. Clip to max(0, pred). Fallback: if no observations found for last-year comparison (e.g., history too short), use un-scaled seasonal_analogue. If seasonal_analogue not found, use sinusoid.",
+      "rationale": "In the long_lag fixed input, the seasonal analogue for target 2024-11-16 is 2023-11-18 with value 123. However, the 2024 spring season (last obs 2024-04-27=163) is far stronger than the 2023 spring (2023-04-29=37), a ratio of ~4.4. The parent's flat analogue of 123 likely under-predicts the November 2024 level given the much stronger current season.",
+      "title": "Seasonal ratio scaling for long-lag",
+      "check": {
+        "case_id": "long_lag",
+        "observation_dates": [
+          "2024-04-27",
+          "2023-11-18",
+          "2023-04-29"
+        ],
+        "expected": "Prediction should exceed 123 (the raw seasonal analogue) because the 2024 spring level (163 on 04-27) is much higher than 2023 spring (37 on 04-29), yielding a ratio > 1 that scales the analogue upward, likely into the 300-700 range."
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "8d1dace51a35e3c69207d47136aece0a8b701b35d7b47d835b429e6983e17a99",
+      "response_sha256": "d90796829fa1707d09ecc894b0eacbfc79286ba1ce4895a36c97a8d36d289929",
+      "result_sha256": "d79d4c9fe19b799de74de6e0b022d3a4a3dd87f1d313219aec5eaa370c2f7806"
+    }
+  ]
+}

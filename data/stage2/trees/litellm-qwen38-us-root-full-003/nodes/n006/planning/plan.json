@@ -1,0 +1,98 @@
+{
+  "parent_id": "n006",
+  "context_sha256": "bf9c101f920efac44a1f5e0b4ce9b2e9178953f3b9ced44b38fbd3d4cccc1abd",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n006-d000",
+      "hypothesis": "The ratio of last year's target-week value to last year's same-lag-week value captures the seasonal acceleration or deceleration. Multiplying the current observation by this ratio yields a forecast that respects both the current level and the seasonal shape. Expected to outperform Holt's because it avoids fitting a parametric trend over a full seasonal cycle, which confounds trend with seasonality. Should improve MAE on the 28 short-lag origins where Holt's trend is most misleading.",
+      "implementation_instructions": "Read history.csv and task.json. Compute gap_days = (target_end_date - last_obs_date).days. If gap_days <= 28 (short-lag): find obs_a = row closest to (target_end_date - 364 days) in history; find obs_b = row closest to (last_obs_date - 364 days) in history. If obs_b admissions > 0: prediction = last_obs_admissions * (obs_a_admissions / obs_b_admissions). Else fallback to last_obs_admissions. If gap_days > 28 (long-lag): find obs_c = row closest to (target_end_date - 364 days) in history. prediction = obs_c_admissions. If no row within 28 days of the target analogue date, fallback to 0.0. Clip to nonnegative. Write prediction.json.",
+      "rationale": "The persistence baseline (MAE 6332) outperforms Holt's (MAE 10488) because Holt's trend over 83+ weeks spanning a full flu season captures the seasonal decline as a negative trend, leading to under-forecasting in the rising phase. The seasonal ratio directly encodes the week-over-week seasonal change from last year without parametric assumptions.",
+      "title": "Seasonal Ratio Adjustment",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09",
+          "2023-11-25",
+          "2023-11-11"
+        ],
+        "expected": "Short-lag branch (gap=14). Forecast = 2516 * (4387/2776) ≈ 3976. Uses 2023-11-25 as target analogue and 2023-11-11 as last-obs analogue."
+      }
+    },
+    {
+      "direction_id": "n006-d001",
+      "hypothesis": "Averaging the last observation (current level) with the annual analogue (last year's same week) produces a forecast that is neither purely reactive nor purely seasonal. This hedge reduces variance from either signal being wrong. Expected to improve over Holt's on short-lag origins by avoiding over-extrapolation of a spurious trend, while the long-lag branch (pure annual analogue) is unchanged from the parent.",
+      "implementation_instructions": "Read history.csv and task.json. Compute gap_days = (target_end_date - last_obs_date).days. Find analogue = row in history closest to (target_end_date - 364 days). If gap_days <= 28 (short-lag): prediction = 0.5 * last_obs_admissions + 0.5 * analogue_admissions. If gap_days > 28 (long-lag): prediction = analogue_admissions. Fallback: if no analogue row exists within 28 days of target_end_date - 364 days, use last_obs_admissions for short-lag and 0.0 for long-lag. Clip to nonnegative. Write prediction.json.",
+      "rationale": "The parent's Holt's method extrapolates a trend estimated over the full history, which in a seasonal series reflects the seasonal cycle rather than a persistent directional trend. The persistence baseline (MAE 6332) shows that the last observation alone is more reliable than Holt's extrapolation (MAE 10488). Blending with the seasonal naive adds the year-over-year signal that persistence discards.",
+      "title": "Equal-Weight Blend of Persistence and Seasonal Naive",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09",
+          "2023-11-25"
+        ],
+        "expected": "Short-lag branch (gap=14). Forecast = (2516 + 4387) / 2 = 3451.5. Uses 2023-11-25 (4387) as the annual analogue for target 2024-11-23."
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "expert",
+      "trigger": "stagnation",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 32768,
+        "temperature": 1.0,
+        "reasoning_effort": "xhigh",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "diagnostic": {
+        "reason": "mae_stagnation",
+        "path": [
+          {
+            "node_id": "n000",
+            "mae": 6332.714285714285
+          },
+          {
+            "node_id": "n002",
+            "mae": 7089.663265306122
+          },
+          {
+            "node_id": "n006",
+            "mae": 10488.507885815605
+          }
+        ]
+      },
+      "prompt_sha256": "2d0053ecf357dd995cb75d51a0044d18b54a6786c152f335f92e108c5c619b1e",
+      "response_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "result_sha256": "c1d885f8da8817a61797f9812855e8a1f78ec4e7fa49a732b506327ee243b0fd"
+    },
+    {
+      "directory": "attempts/0002",
+      "role": "primary",
+      "trigger": "manual",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "bf9c101f920efac44a1f5e0b4ce9b2e9178953f3b9ced44b38fbd3d4cccc1abd",
+      "response_sha256": "f450318dca70394d37cccc043768eba44168c85edc950c6fc00914be09ed6d2c",
+      "result_sha256": "ebb20b498a4c3d22de64daa826b60ea769b5c431d01a6f003b716257c091df49"
+    }
+  ]
+}

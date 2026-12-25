@@ -1,0 +1,60 @@
+{
+  "parent_id": "n029",
+  "context_sha256": "fc1304544c04caa373343688c059aab157b50ffba6ce3a7bd1d02ed64b2e87fb",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n029-d000",
+      "hypothesis": "The last observation is a better 2-week-ahead predictor than the mean of the last two for weekly NY flu admissions, because the series is highly volatile and the most recent value best captures the current trajectory. Expected effect: MAE should drop from 429.43 toward ~350, matching the n001 ancestor that used the same long-lag mechanism with persistence for short-lag.",
+      "implementation_instructions": "Read task.json for target_end_date and history.csv. Sort by date. Compute gap_days = (target_end_date - last_date).days. If gap_days <= 28: prediction = last observed admissions value (persistence). If gap_days > 28: compute target_last_year = target_end_date - 364 days; find the row whose date is closest to target_last_year; prediction = that row's admissions. Fallback: if history is empty, prediction = 0.0; if no row is found for the long-lag branch but a last row exists, use the last admissions. Clamp to nonnegative. Write {\"prediction\": value} to ./working/prediction.json.",
+      "rationale": "n001 (persistence short-lag + seasonal-naive long-lag) achieved MAE 349.74; n029 (two-week mean short-lag + same-week-last-year long-lag) achieved MAE 429.43. The long-lag mechanism is identical between the two, so the ~80 MAE regression is entirely attributable to the short-lag change from last-value to two-week mean across the 28 short-lag origins.",
+      "title": "Revert short-lag to persistence",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09"
+        ],
+        "expected": "prediction equals 55.0 (the last observed admissions value at 2024-11-09)"
+      }
+    },
+    {
+      "direction_id": "n029-d001",
+      "hypothesis": "Scaling the last observation by the year-over-year seasonal ratio (target's same-week-last-year value divided by last-obs's same-week-last-year value) captures the seasonal growth or decline pattern, yielding a better 2-week-ahead forecast than raw persistence when the flu season is in a rapid growth or decay phase. Expected effect: improved accuracy on short-lag origins where the season is accelerating or decelerating, while remaining close to persistence when the seasonal ratio is near 1.",
+      "implementation_instructions": "Read task.json and history.csv. Sort by date. Compute gap_days. If gap_days <= 28: (1) last_date, last_val = last row. (2) last_ly_date = last_date - 364 days; find closest row, call its value last_ly_val. (3) target_ly_date = target_end_date - 364 days; find closest row, call its value target_ly_val. (4) If last_ly_val > 0: ratio = target_ly_val / last_ly_val; prediction = last_val * ratio. (5) Fallback if last_ly_val == 0 or not found: prediction = last_val (pure persistence). If gap_days > 28: same as parent (same-week-last-year anchor). Fallback for empty history: prediction = 0.0. Clamp to nonnegative. Write prediction.json.",
+      "rationale": "In the short_lag case, last year the same period went from 88 (2023-11-11) to 178 (2023-11-25), a ratio of ~2.0, indicating rapid seasonal onset. The current value of 55 (2024-11-09) sits in a similar early-onset phase, so a ratio-adjusted prediction (~111) better reflects the expected trajectory than either 55 (persistence) or 35 (two-week mean).",
+      "title": "Seasonal-ratio adjusted persistence for short-lag",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09",
+          "2023-11-11",
+          "2023-11-25"
+        ],
+        "expected": "prediction equals 55 * (178/88) ≈ 111.25, using last_val=55, last_ly_val=88 (2023-11-11), target_ly_val=178 (2023-11-25)"
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "fc1304544c04caa373343688c059aab157b50ffba6ce3a7bd1d02ed64b2e87fb",
+      "response_sha256": "ba4bfb4e58ec948861d24ffd242712cb218327660e8efd0108a39ecf25085460",
+      "result_sha256": "dc7d709a6c89bb2123eaaef3fccc43b4f3ad81bd327573cdb8ae3efe33b429eb"
+    }
+  ]
+}

@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 27.505846658001246,
+  "input_tokens": 2775,
+  "output_tokens": 3875,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n008",
+  "data_overview_sha256": "28e1883ca1d635b9b9d9e80786fdc61532f642a7c6e5d47b4c0420a9f2905e80",
+  "plan": "Recency-weighted level for short lag, with seasonal analogue fallback for long lag.\n\nMechanism:\n1. Compute gap_days = (target_end_date - last_obs_date).days\n2. If gap_days <= 21: take the last min(4, n) observations and compute a weighted\n   average with weights [1.0, 0.7, 0.5, 0.3] from most recent to oldest.\n3. If gap_days > 21: find the observation closest to (target_end_date - 365 days)\n   within ±21 days. If found, use that value. If not found, fall back to the\n   parent's two-harmonic sinusoid model.\n4. Clip prediction to max(0, pred).\n5. If n < 2, predict 0.\n\nRationale: For origins where recent data is available (28 of 35 origins have\ngap <= 21 days), the current epidemic level is the dominant predictor,\noutperforming a smoothed seasonal curve that ignores recent values entirely.",
+  "prompt_sha256": "ef64206e8abbe8bf00247c718ebf29df96dee04454fe21157441e3ef73841389",
+  "response_sha256": "0fdb4b590f4655f58a4692bf5e0be54b42f9b380b98864505a22b9958ebeff92",
+  "code_sha256": "a8faf7cb37bb20bedb13bdec9a239009bac00107fbce623eb9956f1029fddeb0",
+  "direction": {
+    "direction_id": "n003-d000",
+    "hypothesis": "For origins where the last observation is within 21 days of the target (28 of 35 origins), the current level is the dominant predictor. The sinusoid ignores recent values entirely, producing forecasts based on a smoothed annual curve that can be far from the actual current level. A recency-weighted average of the last 4 weeks will track the current epidemic state and should substantially reduce MAE on these origins.",
+    "implementation_instructions": "1. Read history.csv and task.json as in the parent. 2. Compute gap_days = (target_end_date - last_obs_date).days. 3. If gap_days <= 21: take the last min(4, n) observations. Assign weights [1.0, 0.7, 0.5, 0.3] from most recent to oldest (pad with 0 if fewer than 4). Compute weighted average = sum(w_i * y_i) / sum(w_i). 4. If gap_days > 21: fall back to empirical seasonal analogue (find row closest to target_end_date - 365 days within ±21 days; if none found, use the parent's sinusoid). 5. Clip prediction to max(0, pred). 6. Write to ./working/prediction.json. Required inputs: history.csv, task.json. Fallback: if n < 2, predict 0. If gap > 21 and no seasonal match found, use parent's sinusoid logic.",
+    "rationale": "In the short_lag fixed input, the last 6 weeks show values 7, 0, 5, 7, 15, 55 — a recent uptick from near-zero baseline. The sinusoid fitted over 111 rows spanning two flu seasons would produce a value based on the averaged annual curve at day-of-year 327, which is unlikely to match the current level of ~55. The persistence baseline (MAE 370) already outperforms the sinusoid (MAE 647), confirming that recent level is a stronger signal than the fitted seasonal shape for short-lag origins.",
+    "title": "Recency-weighted level for short lag",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2024-11-02",
+        "2024-10-26"
+      ],
+      "expected": "Prediction should be in range [15, 55], reflecting the recent low-to-moderate level (last 3 values: 55, 15, 7), rather than the sinusoid's fitted annual curve value at day-of-year 327."
+    }
+  },
+  "direction_sha256": "d718db27682efa05c7e26c1b22898433e2d81caa810f99d834932a3a6d01fe85",
+  "planning_parent_id": "n003",
+  "planning_sha256": "c454974ddf2d1b2413ea6094668e206bc628c8fab86d503171f9ec71952b1f6a"
+}

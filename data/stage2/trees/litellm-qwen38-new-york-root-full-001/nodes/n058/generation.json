@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 21.499024542004918,
+  "input_tokens": 2685,
+  "output_tokens": 2927,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n058",
+  "data_overview_sha256": "28e1883ca1d635b9b9d9e80786fdc61532f642a7c6e5d47b4c0420a9f2905e80",
+  "plan": "Short-lag seasonal growth scaling (direction n028-d000).\n\nMechanism:\n  - Read task.json for target_end_date and issue_date; read history.csv.\n  - Filter history to date <= issue_date, sort by date.\n  - If empty or last admissions nonfinite, write 0.\n  - Let last_date, last_val be the final row. gap = (target_end_date - last_date).days.\n\n  Short-lag branch (gap <= 28 days):\n    - ly_target = target_end_date - 364 days\n    - ly_last = last_date - 364 days\n    - Find the closest available row to ly_target (tie-break: earlier date).\n    - Find the closest available row to ly_last (tie-break: earlier date).\n    - If either closest row is more than 28 days from its anchor, or nonfinite,\n      fall back to pred = last_val.\n    - If last_val == 0, pred = 0.\n    - If ly_last value > 0: ratio = ly_target_val / ly_last_val;\n      if 0.25 <= ratio <= 4.0, pred = last_val * ratio; else pred = last_val.\n    - If ly_last value <= 0, pred = last_val.\n\n  Long-lag branch (gap > 28 days, unchanged from parent):\n    - seasonal_val = closest row to (target_end_date - 364 days).\n    - If both seasonal_val and last_val positive: sqrt(seasonal_val * last_val).\n    - If exactly one positive: the positive value.\n    - If both zero: 0.\n    - If seasonal_val missing or nonfinite: last_val.\n\n  Clamp to max(0.0, prediction) and write to ./working/prediction.json.\n\nControl check (sample n028):\n  - target_end_date = 2024-11-23, last_date = 2024-11-09, gap = 14 <= 28.\n  - ly_target = 2023-11-25, ly_last = 2023-11-09.\n  - Closest to ly_target: 2023-11-25 (exact), value = 178.\n  - Closest to ly_last: 2023-11-11 (2 days off), value = 88.\n  - ratio = 178/88 ≈ 2.0227, within [0.25, 4.0].\n  - pred = 55 * (178/88) = 111.25.",
+  "prompt_sha256": "9296de27a7f2dc4b821fc9d35fbbf09b15f4d409f04946bbb8bb54f2fae3a80a",
+  "response_sha256": "261bf98dd11c3e160d5e59f2324063b1c86d2c9727e7b0d0428fc5913056a27b",
+  "code_sha256": "8a9b19f76a6819426358e03f57b7e88fb0419b547cdd63666828c11a34a73e60",
+  "direction": {
+    "direction_id": "n028-d000",
+    "hypothesis": "For gap <= 28 days, multiplying the last released level by the last-year target/last-year last-week ratio should reduce MAE on the 28 short-lag origins when the seasonal curve is rising or falling, because it uses calendar history that the parent persistence branch discards.",
+    "implementation_instructions": "Read task.json for target_end_date and issue_date and history.csv. Filter history to date <= issue_date, sort by date, and if empty or the last admissions value is nonfinite write 0. Let last_date and last_val be the final row. gap = target_end_date - last_date. If gap <= 28 days: ly_target = target_end_date - 364 days and ly_last = last_date - 364 days. Choose the closest available row to ly_target and the closest available row to ly_last, with tie broken by earlier date. If either row is missing or more than 28 days from its anchor, set pred = last_val. If last_val == 0, set pred = 0. Otherwise, if the ly_last value is > 0, ratio = ly_target value / ly_last value; if 0.25 <= ratio <= 4.0 set pred = last_val * ratio, else set pred = last_val. If the ly_last value is <= 0, set pred = last_val. If gap > 28 days, keep the parent long-lag rule unchanged: seasonal_val = closest row to target_end_date - 364 days; if both seasonal_val and last_val are positive use sqrt(seasonal_val * last_val); if exactly one is positive use the positive value; otherwise use 0. If seasonal_val is missing or nonfinite, fall back to last_val. Clamp to a finite value >= 0 and write prediction.",
+    "rationale": "In short_lag, the parent would output 55 from 2024-11-09, while the supplied calendar rows show the last-year path from 88 on 2023-11-11 to 178 on 2023-11-25, a two-week seasonal increase that the current short-lag branch ignores.",
+    "title": "Short-lag seasonal growth scaling",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2023-11-11",
+        "2023-11-25"
+      ],
+      "expected": "gap 14 <= 28, short branch; last-year last=88, last-year target=178, ratio=2.0227 within cap, prediction=55*178/88=111.25."
+    }
+  },
+  "direction_sha256": "8bda76ae6b0bccff3cf4ff271044e5782f6a7d610b857532ad3cec3e2b0e523e",
+  "planning_parent_id": "n028",
+  "planning_sha256": "f643044ece03b773a3eb1529349800cef5cdd8894de883d21d9e8901ea50edca"
+}

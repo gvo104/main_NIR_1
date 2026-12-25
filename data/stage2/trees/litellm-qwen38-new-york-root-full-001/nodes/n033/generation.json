@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 38.1682867419986,
+  "input_tokens": 3038,
+  "output_tokens": 4452,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n033",
+  "data_overview_sha256": "28e1883ca1d635b9b9d9e80786fdc61532f642a7c6e5d47b4c0420a9f2905e80",
+  "plan": "Seasonal ratio scaling for short lags.\n\nMechanism:\n  1. Read task.json and history.csv; filter to date <= issue_date.\n  2. Compute lag = (target_end_date - last_observation_date).days.\n  3. If lag <= 21:\n     a. Find p_target = observation closest to (target_end_date - 364 days) within 7-day window.\n     b. Find p_last = observation closest to (last_date - 364 days) within 7-day window.\n     c. If both found and p_last > 0: ratio = last / p_last, clip to [0.1, 10.0],\n        prediction = p_target * ratio.\n     d. If p_last not found or <= 0: prediction = last (persistence fallback).\n     e. If p_target not found: prediction = last (persistence fallback).\n  4. If lag > 21: prediction = p_target (plain seasonal naive).\n     If p_target not found: fallback to median of all admissions.\n  5. Clamp to nonnegative; replace nonfinite with 0.\n\nRationale:\n  For short lags (<= 21 days), the last observation and its prior-year counterpart\n  are in the same seasonal phase, making the ratio last/p_last a reliable estimate\n  of the current season's relative intensity. Scaling the prior-year target by this\n  ratio captures both the seasonal trajectory and the current season's intensity,\n  using information (seasonal shape) that pure persistence discards.\n  For long lags (> 21 days), the ratio between last and p_last is unreliable due to\n  potential seasonal change over the gap (up to 203 days), so we use plain seasonal\n  naive (prior-year same-week value) without ratio correction.\n\nControl trace:\n  target_end_date=2024-11-23, last_date=2024-11-09, lag=14 <= 21.\n  p_target: closest to 2023-11-25 -> found with value 178.\n  p_last: closest to 2023-11-11 -> found with value 88.\n  ratio = 55/88 = 0.625, clipped to [0.1, 10.0] -> 0.625.\n  prediction = 178 * 0.625 = 111.25.\n\nDeviations: None. Implements the planner direction exactly as specified.",
+  "prompt_sha256": "b8424a4e27012e27b4ab4b172a6fb1c6388bf1c9d6f1dd58a6385f7fb9f71944",
+  "response_sha256": "55f541e89cc0465f6781f14b3bc9ee514efbb62a48d2487b32ed8a24d17547ac",
+  "code_sha256": "baff4e75434cc223726e448d660fbacbb2ef2638e08d9ffadf9d5565015af407",
+  "direction": {
+    "direction_id": "n015-d001",
+    "hypothesis": "For 14-day lags, the ratio last/p_last is reliable because both points are in the same seasonal phase. Scaling the prior-year target by this ratio captures both the seasonal trajectory and the current season's relative intensity, using information (seasonal shape) that pure persistence discards. Expected to reduce error when the current season tracks at a consistent fraction of the prior year.",
+    "implementation_instructions": "1. Read task.json and history.csv; filter to date <= issue_date. 2. Compute lag = (target_end_date - last_observation_date).days. 3. If lag <= 21: find p_target = observation closest to (target_end_date - 364 days) within 7-day window; find p_last = observation closest to (last_date - 364 days) within 7-day window. If both found and p_last > 0: ratio = last / p_last, clip ratio to [0.1, 10.0], prediction = p_target * ratio. If p_last not found or <= 0: prediction = last (persistence fallback). If p_target not found: prediction = last (persistence fallback). 4. If lag > 21: prediction = p_target (plain seasonal naive, same as direction 1). 5. Clamp to nonnegative; replace nonfinite with 0.",
+    "rationale": "The short_lag case shows recent values 7,0,5,7,15,55 with prior-year values 88 and 178 at the same calendar positions, indicating the current season is tracking at ~62% of last year. Pure persistence (55) ignores the expected seasonal acceleration toward peak; the ratio-scaled prior-year value (178*55/88=111) incorporates the seasonal shape.",
+    "title": "Seasonal ratio scaling for short lags",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2023-11-25",
+        "2023-11-11"
+      ],
+      "expected": "lag=14<=21, enters short-lag branch; p_target=178 (2023-11-25), p_last=88 (2023-11-11), last=55; ratio=55/88=0.625, clipped within [0.1,10]; prediction=178*0.625=111.25"
+    }
+  },
+  "direction_sha256": "26d9a0756c7a8efc48007e01d6b37571bf0824b1543ad7674d37083f6b517700",
+  "planning_parent_id": "n015",
+  "planning_sha256": "6d8a3d7655fdb6361a348a81eb37e1d12353f26cdeda386e46561372e5f40a2b"
+}

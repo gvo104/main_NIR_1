@@ -1,0 +1,44 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 14.33908787799919,
+  "input_tokens": 3058,
+  "output_tokens": 1831,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n050",
+  "data_overview_sha256": "28e1883ca1d635b9b9d9e80786fdc61532f642a7c6e5d47b4c0420a9f2905e80",
+  "plan": "Revert long-lag to closest single observation for weekly NY influenza admissions.\n\nMechanism:\n- Compute lag_days = (target_end_date - last_observed_date).days.\n- If lag_days <= 60: use persistence (last observed admissions value).\n- If lag_days > 60:\n  1. Compute analogue_date = target_end_date - 364 days.\n  2. Find the single observation in history whose date is closest to\n     analogue_date (minimum absolute day difference). Use its admissions\n     value directly as the forecast.\n  3. Fallback: if no observation exists within ±90 days of analogue_date,\n     use the median of all observations.\n  4. Clamp forecast to >= 0.\n\nThis reverts the parent's windowed mean (±14 days) and peak-ratio scaling\nin the long-lag branch, based on evidence that the closest single observation\n(n004, MAE 349.74) outperformed both the windowed mean (n011, MAE 351.93)\nand the parent's windowed mean + scaling (MAE 351.24). The improvement came\nentirely from the 7 long-lag origins where the windowed mean crossed different\nparts of the seasonal curve, adding variance without reducing error.",
+  "prompt_sha256": "28c6b80e8cceb9a19d1f353735ee688134cce53f5df15e54dcdc0d18f799811b",
+  "response_sha256": "6c4b35a5795ddadccb7751219bde5469f20cf3f37ffd38a7eb384ef3084d8997",
+  "code_sha256": "2313e599cc2856a711b9e3724bbee32fb4d06c2ecb3463d76b05f5d6666d880a",
+  "direction": {
+    "direction_id": "n024-d000",
+    "hypothesis": "The windowed mean (±14 days) around the annual analogue date averages over a 28-day span that crosses different parts of the seasonal curve, adding variance. The closest single observation (n004's approach) achieved MAE 349.74 vs the parent's 351.24, a 1.5-point improvement entirely from the 7 long-lag origins. Reverting should recover this gap.",
+    "implementation_instructions": "In the long-lag branch (lag_days > 60): (1) Compute analogue_date = target_end_date - 364 days. (2) Find the single observation in history whose date is closest to analogue_date (minimum absolute day difference). Use its admissions value directly as the forecast. (3) Fallback: if no observation exists within ±90 days of analogue_date, use the median of all observations. (4) Clamp to >= 0. Remove the windowed mean logic and the peak-ratio scaling entirely. Required inputs: history.csv (date, admissions), task.json (target_end_date). No new dependencies.",
+    "rationale": "n004 (closest single observation, no scaling) scored 349.74; n011 (windowed mean ±14d) scored 351.93; the parent (windowed mean + scaling) scored 351.24. The windowed mean was a net negative relative to the point estimate.",
+    "title": "Revert long-lag to closest single observation",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2023-11-18"
+      ],
+      "expected": "Forecast equals 123 (the value at 2023-11-18, which is exactly target_end_date 2024-11-16 minus 364 days; no scaling applied)."
+    }
+  },
+  "direction_sha256": "cc521908592c86f62377bb18a9d016aa1aee8ad4be27d0d78066dbb036b1caea",
+  "planning_parent_id": "n024",
+  "planning_sha256": "5db596b438bb07ae89d0f5123f5c5a47ef173c0f848df5a277cd8964de922e03"
+}

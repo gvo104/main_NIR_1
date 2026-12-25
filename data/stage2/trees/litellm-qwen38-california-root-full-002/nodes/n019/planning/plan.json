@@ -1,0 +1,62 @@
+{
+  "parent_id": "n019",
+  "context_sha256": "14d3baa9372f587d1c7fff811ef76e0a8392a98cdc18f05e31d5fcd97d511274",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n019-d000",
+      "hypothesis": "The full-series Holt (parent) is contaminated by off-season observations that drag the level estimate downward, causing under-forecasting during the rising flu phase. OLS on the last 6 weeks focuses exclusively on the recent trend, which is the dominant signal for a 2-week-ahead forecast. Expected to recover n008's performance (MAE 465.63 vs parent's 501.55).",
+      "implementation_instructions": "Read history.csv and task.json. Compute gap_days = (target_end_date - last_obs_date).days. If gap_days <= 28 and n >= 3: take the last 6 observations, fit OLS slope b on x=[0..5]. Compute h = gap_days/7.0. Forecast = y_last + b * phi*(1-phi^h)/(1-phi) with phi=0.7. If gap_days > 28 or n < 3: use annual analogue (closest date to target_end_date - 364 days within 14 days), else mean of last 4. Clip to nonnegative, ensure finite. Fallback for zero denominator (Sxx=0): use last observation value.",
+      "rationale": "Ancestor n008 (damped OLS, phi=0.7, last 6 weeks) scored 465.63, substantially better than the parent n019 (full-series Holt, 501.55). The regression indicates that including the full history in the Holt recursion introduces bias from off-season data.",
+      "title": "Damped OLS Trend on Last 6 Weeks",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-10-19",
+          "2024-11-02",
+          "2024-11-09"
+        ],
+        "expected": "Forecast is approximately 169 (last value 142 plus damped slope ~27), reflecting the strong upward trend in the last 6 weeks (30,30,70,130,89,142)."
+      }
+    },
+    {
+      "direction_id": "n019-d001",
+      "hypothesis": "Holt's recursive adaptive level-and-trend tracking is superior to a fixed linear fit when the trend is non-linear (accelerating or decelerating), but the full series introduces off-season bias. Constraining Holt to the last 12 weeks preserves the adaptive mechanism while eliminating contamination from summer/early-fall low values. Expected to outperform both full-series Holt (501.55) and OLS (465.63) on origins with non-linear trends.",
+      "implementation_instructions": "Read history.csv and task.json. Compute gap_days = (target_end_date - last_obs_date).days. If gap_days <= 28 and n >= 3: take the last min(12, n) observations. Apply Holt's damped exponential smoothing with alpha=0.5, beta=0.3, phi=0.8 on this window only. Forecast h = gap_days/7.0 steps ahead: F = L + phi*T*(1-phi^h)/(1-phi). If result is non-finite or negative, fall back to OLS damped trend on last 6 weeks (phi=0.7). If gap_days > 28 or n < 3: annual analogue within 14 days of target_end_date - 364, else mean of last 4. Clip to nonnegative, ensure finite. Fallback for n<2 in window: use simple mean of available observations.",
+      "rationale": "The parent's Holt on the full 83-138 row series includes months of low off-season admissions that pull the level estimate down. The last 12 weeks for the short_lag case span the summer-to-fall transition, capturing the accelerating trend without off-season drag.",
+      "title": "Windowed Damped Holt on Last 12 Weeks",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-10-05",
+          "2024-10-26",
+          "2024-11-09"
+        ],
+        "expected": "Forecast is between 150 and 220, higher than the last observation (142) due to the rising trend, and the Holt level should be above the simple mean of the 12-week window because of the recent acceleration."
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "14d3baa9372f587d1c7fff811ef76e0a8392a98cdc18f05e31d5fcd97d511274",
+      "response_sha256": "9b3d17fa5c83f5bd216280708eda650fa2e2e24fd5e7ef27915b968efbe55df7",
+      "result_sha256": "b7c6d86a9d967c865a16b87ba059475c2d98ff7fd3c600b6d4ef1f9b11c67b3b"
+    }
+  ]
+}

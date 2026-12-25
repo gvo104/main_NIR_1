@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 52.699895648001984,
+  "input_tokens": 3310,
+  "output_tokens": 7226,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n048",
+  "data_overview_sha256": "28e1883ca1d635b9b9d9e80786fdc61532f642a7c6e5d47b4c0420a9f2905e80",
+  "plan": "Trend on year-over-year ratios for short-lag forecast of weekly NY influenza admissions.\n\nMechanism:\n  - If gap_days <= 28 (short-lag branch):\n    1. k = min(6, n). For each of the last k observations at date d_i, find the observation\n       closest to d_i - 364 days; call its value ly_i.\n    2. Compute ratio_i = value_i / ly_i for each i where ly_i > 0.\n    3. If at least 3 valid ratios exist: fit a linear trend (OLS on x=0..m-1 where m is the\n       count of valid ratios) to the valid ratios. Project the ratio forward by gap_days/7.0\n       steps from the last valid ratio's x-position (m-1). Let projected_ratio be the result.\n    4. seasonal_val = value of observation closest to (target_end_date - 364 days).\n    5. prediction = projected_ratio * seasonal_val.\n    6. Fallback: if fewer than 3 valid ratios, use the parent's exact short-lag logic\n       (seasonal ratio + 6-point linear trend on absolute levels, 50/50 blend).\n  - If gap_days > 28 (long-lag branch): parent's peak-ratio seasonal scaling unchanged.\n  - Final clamp: max(0, prediction). NaN/Inf guard: fall back to seasonal naive.\n\nApplicability:\n  - During rapid season onset or decline, the year-over-year ratio itself changes over time.\n    Fitting a linear trend to the ratio series captures both seasonal shape and evolving\n    inter-seasonal intensity, outperforming the fixed 50/50 blend of raw level trend and\n    single-point seasonal ratio. The ratio trend directly models how this year's intensity\n    relative to last year is changing, which is the quantity that determines the forecast\n    when multiplied by last year's target value.\n\nDeviation from plan: None.",
+  "prompt_sha256": "a3b6fea7203ffda37e8c86379edc9b7b10b980f5e8806721b1993fac99b6e7a9",
+  "response_sha256": "4c5c6922f8949c4ba333ad5f4ced16b5c15c7e66fd63ce1db9fee9a6a11acfef",
+  "code_sha256": "dd49b65c7522543e038dc469f2cb5d45f93137fbdc346dec6c83a1270e5202fb",
+  "direction": {
+    "direction_id": "n023-d000",
+    "hypothesis": "During rapid season onset or decline, the year-over-year ratio itself changes over time. Fitting a linear trend to the ratio series (value_i / last_year_value_i) and projecting it forward captures both seasonal shape and evolving inter-seasonal intensity, outperforming the fixed 50/50 blend of raw level trend and single-point seasonal ratio. Expected benefit: lower MAE on the 28 short-lag origins where trend and seasonal ratio disagree.",
+    "implementation_instructions": "Load history.csv and task.json. Compute gap_days = (target_end_date - last_date).days. If gap_days <= 28: (1) k = min(6, n). For each of the last k observations at date d_i, find the observation closest to d_i - 364 days; call its value ly_i. (2) Compute ratio_i = value_i / ly_i for each i where ly_i > 0. (3) If at least 3 valid ratios exist: fit a linear trend (OLS on x=0..m-1 where m is count of valid ratios) to the valid ratios. Project the ratio forward by gap_days/7.0 steps from the last valid ratio's x-position. Let projected_ratio be the result. (4) seasonal_val = value of observation closest to (target_end_date - 364 days). (5) prediction = projected_ratio * seasonal_val. (6) Fallback: if fewer than 3 valid ratios, use the parent's exact short-lag logic (seasonal ratio + 6-point trend blend). If gap_days > 28: use the parent's peak-ratio long-lag logic unchanged. Clamp prediction to max(0, prediction). If NaN/Inf, fall back to seasonal naive (value closest to target_end_date - 364 days). Required inputs: history.csv (date, admissions), task.json (target_end_date). No additional packages beyond numpy, pandas, json, os.",
+    "rationale": "The parent blends a raw linear trend (on absolute levels) with a single-point seasonal ratio at 50/50. The raw trend extrapolates absolute levels 2 steps forward, which can overshoot or undershoot when the level is changing rapidly (e.g., 7→55 in 5 weeks). A trend on the ratio series directly models how this year's intensity relative to last year is changing, which is the quantity that actually determines the forecast when multiplied by last year's target value.",
+    "title": "Trend on year-over-year ratios for short-lag",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2024-11-02",
+        "2024-10-26"
+      ],
+      "expected": "The year-over-year ratios for these dates should show an increasing trend (admissions rising from 7 to 55 while last-year values are moderate), so the projected ratio at the target should exceed 1, yielding a forecast above the seasonal naive value (~178 from 2023-11-25)."
+    }
+  },
+  "direction_sha256": "5b825804d45335500b254e57d4f87a792a13485b4cbc11e1ab2176f4f5a32ed8",
+  "planning_parent_id": "n023",
+  "planning_sha256": "65940400bca428f385519c3a99716c88c89b72e0e36d82809659226d3fdd8d34"
+}

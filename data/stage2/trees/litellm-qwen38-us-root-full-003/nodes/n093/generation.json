@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 37.52354326100249,
+  "input_tokens": 3027,
+  "output_tokens": 5101,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n093",
+  "data_overview_sha256": "b9bbbfc2e41fda1a5d1911b70fa5a15b6389575ae9a314b15858f4b2ce0c89ab",
+  "plan": "Long-lag prior-year local weekly ensemble.\n\nMechanism:\n  1. Read task.json and history.csv. Parse dates, sort by date.\n  2. Filter: keep rows with date <= issue_date and date < target_end_date.\n  3. If no rows remain, forecast = 0.0.\n  4. Let last_date, y_last = latest row in filtered history.\n  5. Compute gap_days = (target_end_date - last_date).days.\n  6. If gap_days > 28 (long-lag):\n     a. candidate = target_end_date - 364 days.\n     b. Select all rows within 7 days of candidate. If none, expand to 14 days.\n     c. If still none, forecast = y_last.\n     d. For selected rows, compute weight = 1/(1 + abs_days).\n     e. If an exact date match exists, multiply its weight by 4.\n     f. forecast = sum(weight * admissions) / sum(weight).\n     g. If sum(weight) == 0 or nonfinite, forecast = y_last.\n  7. If gap_days <= 28 (short-lag): preserve parent blend.\n     a. candidate = target_end_date - 364 days.\n     b. Find nearest row within 7 days of candidate.\n     c. If found: forecast = 0.6 * y_last + 0.4 * prev_year_val.\n     d. If not found: forecast = y_last.\n  8. Clip to nonnegative finite and write prediction.json.\n\nApplicability:\n  The long-lag case occurs when the last published observation is far from the\n  target date (e.g., > 28 days). In this case, the most recent observations\n  are from a different season (e.g., spring) and are not representative of the\n  target's seasonal state (e.g., fall/winter). The prior-year same-week anchor\n  provides the correct seasonal context. Using a small inverse-distance-weighted\n  window around that anchor reduces single-week noise while preserving the\n  seasonal signal.\n\nControl check:\n  issue_date=2024-11-06, target_end_date=2024-11-16, last obs=2024-04-27 (2337).\n  gap_days=203 > 28, candidate=2024-11-16-364d=2023-11-18.\n  Row 2023-11-18 exists with admissions=3422 (exact match).\n  Weight for exact match = 1/(1+0) * 4 = 4.\n  If only this row is in the window: forecast = 4*3422/4 = 3422.\n  Prediction is finite and nonnegative, y_last fallback not used.",
+  "prompt_sha256": "42e21315a6a0d844f9dc82cb50461a02aeff3abca4c97ae1eaee76e2235f5ff9",
+  "response_sha256": "e82611a42cab911bb2362f1b0ea83ccf5426f781b7f6c3e1177f01229e336628",
+  "code_sha256": "20bfd9f66373f6ece9179af10d2c7a039dd1449c73fe73e813eba7506c3deab2",
+  "direction": {
+    "direction_id": "n045-d001",
+    "hypothesis": "For gap > 28 days, the latest observations are from a different season, so the target's seasonal state should come from the prior-year week nearest target_end_date. A small inverse-distance-weighted window around that prior-year anchor should reduce single-week noise on the 7 long-lag origins while preserving the parent's correct seasonal anchor.",
+    "implementation_instructions": "Read task.json and history.csv, parse dates, sort, keep date <= issue_date and date < target_end_date. If empty, predict 0. Let y_last be the last row and gap=(target_end_date-last_date).days. If gap > 28: candidate=target_end_date-364d. Select rows within 7 days of candidate; if none, select within 14 days. If none, forecast=y_last. For selected rows, weight=1/(1+abs_days); if an exact match exists, multiply its weight by 4. forecast=sum(weight*admissions)/sum(weight). If sum(weight)==0 or nonfinite, forecast=y_last. If gap <= 28, preserve the parent short-lag blend: 0.6*y_last+0.4*prev_target if a row within 7 days of target_end_date-364d exists, else y_last. Clip to nonnegative finite and write prediction.json.",
+    "rationale": "The long_lag case has last observation 2024-04-27=2337, target gap 203 days, and an available prior-year anchor 2023-11-18=3422, showing the current level is not same-season while the previous-year anchor is relevant.",
+    "title": "Long-lag prior-year local weekly ensemble",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2023-11-18"
+      ],
+      "expected": "long-lag branch; the previous-year candidate 2023-11-18 with admissions 3422 is found, so the y_last=2337 fallback is not used and prediction is finite nonnegative."
+    }
+  },
+  "direction_sha256": "99e4c406911e3563ca4b6d7ba37ff2ef2e95b88e98bea14b1e88e3cbd2eb3559",
+  "planning_parent_id": "n045",
+  "planning_sha256": "7a4faaca78a606172997b3ab838b65cf65370010399ea24bff566dd7b9140061"
+}

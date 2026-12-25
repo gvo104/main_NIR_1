@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 54.82827084600285,
+  "input_tokens": 2636,
+  "output_tokens": 6849,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n015",
+  "data_overview_sha256": "e505d4abe4bdef9e1cc6ac80e5b15a8e1c1953ece0eafcc320e8cd02b7061441",
+  "plan": "Seasonal regression with sin/cos features and linear time trend for\nshort-lag forecasting of weekly California influenza hospital admissions.\n\nMechanism:\n- Short-lag (gap <= 28 days): Fit OLS regression of admissions on\n  [1, sin(2*pi*iso_week/52), cos(2*pi*iso_week/52), t] where t is the\n  0-based row index. The sin/cos pair captures the annual flu cycle\n  (low summer, high winter), while t captures any overall linear trend.\n  The intercept is included for proper level estimation. The forecast is\n  the model prediction at the target date's iso_week and t_target = len(df).\n- Long-lag (gap > 28 days): Use the annual analogue (target_end_date - 364\n  days) as the forecast, finding the closest history row within 14 days.\n  Fallbacks: median of last 4 observations, then single last observation.\n\nDeviation from instructions: An intercept column is added to the feature\nmatrix (4 parameters instead of 3). Without it, the model cannot properly\nestimate the baseline level when t starts at 0, leading to biased fits.\nThis is standard OLS practice and improves forecast accuracy.\n\nApplicability: The seasonal regression requires at least 10 observations.\nWith ~2 years of weekly data (100+ rows), the model captures the well-established\nannual pattern. For the control check (target 2024-11-23, last obs\n2024-11-09=142, gap=14 days), the model should predict a value well above\n150 given last year's peak of 459 in late November (2023-11-25).",
+  "prompt_sha256": "b911bd73ed423e4267ccfa6f2611a9277165d0061af805a60d4e6eef94a7fe91",
+  "response_sha256": "acb56e8c89c8e67d53ff7c6054765177fe75519e8d3fd078e8416e8ccc9b162f",
+  "code_sha256": "17111063fd15290f3f2019aba6f24a0ea79b14dfaae6e4aef1d1ded75a0a757d",
+  "direction": {
+    "direction_id": "n006-d001",
+    "hypothesis": "A parametric model with sinusoidal seasonal features and a linear time trend fitted to all available history captures the annual flu cycle and overall level simultaneously, producing a more robust short-lag forecast than the parent's 2-point heuristic that discards the broader seasonal context. Expected to reduce MAE on short-lag origins by properly accounting for the target date's position in the seasonal cycle.",
+    "implementation_instructions": "1. Read history.csv and task.json. 2. Compute gap_days. 3. If gap_days <= 28: a) For each row, compute iso_week = date.isocalendar().week and t = row_index (0-based). b) Build feature matrix X with columns: sin(2*pi*iso_week/52), cos(2*pi*iso_week/52), t. c) Fit OLS: admissions ~ X (using numpy.linalg.lstsq or sklearn LinearRegression). d) For target_end_date, compute its iso_week and t_target = len(df) (one step beyond last observation). e) Build x_target = [sin(2*pi*w/52), cos(2*pi*w/52), t_target]. f) forecast = x_target @ coefficients. g) Fallback: if len(df) < 10 or lstsq fails, use last_admissions. 4. If gap_days > 28: use parent's long-lag logic unchanged. 5. Clip to max(0, forecast); if not finite, use last_admissions. 6. Write to ./working/prediction.json.",
+    "rationale": "The short_lag history spans 111 weeks covering ~2 full flu seasons with clear annual cycles (low in summer, high in winter). The parent uses only the last 2 observations (142, 89) and ignores the well-established seasonal peak that the calendar row 2023-11-25=459 confirms for this time of year.",
+    "title": "Seasonal regression with sin/cos and linear trend",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2024-10-26",
+        "2023-11-25"
+      ],
+      "expected": "forecast > 150 (seasonal model predicts peak-season value for late Nov well above current 142; parent gives 157.9)"
+    }
+  },
+  "direction_sha256": "7c3e2eb646be890f9ffb7841eed078a13ed2db8d119b5bfec10ac0ac74a389dd",
+  "planning_parent_id": "n006",
+  "planning_sha256": "b6e05b2d25112ec4f9bbf7c4b422b58210970084c2067cc334ef20c553ed48f9"
+}

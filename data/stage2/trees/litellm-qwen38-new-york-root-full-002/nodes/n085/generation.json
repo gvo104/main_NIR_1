@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 17.456247592999716,
+  "input_tokens": 3050,
+  "output_tokens": 2299,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n085",
+  "data_overview_sha256": "28e1883ca1d635b9b9d9e80786fdc61532f642a7c6e5d47b4c0420a9f2905e80",
+  "plan": "Median-of-top-3 season-strength ratio scaling for long-lag forecasting of weekly\nNY influenza hospital admissions.\n\nMechanism:\n- Compute h = max(1, round((target_end_date - last_obs_date).days / 7)).\n- If h <= 4 (short-lag): use persistence (forecast = last observed admissions).\n- If h > 4 (long-lag):\n    a) Compute analogue_date = target_end_date - 364 days.\n    b) Find the single closest observation to analogue_date; call its value analogue_value.\n    c) Define flu seasons: a season spans from the first Saturday on/after Oct 1\n       to the last Saturday on/before May 31 of the following year. A date's season\n       year is its calendar year if month >= 10, else its calendar year - 1.\n    d) Identify the season containing the last observation (most_recent_season)\n       and the immediately preceding season (prior_season).\n    e) For each season, compute robust_peak = median of the top min(3, len) values\n       (sorted descending). If a season has 0 rows, robust_peak = 0.\n    f) If robust_peak_prior > 0 and robust_peak_current > 0:\n         ratio = robust_peak_current / robust_peak_prior\n         forecast = analogue_value * ratio\n    g) Fallback: if robust_peak_prior == 0 or prior_season has no rows,\n       forecast = analogue_value. If most_recent_season has no rows, forecast = 0.\n- Clip to max(0, forecast).\n\nDeviation from parent: Replaces max() with median-of-top-3 for each season's\npeak estimate. This reduces sensitivity to a single anomalous week in either\nseason, yielding a more stable multiplicative adjustment on long-lag origins.",
+  "prompt_sha256": "df522fb50aaa3af0d9a53cbe07615614f5f4bb46ee57d94dcc8411b180f34a0f",
+  "response_sha256": "1b5e88b0bb551449a7371693ae31dcb9c34addf0081055ad82d9bd9edca3b961",
+  "code_sha256": "48f4de395d4b4b210068ca6705fab849636c420e5e095a41444e7ff1af662f0d",
+  "direction": {
+    "direction_id": "n041-d001",
+    "hypothesis": "For h>4 origins (7 of 35), the single-peak ratio (max_current/max_prior) is sensitive to one anomalous week. Replacing max with the median of the top-3 values in each season reduces variance in the ratio, giving a more stable multiplicative adjustment. Expected to reduce MAE on long-lag origins where a single spike or dip in either season distorts the peak ratio.",
+    "implementation_instructions": "1. Read task.json and history.csv as in the parent. 2. Compute h = max(1, round((target_end_date - last_obs_date).days / 7)). 3. If h <= 4: forecast = last_obs (persistence, unchanged from parent). 4. If h > 4: (a) analogue_date = target_end_date - Timedelta(days=364); (b) find closest observation → analogue_value; (c) determine most_recent_season and prior_season using the same season-year logic as the parent; (d) for each season, sort admissions descending, take top min(3, len) values, compute their median → robust_peak; (e) if the season has 0 rows, that robust_peak = 0; if it has 1-2 rows, use their mean; (f) if robust_peak_prior > 0 and robust_peak_current > 0: ratio = robust_peak_current / robust_peak_prior; forecast = analogue_value * ratio; else: forecast = analogue_value. 5. Clip to max(0, forecast). Required inputs: history.csv, task.json. Fallback: if prior season has no rows, forecast = analogue_value. If most recent season has no rows, forecast = 0.",
+    "rationale": "In the long_lag case, the most recent season (2023-2024) has top values 411, 392, 366. The parent uses max=411 for the ratio. The median of top-3 is 392, a 4.6% reduction. If the prior season's peak was similarly noisy, using median-of-top-3 on both sides stabilizes the ratio. With only 7 long-lag origins, each one contributes ~1/5 of the total MAE weight, so reducing error on any of them has outsized impact.",
+    "title": "Median-of-top-3 season-strength ratio for long-lag",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-06",
+        "2024-03-30",
+        "2024-04-13"
+      ],
+      "expected": "The most-recent-season robust peak is median(411,392,366)=392 instead of the parent's max=411, yielding a ratio ≈4.6% lower and a forecast ≈4.6% below the parent's on this case."
+    }
+  },
+  "direction_sha256": "0ba085dd418f4c944c7b6a57ebcb42f769eefcfaefdd150f4384b3b0fbc93717",
+  "planning_parent_id": "n041",
+  "planning_sha256": "6417f56df8b47d54b493f9f640c8b2b6b76249d5413299fcf435954587063468"
+}

@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 35.219333838998864,
+  "input_tokens": 3001,
+  "output_tokens": 5236,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n093",
+  "data_overview_sha256": "28e1883ca1d635b9b9d9e80786fdc61532f642a7c6e5d47b4c0420a9f2905e80",
+  "plan": "Holt-Winters with peak-ratio seasonal scaling for long-lag origins.\n\nMechanism:\n- When n >= 104 (at least 2 full seasons): Use statsmodels Holt-Winters\n  (ExponentialSmoothing) with additive trend and additive seasonality\n  (period=52). Forecast horizon = (target_end_date - last_date).days // 7 weeks.\n\n- When n < 104 (insufficient for 2 full seasons): Use peak-ratio seasonal\n  scaling instead of the parent's single-week ratio. The peak of the most\n  recent season relative to the prior season's peak provides a more stable\n  intensity scaling factor, reducing sensitivity to exact week placement on\n  the declining tail of the season.\n\n  Specifically:\n  a. peak_recent = max(admissions[-52:]) if n >= 52, else max(admissions).\n  b. peak_prior = max(admissions[:-52]) if n > 52, else 0.\n  c. S_target = admissions value at row closest to (target_end_date - 364 days).\n  d. If peak_prior > 0: prediction = S_target * (peak_recent / peak_prior).\n  e. Else: fall back to single-week ratio (S_target * last_value / S_recent).\n\nFallbacks:\n- Empty history: prediction = 0.\n- If ExponentialSmoothing raises: fall back to peak-ratio method.\n- Prediction clamped to >= 0.\n\nApplicability: For long-lag origins (n < 104, 161-203 day gap), the last\nobservation sits on the declining tail of the previous season. The single-week\nratio (e.g., 163/37≈4.4) is highly sensitive to exact week placement on the\ntail. Using the ratio of the most recent season's peak to the prior season's\npeak provides a more stable intensity scaling factor, reducing variance in\nthe long-lag forecasts.",
+  "prompt_sha256": "40834fe7ae4f836dae78016148399250a35b6734bab8468ee5615d46fb43e9b9",
+  "response_sha256": "3cfdea46005c542777b1165904048e06a2053d9e8dc82754f3aef5816501cddb",
+  "code_sha256": "882bfab9b034adeada100e650b4d4ab3b71003031440778145ca6b4eb97b8380",
+  "direction": {
+    "direction_id": "n045-d001",
+    "hypothesis": "For long-lag origins (n<104, 161–203 day gap), the last observation sits on the declining tail of the previous season. The single-week ratio (e.g., 163/37≈4.4) is highly sensitive to exact week placement on the tail. Using the ratio of the most recent season's peak to the prior season's peak provides a more stable intensity scaling factor, reducing variance in the 7 long-lag forecasts.",
+    "implementation_instructions": "1. Read ./input/task.json and ./input/history.csv, sort by date.\n2. If n == 0: prediction = 0.\n3. If n >= 104: Use parent's Holt-Winters (trend='add', seasonal='add', period=52) as-is.\n4. If n < 104 (peak-ratio fallback):\n   a. peak_recent = max(admissions[-52:]) if n >= 52, else max(admissions).\n   b. peak_prior = max(admissions[:-52]) if n > 52, else 0.\n   c. S_target = admissions value at row closest to (target_end_date - 364 days).\n   d. If peak_prior > 0: prediction = S_target * (peak_recent / peak_prior).\n   e. Else (peak_prior == 0 or n < 52): fall back to parent's single-week ratio (S_target * last_value / S_recent, with S_recent==0 guard).\n5. Clamp to max(0, value). Write to ./working/prediction.json.\nRequired inputs: history.csv, task.json. Fallback: single-week ratio if peak_prior is zero or history too short for two windows.",
+    "rationale": "In the long_lag case, last_value=163 (2024-04-27) is the declining tail of the 2023-24 season while S_recent=37 (2023-04-29) is the tail of 2022-23. The ratio 163/37≈4.4 inflates the forecast to ~542. The visible peak of 411 (2024-04-06) is a more stable seasonal intensity indicator less sensitive to exact timing.",
+    "title": "Peak-ratio seasonal scaling for long-lag fallback",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-06",
+        "2024-04-27",
+        "2023-11-18"
+      ],
+      "expected": "Prediction computed as S_target(123) * (peak_recent / peak_prior) where peak_recent is max of last 52 rows (>=411) and peak_prior is max of first 31 rows; result differs from parent's 123*(163/37)≈542 and is finite, nonnegative."
+    }
+  },
+  "direction_sha256": "d556900c307d9564408cb0eb23b8fc6fa80adf6cdc3ab17a74328238c0a061c0",
+  "planning_parent_id": "n045",
+  "planning_sha256": "576ebdda6c19ab525cf7780081e54a828659394ee47502ef01f0424ce65c878a"
+}

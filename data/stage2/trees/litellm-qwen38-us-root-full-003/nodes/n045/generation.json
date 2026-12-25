@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 13.226097800999923,
+  "input_tokens": 2875,
+  "output_tokens": 1925,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n045",
+  "data_overview_sha256": "b9bbbfc2e41fda1a5d1911b70fa5a15b6389575ae9a314b15858f4b2ce0c89ab",
+  "plan": "Seasonal blend of persistence and previous-year same-week.\n\nMechanism:\n  1. Read task.json and history.csv. Parse dates, sort by date.\n  2. Filter: keep rows with date <= issue_date and date < target_end_date.\n  3. If no rows remain, forecast = 0.0.\n  4. Let last_date, y_last = latest row in filtered history.\n  5. Compute gap_days = (target_end_date - last_date).days.\n  6. If gap_days > 28 (long-lag): use previous-year same-week (target_end_date - 364 days),\n     with nearest-row search within 7 days, fallback to y_last.\n  7. If gap_days <= 28 (short-lag): candidate = target_end_date - 364 days.\n     Search for a row within 7 days of candidate in filtered history.\n     If found: forecast = 0.6 * y_last + 0.4 * prev_year_val.\n     If not found: forecast = y_last (pure persistence).\n  8. Clip to max(0, forecast). Replace non-finite with 0.0.\n  9. Write prediction.json.\n\nApplicability:\n  The short-lag branch now incorporates seasonal context from the previous year's\n  same week, blended with the current level. This is expected to reduce MAE when\n  the current season tracks a similar trajectory to last year, as the previous-year\n  value captures the typical magnitude at this point in the flu season.\n\nControl check:\n  issue_date=2024-11-13, target_end_date=2024-11-23, last obs=2024-11-09 (2516).\n  gap_days=14 <= 28, candidate=2024-11-23-364d=2023-11-25, admissions=4387.\n  forecast = 0.6*2516 + 0.4*4387 = 1509.6 + 1754.8 = 3264.4.\n  Expected prediction: approximately 3264.4.",
+  "prompt_sha256": "cdf45085e2299646d059d22c2fa3237ebc1413e6714cbd42db1d49b388af285a",
+  "response_sha256": "e486d8c9d805388b8a2d412614b62a3310699a2a183eea1f469e9e2599f31889",
+  "code_sha256": "3c1209e25317013f0341d59787c348cdf31cad01e2385371405f7700dd767d4f",
+  "direction": {
+    "direction_id": "n021-d001",
+    "hypothesis": "The previous-year same-week provides a seasonal anchor that captures the typical magnitude at this point in the flu season. A weighted blend (0.6*persistence + 0.4*prev_year_same_week) reduces MAE on short-lag origins by incorporating seasonal context that pure persistence discards, especially when the current season tracks a similar trajectory to last year.",
+    "implementation_instructions": "1. Read task.json and history.csv. Parse dates, sort by date. 2. Filter: keep rows with date <= issue_date and date < target_end_date. 3. If no rows remain, forecast = 0.0. 4. Compute gap_days = (target_end_date - last_date).days. 5. If gap_days > 28: use the parent's long-lag logic (prev-year same-week, fallback to y_last). 6. If gap_days <= 28 (short-lag): candidate = target_end_date - 364 days. Search for a row within 7 days of candidate in filtered history (same nearest-row logic as parent's long-lag branch). If found, let prev_year_val = that row's admissions. forecast = 0.6 * y_last + 0.4 * prev_year_val. 7. Fallback: if no row found within 7 days of candidate, forecast = y_last (pure persistence). 8. Clip to max(0, forecast). Replace non-finite with 0.0. 9. Write prediction.json.",
+    "rationale": "In the short_lag fixed input, the previous year's same week (2023-11-25) had 4387 admissions while the current last observation (2024-11-09) is 2516. The parent's short-lag branch discards this seasonal reference entirely. The calendar_rows confirm 2023-11-25 is available in history.",
+    "title": "Seasonal blend of persistence and previous-year same-week",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2023-11-25"
+      ],
+      "expected": "With y_last=2516 and prev_year_same_week=4387 (found at 2023-11-25), the blend gives 0.6*2516+0.4*4387=3264.4. Expected forecast is approximately 3264, strictly between 2516 and 4387."
+    }
+  },
+  "direction_sha256": "b5309e348a5f1d417192a08960f059bdc85872287cc48354775f1115b93bc615",
+  "planning_parent_id": "n021",
+  "planning_sha256": "8620dbe87abf76c635dab7e5cb1c8e09e80e616dff35150ce5e4ce3db7c1ef45"
+}

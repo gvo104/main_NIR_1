@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 16.94172246200469,
+  "input_tokens": 3649,
+  "output_tokens": 2437,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n089",
+  "data_overview_sha256": "28e1883ca1d635b9b9d9e80786fdc61532f642a7c6e5d47b4c0420a9f2905e80",
+  "plan": "Two-week mean for short-lag, spring-scaled prior-year analogue for long-lag.\n\nMechanism:\n1. Parse task.json for target_end_date; read history.csv sorted by date.\n2. Compute lag_days = (target_end_date - last_obs_date).days.\n3. If lag_days <= 28: short-lag branch:\n   a. If n >= 2: prediction = (admissions[-1] + admissions[-2]) / 2.0\n   b. If n == 1: prediction = admissions[-1] (fallback to persistence).\n4. If lag_days > 28: long-lag branch (spring-scaled prior-year analogue):\n   a. Find base: nearest history date to (target_end_date - 364 days) within 21 days.\n   b. If base found, find prior_y: nearest history date to (last_date - 364 days) within 28 days.\n   c. If prior_y > 0: compute shrunk interannual spring scale\n      raw = last_y / prior_y; r = 1 + 0.5*(raw - 1); r clipped to [0.5, 2.0]\n      pred = base * r\n   d. If prior_y missing or zero: pred = base (unscaled)\n   e. If no base: fall back to sinusoid (two-harmonic if n>=100, one-harmonic if n>=52,\n      nearest same-week-last-year otherwise).\n5. Clip prediction to max(0, pred).\n6. Fallback: if n==0, prediction = 0.0.\n7. Write {\"prediction\": pred} to ./working/prediction.json.\n\nRationale: For short-lag origins (14-day gap), flu admissions have substantial week-to-week\nstochastic noise. Using the mean of the last two observations instead of pure persistence\nreduces the impact of a single-week spike or dip, providing a more robust level estimate\nthat should reduce MAE on average.\n\nDeviation from parent: Only the short-lag branch is modified. The parent used pure\npersistence (last observed value). This version uses the arithmetic mean of the last\ntwo observations to smooth out single-week noise.",
+  "prompt_sha256": "8df3a05e374755c8fbe5ca8f17566e6da10a005517182a8cc7d9aba3e7e0f66d",
+  "response_sha256": "fbfccc1cc113798fae0745402026e47d6037db328ef0c9a34c805eefccfb77bb",
+  "code_sha256": "77eae064732cae3f7a572015c248756dfec20cd1b95744fe5b0a6e5132b5cf60",
+  "direction": {
+    "direction_id": "n043-d001",
+    "hypothesis": "Flu admissions have substantial week-to-week stochastic noise. Using the mean of the last two observations instead of pure persistence reduces the impact of a single-week spike or dip. For the 28 short-lag origins (14-day gap, last obs is 2 weeks before target), the 2-week mean is a more robust level estimate that should reduce MAE on average.",
+    "implementation_instructions": "1. Parse task.json for target_end_date; read history.csv sorted by date.\n2. Compute lag_days = (target_end_date - last_obs_date).days.\n3. If lag_days <= 28: short-lag branch:\n   a. If n >= 2: prediction = (admissions[-1] + admissions[-2]) / 2.0\n   b. If n == 1: prediction = admissions[-1] (fallback to persistence).\n4. If lag_days > 28: long-lag branch (same as parent's unscaled analogue):\n   a. Find base: nearest history date to (target_end_date - 364 days) within 21 days.\n   b. If base found: prediction = base value.\n   c. If not found: sinusoid fallback (two-harmonic if n>=100, one-harmonic if n>=52, nearest same-week-last-year otherwise).\n5. Clip prediction to max(0, pred).\n6. Fallback: if n==0, prediction = 0.0.\n7. Write {\"prediction\": pred} to ./working/prediction.json.",
+    "rationale": "The parent uses pure persistence (last observed value) for all 28 short-lag origins. In the short_lag fixed input, the last three values are 7, 15, 55 showing high weekly variability. A single week (55) may overstate the true level if it is a transient spike, or understate it if the season is still accelerating. The 2-week mean (35) is a compromise that is less sensitive to any single observation.",
+    "title": "Two-week mean for short-lag",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2024-11-02"
+      ],
+      "expected": "prediction equals (55 + 15) / 2 = 35.0, the arithmetic mean of the last two observations (2024-11-09: 55 and 2024-11-02: 15), rather than the pure persistence value of 55."
+    }
+  },
+  "direction_sha256": "a94bee105b0ee38b0ff8acdb45e465d79d1815be4e61bc4ec7fbb56aeab5715c",
+  "planning_parent_id": "n043",
+  "planning_sha256": "03236a00c05331310b823b82b3c3e477ac0a47b047c22b02129181faaed1bbb5"
+}

@@ -1,0 +1,85 @@
+{
+  "parent_id": "n018",
+  "context_sha256": "f59d07a5c6557f0151c9b144fa8e6c33f2e677a1be8d2ff2df46a7189862dd3d",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n018-d000",
+      "hypothesis": "Averaging the last 4 weeks reduces single-week noise in the persistence forecast. Expected to help when the latest week is a spike or dip relative to the recent level, which is common during low-activity periods (values near 0-15) and early season transitions where individual weeks fluctuate widely.",
+      "implementation_instructions": "1. Read task.json for target_end_date and history.csv as in the parent. 2. Sort by date, filter nonfinite admissions. 3. If n==0, prediction=0. 4. Compute lag_days = (target_end_date - latest_date).days, clamped to >=0. 5. If lag_days <= 28: prediction = mean of the last min(4, n) observations. 6. If lag_days > 28: compute anchor_date = target_end_date - 364 days; find closest row within 28 days; if found use its value, else use latest value. 7. Clamp to finite nonnegative. Fallback: if n < 4, use mean of all n observations.",
+      "rationale": "In the short_lag case, the last 6 weeks are [7, 0, 5, 7, 15, 55]. The latest value (55) is a sharp spike from the prior week (15). The 4-week mean (20.5) is more representative of the recent level and less sensitive to a single anomalous week. Across the 28 fresh origins, this smoothing should reduce MAE when individual weeks are noisy.",
+      "title": "4-week trailing mean for fresh origins",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09",
+          "2024-11-02",
+          "2024-10-26"
+        ],
+        "expected": "prediction equals mean of last 4 weeks = (55+15+7+5)/4 = 20.5, not the latest value 55"
+      }
+    },
+    {
+      "direction_id": "n018-d001",
+      "hypothesis": "Exponential weighting with alpha=0.5 gives 50% weight to the latest observation, 25% to the previous, 12.5% to the one before, etc. This captures upward trends (like season onset) better than a uniform mean while still smoothing single-week noise. Expected to outperform both pure persistence and uniform 4-week mean when there is a moderate sustained trend.",
+      "implementation_instructions": "1. Read task.json for target_end_date and history.csv as in the parent. 2. Sort by date, filter nonfinite admissions. 3. If n==0, prediction=0. 4. Compute lag_days = (target_end_date - latest_date).days, clamped to >=0. 5. If lag_days <= 28: compute EWMA with alpha=0.5 over all n observations in chronological order (ewma_0 = y_0; ewma_t = alpha*y_t + (1-alpha)*ewma_{t-1}). prediction = final ewma value. 6. If lag_days > 28: compute anchor_date = target_end_date - 364 days; find closest row within 28 days; if found use its value, else use latest value. 7. Clamp to finite nonnegative. Fallback: if n==1, prediction = that single value (EWMA degenerates to persistence).",
+      "rationale": "In the short_lag case, the trend is clearly upward (flu onset: 7, 0, 5, 7, 15, 55). The EWMA yields approximately 32.66, which captures the upward momentum better than the 4-week mean (20.5) while being more stable than the raw latest value (55). This intermediate value is likely closer to the true next-week value during a ramp-up phase.",
+      "title": "EWMA alpha=0.5 for fresh origins",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09",
+          "2024-11-02",
+          "2024-10-26"
+        ],
+        "expected": "prediction equals EWMA(0.5) over [7,0,5,7,15,55] = 32.656, which is between the 4-week mean (20.5) and the latest value (55)"
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "f59d07a5c6557f0151c9b144fa8e6c33f2e677a1be8d2ff2df46a7189862dd3d",
+      "response_sha256": "b122c05adee81f02f4820d9d085050e0d394da38f7e7eef5f43d614e73d7a7ed",
+      "result_sha256": "aa47b6fcbdb6e91a7007d5e5bf2c8ef1049477d85f2581d038337507c5b7da14"
+    },
+    {
+      "directory": "attempts/0002",
+      "role": "primary",
+      "trigger": "primary_retry",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "diagnostic": {
+        "reason": "response_format"
+      },
+      "prompt_sha256": "f59d07a5c6557f0151c9b144fa8e6c33f2e677a1be8d2ff2df46a7189862dd3d",
+      "response_sha256": "929af74314430ce79fe8641cf3cc9170e227d35116c2544710b37a7bfaf1a4ba",
+      "result_sha256": "9fbdb4bcd516b22b6506d76577747deac27c14ab7efb142154b95dca97fdfa67"
+    }
+  ]
+}

@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 21.30368914399878,
+  "input_tokens": 3147,
+  "output_tokens": 2875,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n034",
+  "data_overview_sha256": "b9bbbfc2e41fda1a5d1911b70fa5a15b6389575ae9a314b15858f4b2ce0c89ab",
+  "plan": "Ratio-confidence gated seasonal anchor for weekly US influenza hospital admissions.\n\nMechanism:\n- Short-lag regime (gap_days <= 28): Gated seasonal anchor.\n  (1) target_analogue_date = target_end_date - 364 days\n  (2) comparable_date = last_obs_date - 364 days\n  (3) A = admissions at history date closest to target_analogue_date\n  (4) B = admissions at history date closest to comparable_date\n  (5) a_dist = |A_date - target_analogue_date|.days; b_dist = |B_date - comparable_date|.days\n  (6) If a_dist > 21 or b_dist > 21: prediction = last_value (persistence fallback)\n  (7) If B <= 0 or not finite: prediction = last_value\n  (8) ratio = last_value / B\n      If 0.7 <= ratio <= 1.3: prediction = A * clip(ratio, 0.3, 3.0)\n      Else: prediction = last_value\n  (9) If A <= 0 or not finite: prediction = last_value\n  (10) Clamp to >= 0\n\n- Long-lag regime (gap_days > 28): Seasonal ratio scaling (unchanged from parent).\n  (1) A = admission closest to target_end_date - 364 days\n  (2) B = admission closest to last_obs_date - 364 days\n  (3) If B > 0: prediction = A * (last_value / B)\n  (4) If B == 0: prediction = A\n  (5) Clamp to non-negative\n\nKey deviation from parent (n016): The short-lag branch now gates the seasonal anchor\non ratio confidence. The parent used a wide distance threshold (84 days) and a wide\nratio clip [0.5, 2.0] without checking whether the current/prior-year ratio was\nreasonably close to 1. This caused the anchor to amplify noise when seasons differed\nin intensity. The new gate (distance <= 21 days AND ratio in [0.7, 1.3]) ensures the\nanchor only activates when the prior-year analogue is both temporally close and\nseasonally comparable, falling back to persistence otherwise.",
+  "prompt_sha256": "d43328d1a7d93d61e8bcd105e4aa305f44c647e5d436527c1fa88a94d11859cc",
+  "response_sha256": "6e818cc65562f29aff7fad474b395a7b4f9a17fbef13b46e9c2e31f08fbba7bf",
+  "code_sha256": "0f6571cc3adf7e36810e8f3974a1fa5500b23da1035739fc5555cd59f5ebf136",
+  "direction": {
+    "direction_id": "n016-d000",
+    "hypothesis": "The seasonal anchor hurts overall MAE because extreme current/prior-year ratios amplify noise in the prior-year analogue. Gating the anchor to only activate when the ratio is near 1 (seasons of similar intensity) and falling back to persistence otherwise should reduce MAE by avoiding the worst-case anchor errors while retaining the anchor's benefit in well-matched seasons.",
+    "implementation_instructions": "Modify only the short-lag branch (gap_days <= 28). Keep the long-lag branch unchanged.\n\nShort-lag logic:\n1. Compute target_analogue_date = target_end_date - 364 days; comparable_date = last_obs_date - 364 days.\n2. Find A = admissions at history date closest to target_analogue_date; find B = admissions at history date closest to comparable_date.\n3. Compute a_dist = |A_date - target_analogue_date|.days; b_dist = |B_date - comparable_date|.days.\n4. If a_dist > 21 or b_dist > 21: prediction = last_value (persistence fallback).\n5. Else if B <= 0 or not finite: prediction = last_value.\n6. Else: ratio = last_value / B. If 0.7 <= ratio <= 1.3: prediction = A * ratio (clipped to [0.3, 3.0]). Else: prediction = last_value.\n7. If A <= 0 or not finite at step 6: prediction = last_value.\n8. Clamp prediction to >= 0.\n\nRequired inputs: history.csv (date, admissions), task.json (target_end_date). No new dependencies.\nFallback: if n < 3, prediction = last_value. If n == 0, prediction = 0.0.",
+    "rationale": "The persistence baseline (n000, MAE 6332.71) outperforms the seasonal anchor parent (n016, MAE 6858.80) by 526 points across 35 origins, 28 of which are short-lag. This implies the seasonal anchor is net-negative, likely because the ratio last_value/B deviates from 1 in enough cases to introduce more error than the anchor removes.",
+    "title": "Ratio-confidence gated seasonal anchor",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2024-11-02",
+        "2024-10-26"
+      ],
+      "expected": "ratio = 2516/2776 ≈ 0.906 falls in [0.7, 1.3] and both analogue distances are ≤ 21 days, so the seasonal anchor branch is taken; prediction = 4387 * 0.906 ≈ 3975, which exceeds last_value 2516."
+    }
+  },
+  "direction_sha256": "b18e240255a8b1a9b6e9761cecd14d0a8c4c8271a8e2cdd2fed0471a2e9022e6",
+  "planning_parent_id": "n016",
+  "planning_sha256": "4e40b017953a499ffa48b4b24109ed47cdb94779f3b549a0b6a72dd1327b2d48"
+}

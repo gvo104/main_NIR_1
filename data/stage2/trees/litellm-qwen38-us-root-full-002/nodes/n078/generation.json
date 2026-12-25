@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 40.782928946000084,
+  "input_tokens": 3088,
+  "output_tokens": 5581,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n078",
+  "data_overview_sha256": "b9bbbfc2e41fda1a5d1911b70fa5a15b6389575ae9a314b15858f4b2ce0c89ab",
+  "plan": "Short-lag damped-trend/seasonal-ratio ensemble with multi-week smoothed seasonal ratio.\n\nMechanism:\n- Compute w = (target_end_date - last_obs_date).days / 7.0.\n- If n >= 2 and w <= 4 (short-lag branch):\n  1. Damped trend: OLS slope on last min(6, n) observations, phi=0.5,\n     damped_sum = phi*(1-phi**w)/(1-phi), trend = max(0, last_value + slope*damped_sum).\n  2. Seasonal ratio with 3-week smoothing:\n     - ta = target_end_date - 364 days. Find closest row index idx_ta.\n       ta_value = mean of admissions at [idx_ta-1, idx_ta, idx_ta+1] (clipped to valid range).\n       If fewer than 2 valid indices, use single point.\n     - cp = last_obs_date - 364 days. Find closest row index idx_cp.\n       cp_value = mean of admissions at [idx_cp-1, idx_cp, idx_cp+1] (clipped to valid range).\n       If fewer than 2 valid indices, use single point.\n     - Proximity check uses center point's distance (must be <= 7 days).\n     - ratio = last_value / cp_value, clipped to [0.25, 4.0].\n     - seasonal = max(0, ta_value * ratio).\n     - prediction = 0.5*trend + 0.5*seasonal.\n  3. If seasonal conditions not met, prediction = trend.\n- If n >= 2 and w > 4: multi-week annual analogue (closest row to target_end_date - 364\n  days plus one adjacent before and after, unweighted mean).\n- If n == 1: use that single value.\n- If n == 0: prediction = 0.0.\n\nDeviation from parent: The seasonal ratio computation now uses 3-week averages for both\nta_value and cp_value instead of single points, reducing week-to-week noise in the ratio.\nThe 7-day proximity check still uses the center (closest) point's distance.",
+  "prompt_sha256": "8d0d8d0c3018127a75073a685b5b92137445e15b9f1453c0db3a425050f83044",
+  "response_sha256": "cc44ac51bc691263fd46feae20d23f93e97b06804ead7769cf740af359cfa3d0",
+  "code_sha256": "8d3c60c5e17d3a19cff1935bac66e2c057a1fe3640857ab16a2394ab5d136ada",
+  "direction": {
+    "direction_id": "n038-d000",
+    "hypothesis": "Replacing single-point prior-year values with 3-week averages in the seasonal ratio reduces week-to-week noise, producing more stable short-lag predictions. Since 28 of 35 origins are short-lag, even small per-origin MAE reductions compound to meaningful overall improvement.",
+    "implementation_instructions": "In the short-lag branch (n>=2, w<=4), modify the seasonal ratio computation as follows: (1) For ta: instead of taking the single closest row to target_end_date - 364d, find that index then average the admissions values at indices [idx-1, idx, idx+1] (clipped to valid range). (2) For cp: instead of taking the single closest row to last_obs_date - 364d, find that index then average the admissions values at indices [idx-1, idx, idx+1] (clipped to valid range). (3) Keep the same 7-day proximity check (use the center point's distance). (4) Keep ratio clipping at [0.25, 4.0] and the 0.5/0.5 blend weight unchanged. (5) Fallback: if fewer than 2 valid indices exist for either average, use the single point as before. All other branches (damped trend, long-lag, n=1, n=0) remain identical.",
+    "rationale": "The parent's seasonal ratio uses exactly one row for ta_value (closest to target_end_date - 364d) and one row for cp_value (closest to last_obs_date - 364d). Influenza admissions have high week-to-week variability during seasonal transitions, so a single point can deviate substantially from the local seasonal level, introducing noise into the ratio and the final blend.",
+    "title": "Multi-week smoothed seasonal ratio for short-lag",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2023-11-25",
+        "2023-11-11"
+      ],
+      "expected": "Enters short-lag ensemble branch (w=2.0<=4); prediction > 2516 (last observed value) because both damped trend (rising 287→2516) and smoothed seasonal (prior-year ~4387 scaled by ratio <1) exceed the last observation."
+    }
+  },
+  "direction_sha256": "570f9562eba8d829679b25b84906f1c062af9155b5576c3f1a64b80b97213bf0",
+  "planning_parent_id": "n038",
+  "planning_sha256": "17c47ae486fafc4d8d8a55bee2cb6e9928f3017acf8ef669f70ad7decdcdccaa"
+}

@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 19.311436747997504,
+  "input_tokens": 2576,
+  "output_tokens": 2619,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n018",
+  "data_overview_sha256": "e505d4abe4bdef9e1cc6ac80e5b15a8e1c1953ece0eafcc320e8cd02b7061441",
+  "plan": "Lag-adaptive forecasting for weekly California influenza hospital admissions.\n\nMechanism:\n- Compute target_lag_days = (target_end_date - last_observed_date).days\n- If target_lag_days <= 28: forecast = mean of the last 4 observations.\n  Rationale: the single last observation has high week-to-week variance in\n  flu admissions. Averaging the last 4 weeks reduces this variance while\n  still tracking the recent level, expected to reduce MAE on the 28\n  short-lag origins where the last observation is ~2 weeks before target.\n- If target_lag_days > 28: forecast = admissions from the row whose date is\n  closest to target_end_date - 364 days (seasonal naive / same-week-last-year).\n  Rationale: for long-lag origins the last observation is stale; the annual\n  cycle provides the strongest available signal without trend extrapolation.\n- Fallback for long-lag case: if the closest row is more than 14 days from\n  target_minus_52w (seasonal gap), use the mean of observations from the same\n  calendar month in the prior year; if that set is empty, use the overall mean.\n- Forecast is clipped to nonnegative and checked for finiteness.\n\nApplicability: Designed for the observed validation regime where 28 origins\nhave ~14-day lag (4-week mean is more stable than raw persistence) and 7\norigins have 161-203 day lag (seasonal naive captures the annual cycle).\n\nDeviation from parent: Replaces persistence (last value) with 4-week mean\nfor the short-lag branch, reducing variance from week-to-week spikes.",
+  "prompt_sha256": "49fe52412a85fa77e89710b268f25038d55db6dae26df1193ea06e9eb16c5158",
+  "response_sha256": "e7ef1b9692eb3bbeee6d7a2d39c31a83b23839978309ff451ef292c5554d38ed",
+  "code_sha256": "901711e7fa726191382e54d7f90879364c99baf0c048d5c7620917a6449d433d",
+  "direction": {
+    "direction_id": "n008-d000",
+    "hypothesis": "The single last observation has high week-to-week variance in flu admissions. Averaging the last 4 weeks reduces this variance while still tracking the recent level, expected to reduce MAE on the 28 short-lag origins where the last observation is 1 week before target.",
+    "implementation_instructions": "Read task.json for target_end_date and history.csv. Compute target_lag_days = (target_end_date - last_observed_date).days. If target_lag_days <= 28: take the last 4 rows of history (or all rows if fewer than 4 exist) and set prediction = mean of their admissions values. If fewer than 2 rows exist, fall back to the single last value. Clip to nonnegative and verify finiteness (fall back to overall mean if not finite). Write prediction to ./working/prediction.json. No new inputs required beyond the existing history.csv and task.json.",
+    "rationale": "In the short_lag fixed input, the last 6 weeks are 30, 30, 70, 130, 89, 142. The jump from 89 to 142 in the final week suggests the last value may be a spike rather than the new baseline. A 4-week mean (107.75) provides a more stable level estimate than the raw last value (142).",
+    "title": "Short-lag: 4-week mean instead of persistence",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-10-19",
+        "2024-10-26",
+        "2024-11-02"
+      ],
+      "expected": "Prediction equals the mean of admissions on the last 4 available dates (2024-10-19 through 2024-11-09), which is (70+130+89+142)/4 = 107.75, not the parent's persistence value of 142."
+    }
+  },
+  "direction_sha256": "7584a67beb68caf9aa783af002e47ab994b685c0bc0490e85c3fdf567f85251a",
+  "planning_parent_id": "n008",
+  "planning_sha256": "c418261365b4a8e2ebabf9ea6a2813da7bffabcbd2a83c7c41696bb23f588e45"
+}

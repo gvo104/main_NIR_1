@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 30.90618433099735,
+  "input_tokens": 2797,
+  "output_tokens": 4080,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n091",
+  "data_overview_sha256": "28e1883ca1d635b9b9d9e80786fdc61532f642a7c6e5d47b4c0420a9f2905e80",
+  "plan": "Recency-weighted multi-season long-lag anchor for weekly NY flu admissions.\n\nMechanism:\n- For short-lag origins (weeks_ahead <= 4): Single-week seasonal ratio (same as parent).\n  prediction = S_target * (recent_level / S_recent)\n  where recent_level = last observation, S_target = closest to target_end_date - 364d,\n  S_recent = closest to last_date - 364d.\n\n- For long-lag origins (weeks_ahead > 4): Collect up to 3 prior-season anchors at\n  target_end_date - k years (k=1,2,3). For each k, find the closest history date\n  within 14 days. Assign recency weights [2, 1, 1] for k=1,2,3 respectively.\n  The prediction is the weighted average of available anchors.\n  - If no anchors: prediction = mean of all admissions.\n  - If one anchor: prediction = that value (reduces to parent behavior).\n  - If multiple: weighted average with weights [2,1,1] in k order, normalized.\n\nRationale: For long-lag origins (target 23-29 weeks beyond last observation),\ncalendar seasonality is the strongest signal. The parent uses only the single\nprior-year target-week value, which is high-variance. Recency-weighted averaging\nof all available prior-season target-week values should reduce variance and MAE\non the long-lag origins, while degrading gracefully to the parent when only one\nanchor exists.\n\nDeviation from parent: The parent uses only k=1 for long-lag. This extends to\nk=1,2,3 with recency weighting to reduce variance across seasons.",
+  "prompt_sha256": "754e453095e8cefea275dfdde4032d42f713898d9415d9c0d31af64a4561f334",
+  "response_sha256": "8d6348d49aa0a66ee04f8674d45e83ef8b0713b8a72510fb5dae5cac81bed13c",
+  "code_sha256": "cfa3cba96580f37a4566229ff008144fb5c03c9060e7f66e0e06019cb070b88d",
+  "direction": {
+    "direction_id": "n044-d001",
+    "hypothesis": "For long-lag origins, the target is 23-29 weeks beyond the last released observation, so calendar seasonality is the strongest available signal. The parent uses only the most recent prior-year target week, which is high-variance; recency-weighted averaging of all available prior-season target-week values should reduce variance and MAE on the seven long-lag origins, with fallback to the single prior value when only one anchor exists.",
+    "implementation_instructions": "Read ./input/task.json and ./input/history.csv; parse dates, filter date <= issue_date, sort by date. If empty, write 0. Let last_date be the final row and weeks_ahead=(target_end_date-last_date).days/7. If weeks_ahead<=4, use the parent short-lag single-week ratio: S_target=closest to target_end_date-Timedelta(days=364), S_recent=closest to last_date-Timedelta(days=364); if S_recent<=0 pred=S_target else pred=S_target*recent_level/S_recent; clamp. If weeks_ahead>4, collect anchors for k=1,2,3: anchor_date=target_end_date-pd.DateOffset(years=k), find the closest history date, and accept it if abs difference <=14d. If no anchors, pred=mean admissions (0 if all zero). If one anchor, pred=that value. If multiple anchors, assign weights 2,1,1 in k order, normalize, and pred=sum(weight*value)/sum(weight). Replace nonfinite values with 0, clamp >=0, and write finite JSON.",
+    "rationale": "long_lag has target_lag_days=203, history_rows=83, last observation 2024-04-27=163, and supplied prior winter 2023-11-18=123, indicating that multiple same-week seasons are available in the history but the parent uses only one.",
+    "title": "Recency-weighted multi-season long-lag anchor",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2023-11-18"
+      ],
+      "expected": "weeks_ahead=29 takes the long branch; 2023-11-18 (123) is selected as the k=1 prior-season target-week anchor, while 2024-04-27 is only used to determine the branch."
+    }
+  },
+  "direction_sha256": "9e4596ff2b01f13cec5cfe1e629f44ec01c80bdc4259af2ff027d059f62f523e",
+  "planning_parent_id": "n044",
+  "planning_sha256": "f3dc23943aa92ef672411c8b62cfc0312ba374ada07c6d507aa244162cd2bdf8"
+}

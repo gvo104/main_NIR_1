@@ -1,0 +1,62 @@
+{
+  "parent_id": "n029",
+  "context_sha256": "b79ae73b503b9bc6757ae05468aea5ffb2153f40a078b98c5b9ef0cafc191911",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n029-d000",
+      "hypothesis": "For origins with gap ≤ 60 days, the most recent observation is a stronger predictor than the 52-week analogue because week-to-week autocorrelation in influenza admissions provides a more accurate signal than cross-year seasonality when the current season's trajectory is directly observable. Expected effect: substantial MAE reduction on the 28 short-lag origins, which dominate the aggregate score.",
+      "implementation_instructions": "Read history.csv and task.json as before. Compute gap = (target_end_date - last_history_date).days. If gap ≤ 60: forecast = float(history['admissions'].iloc[-1]) (the last row's admissions value). If history is empty, forecast = 0.0. Ensure forecast is finite and nonnegative. Write to ./working/prediction.json. No other inputs or models required.",
+      "rationale": "The persistence baseline (n000) achieves MAE 525.77 across all 35 origins, while the 52-week analogue (n001) achieves only 896.86. Since 28 of 35 origins are short-lag (14-day gap), the short-lag branch dominates the aggregate MAE, and the 371-point gap between n000 and n001 is driven primarily by the short-lag branch where persistence clearly outperforms the seasonal analogue.",
+      "title": "Persistence for short-lag origins",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09",
+          "2024-11-02",
+          "2024-10-26"
+        ],
+        "expected": "Forecast equals 142, the admissions value on 2024-11-09 (the last row in history, which is 14 days before target_end_date 2024-11-23)."
+      }
+    },
+    {
+      "direction_id": "n029-d001",
+      "hypothesis": "For origins with gap > 60 days where the last observation is from the opposite (non-flu) season, the single 52-week analogue (target_end_date minus 364 days) captures the target-season level more robustly than multi-year medians or their scaled variants, which overfit to idiosyncratic season-to-season variation. Expected effect: reduced MAE on the 7 long-lag origins by avoiding the dilution and overfitting introduced by multi-year averaging and scale factors.",
+      "implementation_instructions": "Read history.csv and task.json. Compute gap = (target_end_date - last_history_date).days. If gap > 60: compute analogue_date = target_end_date - timedelta(days=364). Find the row in history nearest to analogue_date within 14 days (ties broken by earlier date). Forecast = that row's admissions value. Fallback chain if no row within 14 days: (1) ISO week match in analogue's ISO year, take median; (2) median of Nov 1–Jan 31 in analogue's calendar year; (3) overall median of history. If history is empty, forecast = 0.0. Ensure forecast is finite and nonnegative. Write to ./working/prediction.json.",
+      "rationale": "The 52-week analogue (n001, MAE 896.86) outperforms the multi-year seasonal median (n005, MAE 911.69) and all subsequent scaled variants (n013: 932.59, n029: 930.23). Since n005 and later nodes use the same short-lag logic as n001, the MAE degradation is attributable entirely to the long-lag branch, showing that the simpler single-year analogue is more robust for stale targets.",
+      "title": "Single 52-week analogue for long-lag origins",
+      "check": {
+        "case_id": "long_lag",
+        "observation_dates": [
+          "2024-04-27",
+          "2023-11-18",
+          "2024-04-20"
+        ],
+        "expected": "Forecast equals 360, the admissions value on 2023-11-18, which is exactly target_end_date 2024-11-16 minus 364 days and is the nearest row (distance 0 days)."
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "b79ae73b503b9bc6757ae05468aea5ffb2153f40a078b98c5b9ef0cafc191911",
+      "response_sha256": "bfdc8b6458fe3a87e5b46e4e34c3d0a98a73bd518f68043a234b6979e9d1ac28",
+      "result_sha256": "847fac334c9604c937cd538022f0562aaae5832ff863634083befa8b1cc19eaa"
+    }
+  ]
+}

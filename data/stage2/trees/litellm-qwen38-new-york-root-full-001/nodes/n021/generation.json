@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 19.437650943000335,
+  "input_tokens": 2619,
+  "output_tokens": 2694,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n021",
+  "data_overview_sha256": "28e1883ca1d635b9b9d9e80786fdc61532f642a7c6e5d47b4c0420a9f2905e80",
+  "plan": "Two-week average ratio (year-over-year intensity scaling) for weekly NY flu admissions.\n\nMechanism:\n- For short-lag origins (weeks_ahead <= 4): Scale last year's target-week value\n  by the ratio of this year's recent 2-week average to last year's same-week value.\n  Using the 2-week average in the numerator reduces variance from single-week spikes\n  while preserving the overall intensity signal.\n  prediction = S_target * (recent_level / S_recent)\n  where recent_level = mean of the last min(2, n) admissions values\n        S_target     = admissions of row closest to (target_end_date - 364 days)\n        S_recent     = admissions of row closest to (last_date - 364 days)\n\n- For long-lag origins (weeks_ahead > 4): Use pure seasonal naive — the\n  observation closest to target_end_date - 364 days.\n\nFallbacks:\n- Empty history: prediction = 0.\n- n == 1: recent_level = that single value.\n- S_recent == 0 or missing: fall back to pure seasonal naive (S_target).\n- Prediction clamped to >= 0.\n\nApplicability: Most useful when the current flu season is ramping and its\nintensity differs from last year. The 2-week average ratio approach stabilizes\npredictions against single-week noise (e.g., 0→5→7→15→55 early season ramp)\nwhile still capturing interannual intensity change.",
+  "prompt_sha256": "15fc9ea9d0553538899f7fb3045c2c77d597656e9322b2d94866961b8aeafe92",
+  "response_sha256": "34f8145b2042f619c162da97f7343ab1d128ceb440ce67f43d4ffc38d45e5856",
+  "code_sha256": "b187af09a0d4b218579bbbb711cf69f292ee46524192614f5254606ca380e66c",
+  "direction": {
+    "direction_id": "n009-d001",
+    "hypothesis": "Single-week observations during early season ramp can be noisy (0, 5, 7, 15, 55 in short_lag). Using the mean of the last 2 weeks for the ratio numerator reduces variance from single-week spikes while preserving the overall intensity signal, expected to stabilize predictions on the 28 short-lag origins.",
+    "implementation_instructions": "Read task.json and history.csv as before. Compute weeks_ahead = (target_end_date - last_date).days/7. If weeks_ahead <= 4: (1) recent_level = mean of the last min(2, n) admissions values. (2) S_target = admissions of row closest to target_end_date - 364 days. (3) S_recent = admissions of row closest to last_date - 364 days. (4) If S_recent > 0: prediction = S_target * (recent_level / S_recent). Else: prediction = S_target. (5) Clamp to >= 0. For weeks_ahead > 4, keep the parent's existing long-lag logic unchanged. Fallback: if n==1, recent_level = that single value. If history empty, prediction = 0.",
+    "rationale": "In the short_lag case, admissions jump from 15 (2024-11-02) to 55 (2024-11-09), a 3.7x single-week spike. The parent's ratio 55/88=0.625 may over-weight this one anomalous week; the 2-week average (35/88=0.40) gives a more stable intensity estimate against last year's 88.",
+    "title": "Two-week average ratio for short-lag",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2024-11-02",
+        "2023-11-25"
+      ],
+      "expected": "Branch weeks_ahead <= 4 taken. recent_level = (55+15)/2 = 35, S_target=178, S_recent=88, prediction = 178*(35/88) ≈ 71 (vs parent's 111)."
+    }
+  },
+  "direction_sha256": "a63f3461fa376ff83449701d3cd737477b9b3c903929e941875d278e5e6fd601",
+  "planning_parent_id": "n009",
+  "planning_sha256": "a64d54871d3cde03b5d6ff1cc0858acab69a0df6fc5220d4abd2f5746501d1a4"
+}

@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 40.44597843700103,
+  "input_tokens": 3385,
+  "output_tokens": 5732,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n030",
+  "data_overview_sha256": "e505d4abe4bdef9e1cc6ac80e5b15a8e1c1953ece0eafcc320e8cd02b7061441",
+  "plan": "Horizon-aware 4-week trend plus seasonal ratio for weekly California\ninfluenza hospital admissions.\n\nMechanism:\n- Short-lag (gap <= 28 days):\n  a) Compute h_weeks = (target_end_date - last_date).days / 7.0\n  b) Take the last up to 4 rows from history.\n  c) If at least 2 rows exist, compute the deterministic least-squares slope\n     of admissions versus (date - last_date).days / 7.\n  d) local_fc = last_admissions + slope * h_weeks, clipped to >= 0.\n  e) Compute last_year_target = target_end_date - 364 days\n     and last_year_current = last_date - 364 days.\n  f) Find the closest history rows within 21 days of each anchor.\n  g) If both found and ly_current_val > 0:\n     ratio = ly_target_val / ly_current_val\n     seasonal_fc = last_admissions * ratio\n     forecast = 0.6 * seasonal_fc + 0.4 * local_fc\n  h) Otherwise: forecast = local_fc\n- Long-lag (gap > 28 days): Use the annual analogue (target_end_date - 364 days)\n  as the forecast, finding the closest history row within 14 days.\n  Fallbacks: median of last 4 observations, then single last observation.\n\nDeviation from parent: The trend component uses a 4-week least-squares slope\nscaled by the actual horizon in weeks (h_weeks), rather than a fixed one-week\nbeta of 0.3. This better captures multi-week momentum when admissions are\ntrending, while retaining the seasonal ratio for calendar alignment.\n\nControl check: With last=142 (2024-11-09), 4 rows (70,130,89,142),\ngap=14 days, h_weeks=2.0, slope=17.5:\n  local_fc = 142 + 17.5*2 = 177\n  ly_target=459 (2023-11-25), ly_current=231 (2023-11-11)\n  ratio = 459/231 ≈ 1.987\n  seasonal_fc = 142 * 1.987 ≈ 282.1\n  forecast = 0.6*282.1 + 0.4*177 ≈ 240.1",
+  "prompt_sha256": "07dc2016afffa5750963725fb20366088b9383101aa1f01e896879c63572d82a",
+  "response_sha256": "a7b5f28aaaf1dd0ee070c027c4916a770bd710211afd5d920fda2b1df24b01c1",
+  "code_sha256": "af726d08ed9916b57cfa98f1a397df554fa3a4602bf1ca44248d1796ef4b02fc",
+  "direction": {
+    "direction_id": "n014-d000",
+    "hypothesis": "For the 28 short-lag origins (14-day target gap), the parent's seasonal ratio is useful but its trend term uses a fixed one-week beta and ignores the calendar horizon and multi-week momentum. Fitting a 4-week local slope and scaling it by the number of weeks to target should reduce MAE when recent admissions trend, while retaining the prior-year ratio; if the slope or seasonal anchors are unavailable, it falls back to the parent behavior.",
+    "implementation_instructions": "Read ./input/history.csv and ./input/task.json; sort by date and use only supplied rows. Let target=target_end_date, last_date/last be the final row, gap_days=(target-last_date).days. If gap_days<=28: h_weeks=max(0.0,(target-last_date).days/7.0). Take the last up to 4 rows; if at least 2 rows exist, compute the deterministic least-squares slope of admissions versus (date-last_date).days/7; otherwise slope=0. local_fc=last+slope*h_weeks; if local_fc is nonfinite set it to last and clip to >=0. Compute ly_target=target-364d and ly_current=last_date-364d; find the closest history rows within 21 days. If both exist and ly_current>0, ratio=ly_target/ly_current, seasonal_fc=last*ratio, forecast=0.6*seasonal_fc+0.4*local_fc; otherwise forecast=local_fc. If gap_days>28, retain the parent long-lag rule: closest row to target-364 within 14 days, else median of last 4, else last. Clip nonnegative and replace nonfinite values with last before writing prediction.",
+    "rationale": "Parent n014 reduced MAE from 465.7 to 454.5 by adding seasonal ratio, and 28 of 35 origins are 14-day short-lag; short_lag recent rows show 2024-10-19=70, 2024-10-26=130, 2024-11-02=89, 2024-11-09=142, a multi-week rise that the parent's one-week 0.3*(142-89) term underweights for a 14-day target.",
+    "title": "Horizon-aware 4-week trend plus seasonal ratio",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2023-11-11",
+        "2023-11-25"
+      ],
+      "expected": "Short-lag seasonal branch active: 2023-11-11=231 and 2023-11-25=459 are within 21 days of the 364-day anchors; 4-row local trend ending 2024-11-09=142 gives slope 17.5 and local 177, so prediction is finite nonnegative about 240."
+    }
+  },
+  "direction_sha256": "e9727cf0f1162926728a598d36ac79c86a09138f5db8ae2311857763aa057405",
+  "planning_parent_id": "n014",
+  "planning_sha256": "bbc91c5610b87ec4d4e8407fdfba872e0c21d4d6186db2be0fd897d7a2467aad"
+}

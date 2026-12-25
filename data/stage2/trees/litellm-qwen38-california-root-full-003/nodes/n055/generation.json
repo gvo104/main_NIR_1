@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 33.303943238999636,
+  "input_tokens": 3435,
+  "output_tokens": 4465,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n055",
+  "data_overview_sha256": "e505d4abe4bdef9e1cc6ac80e5b15a8e1c1953ece0eafcc320e8cd02b7061441",
+  "plan": "Smoothed Multi-Week Seasonal Anchor for Weekly California Influenza Hospital Admissions\n\nMechanism:\n- Computes a smoothed seasonal estimate by averaging the 3 closest weeks around\n  target_end_date - 364 days with inverse-distance weights w_i = 1/(1 + diff_i/7.0).\n  This reduces variance in the seasonal reference compared to a single-point naive.\n- Short-lag (target_lag_days <= 28): blends a 1-step OLS trend extrapolation\n  (80%) with the smoothed seasonal anchor (20%).\n- Long-lag (target_lag_days > 28): uses the smoothed seasonal anchor directly.\n- Fallbacks handle edge cases (insufficient history, no rows near the seasonal\n  reference date).\n\nApplicability:\n- Particularly benefits long-lag origins (161-203 days) where the seasonal\n  estimate is the sole predictor and a single noisy week could dominate.\n- On short-lag origins, the 80/20 blend gives the trend primary weight while\n  the smoothed seasonal provides a stabilizing anchor.\n\nDeviation from planner direction: None. Implementation follows the direction exactly.",
+  "prompt_sha256": "95d203583c25ca2a0e9ccdd81c73905f5946ec91d8e89e77e08ccc847b1dddcc",
+  "response_sha256": "66be48c61fe50aa736dbd43d98a63680fcc15d98e2266c9ec84a7784dab2d19c",
+  "code_sha256": "ee530c23512f9aa3f26a00b947eabd7b53dc741526fa6128fb704f34d03209c5",
+  "direction": {
+    "direction_id": "n026-d001",
+    "hypothesis": "The single-point seasonal naive is sensitive to week-to-week noise in the prior year. Averaging the 3 closest weeks around target-364 with inverse-distance weights reduces variance in the seasonal estimate. This particularly benefits the 7 long-lag origins (161-203 days) where seasonal naive is the sole predictor. Expected 1-5 MAE improvement on long-lag origins with neutral-to-positive effect on short-lag.",
+    "implementation_instructions": "1. Read ./input/task.json for target_end_date and ./input/history.csv (parse dates, sort by date). 2. Compute target_lag_days = (target_end_date - last_obs_date).days. 3. Compute smoothed_seasonal: (a) target_minus_52w = target_end_date - 364 days. (b) Compute date_diff for each row: abs((row_date - target_minus_52w).days). (c) Sort rows by date_diff ascending; take the top 3 rows. (d) If the closest row is within ±21 days: compute weighted average with weights w_i = 1/(1 + diff_i/7.0) for each of the 3 rows, where diff_i is the absolute day difference. smoothed_seasonal = sum(w_i * val_i) / sum(w_i). (e) If no row within ±21 days: fall back to parent logic (mean of nearest rows on either side of target_minus_52w, or day-of-year matching with ±10 day wrap if len(df)<53). (f) If len(df) < 3: smoothed_seasonal = mean of all admissions. 4. If target_lag_days <= 28 and len(df) >= 3: (a) Fit OLS to last min(6,len(df)) rows. (b) trend_1step = intercept + slope * n. (c) prediction = 0.8 * trend_1step + 0.2 * smoothed_seasonal. (d) If smoothed_seasonal is None (should not happen with fallback), use trend_1step. 5. If target_lag_days > 28: prediction = smoothed_seasonal. If None, use mean of all admissions. 6. Fallback: if len(df) < 3, prediction = mean of all admissions. 7. Clamp: prediction = max(0.0, prediction). If not finite, set to 0.0. 8. Write {\"prediction\": prediction} to ./working/prediction.json.",
+    "rationale": "The parent uses a single row for the seasonal reference. With up to 7-day calendar gaps in the data, the closest row may be offset by several days from the ideal reference. The 7 long-lag origins rely entirely on this single-point estimate, making them vulnerable to noise from one anomalous week.",
+    "title": "Smoothed Multi-Week Seasonal Anchor",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2024-04-20",
+        "2024-04-13"
+      ],
+      "expected": "Long-lag branch taken (target_lag_days=203>28). Seasonal anchor is a weighted average of rows near 2023-11-18 (admissions=360). Prediction should be close to 360, within ±60 of that value, reflecting the smoothed multi-week estimate."
+    }
+  },
+  "direction_sha256": "47858ac8823dba9fbb3afc350a723515cda1a20291414886f750f86bf70a2de2",
+  "planning_parent_id": "n026",
+  "planning_sha256": "e5d8430b478850f3ad9708161aec183cca502b552d90b12a2dbed523ca790e25"
+}

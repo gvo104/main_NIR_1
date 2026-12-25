@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 17.639237138999306,
+  "input_tokens": 3366,
+  "output_tokens": 2411,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n064",
+  "data_overview_sha256": "e505d4abe4bdef9e1cc6ac80e5b15a8e1c1953ece0eafcc320e8cd02b7061441",
+  "plan": "Same-week-last-year seasonal forecast for long-lag origins, blended with ratio+trend for short-lag.\n\nMechanism:\n1. Determine the gap between the last observed date and target_end_date.\n2. If gap > 21 days (long-lag branch):\n   a. Compute target_ly = target_end_date - 364 days.\n   b. Find the row in history whose date is closest to target_ly.\n   c. If the absolute date difference is <= 21 days and the value is finite and > 0,\n      use that value as the forecast (same-week-last-year seasonal base).\n   d. Fallback: if no valid seasonal base is found, use the last finite observation (persistence).\n3. If gap <= 21 days (short-lag branch):\n   a. Compute ratio-based forecast (seasonal_base * latest_valid_ratio).\n   b. Fit OLS to the last 6 observations and extrapolate to the target week.\n   c. Final prediction = 0.5 * ratio_forecast + 0.5 * trend_forecast.\n   d. Fallbacks as in parent.\n\nRationale: For long-lag origins (e.g., gap=203 days), the last observation is from a\ncompletely different season (spring ~150) while the target falls in winter flu season (~360).\nThe same-week-last-year observation directly captures the seasonal level, dramatically\nreducing error on the 7 long-lag origins where persistence would be far from the target.\n\nControl check (target_end_date=2024-11-16, last_date=2024-04-27, gap=203):\n- Long-lag branch triggered (gap > 21).\n- target_ly = 2024-11-16 - 364 = 2023-11-18.\n- Closest observation to 2023-11-18 is 2023-11-18 with 360 admissions.\n- |diff| = 0 <= 21, value = 360 > 0, so forecast = 360.\n- This matches the expected result (not 151 from persistence).",
+  "prompt_sha256": "ff28ea55bef0eea1a7645b254081d896cb625e4923646a445a77986a193ca7d8",
+  "response_sha256": "28684380fe4b5dbf9bcbb2a34662b80964233eefdecd2b1691a22d7b2c9f1679",
+  "code_sha256": "036e8e1bfef6f8a7a27be026d28c6918d2ace0975aa2a26ba510f5f18d368220",
+  "direction": {
+    "direction_id": "n031-d000",
+    "hypothesis": "For long-lag origins (gap > 21 days), the last observation is from a completely different season (spring) while the target falls in the winter flu season. The same-week-last-year observation directly captures the seasonal level and should dramatically reduce error on the 7 long-lag origins where persistence (a spring value ~150) is far from the winter target.",
+    "implementation_instructions": "In the long-lag branch (gap > 21 days), replace persistence with a same-week-last-year seasonal forecast:\n1. Compute target_ly = target_end_date - 364 days.\n2. Find the row in history.csv whose date is closest to target_ly.\n3. If the absolute date difference is <= 21 days and the value is finite and nonnegative, use that value as the forecast.\n4. Fallback: if no valid seasonal base is found (no observation within 21 days of target_ly, or value is 0/NaN), fall back to the last finite observation (persistence).\n5. Clip to >= 0 and ensure finite before writing.\n\nRequired inputs: history.csv (date, admissions), task.json (target_end_date). No additional packages needed beyond pandas/numpy already imported.",
+    "rationale": "The long_lag fixed input shows the last observation is 2024-04-27 (151 admissions, spring) while the target is 2024-11-16 (winter). The calendar row 2023-11-18 has 360 admissions. The parent's persistence forecast of 151 would have an error of ~209 if the actual is near 360, whereas using the seasonal base directly would have near-zero error.",
+    "title": "Same-week-last-year seasonal forecast for long-lag origins",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2023-11-18"
+      ],
+      "expected": "Forecast should equal 360 (the same-week-last-year value from 2023-11-18), not 151 (persistence from 2024-04-27)."
+    }
+  },
+  "direction_sha256": "bd6c65562ee67b5226c7b92def2dc22a30cf55d281cf5f5ac61026d05a7b3855",
+  "planning_parent_id": "n031",
+  "planning_sha256": "eb6ff82fa10e1469304e245035ef0039a616f75e6bc3b9eb66ddc3dafc99aac0"
+}

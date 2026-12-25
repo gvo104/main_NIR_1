@@ -1,0 +1,60 @@
+{
+  "parent_id": "n009",
+  "context_sha256": "25ca91c900d164c183d73f80441b3583081231e406730aec417f2be59ad79b5c",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n009-d000",
+      "hypothesis": "The damped trend adds error on short-gap origins because week-to-week flu admissions in the rising phase are noisy and do not follow a stable linear rate; using the last observation (persistence) as the forecast for gap<=28 removes trend extrapolation error. Expected to reduce MAE on 28 of 35 origins by eliminating over/under-shoot from trend fitting.",
+      "implementation_instructions": "Read history.csv and task.json as before. Compute gap_days = (target_end_date - last_obs_date).days. If gap_days <= 28 and n >= 3: set forecast = float(last observation admissions). If gap_days > 28 or n < 3: use the parent's existing long-gap logic (find annual analogue closest to target_end_date - 364 days within 14 days; find mean of all same-calendar-month observations; blend 50/50; fallback to last-4 mean if no close analogue, fallback to analogue if fewer than 2 same-month rows). Clip to nonnegative, ensure finite, write to prediction.json.",
+      "rationale": "The persistence baseline (n000, MAE 525.77) outperforms the parent's damped trend (n009, MAE 551.28) by 25.5 MAE points, and the short-gap case (14-day lag) constitutes 28 of 35 validation origins, so the short-gap branch dominates the aggregate score.",
+      "title": "Persistence for Short-Gap with Seasonal Blend for Long-Gap",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09"
+        ],
+        "expected": "Forecast equals 142.0 (the last observation value), since gap=14 days <= 28 and n=111 >= 3 triggers the persistence branch."
+      }
+    },
+    {
+      "direction_id": "n009-d001",
+      "hypothesis": "The year-over-year ratio of admissions at the target's seasonal position versus the last observation's seasonal position captures the actual seasonal trajectory (acceleration or deceleration) better than a linear trend or flat persistence. When the ratio exceeds 1 (rising season), the forecast scales up from the current level; when below 1 (declining season), it scales down. Expected to outperform persistence specifically when the seasonal ratio deviates meaningfully from 1.",
+      "implementation_instructions": "Read history.csv and task.json. Compute gap_days. If gap_days <= 28 and n >= 3: (1) Find observation closest to (target_end_date - 364 days) within 14 days; call its value A. (2) Find observation closest to (last_obs_date - 364 days) within 14 days; call its value B. (3) If both A and B are found and B > 0: forecast = last_obs * (A / B). (4) Fallback: if either A or B is not found (no observation within 14 days) or B == 0, use persistence (last observation value). If gap_days > 28 or n < 3: use the parent's long-gap blend logic unchanged. Clip to nonnegative, ensure finite, write to prediction.json.",
+      "rationale": "The parent's damped trend assumes a constant (geometrically decaying) rate of change, but flu admissions typically accelerate then plateau then decline within a season; the year-over-year ratio directly encodes the shape of the seasonal curve at the current point, which is information the linear trend discards.",
+      "title": "Seasonal Ratio Scaling for Short-Gap",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09",
+          "2023-11-25",
+          "2023-11-11"
+        ],
+        "expected": "Forecast equals 142 * (459/231) approximately 282.2, since A=459 (2023-11-25, 2 days from target-364=2023-11-23) and B=231 (2023-11-11, 2 days from last_obs-364=2023-11-09), ratio>1 so forecast exceeds last observation."
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "25ca91c900d164c183d73f80441b3583081231e406730aec417f2be59ad79b5c",
+      "response_sha256": "a81d9f560605a4887033d3410cd2cd5f3ea1cbe57e44d58e684f2c86d3c12691",
+      "result_sha256": "31d0bd461ed5afd6ac7d4e0249323105bf54102a0242af23b36aa70f539427f5"
+    }
+  ]
+}

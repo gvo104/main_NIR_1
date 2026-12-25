@@ -1,0 +1,44 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 10.090866958998959,
+  "input_tokens": 2952,
+  "output_tokens": 1336,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n020",
+  "data_overview_sha256": "e505d4abe4bdef9e1cc6ac80e5b15a8e1c1953ece0eafcc320e8cd02b7061441",
+  "plan": "Persistence for Short-Gap with Seasonal-Analogue Blend for Long-Gap\nweekly California influenza hospital admissions forecasting.\n\nMechanism:\n- Short-gap case (gap_days <= 28 and n >= 3): Use the last observation\n  (persistence) as the forecast. This avoids over/under-shoot from trend\n  extrapolation during the noisy rising phase of flu season.\n\n- Long-gap case (gap_days > 28 or n < 3): Blend the annual-analogue\n  observation (closest date to target_end_date - 364 days within 14 days)\n  50/50 with the mean of all same-calendar-month observations across all\n  available years in history. If no annual analogue is within 14 days,\n  the analogue is set to the mean of the last 4 observations. If fewer\n  than 2 same-month rows exist, the blend reduces to the analogue alone.\n\nThe forecast is clipped to be nonnegative and finite.\n\nDeviation from parent (n009): The parent used a damped trend (phi=0.7)\nfor the short-gap case. This implementation replaces that with simple\npersistence (last observation), which the planner direction hypothesizes\nwill reduce MAE on the 28 short-gap origins by eliminating trend\nextrapolation error.",
+  "prompt_sha256": "a320b3f570642282d672755db2c9badb1d9b1fbbd22dc461532bb5b6ef496540",
+  "response_sha256": "673eae1ba9b7fea539f929865f04fe80e7d389e445b6506fe1fe0776553446ca",
+  "code_sha256": "d032cbedaa44f2636eb69d4d927d095af86896c67cfe7f9775b2975bf6f87990",
+  "direction": {
+    "direction_id": "n009-d000",
+    "hypothesis": "The damped trend adds error on short-gap origins because week-to-week flu admissions in the rising phase are noisy and do not follow a stable linear rate; using the last observation (persistence) as the forecast for gap<=28 removes trend extrapolation error. Expected to reduce MAE on 28 of 35 origins by eliminating over/under-shoot from trend fitting.",
+    "implementation_instructions": "Read history.csv and task.json as before. Compute gap_days = (target_end_date - last_obs_date).days. If gap_days <= 28 and n >= 3: set forecast = float(last observation admissions). If gap_days > 28 or n < 3: use the parent's existing long-gap logic (find annual analogue closest to target_end_date - 364 days within 14 days; find mean of all same-calendar-month observations; blend 50/50; fallback to last-4 mean if no close analogue, fallback to analogue if fewer than 2 same-month rows). Clip to nonnegative, ensure finite, write to prediction.json.",
+    "rationale": "The persistence baseline (n000, MAE 525.77) outperforms the parent's damped trend (n009, MAE 551.28) by 25.5 MAE points, and the short-gap case (14-day lag) constitutes 28 of 35 validation origins, so the short-gap branch dominates the aggregate score.",
+    "title": "Persistence for Short-Gap with Seasonal Blend for Long-Gap",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09"
+      ],
+      "expected": "Forecast equals 142.0 (the last observation value), since gap=14 days <= 28 and n=111 >= 3 triggers the persistence branch."
+    }
+  },
+  "direction_sha256": "23d56de775e04dda23d311508651267dd9503d183f27e657396180e195893b3a",
+  "planning_parent_id": "n009",
+  "planning_sha256": "6074219daa166de620ee4d7ccb815f7dc5f4b26b1ff7f46ea7f2057cd87149a2"
+}

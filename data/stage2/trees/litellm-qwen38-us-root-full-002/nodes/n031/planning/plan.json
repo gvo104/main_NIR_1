@@ -1,0 +1,62 @@
+{
+  "parent_id": "n031",
+  "context_sha256": "db5284376fbd7aee0942a7f5f263ce6d52991c41a73e705a769908be42bdd08d",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n031-d000",
+      "hypothesis": "By removing the seasonal component via year-over-year differencing before fitting a trend, the residual trend is far more stable than the raw trend. During the steep seasonal rise, the raw quadratic/linear trend overshoots because it conflates seasonal acceleration with genuine year-over-year change. The detrended approach isolates the YoY signal, producing a forecast anchored to last year's level plus a small adjustment. Expected to reduce MAE on short-lag origins during seasonal transitions (Oct-Dec and Feb-Apr).",
+      "implementation_instructions": "1. Read task.json (target_end_date) and history.csv. Sort by date.\n2. Compute lag = (target_end_date - last_observed_date).days.\n3. If lag <= 28 (short-lag):\n   a. Select last min(6, len(df)) rows as 'recent'.\n   b. For each row in recent, compute analogue_date = row_date - 364 days. Look up that exact date in the full history.\n   c. Collect pairs where both current and analogue values exist. Need >= 4 pairs.\n   d. If >= 4 pairs: compute diff = current - analogue for each pair. Fit OLS linear (x = day offset from first pair, y = diff). Extrapolate to x_target = (target_end_date - first_pair_date).days. Get seasonal_target = value at (target_end_date - 364 days) in history (use +/-7 day fallback, then median of same month prev year). prediction = seasonal_target + extrapolated_diff.\n   e. If < 4 pairs: fall back to damped trend (last_value + 0.4 * OLS_slope_on_last_6 * gap_days, clipped at 0).\n4. If lag > 28 (long-lag): use seasonal analogue chain (exact match at target-364d, +/-7d, same-month prev year median, last-52 median).\n5. Clip at 0, ensure finite. If no rows, prediction = 0.",
+      "rationale": "The parent (n031, MAE 7337.74) regressed from n014 (MAE 5415.93) because the quadratic extrapolation on raw values overshoots during the seasonal rise. In the short_lag case, raw values go 287→2516 over 5 weeks, but last year's same week (2023-11-11) was 2776, meaning this year is actually below last year. The raw trend sees acceleration; the detrended view sees a small negative YoY shift.",
+      "title": "Seasonally-detrended linear trend",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-10-05",
+          "2024-11-02",
+          "2024-11-09"
+        ],
+        "expected": "The YoY difference for 2024-11-09 vs 2023-11-11 is 2516-2776=-260. The detrended linear extrapolation adds a small adjustment to the seasonal level 4387 (2023-11-25). Prediction should be in [3000, 4800], well below the parent quadratic which would extrapolate the raw 287→2516 acceleration far above 4387."
+      }
+    },
+    {
+      "direction_id": "n031-d001",
+      "hypothesis": "Modeling the year-over-year change as a multiplicative ratio applied to the seasonal baseline captures the relative strength of this year's flu season versus last year's. During the seasonal rise, the ratio is more stable than the absolute trend because both numerator and denominator share the seasonal shape. Expected to outperform additive trend extrapolation when the seasonal amplitude varies year-to-year, particularly on short-lag origins in the rising phase (Oct-Jan) and declining phase (Mar-May).",
+      "implementation_instructions": "1. Read task.json (target_end_date) and history.csv. Sort by date.\n2. Compute lag = (target_end_date - last_observed_date).days.\n3. If lag <= 28 (short-lag):\n   a. Select last min(6, len(df)) rows as 'recent'.\n   b. For each row, compute analogue_date = row_date - 364 days. Look up exact date in full history.\n   c. For pairs where both values exist and analogue_value > 0: compute ratio = current / analogue_value.\n   d. If >= 3 valid ratios: use median ratio (robust to single outliers). Get seasonal_target = value at (target_end_date - 364 days) in history (fallback: +/-7 day closest, then same-month prev year median, then last-52 median). prediction = seasonal_target * median_ratio.\n   e. If < 3 valid ratios or seasonal_target not found: fall back to damped trend (last_value + 0.4 * OLS_slope_on_last_6 * gap_days, clipped at 0).\n4. If lag > 28 (long-lag): use seasonal analogue chain (exact match at target-364d, +/-7d, same-month prev year median, last-52 median).\n5. Clip at 0, ensure finite. If no rows, prediction = 0. Fallback for zero denominators: skip that pair entirely.",
+      "rationale": "In the short_lag case, the most recent pair gives ratio 2516/2776≈0.91, indicating this year is about 9% below last year at the same seasonal point. The parent's quadratic on raw values ignores this and extrapolates the absolute rise, overshooting. The ratio approach naturally produces ~4387*0.91≈3990, a reasonable forecast that respects both the seasonal level and the YoY weakness.",
+      "title": "Year-over-year ratio scaling",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-10-26",
+          "2024-11-02",
+          "2024-11-09"
+        ],
+        "expected": "The most recent YoY ratio is 2516/2776≈0.906. The median of available ratios (likely 3-6 values) should be near 0.9. Prediction = 4387 * ~0.9 ≈ 3950. Expected prediction in [3500, 4500], reflecting that this year's flu is slightly below last year's at the same seasonal point."
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "db5284376fbd7aee0942a7f5f263ce6d52991c41a73e705a769908be42bdd08d",
+      "response_sha256": "c384d0e9651fdf764182010293168394aaf3b5cbdd661f36b994b9c2a5e25a9a",
+      "result_sha256": "2c5a2296251e5a24dc93483be089efb4e0c505e6fa19de6606fe47d5569505af"
+    }
+  ]
+}

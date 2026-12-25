@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 44.51088092700229,
+  "input_tokens": 3559,
+  "output_tokens": 6052,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n052",
+  "data_overview_sha256": "28e1883ca1d635b9b9d9e80786fdc61532f642a7c6e5d47b4c0420a9f2905e80",
+  "plan": "Ratio-trend extrapolation for short-lag weekly NY influenza admissions forecasting.\n\nMechanism:\n  - If gap_days <= 28 (short-lag branch):\n    1. target_last_year = target_end_date - 364 days; find closest observation -> seasonal_val.\n    2. For each of the last K=4 weeks in history, compute date_i - 364 days, find closest\n       observation -> last_year_i. Compute ratio_i = admissions_i / last_year_i (skip if last_year_i <= 0).\n    3. If >= 2 valid ratios: assign t=0,1,2,... chronologically, fit OLS line ratio(t)=a+b*t,\n       extrapolate to t_target = (target_end_date - last_date).days/7 + t_last.\n       Clip ratio_target to [0.1, 5.0].\n    4. If < 2 valid ratios: fall back to single-point ratio = last_val / recent_last_year (clipped [0.1, 5.0]).\n    5. seasonal_ratio_pred = seasonal_val * ratio_target.\n    6. persistence = last_val.\n    7. prediction = sqrt(max(seasonal_ratio_pred, 0) * max(persistence, 1.0)).\n    8. Clamp to max(0, prediction). If nonfinite, fall back to last_val, then 0.\n  - If gap_days > 28 (long-lag branch): use parent's phase-ratio adjustment unchanged.\n\nApplicability:\n  - When the YoY ratio is trending (season accelerating/decelerating relative to last year),\n    the constant-ratio assumption under/over-predicts. Trend extrapolation captures this dynamic.\n  - The long-lag branch is unchanged from the parent.\n\nDeviation from plan: None. Implementation follows the direction exactly.",
+  "prompt_sha256": "110d2dc2ea9783b992e422af4dad4bc95c841ecd4f0e1d79a0ce3f14d563c166",
+  "response_sha256": "b9bfe87e9ff7afe49faae5a3ac3b6c83db96ec8d2a1bcd2c9498fd2e4c78e304",
+  "code_sha256": "6a8f714c1852d032b5838a92f874c7677c5bd0c4377829c180357a185b34b5b6",
+  "direction": {
+    "direction_id": "n025-d000",
+    "hypothesis": "The parent assumes the year-over-year ratio is constant between the last observation and the target. When the ratio itself is trending (e.g., this year's season is accelerating relative to last year), a constant-ratio assumption under-predicts. Extrapolating the trend in the YoY ratio over the last 3-4 weeks to the target date captures this dynamic and should reduce MAE on the 28 short-lag origins.",
+    "implementation_instructions": "Read history.csv and task.json as in the parent. Compute gap_days = (target_end_date - last_date).days. If gap_days <= 28 (short-lag branch): (1) target_last_year = target_end_date - 364 days; find closest observation -> seasonal_val. (2) For each of the last K=4 weeks in the history (weeks at indices -4, -3, -2, -1), compute date_i - 364 days and find the closest observation in history -> last_year_i. Compute ratio_i = admissions_i / last_year_i if last_year_i > 0, else skip. (3) If at least 2 valid ratios exist, assign t = 0,1,2,... to the valid ratios in chronological order and fit a least-squares line ratio(t) = a + b*t. Extrapolate to t_target = (target_end_date - last_date).days / 7 + t_last (i.e., the number of weeks from the last valid ratio to the target). ratio_target = a + b * t_target. Clip ratio_target to [0.1, 5.0]. (4) If fewer than 2 valid ratios, fall back to the parent's single-point ratio: ratio_target = last_val / recent_last_year (clipped to [0.1, 5.0]), where recent_last_year is the observation closest to last_date - 364 days. (5) seasonal_ratio_pred = seasonal_val * ratio_target. (6) persistence = last_val. (7) prediction = sqrt(max(seasonal_ratio_pred, 0) * max(persistence, 1.0)). (8) Clamp to max(0, prediction). If nonfinite, fall back to last_val, then 0. If gap_days > 28, use the parent's long-lag logic unchanged. Fallback for empty history: write 0.0.",
+    "rationale": "In the short_lag fixed input, recent values are 7, 0, 5, 7, 15, 55 showing rapid acceleration. The parent uses only the single last value (55) divided by last year's same-period value (88) as the ratio, ignoring that the ratio may be changing week-to-week. The calendar rows (2023-11-25=178, 2023-11-11=88) confirm last year's value roughly doubled over 2 weeks, so the shape ratio is large; if this year's ratio is also increasing, the constant-ratio assumption under-predicts the target.",
+    "title": "Ratio-trend extrapolation for short-lag",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-10-26",
+        "2024-11-02",
+        "2024-11-09"
+      ],
+      "expected": "Enters short-lag branch (gap=14<=28); at least 2 valid YoY ratios are computed from the last 4 weeks; prediction is finite and nonnegative; the trend-extrapolated ratio differs from the single-point ratio 55/88=0.625, confirming the mechanism is active."
+    }
+  },
+  "direction_sha256": "da41fb4d5bee4622e618a47210a97d31fd7389a59d8e0d9e4c2ce8efc468f792",
+  "planning_parent_id": "n025",
+  "planning_sha256": "e32cec65ddcba04e871a1178f64937ebb6c1bf216d7824dda5a85dbceaa1d668"
+}

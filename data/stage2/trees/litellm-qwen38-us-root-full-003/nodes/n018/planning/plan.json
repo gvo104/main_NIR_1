@@ -1,0 +1,61 @@
+{
+  "parent_id": "n018",
+  "context_sha256": "afc3c0c7fbaf7b2e7e212c18e32ea82ed4ba16b55f76b90c1507124c2ad7b60c",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n018-d000",
+      "hypothesis": "The fixed 0.5/0.5 blend over-weights the linear trend when it is noisy (low R²) and under-weights it when the trend is strong and consistent. Adapting the trend weight as w_trend = 0.3 + 0.4 * R² (clamped to [0.3, 0.7]) should reduce MAE by trusting the trend more when the fit is good and falling back toward persistence when it is not. Expected benefit is concentrated on short-lag origins where the 6-point window sometimes captures a turning point or noisy segment.",
+      "implementation_instructions": "In the short-lag branch (target_lag_days <= 21), after fitting the linear trend on the last min(6, len) points: (1) Compute R² = 1 - SS_res/SS_tot where SS_tot = sum((y - y_mean)²) and SS_res = sum((y - y_hat)²). (2) If SS_tot == 0 (all values identical), set R² = 0. (3) Set w_trend = clip(0.3 + 0.4 * R², 0.3, 0.7) and w_persist = 1 - w_trend. (4) forecast = w_trend * trend_pred + w_persist * last_obs. (5) Clip to max(0, forecast). Fallback: if fewer than 3 observations, use last_obs directly (same as parent). Required inputs: same as parent (history.csv, task.json). No new external data needed.",
+      "rationale": "On the short_lag case the six recent values (287, 261, 548, 1070, 1440, 2516) produce R² ≈ 0.88, yielding w_trend ≈ 0.65 and a forecast ≈ 2815 versus the parent's 2746. On origins where the trend is flat or noisy (R² < 0.5), the weight drops toward 0.3, keeping the forecast closer to persistence and avoiding over-extrapolation.",
+      "title": "R²-adaptive trend-persistence blend weight",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-10-19",
+          "2024-10-26",
+          "2024-11-09"
+        ],
+        "expected": "R² of the 6-point fit exceeds 0.85, so w_trend > 0.5 and the forecast exceeds the parent's 50/50 blend value (~2746)."
+      }
+    },
+    {
+      "direction_id": "n018-d001",
+      "hypothesis": "During flu season the same calendar week from the prior year provides a level anchor for where the season typically is at this point. The parent's short-lag branch discards this signal entirely. Blending the parent's trend-persistence forecast with the prior-year same-week value (weight 0.4 parent / 0.6 seasonal) should reduce MAE by anchoring the forecast to the seasonal magnitude, particularly when the 6-point trend under-extrapolates a convex acceleration phase.",
+      "implementation_instructions": "In the short-lag branch, after computing the parent's blend (0.5*trend_pred + 0.5*last_obs): (1) Compute anchor = target_end_date - 364 days. (2) Search history for the row with date closest to anchor within 4 days. (3) If found and its admissions > 0: set seasonal_val to that value and compute forecast = 0.4 * parent_blend + 0.6 * seasonal_val. (4) If not found or seasonal_val == 0: use parent_blend unchanged. (5) Clip to max(0, forecast). Fallback for missing prerequisites: if no row within 4 days of the anchor exists, fall back to the parent's 50/50 blend. Required inputs: same as parent (history.csv, task.json). The seasonal value must come from rows already in history.csv (published by issue_date).",
+      "rationale": "On the short_lag case, target_end_date 2024-11-23 minus 364 days lands exactly on 2023-11-25 (4387 admissions, confirmed in calendar_rows). The parent's blend gives ~2746, but the seasonal anchor of 4387 reflects the typical peak magnitude at this calendar position. A 0.4/0.6 blend yields ~3731, better centered on the likely true value given the season's trajectory.",
+      "title": "Seasonal anchor blend for short-lag origins",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09",
+          "2023-11-25"
+        ],
+        "expected": "The anchor 2023-11-25 is exactly 364 days before target_end_date 2024-11-23 and has admissions 4387 in the history, so the seasonal branch is taken and the forecast exceeds the parent's ~2746 blend."
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "afc3c0c7fbaf7b2e7e212c18e32ea82ed4ba16b55f76b90c1507124c2ad7b60c",
+      "response_sha256": "f73fa3151f754db465e033c3beeb1f866673d96b767fe2a746f3dcd49e115485",
+      "result_sha256": "fbe12b3809d0ef1383d46948ba3804cbbdc5f9ad968df89d523f1f9fc50f60ee"
+    }
+  ]
+}

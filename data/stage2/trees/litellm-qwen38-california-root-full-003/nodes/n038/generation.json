@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 9.616875313997298,
+  "input_tokens": 2539,
+  "output_tokens": 1265,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n038",
+  "data_overview_sha256": "e505d4abe4bdef9e1cc6ac80e5b15a8e1c1953ece0eafcc320e8cd02b7061441",
+  "plan": "Lag-adaptive forecasting for weekly California influenza hospital admissions.\n\nMechanism:\n- Compute target_lag_days = (target_end_date - last_observed_date).days\n- If target_lag_days <= 28: forecast = y[-1] (the last observation, i.e. persistence).\n  Rationale: flu admissions exhibit trending behavior (rising/falling season)\n  where the most recent observation best captures the current direction.\n  Averaging dilutes this signal and worsens MAE (n008 scored 516.03 vs n018's 781.01).\n- If target_lag_days > 28: forecast = admissions from the row whose date is\n  closest to target_end_date - 364 days (seasonal naive / same-week-last-year).\n  Rationale: for long-lag origins the last observation is stale; the annual\n  cycle provides the strongest available signal without trend extrapolation.\n- Fallback for long-lag case: if the closest row is more than 14 days from\n  target_minus_52w (seasonal gap), use the mean of observations from the same\n  calendar month in the prior year; if that set is empty, use the overall mean.\n- Forecast is clipped to nonnegative and checked for finiteness.\n\nApplicability: Designed for the observed validation regime where 28 origins\nhave ~14-day lag (persistence captures the current trend level) and 7\norigins have 161-203 day lag (seasonal naive captures the annual cycle).\n\nDeviation from parent: Replaces the 4-week mean with last-observation\npersistence for the short-lag branch, based on empirical evidence that\ntrending behavior makes the most recent value a better 14-day-ahead predictor.",
+  "prompt_sha256": "ceb938103112fd41daf8c68bbf4cc020bbdcb3bdc383b47f64f0b0a0e72b3d0b",
+  "response_sha256": "b1b3f6bde2241507e175fd43b711e5c1ee2586fdcd47cc4a6455d2eb522ab90b",
+  "code_sha256": "e0c2048ffc267e20ea39538bac9408280f25c9f7ab1dc7a8873849c0f0b3cdd3",
+  "direction": {
+    "direction_id": "n018-d000",
+    "hypothesis": "The last observation is a better 14-day-ahead predictor than the 4-week mean for flu admissions, which exhibit trending behavior (rising/falling season) where averaging dilutes the current direction. Expected to reduce overall MAE from ~781 back toward ~516.",
+    "implementation_instructions": "Read task.json and history.csv as in the parent. Compute target_lag_days = (target_end_date - last_observed_date).days. If target_lag_days <= 28: set prediction = y[-1] (the last observation). If target_lag_days > 28: keep the parent's seasonal-naive logic unchanged (closest row to target_end_date - 364 days; fallback to same-month-prior-year mean; fallback to overall mean). Clip to nonnegative; if non-finite, use overall mean. Write prediction.json.",
+    "rationale": "n008 (persistence for short-lag, seasonal naive for long-lag) scored MAE 516.03; n018 (4-week mean for short-lag, same long-lag branch) scored 781.01. The only change between them is the short-lag window, producing a 265-point regression.",
+    "title": "Revert short-lag to last-observation persistence",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2024-11-02",
+        "2024-10-26"
+      ],
+      "expected": "Forecast equals 142.0 (the last observation on 2024-11-09), not 107.75 (the 4-week mean of the last four rows)."
+    }
+  },
+  "direction_sha256": "f29558621eafded6b210eda6f5a01e4709d7408c48323f87234a74efa38a17bf",
+  "planning_parent_id": "n018",
+  "planning_sha256": "7d3101006875b04d45324640122815946fd2a0e74c6dccdba9cb5c455c3b807b"
+}

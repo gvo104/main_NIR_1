@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 25.04217523999978,
+  "input_tokens": 3117,
+  "output_tokens": 3325,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n076",
+  "data_overview_sha256": "b9bbbfc2e41fda1a5d1911b70fa5a15b6389575ae9a314b15858f4b2ce0c89ab",
+  "plan": "Short-Lag Log-Linear Persistence Blend for weekly US influenza hospital admissions.\n\nMechanism:\n- Short-lag regime (gap_days <= 28): Log-linear trend extrapolation blended with persistence.\n  (1) Take the last min(6, n) observations.\n  (2) If n >= 3 and all admissions in this window are > 0, fit OLS to\n      log(admissions) versus t = (date - first_window_date).days / 7.\n  (3) Set trend = exp(a + b * t_target) where t_target = (target_end_date - first_window_date).days / 7.\n  (4) If S_tt == 0, trend is nonfinite, or any window value <= 0, fall back to the\n      parent linear OLS trend on the last min(8, n) rows; if that is nonfinite,\n      fall back to the last observed value.\n  (5) prediction = 0.5 * last_value + 0.5 * trend, clamped to max(0, prediction).\n\n- Long-lag regime (gap_days > 28): Bounded seasonal ratio scaling with median analogue\n  (unchanged from parent).\n\nThe key change from the parent is in the short-lag branch: instead of a raw linear\nOLS trend, we fit a log-linear model to capture geometric (multiplicative) growth\npatterns common in influenza seasons. The 50/50 blend with the last observed value\nanchors the forecast to the current level, reducing over-extrapolation risk while\nstill capturing accelerating trends.\n\nApplicability: Best for short-lag origins (target within 28 days of last observation)\nwhere influenza admissions are in an accelerating phase. The log-linear model captures\nthe ratio structure of exponential growth that linear models miss.",
+  "prompt_sha256": "ecae1c45d0b748873bf4f1aa38e7077000bf7963cd1bd6a801d5e93c1ceea712",
+  "response_sha256": "8fceb291146993da6213530f4b65b5877ff1dac42800639ca4e1ef1b82efabe4",
+  "code_sha256": "a33c4e1037902a3e415eb06903ee09cd3797b83ad614c43e44cdce429708239d",
+  "direction": {
+    "direction_id": "n037-d000",
+    "hypothesis": "For 14-day short-lag origins, weekly influenza admissions often change geometrically rather than linearly. A log-linear extrapolation of the last six positive weeks, blended 50% with the last observed value, should reduce underforecasting during accelerating weeks and avoid repeated raw trend outputs by anchoring to the current level.",
+    "implementation_instructions": "Keep the parent long-lag branch unchanged. For gap_days <= 28, take the last min(6,n) rows. If n >= 3 and all admissions in this window are > 0, fit OLS to log(admissions) versus t=(date - first_window_date).days/7 and set trend=exp(a+b*t_target), where t_target=(target_end_date-first_window_date).days/7. If S_tt == 0, the trend is nonfinite, or any window value is <= 0, fall back to the parent linear OLS trend on the last min(8,n) rows; if that is nonfinite, fall back to the last value. prediction=0.5*last_value+0.5*trend, clamp to 0. Handle n=0 as 0 and n=1 as the only value. Do not use rows after issue_date.",
+    "rationale": "The short_lag case shows a multiplicative rise from 261 on 2024-10-12 to 548 on 2024-10-19, 1070 on 2024-10-26, 1440 on 2024-11-02, and 2516 on 2024-11-09; the parent linear trend discards this ratio structure, while the ancestor persistence baseline's lower MAE supports shrinkage toward the latest observation.",
+    "title": "Short-Lag Log-Linear Persistence Blend",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-10-12",
+        "2024-11-02",
+        "2024-11-09"
+      ],
+      "expected": "gap_days=14 selects the short-lag branch; the log-linear trend on the last six positive rows exceeds 2516, so the 50/50 blend is finite, nonnegative, and strictly greater than 2516."
+    }
+  },
+  "direction_sha256": "7a332669c1b9a723ed04dd72d5a6f454d07aee4c90ae49f2bd1bbc8e20b344c8",
+  "planning_parent_id": "n037",
+  "planning_sha256": "9e0eadf6c41dd27ad6cadfd5c217c77f02b290cd11ef104c5009ae307d9c5ad7"
+}

@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 42.50192807699932,
+  "input_tokens": 3777,
+  "output_tokens": 5634,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n058",
+  "data_overview_sha256": "b9bbbfc2e41fda1a5d1911b70fa5a15b6389575ae9a314b15858f4b2ce0c89ab",
+  "plan": "Multi-point recency-weighted ratio scaling for weekly US influenza hospital admissions.\n\nMechanism:\n- When the last observation is within 28 days of target_end_date (short-lag branch),\n  take the last up-to-3 observations. For each observation i (i=0 is most recent),\n  compute anchor_i = date_i - 364 days, find the closest prior-year observation\n  within 21 days (py_i), and compute ratio_i = obs_i / py_i.\n  The forecast is the recency-weighted average of these ratios (weights 0.7^i)\n  multiplied by the prior-year value at the target week (target_end_date - 364 days).\n- This smooths noise from individual weekly fluctuations while preserving the ratio\n  mechanism's capture of relative seasonal intensity, particularly during the rapid\n  rise phase where week-to-week variation is large.\n- When the last observation is more than 28 days before target_end_date (stale data),\n  or when len(df) < 2, use seasonal_fallback (recency-weighted multi-year average).\n- If py_target is not found or is zero, fall back to damped_trend.\n- If no valid ratios exist (but py_target is valid), fall back to seasonal_fallback.\n- Final safety: clamp to [0, inf).\n\nDeviation from plan: None material. Implementation follows the direction exactly.",
+  "prompt_sha256": "3401ae6746165cde55b28b0102349893fcb5c7ba0ffbfa10445df48f1e785362",
+  "response_sha256": "95021d17a292d97545a2b9fb678f909ac4d3e07af422fadc91db3d2373cab066",
+  "code_sha256": "c5f7ad642c918988fae4c61562793d840ec63359692a20c1c5380a269eaa9aa3",
+  "direction": {
+    "direction_id": "n028-d000",
+    "hypothesis": "Using ratios from the last 3 observations (recency-weighted, decay 0.7) instead of only the last one reduces noise from individual weekly fluctuations while preserving the ratio mechanism's capture of relative seasonal intensity. Expected to reduce MAE on origins where the single last observation is atypically high or low relative to its neighbors, particularly during the rapid rise phase (Oct-Nov) where week-to-week variation is large.",
+    "implementation_instructions": "1. Read history.csv and task.json as in parent. Filter to date <= issue_date and date < target_end_date. 2. If gap_days > 28 or len(df) < 2, use seasonal_fallback (same as parent). 3. Otherwise (short-lag branch): take the last up-to-3 observations. For each observation i (i=0 is most recent), compute anchor_i = date_i - 364 days. Find the closest observation in history to anchor_i within 21 days; call its value py_i. Also find py_target = closest observation to (target_end_date - 364 days) within 21 days. 4. For each observation where py_i is found and py_i > 0, compute ratio_i = obs_i / py_i. 5. Assign recency weights: w_i = 0.7^i for i=0,1,2 (most recent gets 1.0). 6. If at least 1 valid ratio exists: forecast = (sum(w_i * ratio_i) / sum(w_i)) * py_target. 7. If py_target is not found or is zero/missing, fall back to damped_trend (same as parent). 8. If no valid ratios at all, fall back to seasonal_fallback. 9. Clamp to [0, inf). Fallback for missing prerequisites: if fewer than 2 prior-year matches are found among the 3 anchors, use only the available ones (the parent's single-point ratio is the i=0 case). Zero denominator (py_i = 0) excludes that point from the weighted average.",
+    "rationale": "The parent uses only the last observation's ratio. In the short_lag case, the recent rows show 1070, 1440, 2516 over 3 weeks—a steep and noisy rise. A single-point ratio at 2516/2776=0.906 is sensitive to that one week's value; averaging ratios across the last 3 weeks smooths this noise while still tracking the seasonal intensity trend.",
+    "title": "Multi-point recency-weighted ratio scaling",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2024-11-02",
+        "2024-10-26"
+      ],
+      "expected": "Method takes the 3-ratio branch (all 3 prior-year anchors 2023-11-11, 2023-11-04, 2023-10-28 found within 21 days in the 111-row history). Forecast = (1.0*(2516/2776) + 0.7*(1440/py_04) + 0.49*(1070/py_28)) / 2.19 * 4387, which differs from the parent's single-ratio forecast of ~3976."
+    }
+  },
+  "direction_sha256": "cada0407ffdb72686fec85629b0128d8d5006353c97912c058bab68d3f112715",
+  "planning_parent_id": "n028",
+  "planning_sha256": "7ac551cec2f55c0fd9adca91c5f07f88d85f260c7a4711c1ccbcef8b4cf0de52"
+}

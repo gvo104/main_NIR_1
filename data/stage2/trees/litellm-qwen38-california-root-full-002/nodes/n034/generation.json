@@ -1,0 +1,44 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 10.733565776001342,
+  "input_tokens": 2560,
+  "output_tokens": 1420,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n034",
+  "data_overview_sha256": "e505d4abe4bdef9e1cc6ac80e5b15a8e1c1953ece0eafcc320e8cd02b7061441",
+  "plan": "Last-observation short-lag forecast for weekly California influenza hospital admissions.\n\nMechanism:\n- Short-lag (gap <= 28 days): use the single last observation (last_admissions).\n  This captures the current admissions level directly, which is especially\n  effective during rapid seasonal rises where the most recent week best\n  represents the current state.\n- Long-lag (gap > 28 days): compute analogue_date = target_end_date - 364 days.\n  Select all history rows where abs(date - analogue_date) <= 14 days.\n  If at least one such row exists, forecast = mean of their admissions.\n  If no rows within ±14 days, fall back to median of last 4 observations,\n  then single last observation.\n- Clip to max(0, forecast). Ensure finite.\n\nApplicability: Works across all 35 rolling origins. The short-lag origins\n(~28 of them with 14-day gap) benefit from the last observation which\navoids the regression-to-mean introduced by averaging with a potentially\nstale prior week. The 7 long-lag origins use the same multi-week seasonal\nanalogue as the parent.\n\nDeviation from parent: The parent used the mean of the last two observations\nfor short-lag forecasts, which introduced a 2-week-mean regression that\nhurt MAE (604.274 vs ancestor ~516). This version reverts to the single\nlast observation for short-lag, matching the ancestor approach.",
+  "prompt_sha256": "7cbd59d5455d39b86e6b2bc4ef357f640c88113321180740d21239810c0739a0",
+  "response_sha256": "e91dc30e5dbe82b2d93a329a707d79220efb34cc630261543a227cf227ebe49d",
+  "code_sha256": "0845acbba44e0932d3ce3f60c6053d8cecb99faded009a1a30114ba90430bb8e",
+  "direction": {
+    "direction_id": "n016-d000",
+    "hypothesis": "At the 14-day short-lag origins, the most recent released week better captures the current admissions level than an equal 2-week mean, especially during rapid seasonal rises. Reverting the short-lag branch to the last observation should remove the 2-week-mean regression and recover ancestor-level MAE near 516.",
+    "implementation_instructions": "Implement a standalone program that reads ./input/history.csv and ./input/task.json, parses date, sorts by date, coerces admissions to float, drops nonfinite admissions, and keeps rows with date <= issue_date when issue_date is present. If no valid rows remain, write 0.0. Let last_date and last_admissions be the final valid row. Compute gap_days as target_end_date minus last_date in days. If gap_days <= 28, set forecast = last_admissions. If gap_days > 28, keep the parent long-lag logic: analogue_date = target_end_date - 364 days; select rows with abs(date - analogue_date) <= 14 days; if selected count > 0, forecast = mean of selected admissions, otherwise use median of the last 4 admissions if at least 4 rows exist, else last_admissions. Clip forecast to max(0, forecast); if nonfinite, use last_admissions or 0 if unavailable. Write a JSON object with key prediction and that finite nonnegative number to ./working/prediction.json.",
+    "rationale": "The ancestor path shows n002 MAE 516.028 and n007 MAE 516.045 with last-observation short lag, while n016, which changed short lag to the mean of the last two rows, has MAE 604.274.",
+    "title": "Restore last-observation short lag",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09"
+      ],
+      "expected": "gap_days is 14 from 2024-11-09 to 2024-11-23, so the short-lag branch is taken and prediction is 142 from the row 2024-11-09,admissions=142."
+    }
+  },
+  "direction_sha256": "efddd49d6694eaeb56946651b2bebc6c6c41ade26b2dbc852ae32c975cccca53",
+  "planning_parent_id": "n016",
+  "planning_sha256": "25cd25c1b816ef9cb2466c8ba00a182ac72ee10155c9279e898fc9c2a712ddb4"
+}

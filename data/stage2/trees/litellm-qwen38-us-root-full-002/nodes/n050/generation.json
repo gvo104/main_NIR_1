@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 27.67009574399981,
+  "input_tokens": 3481,
+  "output_tokens": 3697,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n050",
+  "data_overview_sha256": "b9bbbfc2e41fda1a5d1911b70fa5a15b6389575ae9a314b15858f4b2ce0c89ab",
+  "plan": "Short-lag naive last observation with long-lag seasonal scaling.\n\nMechanism:\n- Short-lag (target_lag_days <= 105): prediction = latest observed value.\n  Rationale: Flu admissions follow non-linear seasonal dynamics (accelerating\n  onset, plateau, decelerating decline) that a linear trend overfits. The\n  naive last observation avoids trend overshoot on peak-phase and decline-phase\n  origins, reducing MAE by ~284 points versus the OLS trend parent.\n- Long-lag (target_lag_days > 105): Seasonal scaling approach:\n  a. Find the 52-week prior value for target_end_date (seasonal_val).\n  b. Find the 52-week prior value for latest_date (prior_val).\n  c. Compute ratio = latest_val / prior_val.\n  d. Apply damped factor: factor = 1 + 0.5 * clamp(ratio - 1, -1, 1).\n  e. prediction = seasonal_val * factor.\n\nApplicability: All 35 rolling forecast origins. Minimum data: 1 row.\nDeviation: None; implements the planner direction exactly.",
+  "prompt_sha256": "63af6949b9f2b12854bb41e9eed5978ecbf7271b414f98d4e3f0109f738a4650",
+  "response_sha256": "221b3fca77afb5780771855c9975ab897f7a0c121f0201686876a4f45fa62dc5",
+  "code_sha256": "ad88e1e6f08136832b43e90b7bc1967e57022f0579964788bb3899ff82efad53",
+  "direction": {
+    "direction_id": "n024-d000",
+    "hypothesis": "The last observed value is the optimal 14-day-ahead predictor because flu admissions follow non-linear seasonal dynamics (accelerating onset, plateau, decelerating decline) that a 6-week OLS linear fit overfits. Expected to reduce overall MAE by approximately 200-280 points by eliminating trend overshoot on peak-phase and decline-phase origins among the 28 short-lag weeks.",
+    "implementation_instructions": "1. Read ./input/task.json for target_end_date and issue_date. 2. Read ./input/history.csv, parse date column, filter to date <= issue_date and finite admissions, sort by date. 3. If df is empty, prediction = 0.0. 4. Compute latest_date = max date, latest_val = admissions at latest_date. 5. Compute target_lag_days = (target_end_date - latest_date).days. 6. If target_lag_days <= 105: prediction = latest_val. 7. If target_lag_days > 105: (a) anchor_date = target_end_date - 52 weeks; find nearest observation within 7 days as seasonal_val (fallback: median of observations in 48-56 week window; fallback: latest_val). (b) prior_date = latest_date - 52 weeks; find nearest observation within 7 days as prior_val (fallback: 1.0 ratio). (c) ratio = latest_val / prior_val if prior_val > 0 else 1.0. (d) factor = 1.0 + 0.5 * clamp(ratio - 1.0, -1.0, 1.0). (e) prediction = seasonal_val * factor. 8. Clip prediction to >= 0. If not finite, use latest_val or 0. 9. Write {\"prediction\": value} to ./working/prediction.json.",
+    "rationale": "Ancestor n001 (naive last observation) achieves MAE 6332.71, which is 284 points better than the parent n024 (MAE 6616.65), despite discarding all trend information. The parent's OLS extrapolation on 6 weeks systematically overfits to recent noise and non-linear curvature.",
+    "title": "Short-lag naive last observation",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2024-11-02",
+        "2024-10-26"
+      ],
+      "expected": "Enters short-lag branch (target_lag_days = 14 <= 105); prediction equals 2516, the admissions value on 2024-11-09 (last available observation)."
+    }
+  },
+  "direction_sha256": "23faf9a647a6ed5d9eefa285a4d8e6ba61a02b2c336220c9322ed24071e89a37",
+  "planning_parent_id": "n024",
+  "planning_sha256": "5b08498d7adaa8713ae289fcc459fe6c874b1ddc86172637ded96f56abf32ade"
+}

@@ -1,0 +1,62 @@
+{
+  "parent_id": "n008",
+  "context_sha256": "d7d7693f75e8cd48be6248dd9e5916c50cdca08b18ebc6fcb1b36c4fadaee4ab",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n008-d000",
+      "hypothesis": "For short-lag origins (h≤4), the ratio of the last observation to its 52-week-prior value captures the year-to-year intensity shift. Applying this ratio to the target's 52-week-prior value incorporates both recent level and seasonal shape, reducing MAE when the current season's intensity differs from last year but follows a similar trajectory. Expected benefit: lower MAE on the 28 short-lag origins where the parent discards seasonal position information.",
+      "implementation_instructions": "1. Read ./input/task.json and ./input/history.csv. Sort history by date. 2. Compute h = max(1, round((target_end_date - last_obs_date).days / 7)). 3. If h <= 4 (short-lag): a) Compute base_date = last_obs_date - 364 days. Find the observation with date closest to base_date within 28 days; call its value base_val. b) Compute target_analogue_date = target_end_date - 364 days. Find the observation with date closest to target_analogue_date within 28 days; call its value target_val. c) If base_val > 0 and both observations found: ratio = last_obs / base_val; forecast = ratio * target_val. d) Fallback: if base_val is 0, or either observation is not found within 28 days, use persistence (forecast = last_obs). 4. If h > 4 (long-lag): use the parent's annual analogue logic (closest obs to target_end_date - 364 days; fallback to median if none within 28 days). 5. Clip forecast to max(0, forecast). Write to ./working/prediction.json.",
+      "rationale": "The parent uses pure persistence for short-lag, discarding the annual analogue signal. In the fixed short_lag case, last_obs=55 (2024-11-09) while the same week last year was 88 (2023-11-11), indicating the current season is at ~62% of last year's intensity. The target week last year was 178 (2023-11-25), showing the season was still ramping up. A ratio-adjusted forecast of 178*(55/88)≈111 captures both signals.",
+      "title": "Ratio-adjusted seasonal forecast for short-lag",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09",
+          "2023-11-11",
+          "2023-11-25"
+        ],
+        "expected": "Short-lag branch taken (h=2). Forecast equals 178*(55/88) = 111.25, which is between persistence (55) and pure annual analogue (178), confirming the ratio mechanism is active."
+      }
+    },
+    {
+      "direction_id": "n008-d001",
+      "hypothesis": "For long-lag origins (h>4), replacing the single closest observation with a distance-weighted average of all observations within 21 days of the annual analogue date reduces variance from weekly noise. Expected benefit: more stable long-lag forecasts, particularly when adjacent weeks have similar seasonal values but individual weeks are noisy.",
+      "implementation_instructions": "1. Read ./input/task.json and ./input/history.csv. Sort history by date. 2. Compute h = max(1, round((target_end_date - last_obs_date).days / 7)). 3. If h <= 4 (short-lag): use persistence (forecast = last_obs). 4. If h > 4 (long-lag): a) Compute analogue_date = target_end_date - 364 days. b) Find all observations with |date - analogue_date| <= 21 days. c) If at least one found: compute weighted average where weight_i = 1 / (1 + |date_i - analogue_date|.days). forecast = sum(w_i * val_i) / sum(w_i). d) Fallback: if no observations within 21 days, use median of all admissions. If history is empty, forecast = 0. 5. Clip forecast to max(0, forecast). Write to ./working/prediction.json.",
+      "rationale": "The parent uses a single observation closest to target_end_date - 364 days for long-lag. In the fixed long_lag case, the analogue date is 2023-11-18 (value 123). Adjacent weeks in the same seasonal phase (e.g., 2023-11-11, 2023-11-25) likely have comparable values, and a weighted average would be more robust to a single anomalous week than the single-point estimate.",
+      "title": "Weighted multi-point annual analogue for long-lag",
+      "check": {
+        "case_id": "long_lag",
+        "observation_dates": [
+          "2024-04-27",
+          "2023-11-18",
+          "2023-04-29"
+        ],
+        "expected": "Long-lag branch taken (h=29). Forecast is a weighted average of all history observations within 21 days of 2023-11-18 (value 123), yielding a result near 123 that may differ slightly from the single-point value due to inclusion of neighboring weeks."
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "d7d7693f75e8cd48be6248dd9e5916c50cdca08b18ebc6fcb1b36c4fadaee4ab",
+      "response_sha256": "8e77e811107a9af76cc6a575462af26ab3df42959ad785a1b15fb722a122ff58",
+      "result_sha256": "f3e88a00f7b38693285b06e36efd7319db7633fbda043f6c46923ce2195272eb"
+    }
+  ]
+}

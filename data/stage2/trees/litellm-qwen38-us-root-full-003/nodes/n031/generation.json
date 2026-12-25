@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 26.314191010000286,
+  "input_tokens": 2733,
+  "output_tokens": 3812,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n031",
+  "data_overview_sha256": "b9bbbfc2e41fda1a5d1911b70fa5a15b6389575ae9a314b15858f4b2ce0c89ab",
+  "plan": "Long-lag damped year-over-year season scale for weekly US influenza hospital admissions.\n\nMechanism:\n- Short-lag regime (gap_days <= 28): Seasonal ratio adjustment (preserved from parent).\n  prediction = last_obs_admissions * (obs_a_admissions / obs_b_admissions)\n  where obs_a = closest to (target_end_date - 364 days),\n        obs_b = closest to (last_obs_date - 364 days).\n  If obs_b_admissions == 0, fallback to last_obs_admissions.\n\n- Long-lag regime (gap_days > 28): Annual analogue with damped YoY scale.\n  base = observation closest to (target_end_date - 364 days), if within 28 days.\n  scale = damped year-over-year ratio from last observation to its one-year-ago counterpart.\n  raw = current / prior, where current = last_obs_admissions,\n        prior = observation closest to (last_obs_date - 364 days), if within 28 days.\n  scale = 1 + 0.25 * (raw - 1), clamped to [0.80, 1.25].\n  prediction = base * scale.\n  If base not found (no row within 28 days), prediction = 0.0.\n  If prior not valid, prior_admissions == 0, or current/prior nonfinite, scale = 1.0.\n\nApplicability: The damped YoY scale captures level changes between seasons\n(e.g., a season that is trending higher or lower than the prior year) without\noverreacting to a single noisy week. The 0.25 damping factor and [0.80, 1.25]\nclamp prevent extreme adjustments.\n\nDeviation from parent: The long-lag branch now applies a damped YoY scale to\nthe annual analogue instead of using it raw. This should improve the 7 long-lag\norigins when seasonal level is trending.",
+  "prompt_sha256": "34b3ad26a957b2914d505a5ae6e0ac8e27f6c66c8f3ee05088368ee63e00d5f6",
+  "response_sha256": "34f93b9cc889a8d929b3fde534562df4f64bf01d6342244b21a1649dbdad9758",
+  "code_sha256": "ba133cc880e225d533dc43faa4433bc9d163366723fdbcb7a2467b80d74f6580",
+  "direction": {
+    "direction_id": "n014-d001",
+    "hypothesis": "The parent long-lag branch uses only last year's target-week analogue and ignores the level change between the latest available season and the prior season. A small damped year-over-year scale from the last observation to its one-year-ago counterpart should improve the 7 long-lag origins when seasonal level is trending, while clamping prevents overreaction to one noisy week.",
+    "implementation_instructions": "Keep the parent short-lag branch. For gap_days > 28, find base_analogue as the history row closest to target_end_date - 364 days; if no row is within 28 days, prediction=0.0 as in the parent. Otherwise base=that value. For the scale, current=last_obs_admissions and prior=the closest row to last_obs_date - 364 days, valid only if within 28 days. If prior is not valid, prior_admissions == 0, or current/prior is nonfinite, set scale=1.0. Otherwise raw=current/prior, scale=1 + 0.25*(raw - 1), and clamp scale to [0.80, 1.25]. prediction=base*scale. Preserve empty-history and one-row fallbacks and force finite nonnegative output.",
+    "rationale": "In long_lag, latest row 2024-04-27 is 2337 while the one-year-ago row 2023-04-29 is 909, a large visible YoY season-tail increase, whereas the parent would output the raw target analogue 2023-11-18=3422.",
+    "title": "Long-lag damped year-over-year season scale",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2023-11-18",
+        "2024-04-27",
+        "2023-04-29"
+      ],
+      "expected": "gap_days=203 selects the long-lag branch; base 2023-11-18=3422, current/prior=2337/909, damped scale clamps to 1.25, so prediction=3422*1.25=4277.5."
+    }
+  },
+  "direction_sha256": "b8a4c9366dc2b7548e0262a0907cd848bdd8086499a6dad1948a1c538cf8a8cf",
+  "planning_parent_id": "n014",
+  "planning_sha256": "03e178a5c1fae7ea5c09d0d466d6124f92c96e3e4c7a54df30b824901927da4a"
+}

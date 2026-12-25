@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 25.863589376000164,
+  "input_tokens": 2549,
+  "output_tokens": 3631,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n026",
+  "data_overview_sha256": "28e1883ca1d635b9b9d9e80786fdc61532f642a7c6e5d47b4c0420a9f2905e80",
+  "plan": "Seasonal analogue ratio for short-lag origins with multi-year seasonal average for long-lag origins.\n\nMechanism:\n- Read task.json and history.csv.\n- Compute lag_days = (target_end_date - last_observed_date).days.\n- If lag_days <= 28:\n  (1) Compute swly_date = target_end_date - 364 days.\n  (2) Find the row in history closest to swly_date within ±7 days; call its value swly_val.\n  (3) Find the row in history closest to swly_date + 7 days within ±7 days; call its value next_val.\n  (4) If swly_val > 0 and next_val is found: forecast = (last_observed / swly_val) * next_val.\n  (5) Fallback: if swly_val is 0 or not found, or next_val not found, use persistence (last_observed).\n- If lag_days > 28: multi-year seasonal average (for k=1..10, find closest row to\n  target_end_date - 364k within ±14 days, mean all found values; fallback to median).\n- Clip to [0, inf]. Ensure finite.\n\nApplicability: For short-lag origins where the season is in a growth or decline phase,\nthe ratio of current season intensity to last year's same-week value captures the shape\nof the seasonal trajectory better than flat persistence. For long-lag origins, averaging\nthe same calendar-week value across all available years reduces variance from year-to-year\nfluctuation.\n\nDeviation from parent: The parent used simple persistence (last observed value) for\nshort-lag origins. This replaces that with a seasonal analogue ratio that scales last\nyear's forward trajectory by the current season's relative intensity, which should\nbetter capture directional movement during seasonal transitions.",
+  "prompt_sha256": "a63664b3186c7d0911f3a7338fcc008a6f4f1bf995f33b85d898bbf46cdc1d49",
+  "response_sha256": "0c96b63d5cd62ebe5b20aefa4a8f38bb3d3b08878f50679180c70a4b6d378e71",
+  "code_sha256": "b79bcba0b76b46deac1071602830a12684e9cd0b19e7ac1b87497a24e84fc825",
+  "direction": {
+    "direction_id": "n012-d000",
+    "hypothesis": "Scaling last year's next-week value by the current season's relative intensity (last_obs / SWLY) captures the shape of the seasonal trajectory, which pure persistence ignores. Expected benefit on short-lag origins where the season is in a growth or decline phase and last year's shape is informative.",
+    "implementation_instructions": "Read task.json and history.csv. Compute lag_days = (target_end_date - last_observed_date).days. If lag_days <= 28: (1) Compute swly_date = target_end_date - 364 days. (2) Find the row in history closest to swly_date within ±7 days; call its value swly_val. (3) Find the row in history closest to swly_date + 7 days within ±7 days; call its value next_val. (4) If swly_val > 0 and next_val is found: forecast = (last_observed / swly_val) * next_val. (5) Fallback: if swly_val is 0 or not found, or next_val not found, use persistence (last_observed). If lag_days > 28: keep the parent's multi-year seasonal average (for k=1..10, find closest row to target_end_date - 364k within ±14 days, mean all found values; fallback to median). Clip to [0, inf]. Ensure finite.",
+    "rationale": "The short_lag case shows last observed = 55 (2024-11-09) while the same calendar week last year (2023-11-25) had 178 admissions. The ratio 55/178 ≈ 0.31 indicates a milder season, and scaling last year's forward trajectory by this ratio should outperform flat persistence when the season shape is preserved.",
+    "title": "Seasonal analogue ratio for short-lag",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2023-11-25"
+      ],
+      "expected": "Forecast equals (55/178) * admissions_on_2023-12-02, which is a positive value distinct from 55 (the persistence baseline)."
+    }
+  },
+  "direction_sha256": "5e67162f113661ba3c1ba1d0b9a4c2dfd28dbbba9819fc34998b2782c16824f8",
+  "planning_parent_id": "n012",
+  "planning_sha256": "80381bae299894efd6cb45f8b645439d6579a46f61d27581dd73345c00661a23"
+}

@@ -1,0 +1,62 @@
+{
+  "parent_id": "n022",
+  "context_sha256": "08f32ee8594ee60f7cb129c8e466aca69ef7bb3905d8c2c30120f4d30d1ec225",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n022-d000",
+      "hypothesis": "Averaging the current-to-last-year level ratio over the last 3 weeks reduces noise in the ratio estimate compared to a single-week ratio, improving accuracy when individual weeks are at turning points or have small denominators. Expected to reduce MAE on short-lag origins where the single-week ratio is unstable.",
+      "implementation_instructions": "Read history.csv and task.json as before. Compute lag_days; if >28 use the parent's long-lag branch unchanged. For the short-lag branch: (1) For each of the last 3 weeks in history (weeks t-1, t-2, t-3 by date), compute ref_i = week_date_i - 364 days and find the closest history row within ±14 days to get last_year_value_i. (2) For each pair where last_year_value_i > 0, compute ratio_i = current_value_i / last_year_value_i. (3) If at least 2 valid ratios exist, avg_ratio = mean(ratios). (4) Find seasonal_target = value closest to target_end_date - 364 days within ±14 days. (5) forecast = seasonal_target * avg_ratio. Fallbacks: if only 1 valid ratio, use that single ratio (reduces to parent's method). If 0 valid ratios or seasonal_target is None, use persistence (last_value). Clip to nonnegative and ensure finite.",
+      "rationale": "In the short_lag case the last value is 55 and last year's same week is 88, giving ratio 0.625. The preceding weeks (15, 7) may have different ratios to their last-year counterparts, and a single noisy week (e.g., a zero or very small last-year value) can distort the parent's single-ratio estimate. Averaging over 3 weeks smooths this.",
+      "title": "Multi-week level ratio for seasonal scaling",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09",
+          "2024-11-02",
+          "2024-10-26"
+        ],
+        "expected": "Forecast equals seasonal_target (178) multiplied by the mean of the available level ratios for these 3 weeks; if fewer than 2 valid ratio pairs exist, falls back to the parent's single-ratio or persistence."
+      }
+    },
+    {
+      "direction_id": "n022-d001",
+      "hypothesis": "Blending a local linear trend extrapolation with the seasonal momentum forecast captures both the current trajectory and the seasonal pattern, reducing error when the current season's rate of change differs from last year's. The trend corrects for over- or under-shooting by pure seasonal scaling.",
+      "implementation_instructions": "Read history.csv and task.json as before. Compute lag_days; if >28 use the parent's long-lag branch unchanged. For the short-lag branch: (1) Compute momentum_forecast exactly as the parent does (last_value * seasonal_target / seasonal_last, with fallback to persistence). (2) Take the last min(8, n) weekly values from history. If n >= 4, fit OLS linear regression with x = 0..n-1 and y = the values. Extrapolate to x = n to get trend_forecast. If n < 4, set trend_forecast = momentum_forecast. (3) forecast = 0.5 * trend_forecast + 0.5 * momentum_forecast. (4) Clip to nonnegative and ensure finite. Required inputs: history.csv (last 8 rows), task.json (target_end_date). No additional packages beyond numpy/pandas.",
+      "rationale": "The short_lag case shows accelerating admissions (7, 0, 5, 7, 15, 55 over 6 weeks). A linear trend on these points extrapolates to roughly 43, while the parent's seasonal momentum gives roughly 111. The true target likely falls between these, and a 50/50 blend hedges against either mechanism being wrong.",
+      "title": "Trend-seasonal blend for short-lag",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09",
+          "2024-11-02",
+          "2024-10-26"
+        ],
+        "expected": "Forecast equals the arithmetic mean of the OLS linear trend extrapolation from the last 6 weeks (approximately 43) and the seasonal momentum forecast (approximately 111), yielding a value between 40 and 120."
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "08f32ee8594ee60f7cb129c8e466aca69ef7bb3905d8c2c30120f4d30d1ec225",
+      "response_sha256": "3341944defa9602a758d5fe8bd3ab601694eff8b38a482886499203c0b181c04",
+      "result_sha256": "b0ecd4a12132e62372d498f1c13b0ca232cc63fb14dafa45813cb31598d7f6a0"
+    }
+  ]
+}

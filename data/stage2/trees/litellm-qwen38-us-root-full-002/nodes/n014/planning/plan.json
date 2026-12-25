@@ -1,0 +1,61 @@
+{
+  "parent_id": "n014",
+  "context_sha256": "66e1cf52b071dba31576f0b49a767709e3324d31cdb194ebb1d19e0e1a6065d3",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n014-d000",
+      "hypothesis": "During the rising phase of flu season the trajectory is convex (accelerating), so a linear trend under-predicts the 14-day-ahead target. Using last year's seasonal shape as a template—scaled by the ratio of the current last observed value to the same calendar position last year—captures the non-linear shape and should reduce MAE on the 28 short-lag origins.",
+      "implementation_instructions": "For short-lag (lag ≤ 28 days):\n1. Compute last_year_target_date = target_end_date - 364 days. Search history for a row with date == last_year_target_date (exact) or within ±7 days. Take its admissions value as LY_target.\n2. Compute last_year_pos_date = last_observed_date - 364 days. Search history for a row with date == last_year_pos_date (exact) or within ±7 days. Take its admissions value as LY_pos.\n3. If both LY_target and LY_pos are found and LY_pos > 0: prediction = LY_target * (last_value / LY_pos). Clip at 0.\n4. Fallback: if either LY_target or LY_pos is not found, or LY_pos == 0, use the parent's damped trend (0.4 * OLS_slope * gap_days + last_value, clipped at 0).\nFor long-lag (lag > 28): retain the parent's annual analogue fallback chain unchanged (exact 364-day match, ±7 days, same-month±1 prev-year median, last-52 median).\nIf no rows at all: prediction = 0.",
+      "rationale": "In the short_lag case, admissions rose from 287 (2024-10-05) to 2516 (2024-11-09) over five weeks, showing strong convex acceleration. The parent's linear OLS slope (~62/day) extrapolated over 14 days yields only ~2864, while the seasonal ratio (4387 × 2516/2776 ≈ 3975) better reflects the expected trajectory given the shape of the 2023-24 season at the same calendar position.",
+      "title": "Seasonal ratio for short-lag",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09",
+          "2023-11-25",
+          "2023-11-11"
+        ],
+        "expected": "Prediction in range [3500, 4500], computed as 4387 * (2516/2776) ≈ 3975, significantly above the parent's ~2864."
+      }
+    },
+    {
+      "direction_id": "n014-d001",
+      "hypothesis": "The recent 6-week trajectory shows positive acceleration (convex shape). A quadratic OLS fit captures this curvature and produces a higher prediction than the linear damped trend during the rising phase of flu season. When the quadratic coefficient is non-positive (deceleration or linear), fall back to the parent's damped linear trend to avoid over-extrapolation.",
+      "implementation_instructions": "For short-lag (lag ≤ 28 days):\n1. Select last min(6, len(df)) rows. If fewer than 4 rows, fall back to parent's damped trend.\n2. Compute x = day-offsets from the first selected row (in days), y = admissions.\n3. Fit quadratic: coeffs = np.polyfit(x, y, 2), giving [a, b, c] where y = a*x² + b*x + c.\n4. Compute x_target = (target_end_date - first_selected_date).days.\n5. If a > 0 (convex/accelerating): prediction = a*x_target² + b*x_target + c. Clip at 0.\n6. If a ≤ 0 (concave or linear): fall back to parent's damped trend (0.4 * OLS_slope * gap_days + last_value, clipped at 0).\n7. If prediction is not finite, fall back to parent's damped trend.\nFor long-lag (lag > 28): retain the parent's annual analogue fallback chain unchanged.\nIf no rows at all: prediction = 0.",
+      "rationale": "In the short_lag case, the six recent values are 287, 261, 548, 1070, 1440, 2516 with week-over-week increments of -26, +287, +522, +370, +1076, confirming strong positive acceleration. The linear OLS slope (~62/day) under-predicts the 14-day-ahead value; a quadratic fit should yield a prediction above 3000, closer to the true trajectory.",
+      "title": "Quadratic trend for short-lag",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-10-05",
+          "2024-11-09"
+        ],
+        "expected": "Quadratic coefficient a > 0 (convex), so the quadratic branch is taken and prediction > 3000, exceeding the parent's damped linear result of ~2864."
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "66e1cf52b071dba31576f0b49a767709e3324d31cdb194ebb1d19e0e1a6065d3",
+      "response_sha256": "c52df69e065363cc1e9889d63a7aab61acd2bb1118f2f114c173ed2bd8398dce",
+      "result_sha256": "47d455ab475f67bc5287c5e099c928a1486f2657098e08a2f60551d3bb9a601c"
+    }
+  ]
+}

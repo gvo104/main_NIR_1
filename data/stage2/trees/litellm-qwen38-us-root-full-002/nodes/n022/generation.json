@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 41.43065289199967,
+  "input_tokens": 3156,
+  "output_tokens": 5481,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n022",
+  "data_overview_sha256": "b9bbbfc2e41fda1a5d1911b70fa5a15b6389575ae9a314b15858f4b2ce0c89ab",
+  "plan": "Geometric growth extrapolation for short-lag onset with seasonal fallback.\n\nMechanism:\n- When target_end_date is within ~3 weeks (<=21 days) of the latest released observation:\n  a. Check for geometric (multiplicative) growth in the last m=6 values.\n  b. If growth detected (at least 3 of last 4 values strictly increasing, at least 3\n     valid ratios, geometric mean of last 3 ratios > 1.1), use a damped geometric\n     ratio model: effective = 1 + 0.7*(geo_ratio - 1), prediction = latest * effective^(lag/7).\n  c. Otherwise, fall back to the parent's damped linear trend.\n- When target_lag_days > 21, use the 52-week seasonal anchor (parent logic unchanged).\n\nApplicability: All 35 rolling forecast origins. Minimum data: 1 row.\nDeviation: None; implements the planner direction exactly.",
+  "prompt_sha256": "55f826febc7671bda0826a4ecb3958d59a7f85a285f63e4f37ae531db98dbaa9",
+  "response_sha256": "61997d0195de6d3f5de6d1fd2b3bd6f3c30d99bb74d509432e74d54f241dd249",
+  "code_sha256": "aadd0bd16aea2acb6841302a68e3231aa99905872cb29870bfe3cbd7dc56684d",
+  "direction": {
+    "direction_id": "n010-d000",
+    "hypothesis": "During rapid flu onset, admissions grow multiplicatively (exponentially), so a damped linear trend systematically underpredicts. Replacing the linear extrapolation with a geometric-mean ratio model when recent values show consistent growth will reduce MAE on the 28 short-lag origins, especially during onset weeks where the parent's linear model lags far behind the true acceleration.",
+    "implementation_instructions": "Modify the short-lag branch (target_lag_days <= 21) as follows:\n1. Take the last m = min(6, max(3, len(df))) rows.\n2. Compute week-over-week ratios for consecutive pairs: r_i = y_i / y_{i-1} for i = 2..m (requires y_{i-1} > 0).\n3. Growth detection: if at least 3 of the last 4 values are strictly increasing AND at least 3 valid ratios exist AND the geometric mean of the last 3 ratios > 1.1, enter the geometric branch.\n4. Geometric branch: geo_ratio = (r_{m-2} * r_{m-1} * r_m)^(1/3) using the last 3 valid ratios. Apply damping: effective = 1 + 0.7 * (geo_ratio - 1). prediction = latest_val * effective^(target_lag_days / 7.0).\n5. Non-growth branch (default): use the parent's existing damped linear trend unchanged.\n6. Fallback: if any recent value is 0 or negative (invalidating ratios), skip to the damped linear. If prediction is non-finite or negative, clip to 0.\n7. All other logic (long-lag branch, data loading, clipping) remains identical to the parent.",
+    "rationale": "In the short_lag fixed input, the last 6 values (287, 261, 548, 1070, 1440, 2516) show strong multiplicative growth with week-over-week ratios of ~2.1, 1.95, 1.35, 1.75. The parent's damped linear fit yields a slope of only ~68/week, giving a prediction of ~2584—barely above the last observation—while the geometric mean of the last 3 ratios (~1.67) extrapolated 2 weeks gives ~5300, much closer to the 52-week-prior anchor of 4387 (2023-11-25).",
+    "title": "Geometric growth extrapolation for short-lag onset",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-10-19",
+        "2024-11-02",
+        "2024-11-09"
+      ],
+      "expected": "Geometric growth branch is triggered (last 3 values 548, 1440, 2516 are strictly increasing with ratios > 1.1); prediction should exceed 3500, well above the parent's ~2584 damped-linear output."
+    }
+  },
+  "direction_sha256": "4972b86fc3f68df2f315e5367d093cf4d7785f06972d23e603e705bf9ee52e1f",
+  "planning_parent_id": "n010",
+  "planning_sha256": "85dbb23c46f818e7f0087f5b5a314733ec002601e56806c54204fd5e7edc3d20"
+}

@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 24.417359409999335,
+  "input_tokens": 3328,
+  "output_tokens": 3317,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n080",
+  "data_overview_sha256": "b9bbbfc2e41fda1a5d1911b70fa5a15b6389575ae9a314b15858f4b2ce0c89ab",
+  "plan": "Trend-persistence without seasonal anchor for short-lag origins.\n\nMechanism:\n  1. Compute target_lag_days = (target_end_date - last_obs_date).days.\n  2. Short-lag branch (target_lag_days <= 21):\n     a. Take the last min(6, len(df)) observations.\n     b. If fewer than 3 observations, use last_obs directly.\n     c. Fit y = a + b*x via np.polyfit where x[i] = i - (n-1)\n        (last obs has x=0, oldest in window has x=-(n-1)).\n     d. Extrapolate to x_future = target_lag_days / 7.0 to get trend_pred.\n     e. If trend_pred < 0, clip to 0 before blending.\n     f. forecast = 0.5 * trend_pred + 0.5 * last_obs.\n     g. Clip to max(0, forecast).\n  3. Long-lag branch (target_lag_days > 21):\n     - Multi-year seasonal mean: anchor at target_end_date - 364*k for k=1,2,...\n       collect matches within 4 days, average them.\n     - Fallback: 1 match use it; 0 matches use median of history.\n  4. Ensure forecast is finite and nonnegative.\n\nApplicability:\n  The 0.6 weight on the prior-year same-week value in the parent (n039)\n  biased forecasts toward last year's absolute level, which is harmful when\n  this year's season differs in timing or magnitude. Removing the seasonal\n  anchor and reverting to the pure trend-persistence blend (0.5 trend + 0.5\n  last observation) should recover the n018-level MAE (~5950) from the\n  parent's 6098.\n\n  For long-lag origins (>21 days), recent observations are too stale, so the\n  multi-year seasonal mean is retained as a robust fallback.\n\nDeviation note:\n  No deviation from the implementation instructions. The seasonal anchor\n  lookup and blending step are entirely removed from the short-lag branch.",
+  "prompt_sha256": "941c9a18f95b14195219e9017f5af52190da7c0e22f5bc950ded232b6d48fe9c",
+  "response_sha256": "6ef2cdce388f0a1eb2e94bee34dae1c0d8b09b6b6ee1dc6e26ea55cb697d3b95",
+  "code_sha256": "769f91bacbc38c54427791ede662cff2f02aa5959a8c92a49cc71fdc21b0696e",
+  "direction": {
+    "direction_id": "n039-d000",
+    "hypothesis": "The 0.6 weight on the prior-year same-week value biases forecasts toward last year's absolute level, which is harmful when this year's season differs in timing or magnitude. Removing the seasonal anchor and reverting to the pure trend-persistence blend should recover the n018-level MAE (~5950) from the current 6098.",
+    "implementation_instructions": "In the short-lag branch (target_lag_days <= 21): (1) Take the last min(6, len(df)) observations. (2) Fit y = a + b*x via np.polyfit where x[i] = i - (n-1). (3) Extrapolate to x_future = target_lag_days/7.0 to get trend_pred. (4) forecast = 0.5*trend_pred + 0.5*last_obs. (5) Clip to max(0, forecast). Remove the entire seasonal anchor lookup and blending step. Keep the long-lag branch (multi-year seasonal mean) unchanged. Fallback: if fewer than 3 observations, use last_obs directly. If trend_pred is negative, clip to 0 before blending.",
+    "rationale": "n018 (MAE 5950.38) outperformed n039 (MAE 6098.15) by 147.77 MAE points. The only mechanistic difference between them is the addition of the 0.4/0.6 seasonal anchor blend in the short-lag branch, which directly caused the regression.",
+    "title": "Trend-persistence without seasonal anchor",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-02",
+        "2024-11-09"
+      ],
+      "expected": "Forecast equals 0.5*trend_pred + 0.5*2516 where trend_pred is the linear extrapolation of the 6 recent points to 2 weeks ahead; the value 4387 (2023-11-25) contributes nothing to the forecast."
+    }
+  },
+  "direction_sha256": "5bde821faacf92884a0ad56b4cc13661365ebe942d6452d3d8f2211fe351046a",
+  "planning_parent_id": "n039",
+  "planning_sha256": "0fdbdd6054aa9c8dccb4122f60543c915dc04c7ba0d9e6e8eabe38d3e53d66e9"
+}

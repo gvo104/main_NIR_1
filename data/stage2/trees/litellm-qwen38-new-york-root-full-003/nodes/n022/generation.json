@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 26.87693405099708,
+  "input_tokens": 2606,
+  "output_tokens": 3669,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n022",
+  "data_overview_sha256": "28e1883ca1d635b9b9d9e80786fdc61532f642a7c6e5d47b4c0420a9f2905e80",
+  "plan": "Seasonal momentum for short-lag, annual analogue for long-lag.\n\nMechanism:\n- Compute lag_days = (target_end_date - last_observation_date).days\n- If lag_days <= 28 (short-lag branch):\n  a) Compute ref_target = target_end_date - 364 days; find the history row\n     closest to ref_target within ±14 days → seasonal_target.\n  b) Compute ref_last = last_obs_date - 364 days; find the history row\n     closest to ref_last within ±14 days → seasonal_last.\n  c) If both found and seasonal_last > 0: growth = seasonal_target / seasonal_last;\n     forecast = last_value * growth.\n  d) Fallback: if either seasonal reference is missing or seasonal_last == 0,\n     use persistence (last_value).\n- If lag_days > 28 (long-lag branch): annual analogue logic (same as parent).\n  ref_date = target_end_date - 364 days; closest row within ±14 days;\n  fallback to month median, then overall median.\n\nRationale: In the short-lag case, influenza admissions often show seasonal\nacceleration. Pure persistence underestimates the target when the season is\nramping. Scaling by last year's week-over-week growth at the same point in\nthe season captures this momentum. Example: last value 55, last year same\npoint 88→178, growth ≈ 2.02, forecast ≈ 111 (between persistence 55 and\nseasonal target 178).\n\nApplicability: 28 of 35 validation origins have a 14-day lag (short-lag\nbranch). The seasonal momentum correction is expected to improve MAE on\nthese origins where admissions are ramping and the raw last value\nunderestimates the target.",
+  "prompt_sha256": "157dfb43405b3f98b3c612f34695d41dbb5bbc5519c762bdab038f45dab12b91",
+  "response_sha256": "47929c02635d29ed8035f1178d4aeb117e412fdee7e4d88ce04fbe66e5bd28dc",
+  "code_sha256": "efeb728df9bb4e23a8a1416bc24994281a34fddea473d47548276b720cca0d39",
+  "direction": {
+    "direction_id": "n010-d000",
+    "hypothesis": "The last observed value (persistence) captures current level but discards the expected seasonal acceleration. Scaling it by last year's week-over-week growth rate at this point in the season projects the trajectory forward. Expected to reduce MAE on the 28 short-lag origins where admissions are ramping (e.g., 15→55 in the check case) and the raw last value underestimates the target.",
+    "implementation_instructions": "1. Read task.json and history.csv as in the parent. 2. Compute lag_days = (target_end_date - last_obs_date).days. 3. If lag_days <= 28 (short-lag branch): a) Compute ref_target = target_end_date - 364 days; find the history row closest to ref_target within ±14 days → seasonal_target. b) Compute ref_last = last_obs_date - 364 days; find the history row closest to ref_last within ±14 days → seasonal_last. c) If both found and seasonal_last > 0: growth = seasonal_target / seasonal_last; forecast = last_value * growth. d) Fallback: if either seasonal reference is missing or seasonal_last == 0, use persistence (last_value). 4. If lag_days > 28 (long-lag branch): keep the parent's annual analogue logic unchanged (ref_date = target_end_date - 364 days, closest row within ±14 days, fallback to month median, then overall median). 5. Clip to [0, inf], ensure finite, write to ./working/prediction.json.",
+    "rationale": "In the short_lag case, the last 6 weeks show 7→0→5→7→15→55, a clear upward trend. The seasonal reference at the target week (2023-11-25) is 178 while the seasonal reference at the last-obs week (2023-11-11) is 88, giving a growth factor of ~2.0. Pure persistence (55) likely underestimates the target; the seasonal momentum forecast (~111) better reflects the expected acceleration.",
+    "title": "Seasonal momentum for short-lag",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2023-11-11",
+        "2023-11-25"
+      ],
+      "expected": "forecast ≈ 55 × (178/88) ≈ 111, which is strictly between the persistence value (55) and the seasonal target (178)"
+    }
+  },
+  "direction_sha256": "14b563d89efe90602d33cbbd2aa2c4ded4ead81822147661d4695271ee30082b",
+  "planning_parent_id": "n010",
+  "planning_sha256": "aa77da22e4de5df2948f052967da76a7e40d343c04a9d7f6a76594e198498728"
+}

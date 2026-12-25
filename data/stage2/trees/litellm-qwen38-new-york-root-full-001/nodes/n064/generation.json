@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 16.51814564599772,
+  "input_tokens": 3269,
+  "output_tokens": 2212,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n064",
+  "data_overview_sha256": "28e1883ca1d635b9b9d9e80786fdc61532f642a7c6e5d47b4c0420a9f2905e80",
+  "plan": "Seasonal-ratio short-lag forecast for weekly New York influenza hospital admissions.\n\nMechanism:\n  1. Read ./input/history.csv and ./input/task.json. Filter history to date <= issue_date.\n     Sort by date.\n  2. Compute lag = (target_end_date - last_date).days.\n  3. If lag <= 21 (short-lag branch):\n     a. p_target_date = target_end_date - 364 days. Find the row in history closest\n        to p_target_date within 7 days → p_target.\n     b. p_last_date = last_date - 364 days. Find the row in history closest to\n        p_last_date within 7 days → p_last.\n     c. If p_last is found and p_last > 0 and p_target is not None:\n        ratio = p_target / p_last; clamp ratio to [0.25, 4.0];\n        forecast = last_val * ratio.\n     d. Else (fallback): forecast = last_val (persistence).\n  4. If lag > 21 (long-lag branch):\n     a. analogue_date = target_end_date - 364 days. Find closest row within 7 days\n        → prediction.\n     b. If not found: prediction = median of all admissions.\n  5. Clamp to max(0, forecast). Replace non-finite with 0.\n     Write to ./working/prediction.json.\n\nRationale:\n  The multiplicative seasonal ratio (last_val × p_target/p_last) captures the\n  predictable seasonal shape of flu admissions better than Holt's trend\n  extrapolation, which ignores the ~52-week cycle. Holt's discards seasonal\n  structure by fitting a single level+trend across 83–138 weeks spanning\n  multiple seasonal contexts. The ratio approach explicitly aligns the forecast\n  with the prior-year seasonal trajectory at the target date.\n\nApplicability: Works for all 35 rolling origins. The short-lag branch handles\nthe common case where the last observation is within 3 weeks of the target.\nThe long-lag branch handles origins where data availability creates a gap > 3 weeks.\n\nDeviations: None. Implements planner direction n031-d000 exactly.",
+  "prompt_sha256": "7d766758b1e586085a5394e753f13f7656a77bc67f5ef0be4f73f05545cbe7e8",
+  "response_sha256": "d0746bd56d12fd7ee5a53a93264dd9e2d597ada78d86e72ed9bbad7eac78259a",
+  "code_sha256": "78a99d0f3a0e9e882a643292c63ec7bd05c6d3b91d7937d99aded3629434a748",
+  "direction": {
+    "direction_id": "n031-d000",
+    "hypothesis": "The multiplicative seasonal ratio (last_val × p_target/p_last) captures the predictable seasonal shape of flu admissions better than Holt's trend extrapolation, which ignores the ~52-week cycle. Expected to reduce MAE from 485 toward ~334 (n014's level) by explicitly aligning the forecast with the prior-year seasonal trajectory at the target date.",
+    "implementation_instructions": "1. Read ./input/history.csv and ./input/task.json. Filter history to date <= issue_date. Sort by date.\n2. Compute lag = (target_end_date - last_date).days.\n3. If lag <= 21 (short-lag branch):\n   a. p_target_date = target_end_date - 364 days. Find the row in history closest to p_target_date within 7 days → p_target.\n   b. p_last_date = last_date - 364 days. Find the row in history closest to p_last_date within 7 days → p_last.\n   c. If p_last is found and p_last > 0 and p_target is not None: ratio = p_target / p_last; clamp ratio to [0.25, 4.0]; forecast = last_val * ratio.\n   d. Else (fallback): forecast = last_val (persistence).\n4. If lag > 21 (long-lag branch):\n   a. analogue_date = target_end_date - 364 days. Find closest row within 7 days → prediction.\n   b. If not found: prediction = median of all admissions.\n5. Clamp to max(0, forecast). Replace non-finite with 0. Write to ./working/prediction.json.",
+    "rationale": "n014 achieved MAE 333.87 using this exact mechanism, while the parent (Holt's over full history) regressed to 484.99. Holt's discards the seasonal structure by fitting a single level+trend across 83–138 weeks spanning multiple seasonal contexts, causing the trend to be dominated by the overall seasonal arc rather than the local two-week progression.",
+    "title": "Seasonal-ratio short-lag forecast",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2023-11-25",
+        "2023-11-11"
+      ],
+      "expected": "Short-lag branch (lag=14≤21). p_target=178 (2023-11-25), p_last=88 (2023-11-11). Forecast = 55 × (178/88) ≈ 111.25, positive and > last_val."
+    }
+  },
+  "direction_sha256": "6fdee980a6b6b253c3b8e3fd4a86af6828dbd681c4b9bb8c2bf81bb823b08171",
+  "planning_parent_id": "n031",
+  "planning_sha256": "66c96d6211c4efed3c3cb338f5d8f83c206d2ad7e8e3d7bf3c8800afc6fb67cc"
+}

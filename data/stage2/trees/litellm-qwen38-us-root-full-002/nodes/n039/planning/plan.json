@@ -1,0 +1,62 @@
+{
+  "parent_id": "n039",
+  "context_sha256": "69b8b800d8dae0e4e927d3c7051567bba031162073c5488161aceca9c2f9b2cc",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n039-d000",
+      "hypothesis": "During seasonal onset the damped linear trend underpredicts because it extrapolates a linear slope forward without knowing where in the seasonal curve the target falls. Blending with a prior-year seasonal analogue (target date minus 364 days) scaled by the current-to-prior-year intensity ratio at the last observation date captures the seasonal shape and year-to-year relative magnitude. Expected effect: reduces MAE on the 28 short-lag origins where the prior-year target value exceeds the damped trend, particularly during rapid onset weeks.",
+      "implementation_instructions": "1. Read task.json and history.csv as in parent. Compute w = (target_end_date - last_obs_date).days / 7.0. 2. If w <= 4 and n >= 2: (a) Compute damped_trend as in parent (OLS on last min(6,n) obs, phi=0.5, damped_sum = phi*(1-phi**w)/(1-phi), pred = last_value + b*damped_sum). (b) Compute analogue_target_date = target_end_date - 364 days. Find the row in history closest to analogue_target_date; call its value py_target. (c) Compute ref_date = last_obs_date - 364 days. Find the row closest to ref_date; call its value py_ref. (d) If py_ref > 0: ratio = last_value / py_ref; seasonal_pred = py_target * ratio. Else: seasonal_pred = py_target. (e) Blend: prediction = 0.5 * damped_trend + 0.5 * seasonal_pred. (f) Clip to >= 0. 3. Fallbacks: if no row exists within 28 days of analogue_target_date or ref_date, skip the seasonal component and use damped_trend only. If py_ref == 0, use py_target unscaled. 4. For w > 4, retain the parent's distance-weighted annual analogue unchanged. 5. Write prediction to ./working/prediction.json.",
+      "rationale": "In the short_lag fixed input, the last observation (2024-11-09, value 2516) is rising sharply, and the prior-year target (2023-11-25, value 4387) is far above the damped trend extrapolation (~2842). The ratio 2516/2776≈0.91 (current last obs over prior-year same date 2023-11-11) provides a stable intensity scaling that, applied to the prior-year target, yields ~3992—much closer to the expected peak-season level than the trend alone.",
+      "title": "Seasonal-scaled blend for short-lag origins",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09",
+          "2023-11-25",
+          "2023-11-11"
+        ],
+        "expected": "Prediction exceeds the pure damped trend value (~2842) because the seasonal component (4387 * 2516/2776 ≈ 3992) pulls the 50/50 blend above the trend-only estimate, yielding a value between 2842 and 3992."
+      }
+    },
+    {
+      "direction_id": "n039-d001",
+      "hypothesis": "During rapid flu onset the weekly admissions grow approximately exponentially, not linearly. A log-linear (exponential) fit to the recent window captures the compounding growth rate and, when damped with the same phi=0.5 factor applied to the exponent, yields a higher and more accurate 2-week-ahead prediction than the linear damped trend. Expected effect: reduces underprediction on short-lag origins where the recent series shows convex (accelerating) growth.",
+      "implementation_instructions": "1. Read task.json and history.csv. Compute w as in parent. 2. If w <= 4 and n >= 2: (a) Take the last m = min(6, n) observations. (b) Check if all values are > 0. If yes, fit log-linear model: ln(y) = A + B*x via OLS on x = arange(m). Compute B (log-growth rate). (c) Compute damped_sum = phi*(1-phi**w)/(1-phi) with phi=0.5 (same as parent, = 0.75 for w=2). (d) Exponential damped prediction: exp_pred = last_value * exp(B * damped_sum). (e) Also compute the linear damped prediction (lin_pred) as in parent. (f) Selection: if B > 0 and the last 3 observations show increasing week-over-week ratios (y[-1]/y[-2] > y[-2]/y[-3] > 1), use exp_pred. Otherwise use lin_pred. (g) Clip to >= 0. 3. Fallback: if any of the last m values is 0 or non-positive, skip the exponential branch and use the linear damped trend. If B is non-finite, use lin_pred. 4. For w > 4, retain the parent's distance-weighted annual analogue unchanged. 5. Write prediction to ./working/prediction.json.",
+      "rationale": "In the short_lag fixed input, the last three values (1070, 1440, 2516) show week-over-week ratios of ~1.35 and ~1.75, indicating accelerating growth. A linear OLS slope of ~434/week underestimates the next two weeks, while an exponential fit (log-linear slope ~0.48/week) with damping gives 2516*exp(0.48*0.75)≈3595, better reflecting the compounding trajectory.",
+      "title": "Exponential damped trend for accelerating short-lag onset",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09",
+          "2024-11-02",
+          "2024-10-26"
+        ],
+        "expected": "The acceleration condition is met (2516/1440≈1.75 > 1440/1070≈1.35 > 1), so the exponential branch is selected and the prediction (~3595) exceeds the linear damped trend (~2842), reflecting the compounding growth in the recent series."
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "69b8b800d8dae0e4e927d3c7051567bba031162073c5488161aceca9c2f9b2cc",
+      "response_sha256": "a4b999f217abddf39051d20c235520885d5c49ee7d7ec4bcd440a3c60e86c757",
+      "result_sha256": "c3860b8828e2d75744522169e8884f4139373fa6dde907ae36cb462c2e7cb8ca"
+    }
+  ]
+}

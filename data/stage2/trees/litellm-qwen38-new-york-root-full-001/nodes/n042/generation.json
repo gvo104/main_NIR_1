@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 11.545729189001577,
+  "input_tokens": 2782,
+  "output_tokens": 1518,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n042",
+  "data_overview_sha256": "28e1883ca1d635b9b9d9e80786fdc61532f642a7c6e5d47b4c0420a9f2905e80",
+  "plan": "Pure seasonal naive for long-lag origins — weekly NY flu admissions forecasting.\n\nMechanism:\n- For short-lag origins (weeks_ahead <= 4): Retain the parent's full YoY ratio\n  logic. Scale last year's target-week value by the ratio of this year's latest\n  observation to last year's same-week value.\n  prediction = S_target * (last_admissions / S_recent)\n  where S_target = admissions of row closest to (target_end_date - 364 days)\n        S_recent  = admissions of row closest to (last_date - 364 days)\n        last_admissions = admissions of the most recent observation.\n\n- For long-lag origins (weeks_ahead > 4): Use pure seasonal naive (S_target)\n  without any ratio computation.\n  prediction = S_target\n  where S_target = admissions of row closest to (target_end_date - 364 days).\n\n  Rationale: The damped YoY ratio for long-lag origins compares a peak-phase\n  observation (e.g., 163 in late April) to an onset-phase observation from a\n  year earlier (e.g., 37 in late April prior year), producing a spurious\n  intensity ratio (~4.4) that over-scales the seasonal naive baseline.\n  Reverting to pure seasonal naive removes this phase mismatch.\n\nFallbacks:\n- Empty history: prediction = 0.\n- Long-lag: if no row is within 21 days of target_end_date - 364, use the\n  median of all admissions in the history.\n- Short-lag: if S_recent == 0 or missing, fall back to pure seasonal naive (S_target).\n- Prediction clamped to >= 0.\n\nApplicability: Most useful when the current flu season intensity differs\nsignificantly from last year and the forecast origin is far from the target\n(long lag means we're forecasting well past the last available observation).",
+  "prompt_sha256": "cc6bf8e60f9c520fa57571777a7f386dfe818a5106a1516d22f48d148fca6ebf",
+  "response_sha256": "92a2c24aa5e5c8877e26b5094a58ba971f96e5988317843377593d8f7bf0c28f",
+  "code_sha256": "4a89a803ba0af19b1dfaa753af4473e88bdb0198898c17655f8e4f973eb7d306",
+  "direction": {
+    "direction_id": "n020-d000",
+    "hypothesis": "The damped YoY ratio for long-lag origins compares a peak-phase observation (e.g., 163 in late April) to an onset-phase observation from a year earlier (e.g., 37 in late April prior year), producing a spurious intensity ratio (~4.4) that over-scales the seasonal naive baseline. Reverting to pure seasonal naive (S_target) removes this phase mismatch and should reduce MAE by approximately 13 points, recovering the n009-level performance.",
+    "implementation_instructions": "Read task.json and history.csv as before. Compute weeks_ahead = (target_end_date - last_date).days / 7.0. If weeks_ahead > 4 (long-lag): find S_target as the admissions value of the row with date closest to (target_end_date - 364 days). Set prediction = S_target. No ratio computation. Fallback: if no row is within 21 days of target_end_date - 364, use the median of all admissions in the history. Clamp to >= 0. For short-lag (weeks_ahead <= 4), retain the parent's full YoY ratio logic unchanged. Write prediction to ./working/prediction.json.",
+    "rationale": "The parent (n020, MAE 347.10) is worse than its ancestor n009 (MAE 334.04) solely because of the damped ratio on 7 long-lag origins. For the long_lag fixed input, last_admissions=163 and S_recent=37 (2023-04-29), giving ratio=4.4 and damped prediction=123*sqrt(4.4)≈258, while pure seasonal naive gives 123. The target (Nov 16, 2024) is in early-onset phase where values are likely 50-100, making 123 far closer than 258.",
+    "title": "Pure seasonal naive for long-lag origins",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2024-04-20",
+        "2024-04-13"
+      ],
+      "expected": "Prediction equals 123 (the admissions value at 2023-11-18, the row closest to target_end_date minus 364 days), not the damped-ratio value of ~258."
+    }
+  },
+  "direction_sha256": "60beda404362da4df9727505513b87144a76c2e0f695bb8e9d5a035863cd8e17",
+  "planning_parent_id": "n020",
+  "planning_sha256": "49250a5c3cc16dfd834f8a78682bf69bae619af043fe6f4b7f9d3fbdf530a71e"
+}

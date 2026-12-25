@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 27.653965395998966,
+  "input_tokens": 3384,
+  "output_tokens": 3825,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n062",
+  "data_overview_sha256": "28e1883ca1d635b9b9d9e80786fdc61532f642a7c6e5d47b4c0420a9f2905e80",
+  "plan": "Adaptive blend weight via trend R² (direction n030-d000).\n\nMechanism:\n  1. Read history.csv and task.json; filter to date <= issue_date.\n  2. Compute lag = (target_end_date - last_obs_date).days.\n  3. If lag <= 21 (short-lag branch):\n     a) Compute ratio_pred: last * clip(p_target/p_last, 0.25, 4.0),\n        with fallback to last if seasonal references unavailable.\n     b) Compute trend_pred: linear fit on last min(6, len) rows,\n        extrapolate to target_end_date, clip to 0.\n     c) NEW: Compute R² of the linear fit.\n        R² = 1 - SS_res/SS_tot.\n        If SS_tot == 0, set R² = 0.\n        If R² < 0, clamp to 0.\n        If R² > 1, clamp to 1.\n     d) weight_trend = R².\n        prediction = (1 - weight_trend) * ratio_pred + weight_trend * trend_pred.\n     e) Fallback: if fewer than 3 rows for trend fit or polyfit fails,\n        set weight_trend = 0.5 (revert to parent's equal blend).\n  4. If lag > 21 (long-lag branch): seasonal naive (unchanged from parent).\n  5. Clamp to nonnegative; replace non-finite with 0.\n\nApplicability: All 35 rolling origins. The adaptive weight gives more trust\nto the trend when the recent 6-week pattern is well-described by a line\n(high R²), and more trust to the seasonal ratio when the trend is noisy\nor non-linear (low R²).\n\nDeviations: None. Implements planner direction n030-d000 exactly.",
+  "prompt_sha256": "6aa9820f3aafc7d0682402508a1d0645c5903a4d651caa8c5c997ccd19538d84",
+  "response_sha256": "d792875059c85e8cfb7526c397f80c2b15f22b958a783d5441c388376783fae0",
+  "code_sha256": "6d4715b62cbcbfc7285f0320d02607b2ba239b5edfd1695cb60df571c9c4ae48",
+  "direction": {
+    "direction_id": "n030-d000",
+    "hypothesis": "The fixed 50/50 blend over-weights the linear trend when it is a poor fit and under-weights it when it is a good fit. Using the in-sample R² of the 6-point linear fit as the trend weight makes the blend adaptive: high R² means the linear trajectory is reliable and deserves more weight; low R² means the seasonal ratio (which is more stable) should dominate. Expected effect: reduced MAE on origins where the recent 6-week pattern is noisy or non-linear, without hurting origins where the trend is already good.",
+    "implementation_instructions": "1. Read history.csv and task.json; filter to date <= issue_date. 2. Compute lag = (target_end_date - last_obs_date).days. 3. If lag <= 21 (short-lag branch): a) Compute ratio_pred exactly as the parent (last * clip(p_target/p_last, 0.25, 4.0), fallback to last). b) Compute trend_pred exactly as the parent (linear fit on last min(6,len) rows, extrapolate to target, clip to 0). c) NEW: Compute R² of that same linear fit. R² = 1 - SS_res/SS_tot where SS_tot = sum((y - mean(y))²). If SS_tot == 0, set R² = 0. If R² < 0, clamp to 0. d) weight_trend = R². prediction = (1 - weight_trend) * ratio_pred + weight_trend * trend_pred. 4. If lag > 21: unchanged (seasonal naive). 5. Clamp to nonnegative; replace non-finite with 0. Fallback: if fewer than 3 rows for the trend fit, or polyfit fails, set weight_trend = 0.5 (revert to parent's equal blend).",
+    "rationale": "In the short_lag fixed input, the last 6 values are [7, 0, 5, 7, 15, 55]. The linear fit through these points has R² ≈ 0.57, indicating only moderate explanatory power. The parent's fixed 0.5 weight does not reflect this uncertainty, giving equal trust to a trend that explains less than 60% of the variance.",
+    "title": "Adaptive blend weight via trend R²",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-10-26",
+        "2024-11-02",
+        "2024-11-09"
+      ],
+      "expected": "R² of the 6-point linear fit on [7,0,5,7,15,55] is ≈0.57, so weight_trend≈0.57. The prediction ≈0.43*111+0.57*52≈77, which is below the parent's equal-weight blend of ≈82 because the trend (52) is lower than the ratio (111) and gets slightly more weight."
+    }
+  },
+  "direction_sha256": "620bcdb7881473e3858880565139123b220a68981321f9f425480122ab6dd8e1",
+  "planning_parent_id": "n030",
+  "planning_sha256": "ab62be87666e784ed49dfdb7270497fe004ca26b34fdf0e0c42fd158ac7c85e9"
+}

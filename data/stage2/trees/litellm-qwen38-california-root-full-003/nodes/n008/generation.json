@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 21.3120039610003,
+  "input_tokens": 2701,
+  "output_tokens": 2661,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n008",
+  "data_overview_sha256": "e505d4abe4bdef9e1cc6ac80e5b15a8e1c1953ece0eafcc320e8cd02b7061441",
+  "plan": "Lag-adaptive forecasting for weekly California influenza hospital admissions.\n\nMechanism:\n- Compute target_lag_days = (target_end_date - last_observed_date).days\n- If target_lag_days <= 28: forecast = last observed admissions (persistence).\n  Rationale: when the last observation is within ~2 weeks of the target,\n  week-to-week persistence is near-optimal for this series.\n- If target_lag_days > 28: forecast = admissions from the row whose date is\n  closest to target_end_date - 364 days (seasonal naive / same-week-last-year).\n  Rationale: for long-lag origins the last observation is stale; the annual\n  cycle provides the strongest available signal without trend extrapolation.\n- Fallback for long-lag case: if the closest row is more than 14 days from\n  target_minus_52w (seasonal gap), use the mean of observations from the same\n  calendar month in the prior year; if that set is empty, use the overall mean.\n- Forecast is clipped to nonnegative and checked for finiteness.\n\nApplicability: Designed for the observed validation regime where 28 origins\nhave ~14-day lag (persistence is near-optimal) and 7 origins have 161-203\nday lag (seasonal naive captures the annual cycle better than the harmonic\nparent's trend+sinusoid extrapolation, which produced MAE 839.65).\n\nDeviation from parent: Replaces the global harmonic OLS fit with a simple\nlag-conditional switch between persistence and seasonal naive, eliminating\nthe trend extrapolation that was the primary error source in the parent.",
+  "prompt_sha256": "81c20729ce5234bc9d2cde36e609aafb233ec9c8c390e6c2c4ae0e409757733d",
+  "response_sha256": "9fc80cbc74f3e26c741048904f4c9c9c1ebc18b190fec8b9a29042fe38a48c90",
+  "code_sha256": "28c5c3d22e6f340dd09fcafdf6c8ea889e2508fc6a27eef15a104e7c2ea1d66d",
+  "direction": {
+    "direction_id": "n003-d000",
+    "hypothesis": "The harmonic model's linear trend extrapolation is the primary source of error, especially for the 7 long-lag origins (161-203 days). For the 28 short-lag origins (14 days), the last observation is 1 week before target and is the best predictor. For long-lag origins, the same-week-last-year value is the best seasonal signal. Switching between these two simple estimators based on lag should reduce MAE substantially below both the baseline (525.77) and the harmonic parent (839.65).",
+    "implementation_instructions": "1. Read task.json to get target_end_date and compute target_lag_days = (target_end_date - last_observed_date).days. 2. If target_lag_days <= 28: forecast = last observed admissions value (persistence). 3. If target_lag_days > 28: compute target_minus_52w = target_end_date - 364 days; find the row in history whose date is closest to target_minus_52w (by absolute day difference); forecast = that row's admissions value. 4. Clip forecast to max(0, forecast). 5. Fallback: if no row exists within 14 days of target_minus_52w (e.g., seasonal gap), use the mean of all observations from the same calendar month in the prior year; if that set is empty, use the overall mean of y. 6. Write prediction to ./working/prediction.json.",
+    "rationale": "The validation origins split into two clear regimes: 28 origins with 14-day lag where the last observation is 1 week before target, and 7 origins with 161-203 day lag where the last observation is 5-30 weeks stale. The harmonic model treats all origins identically with a global trend+sinusoid fit, which extrapolates poorly in the long-lag regime and adds unnecessary variance in the short-lag regime where persistence is near-optimal.",
+    "title": "Lag-adaptive: persistence for short lag, seasonal naive for long lag",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2024-11-02",
+        "2024-10-26"
+      ],
+      "expected": "target_lag_days=14 which is <=28, so the method takes the last observed value from 2024-11-09 which is 142; forecast equals 142"
+    }
+  },
+  "direction_sha256": "e0c6ea1ea140d75cc13e6e047c7258903287da473fc59482d530cedbb4c92b7f",
+  "planning_parent_id": "n003",
+  "planning_sha256": "33f18405c67853ade442c25cba0a20fbbf531cd3ec5291e7b6e97e35ee3d187d"
+}

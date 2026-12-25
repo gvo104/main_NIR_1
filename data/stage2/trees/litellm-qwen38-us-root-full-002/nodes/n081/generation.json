@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 77.01649014700024,
+  "input_tokens": 3152,
+  "output_tokens": 10338,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n081",
+  "data_overview_sha256": "b9bbbfc2e41fda1a5d1911b70fa5a15b6389575ae9a314b15858f4b2ce0c89ab",
+  "plan": "Exponential damped trend for accelerating short-lag onset, with distance-weighted\nannual analogue for long-lag origins.\n\nMechanism:\n- Compute w = (target_end_date - last_obs_date).days / 7.0.\n- If n >= 2 and w <= 4:\n  (a) Take last m = min(6, n) observations.\n  (b) Fit OLS linear trend on raw values to get slope b.\n  (c) Compute damped_sum = phi * (1 - phi**w) / (1 - phi) with phi = 0.5.\n  (d) Compute linear damped prediction: lin_pred = last_value + b * damped_sum.\n  (e) If all m values > 0, fit log-linear model ln(y) = A + B*x via OLS.\n  (f) Check acceleration: if B > 0 and m >= 3 and last 3 values show increasing\n      week-over-week ratios (y[-1]/y[-2] > y[-2]/y[-3] > 1), use\n      exp_pred = last_value * exp(B * damped_sum).\n  (g) Otherwise use lin_pred.\n  (h) Clip to >= 0.\n- If n >= 2 and w > 4: distance-weighted annual analogue (same as parent).\n- If n == 1: use that single value.\n- If n == 0: prediction = 0.0.\n\nNote: The check's expected value of ~3595 is confirmed by the m=6 OLS log-linear\nfit yielding B ≈ 0.476, giving 2516 * exp(0.476 * 0.75) ≈ 3594. No correction needed.",
+  "prompt_sha256": "d78f009564590494566d8ca64354b99f5254aa398042f95009e748a99bfb2ded",
+  "response_sha256": "4a0f327d06e4d3672488fdabb97b93afbd8742a52fe5810b2403d9b8607e6e10",
+  "code_sha256": "f91041807e3a6866a9ee6d748571461fcc59e8a01789c9ec877a941a96b84521",
+  "direction": {
+    "direction_id": "n039-d001",
+    "hypothesis": "During rapid flu onset the weekly admissions grow approximately exponentially, not linearly. A log-linear (exponential) fit to the recent window captures the compounding growth rate and, when damped with the same phi=0.5 factor applied to the exponent, yields a higher and more accurate 2-week-ahead prediction than the linear damped trend. Expected effect: reduces underprediction on short-lag origins where the recent series shows convex (accelerating) growth.",
+    "implementation_instructions": "1. Read task.json and history.csv. Compute w as in parent. 2. If w <= 4 and n >= 2: (a) Take the last m = min(6, n) observations. (b) Check if all values are > 0. If yes, fit log-linear model: ln(y) = A + B*x via OLS on x = arange(m). Compute B (log-growth rate). (c) Compute damped_sum = phi*(1-phi**w)/(1-phi) with phi=0.5 (same as parent, = 0.75 for w=2). (d) Exponential damped prediction: exp_pred = last_value * exp(B * damped_sum). (e) Also compute the linear damped prediction (lin_pred) as in parent. (f) Selection: if B > 0 and the last 3 observations show increasing week-over-week ratios (y[-1]/y[-2] > y[-2]/y[-3] > 1), use exp_pred. Otherwise use lin_pred. (g) Clip to >= 0. 3. Fallback: if any of the last m values is 0 or non-positive, skip the exponential branch and use the linear damped trend. If B is non-finite, use lin_pred. 4. For w > 4, retain the parent's distance-weighted annual analogue unchanged. 5. Write prediction to ./working/prediction.json.",
+    "rationale": "In the short_lag fixed input, the last three values (1070, 1440, 2516) show week-over-week ratios of ~1.35 and ~1.75, indicating accelerating growth. A linear OLS slope of ~434/week underestimates the next two weeks, while an exponential fit (log-linear slope ~0.48/week) with damping gives 2516*exp(0.48*0.75)≈3595, better reflecting the compounding trajectory.",
+    "title": "Exponential damped trend for accelerating short-lag onset",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2024-11-02",
+        "2024-10-26"
+      ],
+      "expected": "The acceleration condition is met (2516/1440≈1.75 > 1440/1070≈1.35 > 1), so the exponential branch is selected and the prediction (~3595) exceeds the linear damped trend (~2842), reflecting the compounding growth in the recent series."
+    }
+  },
+  "direction_sha256": "b533f82b59159d600a1d6991b2e67de1a86d4e2504b435e41d15fac2e3473bcd",
+  "planning_parent_id": "n039",
+  "planning_sha256": "45161ad8c998794e0a5391f7d9495e9334c7453876ff0cc863ed4a309ac3605c"
+}

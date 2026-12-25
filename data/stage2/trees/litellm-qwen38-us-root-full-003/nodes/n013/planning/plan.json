@@ -1,0 +1,85 @@
+{
+  "parent_id": "n013",
+  "context_sha256": "baa9449f4500afcd1b82055b9c8a25c11bdda27bbea20bcacde356243302c276",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n013-d000",
+      "hypothesis": "The ratio of current admissions to the prior-year value at the same calendar position captures relative seasonal intensity. Multiplying this ratio by the prior-year value at the target week respects both current level and expected seasonal shape, outperforming linear trend when the curve is non-linear (accelerating rise).",
+      "implementation_instructions": "1. Read history.csv and task.json as in the parent. Filter to date <= issue_date and date < target_end_date. 2. If gap_days > 28 or len(df) < 2: use the parent's seasonal_fallback (recency-weighted multi-year average). 3. Otherwise (short-lag branch): a) Find the observation in history closest to (last_date - 364 days) within 21 days. Call its value py_last. b) Find the observation in history closest to (target_end_date - 364 days) within 21 days. Call its value py_target. c) If both found and py_last > 0: ratio = last_val / py_last; forecast = ratio * py_target. d) If forecast is non-finite or negative, or if either prior-year match is missing: fall back to the parent's damped linear trend (last 3 points, 0.5 damping). 4. Final safety: clamp to [0, inf). Fallback for zero denominators: if py_last == 0, skip the ratio and use the damped linear trend.",
+      "rationale": "The short_lag recent values 548→1070→1440→2516 show accelerating growth inconsistent with a constant linear slope. The prior-year shape (2776→4387) also accelerates, so a ratio-scaled seasonal forecast captures the curvature that a linear trend misses.",
+      "title": "Seasonal ratio scaling",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09",
+          "2023-11-11",
+          "2023-11-25"
+        ],
+        "expected": "Method takes the seasonal-ratio branch: ratio = 2516/2776, forecast = ratio * 4387, yielding a value in [3900, 4100]."
+      }
+    },
+    {
+      "direction_id": "n013-d001",
+      "hypothesis": "Flu admissions during the rising phase follow approximately exponential growth. A log-linear fit to the last 3-4 positive observations captures this curvature better than a linear fit on the raw scale. Damping the growth rate by 0.6 prevents over-extrapolation as the season approaches its peak.",
+      "implementation_instructions": "1. Read history.csv and task.json as in the parent. Filter to date <= issue_date and date < target_end_date. 2. If gap_days > 28: use the parent's seasonal_fallback. 3. Otherwise (short-lag branch): a) Take the last up-to-4 observations where admissions > 0. If fewer than 3 positive values, fall back to the parent's damped linear trend. b) Assign x = 0, 1, 2, ... to these observations (in date order). c) Fit OLS: log(admissions) ~ x. Obtain slope s. d) horizon_weeks = gap_days / 7.0. e) log_forecast = log(last_val) + 0.6 * s * horizon_weeks. f) forecast = exp(log_forecast). g) If forecast is non-finite or negative: fall back to the parent's damped linear trend. 4. Final safety: clamp to [0, inf). Fallback: if any admissions value in the fit window is 0 or negative, exclude it; if fewer than 3 remain, use the linear trend fallback.",
+      "rationale": "The short_lag week-over-week ratios (548→1070: 1.95, 1070→1440: 1.35, 1440→2516: 1.75) are far from constant, indicating exponential rather than linear growth. The parent's linear trend (slope 723/week) underestimates the acceleration and would produce 3239, likely too low.",
+      "title": "Damped log-linear trend",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-10-26",
+          "2024-11-02",
+          "2024-11-09"
+        ],
+        "expected": "Method takes the log-linear branch (all last 3-4 values positive), producing a forecast > 3239 (the parent's linear trend value) and finite, reflecting the exponential acceleration in the data."
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "baa9449f4500afcd1b82055b9c8a25c11bdda27bbea20bcacde356243302c276",
+      "response_sha256": "45559ec2f7018dc4582a5f2e5168d747d51ddbd5bb418e69fef875bcd2ebc68b",
+      "result_sha256": "3168e758804ce1d41301029eafd4721582ee98cf580ce6b1649b43568d38cce8"
+    },
+    {
+      "directory": "attempts/0002",
+      "role": "primary",
+      "trigger": "primary_retry",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "diagnostic": {
+        "reason": "response_format"
+      },
+      "prompt_sha256": "baa9449f4500afcd1b82055b9c8a25c11bdda27bbea20bcacde356243302c276",
+      "response_sha256": "121643769373c2a12ea73b590cee186733a17b6df0b08beff6e6c65ec0a3e47a",
+      "result_sha256": "ecf561729e84822f7459b78248084f7a2500d478da26afc856a43f1cc70807d8"
+    }
+  ]
+}

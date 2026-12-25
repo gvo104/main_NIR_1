@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 20.642361885000355,
+  "input_tokens": 2919,
+  "output_tokens": 2886,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n022",
+  "data_overview_sha256": "28e1883ca1d635b9b9d9e80786fdc61532f642a7c6e5d47b4c0420a9f2905e80",
+  "plan": "Persistence (last observed value) for short-lag branch, annual analogue for long-lag.\n\nMechanism:\n- Compute lag_days = (target_end_date - last_observed_date).days.\n- If lag_days <= 60: forecast = last observed admissions value (persistence).\n  If only one row exists, use it.\n- If lag_days > 60: fall back to the annual analogue hierarchy:\n    1. Closest observation within ±14 days of (target_end_date - 364d)\n    2. Closest observation within ±28 days of (target_end_date - 364d)\n    3. Median of observations in the same calendar month of the previous year\n    4. Median of observations in the same calendar month (any year)\n    5. Median of all available observations\n\nRationale: The most recent weekly admission is the best single predictor of the\nnext week's value in the short-lag regime. Averaging with the prior week\n(introduced in the parent) introduces a systematic bias: when the series is\nrising it under-predicts, when falling it over-predicts. Reverting to the last\nobserved value removes this bias.\n\nControl check: target_end_date=2024-11-23, last obs=2024-11-09 (lag=14d <= 60),\nforecast = 55 (the last observed value on 2024-11-09).",
+  "prompt_sha256": "9a1634e83d005138c328990cba6101c8955fd70f04ce44a7f43b24f1a07caf4d",
+  "response_sha256": "cbeb3bfb42ce2b5661400f4210dc77da5409501c0575138d6d5efb1563e06cc4",
+  "code_sha256": "94a6172aa1f9304d5e0e39ba9a9265785f072d4c06830013b7b1c9716e470a79",
+  "direction": {
+    "direction_id": "n010-d000",
+    "hypothesis": "The most recent weekly admission is the best single predictor of the next week's value in the short-lag regime. Averaging with the prior week (parent's approach) introduces a systematic bias: when the series is rising it under-predicts, when falling it over-predicts. Reverting to the last observed value removes this bias and should recover the MAE from 429.43 toward the 349.74 achieved by n004.",
+    "implementation_instructions": "Read task.json for target_end_date. Read history.csv, sort by date. Compute lag_days = (target_end_date - last_observed_date).days. If lag_days <= 60: forecast = last observed admissions value (persistence). If only one row exists, use it. If lag_days > 60: use the annual analogue hierarchy unchanged (closest within ±14d of target-364d, then ±28d, then same-month-prev-year median, then same-month-any-year median, then overall median). Fallback for empty history: forecast = 0.0. Ensure forecast is finite and nonnegative. Write to ./working/prediction.json.",
+    "rationale": "n004 (persistence for short-lag, annual analogue for long-lag) achieved MAE 349.74, while n010 (mean of last two for short-lag, same long-lag) regressed to 429.43. The 80-point degradation is entirely attributable to the short-lag change across the 28 origins with 14-day lag.",
+    "title": "Revert short-lag to persistence (last observed value)",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-02",
+        "2024-11-09"
+      ],
+      "expected": "lag=14d <= 60, so short-lag branch; forecast equals 55 (the last observed value on 2024-11-09)"
+    }
+  },
+  "direction_sha256": "b45ccce62b0f2c74178ca6b3c54502ca5bf6991a23f755429ee5178ff56fac1a",
+  "planning_parent_id": "n010",
+  "planning_sha256": "6d5d4921726b9647e3353130d4b4b4103471d031f4a675f62da54381b010a6f8"
+}

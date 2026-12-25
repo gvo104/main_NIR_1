@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 34.49120291600411,
+  "input_tokens": 3446,
+  "output_tokens": 5022,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n036",
+  "data_overview_sha256": "28e1883ca1d635b9b9d9e80786fdc61532f642a7c6e5d47b4c0420a9f2905e80",
+  "plan": "Seasonal trajectory projection for short lag in weekly NY influenza hospital admissions forecasting.\n\nMechanism:\n- Compute gap_days between last observation and target_end_date.\n- If gap_days <= 21 (short lag):\n  1. Find seasonal_analogue = admissions at row closest to (target_end_date - 364d) within 21 days, ties to earlier date.\n  2. Find earlier_seasonal = admissions at row closest to (target_end_date - 378d) within 21 days, ties to earlier date.\n  3. If earlier_seasonal found: seasonal_slope = seasonal_analogue - earlier_seasonal;\n     adjusted_seasonal = max(0, seasonal_analogue + 0.5 * seasonal_slope);\n     forecast = 0.5 * last_obs + 0.5 * adjusted_seasonal.\n  4. If earlier_seasonal not found: forecast = 0.5 * last_obs + 0.5 * seasonal_analogue (parent behavior).\n  5. If seasonal_analogue not found: forecast = last_obs.\n- If 21 < gap_days <= 60: parent logic (blend recent mean with seasonal analogue).\n- If 60 < gap_days <= 120: parent logic (0.7 seasonal + 0.3 recent mean).\n- If gap_days > 120: off-season reset (parent logic).\n\nRationale: When the prior-year epidemic was rising or falling at the target week,\nthe single seasonal-analogue value understates or overstates the expected level 2 weeks later.\nProjecting the seasonal slope forward by half a week captures this trend and should reduce\nMAE on the short-lag origins where the seasonal is in a trend phase.\n\nControl check: gap=14, seasonal_analogue=178 (2023-11-25), earlier_seasonal=88 (2023-11-11),\nseasonal_slope=90, adjusted_seasonal=223, forecast=0.5*55+0.5*223=139.0.",
+  "prompt_sha256": "55e067036ddee157c5a5197e11635e6892c4012558d335fb2c52179579b24937",
+  "response_sha256": "c864221b36a2fa89bdb4cfb711c12c41a86bdca548d4977a222692ec68503459",
+  "code_sha256": "17e5b647766979e48c7996671ca736876c01853a0d67295ad9e5622bc2750a33",
+  "direction": {
+    "direction_id": "n017-d000",
+    "hypothesis": "When the prior-year epidemic was rising or falling at the target week, the single seasonal-analogue value understates or overstates the expected level 2 weeks later. Projecting the seasonal slope forward by half a week captures this and should reduce MAE on the 28 short-lag origins where the seasonal is in a trend phase.",
+    "implementation_instructions": "Read history.csv and task.json as before. For gap_days <= 21: (1) Find seasonal_analogue = admissions at row closest to (target_end_date - 364d) within 21 days, ties to earlier date. If not found, forecast = last_obs. (2) Find earlier_seasonal = admissions at row closest to (target_end_date - 378d) within 21 days, ties to earlier date. (3) If earlier_seasonal found: seasonal_slope = seasonal_analogue - earlier_seasonal; adjusted_seasonal = max(0, seasonal_analogue + 0.5 * seasonal_slope); forecast = 0.5 * last_obs + 0.5 * adjusted_seasonal. (4) If earlier_seasonal not found: forecast = 0.5 * last_obs + 0.5 * seasonal_analogue (parent behavior). For gap_days > 21: retain parent logic unchanged. Fallback: if fewer than 2 rows in history, forecast = last_obs. Clip to nonnegative, ensure finite.",
+    "rationale": "In the short_lag fixed input, the calendar rows show 2023-11-11: 88 and 2023-11-25: 178, a rise of 90 over 2 weeks. The parent uses 178 directly, ignoring that last year was still climbing and the true target-week value was likely higher than 178.",
+    "title": "Seasonal trajectory projection for short lag",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2023-11-25",
+        "2023-11-11",
+        "2024-11-09"
+      ],
+      "expected": "seasonal_slope = 178-88 = 90 > 0, adjusted_seasonal = 178+45 = 223, forecast = 0.5*55 + 0.5*223 = 139.0"
+    }
+  },
+  "direction_sha256": "7bb37bde403c4c4a8c9a16abfaa9766950ab1652d7f22ebec58f563ab6766a36",
+  "planning_parent_id": "n017",
+  "planning_sha256": "8da51a6c0a34c5692f4b65713f699b575f076c242df37ecb827b3a3e99f621dd"
+}

@@ -1,0 +1,60 @@
+{
+  "parent_id": "n015",
+  "context_sha256": "96573fbdf5e8387f5d8106bdab1af499bf69e3373cdc0da491aa28f47d8ace64",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n015-d000",
+      "hypothesis": "For gap=14 (the dominant case with 28 origins), the last observation is only 7 days old and highly informative about next week's level. Shifting blend weight from 0.5 to ~0.64 on persistence reduces reliance on a year-old seasonal point that may be misaligned due to inter-seasonal variability. Expected to reduce MAE on short-lag origins by 50-150 points.",
+      "implementation_instructions": "1. Read task.json and history.csv as in parent. 2. Compute gap_days = (target_end_date - last_obs_date).days. 3. Find annual analogue: closest row to target_end_date - 364 days within 28-day tolerance (same as parent). 4. For short-lag (gap <= 28): compute w_persist = 0.5 + 0.01 * (28 - gap_days). For gap=14 this gives w=0.64; for gap=28 gives w=0.5. Prediction = w_persist * last_obs + (1 - w_persist) * analogue. 5. For long-lag (gap > 28): prediction = analogue (unchanged from parent). 6. Fallback: if no analogue within 28 days, use last_obs for short-lag and 0.0 for long-lag (same as parent). 7. Clip to nonnegative finite.",
+      "rationale": "The parent's 50/50 blend (MAE 5423) improves over pure persistence (6332) by ~909 points, confirming the seasonal analogue adds value. However, the linear trend extrapolation (n002, MAE 7089) shows that over-weighting recent direction is harmful; the safe improvement is to modestly increase the weight on the recent level (not its slope) since 7-day-old data is more predictive of next week than 52-week-old data.",
+      "title": "Recency-Weighted Persistence-Seasonal Blend",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09",
+          "2023-11-25"
+        ],
+        "expected": "With gap=14, w_persist=0.64. Prediction = 0.64*2516 + 0.36*4387 ≈ 3189, which is strictly less than the parent's 0.5*2516+0.5*4387=3451.5 because the weight shifted toward the lower last_obs value."
+      }
+    },
+    {
+      "direction_id": "n015-d001",
+      "hypothesis": "Averaging all history rows within 14 days of the annual analogue date reduces single-week noise (reporting delays, holiday effects) in the seasonal estimate. The large week-to-week variability visible in the calendar rows (4387 vs 2776, a 58% swing) indicates that a single-point analogue is noisy; averaging 2-3 nearby weeks produces a more stable seasonal reference. Expected to reduce MAE variance across origins.",
+      "implementation_instructions": "1. Read task.json and history.csv as in parent. 2. Compute gap_days and target_last_year = target_end_date - 364 days. 3. Find all rows with |date - target_last_year| <= 14 days. 4. If 2+ rows found: seasonal_analogue = mean of their admissions. If exactly 1 row: seasonal_analogue = that row's value (same as parent). If 0 rows: has_analogue = False. 5. For short-lag (gap <= 28): prediction = 0.5 * last_obs + 0.5 * seasonal_analogue (same 50/50 blend as parent, only the analogue computation changes). 6. For long-lag (gap > 28): prediction = seasonal_analogue. 7. Fallback: if no rows within 14 days, use last_obs for short-lag and 0.0 for long-lag (same as parent). 8. Clip to nonnegative finite.",
+      "rationale": "The short_lag calendar rows show 2023-11-25 (4387) and 2023-11-11 (2776), a 1611-admission difference between weeks 2 apart. This magnitude of week-to-week variation means the single-row analogue the parent selects could easily be an outlier. Averaging nearby weeks provides a more robust central tendency for the seasonal component.",
+      "title": "Multi-Week Seasonal Analogue Averaging",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2023-11-25",
+          "2023-11-11"
+        ],
+        "expected": "The seasonal analogue must be the mean of all rows within 14 days of 2023-11-25. Since both 2023-11-25 (4387) and 2023-11-11 (2776) fall within this window, the analogue is strictly between 2776 and 4387, and the final prediction is strictly between 0.5*2516+0.5*2776=2646 and 0.5*2516+0.5*4387=3451.5."
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "96573fbdf5e8387f5d8106bdab1af499bf69e3373cdc0da491aa28f47d8ace64",
+      "response_sha256": "7c2f97e6e6c299d08fd3204efb97b6b83ae4371b816491a1ddaf7081d6da11c3",
+      "result_sha256": "32ab12770a27199de9347fdfe00de9c8dbc24ce548bc3a53cfbe4ba9f7dc6e17"
+    }
+  ]
+}

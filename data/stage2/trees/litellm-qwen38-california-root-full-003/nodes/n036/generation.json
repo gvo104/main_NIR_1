@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 28.556294646001334,
+  "input_tokens": 2713,
+  "output_tokens": 3895,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n036",
+  "data_overview_sha256": "e505d4abe4bdef9e1cc6ac80e5b15a8e1c1953ece0eafcc320e8cd02b7061441",
+  "plan": "Exponentially Weighted Recent Average for Short-Lag Origins with seasonal\nanchor for long-lag origins.\n\nMechanism:\n1. Read task.json and history.csv. Parse dates, sort, and retain rows with\n   date <= min(issue_date, target_end_date).\n2. Compute lag_days = target_end_date - max(retained dates).\n3. If lag_days <= 28 (short-lag branch):\n   a. Take the last min(4, n) retained observations in chronological order.\n   b. Compute EWA with decay factor 0.7: assign weights [0.7^(k-1) for k in\n      1..m] where m is the number of observations (most recent gets weight\n      1.0, next 0.7, etc.), normalize weights to sum to 1, and compute the\n      weighted sum of admissions.\n   c. Fallback: if n < 2, use the single available value. If n == 0, write 0.0.\n4. Otherwise (long-lag seasonal branch):\n   a. Compute target_ly = target_end_date - 364 days.\n   b. If any retained row has date exactly equal to target_ly, write the\n      median of its admissions (exact same-week-last-year anchor).\n   c. If no exact date, collect retained rows within ±14 days of target_ly\n      and write their median.\n   d. If that set is empty, write the admission value of the retained row\n      closest to target_ly.\n\nApplicability: Designed for origins where the last released observation\nlags target_end_date by up to 28 days (short-lag) or more (long-lag seasonal).\nThe EWA smooths single-week anomalies on short-lag origins while the seasonal\nanchor provides a stable signal for long-lag origins.\n\nDeviation from parent: The parent uses only the last observation for\nshort-lag origins. This implementation replaces that with an exponentially\nweighted average of the last 4 observations (decay 0.7), which smooths\nsingle-week anomalies while retaining responsiveness to the current level.",
+  "prompt_sha256": "42a1b654cff7e7318d0977b47b202bcba679e652517efdb76758442a3265431e",
+  "response_sha256": "c5be26d570f4903ab5959d617d27f2c21e85dcc11047e49eed7eb78b039b175b",
+  "code_sha256": "9b2424951ceca47758569161cf788084ee1bf36070e36d8e280f5f23537f1e57",
+  "direction": {
+    "direction_id": "n017-d000",
+    "hypothesis": "Replacing single-value persistence with an EWA of the last 4 observations (decay 0.7) reduces the impact of single-week anomalies on the 28 short-lag origins (80% of total score), lowering overall MAE by smoothing noise while retaining responsiveness to the current level.",
+    "implementation_instructions": "For lag_days <= 28: take the last min(4, n) retained observations in chronological order. Compute EWA with decay factor 0.7: assign weights [0.7^(k-1) for k in 1..m] where m is the number of observations (most recent gets weight 1.0, next 0.7, etc.), normalize weights to sum to 1, and compute the weighted sum of admissions. Fallback: if n < 2, use the single available value. If n == 0, write 0.0. For lag_days > 28, retain the parent's seasonal anchor logic unchanged (exact same-week-last-year, then ±14 day median, then closest observation).",
+    "rationale": "The parent uses only the last observation for short-lag origins, discarding all other recent information. The short_lag case shows values 30, 30, 70, 130, 89, 142 where the last value (142) may overstate the typical level; an EWA would produce a value between 89 and 142, reducing variance across the 28 short-lag origins.",
+    "title": "Exponentially Weighted Recent Average for Short-Lag Origins",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2024-11-02",
+        "2024-10-26"
+      ],
+      "expected": "Prediction is strictly between 89 and 142 (the min and max of the last 3 values), confirming EWA was applied rather than persistence which would yield exactly 142."
+    }
+  },
+  "direction_sha256": "e40aba0faeb893af627e0c0affb504019c243916a8b61749e95ebd59ea0b27b0",
+  "planning_parent_id": "n017",
+  "planning_sha256": "56f7b9f38e43040715257163ebce9755529ce6298b20f30b103edcba0d8b9dc9"
+}

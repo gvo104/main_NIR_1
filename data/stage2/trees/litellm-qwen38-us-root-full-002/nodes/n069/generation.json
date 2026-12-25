@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 36.73818681800003,
+  "input_tokens": 3533,
+  "output_tokens": 4988,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n069",
+  "data_overview_sha256": "b9bbbfc2e41fda1a5d1911b70fa5a15b6389575ae9a314b15858f4b2ce0c89ab",
+  "plan": "Log-linear trend for short-lag origins with local prior-year OLS for long-lag origins.\n\nMechanism:\n- Compute lag = (target_end_date - last_observed_date).days.\n- If lag <= 28 (short-lag origin):\n    a. Select last min(6, len(df)) rows. Filter to rows where admissions > 0.\n    b. If fewer than 3 non-zero rows: fall back to linear OLS trend on last min(6,len) rows.\n    c. Otherwise: compute day_offsets = (date - first_selected_date).days as x,\n       log(admissions) as y. Fit OLS y = slope*x + intercept.\n    d. Extrapolate to target_x = (target_end_date - first_selected_date).days.\n    e. prediction = exp(intercept + slope * target_x).\n    f. Fallback: if prediction non-finite or < 0, or R-squared < 0, use linear OLS trend.\n    g. Clip final prediction at 0.\n- If lag > 28 (long-lag origin): use local OLS trend around the annual analogue date\n  (target_end_date - 364 days), same as parent.\n\nRationale: During seasonal onset (Oct-Jan), flu admissions follow approximately\nexponential growth. A log-linear model captures this curvature better than a\nlinear fit, producing higher forecasts during accelerating growth and reducing\nunderprediction bias. The R-squared guard ensures we only use the log-linear\nmodel when it actually fits the data well.",
+  "prompt_sha256": "984ad694e914ac7ae300965f59d798d120282c1cd2e81832b01f46da1c308d50",
+  "response_sha256": "9fd8436a09319a6238a43c688edc5307fd99c04b38cef06c61d24af0f18e2c90",
+  "code_sha256": "8b9d736b73bbd6a78f130807382f2f24ca14af82c45a3622f9a0fc423128cc7e",
+  "direction": {
+    "direction_id": "n033-d001",
+    "hypothesis": "Flu admissions during seasonal onset follow approximately exponential growth, which a log-linear model captures better than a linear fit. During accelerating growth (early season), the log-linear extrapolation produces higher forecasts, reducing the underprediction bias of the parent's linear trend. Expected to improve MAE on short-lag origins during the rising phase (Oct-Jan).",
+    "implementation_instructions": "1. Read task.json and history.csv as in parent. Compute lag = (target_end_date - last_observed_date).days.\n2. If lag <= 28 (short-lag):\n   a. Select last min(6, len(df)) rows. Filter to rows where admissions > 0.\n   b. If fewer than 3 non-zero rows: use parent's linear trend (OLS on last min(6,len) rows, extrapolate, clip at 0).\n   c. Otherwise: compute day_offsets = (date - first_selected_date).days as x, log(admissions) as y.\n   d. Fit OLS: y = slope * x + intercept using np.polyfit(x, y, 1).\n   e. target_x = (target_end_date - first_selected_date).days.\n   f. log_pred = intercept + slope * target_x; prediction = exp(log_pred).\n   g. Fallback checks: if prediction is non-finite or < 0, use linear trend. If the log model residual sum of squares exceeds the sum of squared deviations from the mean (R-squared < 0), use linear trend.\n   h. Clip final prediction at 0.\n3. If lag > 28 (long-lag): use parent's local OLS around analogue date unchanged.\n4. Ensure prediction is finite and nonnegative; fallback to last observed value if not.\n5. Write to ./working/prediction.json.",
+    "rationale": "The short_lag recent rows (287, 261, 548, 1070, 1440, 2516) show clearly accelerating growth. A log-linear OLS fit on these points predicts ~3883 for the target week, versus the parent's linear fit of ~2708. The 43% difference reflects the curvature that the parent's linear model discards. All six values are positive, so the log transform is well-defined and the log-linear branch will be active.",
+    "title": "Log-linear trend for short-lag origins",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-10-05",
+        "2024-10-26",
+        "2024-11-09"
+      ],
+      "expected": "Log-linear branch taken: all 6 recent values positive (287,261,548,1070,1440,2516), log-linear extrapolation yields prediction > 3500, well above the parent linear trend of ~2708, confirming the curvature correction is active"
+    }
+  },
+  "direction_sha256": "bdd777834fa36557314020fa4f5e397396ca186fc800629cd543e730d8581f6c",
+  "planning_parent_id": "n033",
+  "planning_sha256": "4f7be3a8e15d345d19bf4ed3aad0cc67f01472d142166d4255033c469c685ac5"
+}

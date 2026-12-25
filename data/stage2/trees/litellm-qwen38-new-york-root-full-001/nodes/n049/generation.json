@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 37.38356226100586,
+  "input_tokens": 3308,
+  "output_tokens": 5194,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n049",
+  "data_overview_sha256": "28e1883ca1d635b9b9d9e80786fdc61532f642a7c6e5d47b4c0420a9f2905e80",
+  "plan": "Median multi-point seasonal ratio for long-lag forecast of weekly NY influenza admissions.\n\nMechanism:\n  - If gap_days <= 28 (short-lag branch): same as parent (seasonal ratio + 6-point linear\n    trend, 50/50 blend).\n  - If gap_days > 28 (long-lag branch):\n    1. seasonal_naive: observation closest to target_end_date - 364 days.\n    2. Take the last m = min(10, n) observations.\n    3. For each observation at date d_i, find the observation closest to d_i - 364 days;\n       call its value ly_i.\n    4. Compute ratio_i = value_i / ly_i for each i where ly_i > 0.\n    5. If at least 3 valid ratios exist: scaling = median(valid_ratios).\n       prediction = seasonal_naive * scaling.\n    6. Fallback: if fewer than 3 valid ratios, use the parent's peak-ratio logic\n       (this_year_peak / last_year_peak over 40-week windows).\n  - Final clamp: max(0, prediction).\n  - NaN/Inf guard: fall back to seasonal_naive.\n\nApplicability:\n  - Long gaps: The last observation is from the tail of the current flu season and the target\n    falls in the early period of the next season. The median of multiple year-over-year ratios\n    at the tail of the season provides a more robust estimate of inter-seasonal intensity\n    scaling than a single peak ratio, reducing variance when the peak is atypical or the\n    window boundary cuts the season asymmetrically.\n  - Short gaps: The seasonal ratio captures proportional year-over-year shape, while the\n    linear trend captures recent momentum.\n\nDeviation from plan: None. The implementation follows the direction exactly.",
+  "prompt_sha256": "29174b06dc2801f2fbdac3e16797d6dd5cf926dbd05dfe56027a02fa148deeb2",
+  "response_sha256": "3c68e8ee84c7179e8221afec5c83b9e2494f8b7313abce41497725837bd4c335",
+  "code_sha256": "5016fdd371cbd859b0b44551c5e6aab7db3ef472262a5424c0f370528c137773",
+  "direction": {
+    "direction_id": "n023-d001",
+    "hypothesis": "The peak ratio (max of 40-week windows) is dominated by a single extreme value in each window and is highly sensitive to exactly where the peak falls. Using the median of multiple year-over-year ratios at the tail of the season (last 10 weeks) provides a more robust estimate of inter-seasonal intensity scaling, reducing variance across the 7 long-lag origins. Expected benefit: more stable long-lag forecasts when the peak is atypical or the window boundary cuts the season asymmetrically.",
+    "implementation_instructions": "Load history.csv and task.json. Compute gap_days = (target_end_date - last_date).days. If gap_days <= 28: use the parent's exact short-lag logic (seasonal ratio + 6-point trend blend) unchanged. If gap_days > 28: (1) seasonal_naive = value of observation closest to (target_end_date - 364 days). (2) Take the last m = min(10, n) observations. For each observation at date d_i, find the observation closest to d_i - 364 days; call its value ly_i. (3) Compute ratio_i = value_i / ly_i for each i where ly_i > 0. (4) If at least 3 valid ratios exist: scaling = median(valid_ratios). prediction = seasonal_naive * scaling. (5) Fallback: if fewer than 3 valid ratios, use the parent's peak-ratio logic (this_year_peak / last_year_peak over 40-week windows). Clamp prediction to max(0, prediction). If NaN/Inf, fall back to seasonal_naive. Required inputs: history.csv (date, admissions), task.json (target_end_date). No additional packages beyond numpy, pandas, json, os.",
+    "rationale": "In the long_lag case, the last observation (2024-04-27, value 163) corresponds to 2023-04-29 (value 37) last year, giving a ratio of ~4.4. The peak ratio uses the maximum over 40-week windows, which could be dominated by a single week's spike. The median of multiple tail-of-season ratios is less sensitive to outliers and better represents the typical year-over-year scaling at the point where the season is ending.",
+    "title": "Median multi-point seasonal ratio for long-lag",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2024-04-20",
+        "2023-04-29"
+      ],
+      "expected": "The ratio for 2024-04-27 (163) vs 2023-04-29 (37) is ~4.4, well above 1. The median of tail-of-season ratios should exceed 1, so the prediction should exceed the seasonal naive value of 123 (from 2023-11-18)."
+    }
+  },
+  "direction_sha256": "c619994710661625d27ed7dbef1ff54a07096e6e88fea743b6e3927ec4ea6694",
+  "planning_parent_id": "n023",
+  "planning_sha256": "65940400bca428f385519c3a99716c88c89b72e0e36d82809659226d3fdd8d34"
+}

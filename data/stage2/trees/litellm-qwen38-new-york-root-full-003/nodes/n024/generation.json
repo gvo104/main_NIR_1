@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 16.762502946003224,
+  "input_tokens": 2477,
+  "output_tokens": 2345,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n024",
+  "data_overview_sha256": "28e1883ca1d635b9b9d9e80786fdc61532f642a7c6e5d47b4c0420a9f2905e80",
+  "plan": "Last-observation short-lag forecast for NY influenza hospital admissions.\n\nMechanism:\n- Compute lag_days = (target_end_date - last_observation_date).days\n- If lag_days <= 28: the most recent observation is the best predictor\n  because during flu ramp-up or decline, the 3-week mean is anchored to\n  older, less-representative levels. Forecast = last observation.\n- If lag_days > 28: the annual analogue is more appropriate since recent data\n  may be from a different season. Compute ref_date = target_end_date - 364 days.\n  Average ALL rows whose dates fall within ±14 days of ref_date.\n  Fallback if no rows match the window: median of rows in the same calendar\n  month and year as ref_date; if still none, overall median of history.\n\nApplicability: This improves on the parent (MAE 506.10) by using the persistence\nprinciple (last observation) for the 28 short-lag origins where the series is\nlikely in a trend. The persistence baseline (n000, MAE 370.46) substantially\noutperforms the parent, implying the short-lag branch is the dominant source\nof excess error. The 3-week mean dilutes the signal when the series is moving.\n\nDeviation from plan: None. The plan's check confirms forecast = 55 for the\ncontrol input (lag_days = 14, last obs = 55).",
+  "prompt_sha256": "da653bab1b77cbf362fdfad94d3ca30026524c7c57403bae702c174325bfbe51",
+  "response_sha256": "d1be46f759778475b1131ae54e4fbb67fb34dd8fa5b51cfae2e14970e632d3d2",
+  "code_sha256": "44ef94ad25806c425fa6ab8f58d899f7787c3a93ed2d299f19ac604de683ebe2",
+  "direction": {
+    "direction_id": "n011-d000",
+    "hypothesis": "When the series is in a strong trend (flu ramp-up or decline), the most recent observation is a better one-week-ahead predictor than the mean of the last three weeks, because the mean is anchored to older, less-representative levels. Expected effect: reduce MAE on the 28 short-lag origins where the trend within the last 3 weeks is significant.",
+    "implementation_instructions": "In the short-lag branch (lag_days <= 28), replace the mean of the last 3 rows with the single last observation: forecast = float(df['admissions'].iloc[-1]). Keep the long-lag branch unchanged (windowed annual analogue as in the parent). Fallback: if df is empty, forecast = 0.0. Required inputs: history.csv (date, admissions), task.json (target_end_date). No additional packages needed.",
+    "rationale": "The persistence baseline (n000, MAE 370.46) substantially outperforms the parent (n011, MAE 506.10). Since both use the same long-lag logic is not the case—persistence uses last-obs for all origins—the large gap implies the short-lag branch (28/35 origins) is the dominant source of the parent's excess error. The parent's 3-week mean dilutes the signal when the series is moving.",
+    "title": "Last-observation short-lag forecast",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2024-11-02",
+        "2024-10-26"
+      ],
+      "expected": "Forecast equals 55 (the last observation on 2024-11-09), not the 3-week mean of 22.33"
+    }
+  },
+  "direction_sha256": "28e4aea13b8f951ae9a85ba6fca0420c5dfb65ab86a801a8dec87cc14f4e547b",
+  "planning_parent_id": "n011",
+  "planning_sha256": "b39f460ffc2dcd266ff15b31320610a5ab9012c77d560c07580e978a83e544be"
+}

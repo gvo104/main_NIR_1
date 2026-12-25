@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 38.40773468499992,
+  "input_tokens": 3186,
+  "output_tokens": 5240,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n080",
+  "data_overview_sha256": "b9bbbfc2e41fda1a5d1911b70fa5a15b6389575ae9a314b15858f4b2ce0c89ab",
+  "plan": "Seasonal-scaled blend for short-lag origins in weekly US influenza hospital admissions.\n\nMechanism:\n- Compute w = (target_end_date - last_obs_date).days / 7.0.\n- If w <= 4 and n >= 2:\n  (a) Compute damped_trend: OLS on last min(6, n) observations, phi=0.5,\n      damped_sum = phi*(1-phi**w)/(1-phi), pred = last_value + b*damped_sum.\n  (b) Compute analogue_target_date = target_end_date - 364 days.\n      Find the row in history closest to analogue_target_date; call its value py_target.\n  (c) Compute ref_date = last_obs_date - 364 days.\n      Find the row closest to ref_date; call its value py_ref.\n  (d) If py_ref > 0: ratio = last_value / py_ref; seasonal_pred = py_target * ratio.\n      Else: seasonal_pred = py_target.\n  (e) Blend: prediction = 0.5 * damped_trend + 0.5 * seasonal_pred.\n  (f) Clip to >= 0.\n  Fallback: if no row exists within 28 days of analogue_target_date or ref_date,\n  skip the seasonal component and use damped_trend only.\n- If w > 4 and n >= 2: distance-weighted annual analogue (unchanged from parent).\n- If n == 1: use that single value.\n- If n == 0: prediction = 0.0.\n\nDeviation from parent: The short-lag branch (w <= 4) now blends the damped trend\nwith a prior-year seasonal analogue scaled by the current-to-prior-year intensity\nratio at the last observation date. This captures the seasonal shape during onset\nweeks where the damped trend underpredicts because it extrapolates a linear slope\nwithout knowing where in the seasonal curve the target falls. The ratio provides\na stable year-to-year magnitude adjustment.",
+  "prompt_sha256": "a8b0bbeb8b7ae2733a5bac0b0b50ddc0172599c38042d2f6e9757e27cd631394",
+  "response_sha256": "ecc779b3936de401a4d6602a07f82f5f64200a311e25d5880baed821fc845f87",
+  "code_sha256": "d83b8b1097754656e5dbff3316db3f00f8847b64c299c267dac7a0c10413de37",
+  "direction": {
+    "direction_id": "n039-d000",
+    "hypothesis": "During seasonal onset the damped linear trend underpredicts because it extrapolates a linear slope forward without knowing where in the seasonal curve the target falls. Blending with a prior-year seasonal analogue (target date minus 364 days) scaled by the current-to-prior-year intensity ratio at the last observation date captures the seasonal shape and year-to-year relative magnitude. Expected effect: reduces MAE on the 28 short-lag origins where the prior-year target value exceeds the damped trend, particularly during rapid onset weeks.",
+    "implementation_instructions": "1. Read task.json and history.csv as in parent. Compute w = (target_end_date - last_obs_date).days / 7.0. 2. If w <= 4 and n >= 2: (a) Compute damped_trend as in parent (OLS on last min(6,n) obs, phi=0.5, damped_sum = phi*(1-phi**w)/(1-phi), pred = last_value + b*damped_sum). (b) Compute analogue_target_date = target_end_date - 364 days. Find the row in history closest to analogue_target_date; call its value py_target. (c) Compute ref_date = last_obs_date - 364 days. Find the row closest to ref_date; call its value py_ref. (d) If py_ref > 0: ratio = last_value / py_ref; seasonal_pred = py_target * ratio. Else: seasonal_pred = py_target. (e) Blend: prediction = 0.5 * damped_trend + 0.5 * seasonal_pred. (f) Clip to >= 0. 3. Fallbacks: if no row exists within 28 days of analogue_target_date or ref_date, skip the seasonal component and use damped_trend only. If py_ref == 0, use py_target unscaled. 4. For w > 4, retain the parent's distance-weighted annual analogue unchanged. 5. Write prediction to ./working/prediction.json.",
+    "rationale": "In the short_lag fixed input, the last observation (2024-11-09, value 2516) is rising sharply, and the prior-year target (2023-11-25, value 4387) is far above the damped trend extrapolation (~2842). The ratio 2516/2776≈0.91 (current last obs over prior-year same date 2023-11-11) provides a stable intensity scaling that, applied to the prior-year target, yields ~3992—much closer to the expected peak-season level than the trend alone.",
+    "title": "Seasonal-scaled blend for short-lag origins",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2023-11-25",
+        "2023-11-11"
+      ],
+      "expected": "Prediction exceeds the pure damped trend value (~2842) because the seasonal component (4387 * 2516/2776 ≈ 3992) pulls the 50/50 blend above the trend-only estimate, yielding a value between 2842 and 3992."
+    }
+  },
+  "direction_sha256": "a508bcfaa7a76f89b2eae8d4638d4b560c0548d842259d8734e25ca9b7b088aa",
+  "planning_parent_id": "n039",
+  "planning_sha256": "45161ad8c998794e0a5391f7d9495e9334c7453876ff0cc863ed4a309ac3605c"
+}

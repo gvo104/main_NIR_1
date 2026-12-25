@@ -1,0 +1,62 @@
+{
+  "parent_id": "n045",
+  "context_sha256": "3dfbfd572beacf0d93ae3890c52b37d8245f594848741b49908d0109604a1dbe",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n045-d000",
+      "hypothesis": "The 50/50 blend of the single annual analogue and same-calendar-month mean outperforms the multi-year seasonal position mean for long-gap origins. Reverting restores the n021 long-gap logic and should reduce MAE by approximately 18 points (the observed n021→n045 regression).",
+      "implementation_instructions": "In the long-gap branch (gap_days > 28 or n < 3), replace the multi-year seasonal position mean with: (1) target_minus_364 = target_end_date - 364 days; find the observation closest to target_minus_364 within 14 days → analogue (fallback: mean of last min(4,n) observations if none within 14 days). (2) same_month_mask = df.date.dt.month == target_end_date.month; seasonal_mean = mean of admissions where mask is true (fallback: use analogue if fewer than 2 rows). (3) forecast = 0.5 * analogue + 0.5 * seasonal_mean. Clip to nonnegative. The short-gap branch remains unchanged (seasonal ratio scaling).",
+      "rationale": "n021 (MAE 496.50) and n045 (MAE 514.28) differ only in long-gap logic: n021 uses a 50/50 blend of annual analogue and same-month mean, while n045 uses a multi-year ±14-day seasonal position mean. The 18-point MAE increase across 35 origins implies the multi-year mean is worse on the 7 long-gap origins.",
+      "title": "Revert long-gap to 50/50 analogue-month blend",
+      "check": {
+        "case_id": "long_lag",
+        "observation_dates": [
+          "2023-11-18",
+          "2024-04-27",
+          "2024-04-20"
+        ],
+        "expected": "Enters long-gap branch (gap=203>28). Analogue = 360 (from 2023-11-18, the calendar_row closest to target-364=2023-11-18). Forecast = 0.5*360 + 0.5*seasonal_mean where seasonal_mean is the mean of all month-11 rows in the 83-row history; result is in [180, 360] since all admissions are nonnegative."
+      }
+    },
+    {
+      "direction_id": "n045-d001",
+      "hypothesis": "Averaging observations within ±7 days of the seasonal reference points (A and B) instead of using single closest points reduces sensitivity to single-week anomalies in the ratio, improving MAE on short-gap origins where the point ratio is distorted by an outlier week.",
+      "implementation_instructions": "In the short-gap branch (gap_days <= 28, n >= 3): (1) target_minus_364 = target_end_date - 364 days. Collect all observations with |date - target_minus_364| <= 7 days. If at least one found, A = mean of their admissions; else A = None. (2) last_obs_minus_364 = last_date - 364 days. Collect all observations with |date - last_obs_minus_364| <= 7 days. If at least one found, B = mean of their admissions; else B = None. (3) If A is not None and B is not None and B > 0: forecast = last_obs * (A / B). (4) Fallback: forecast = last_obs (persistence). The long-gap branch is unchanged from parent. Clip to nonnegative, ensure finite.",
+      "rationale": "The parent's short-gap ratio uses single-point A and B values. In the short_lag case, A=459 (2023-11-25) and B=231 (2023-11-11) give a ratio of ~1.99. If either point is a spike or dip relative to its neighbors, the ratio is biased. A ±7-day window average smooths this while preserving the seasonal trajectory signal that made n021 superior to n009.",
+      "title": "Window-smoothed seasonal ratio for short-gap",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09",
+          "2023-11-25",
+          "2023-11-11"
+        ],
+        "expected": "Enters short-gap branch (gap=14≤28, n=111≥3). A_window covers [2023-11-18, 2023-12-02] and includes 2023-11-25 (459); B_window covers [2023-11-04, 2023-11-18] and includes 2023-11-11 (231). Forecast = 142 * (A_mean / B_mean) where A_mean ≥ 459*(1/count_A) and B_mean > 0; result is positive and finite."
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "3dfbfd572beacf0d93ae3890c52b37d8245f594848741b49908d0109604a1dbe",
+      "response_sha256": "4bc17bafdcb3dcd3c394f2fd6a7d149d3130b8e2ba534bbfa464c260d2b7fc81",
+      "result_sha256": "f8ba2caae2723b61f9afc9d375538288dcf8b78a13a33bbc241bd58252eca6f1"
+    }
+  ]
+}

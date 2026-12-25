@@ -1,0 +1,99 @@
+{
+  "parent_id": "n005",
+  "context_sha256": "dc4445a156012aadf7e016bbba14f3b0842aa2c6887048c7a841316189d23d58",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n005-d000",
+      "hypothesis": "The parent's 0.8 damping factor overpredicts during onset and peak by roughly 37.5% relative to the optimal trend contribution. Reducing to 0.5 should lower MAE on the 28 short-lag origins where the trend is active, moving the overall score closer to the naive baseline of 6333.",
+      "implementation_instructions": "Copy the parent source. In the short-lag trend branch, change the damping multiplier from 0.8 to 0.5: p = last_y + 0.5 * s * (gap_days / 7.0). All other logic (slope computation, seasonal anchor fallback, gap threshold) remains identical. No new inputs required. Fallback: if slopes list is empty or median is non-positive, fall through to seasonal anchor as in the parent.",
+      "rationale": "The parent (MAE 6413.29) is 80 points worse than the naive last-observation baseline (MAE 6332.71), indicating the trend contribution adds net error across the 28 short-lag origins. The trend is most aggressive when the median slope is large (rapid onset), which is precisely when overprediction risk is highest.",
+      "title": "Damped trend with 0.5 attenuation",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-10-26",
+          "2024-11-02",
+          "2024-11-09"
+        ],
+        "expected": "Trend branch activates (median slope 522 > 0); forecast = 2516 + 0.5*522*2 = 3038.0"
+      }
+    },
+    {
+      "direction_id": "n005-d001",
+      "hypothesis": "The parent applies the trend whenever the median of recent slopes is positive, which includes peak-season origins where values are high and roughly flat but the median slope is still slightly positive. Requiring the last 3 values to be strictly increasing restricts the trend to confirmed onset, and falling back to the last observation (naive) when the gate fails avoids overprediction during peak and decline.",
+      "implementation_instructions": "Copy the parent source. In the short-lag branch (0 < gap_days <= 21), add a gate before computing the trend: extract the last 3 admissions values v1, v2, v3 (oldest to newest). If v1 < v2 < v3 (strictly increasing), proceed with the parent's trend computation (0.8 * median_slope * gap/7). Otherwise, set prediction = last_y (naive). For long-lag origins (gap > 21), keep the seasonal anchor unchanged. Fallback: if fewer than 3 rows exist, use last_y directly. No new inputs required.",
+      "rationale": "During peak flu season (Dec–Feb), weekly admissions are high and change slowly. The median of 3–4 recent slopes can remain positive even as the series plateaus or begins declining, causing the parent to add a positive trend to an already-elevated level. The naive last-observation is the best single predictor in this regime (it achieves 6333 MAE overall).",
+      "title": "Monotonicity-gated trend with naive fallback",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-10-26",
+          "2024-11-02",
+          "2024-11-09"
+        ],
+        "expected": "Gate passes (1070 < 1440 < 2516, strictly increasing); trend branch active; forecast = 2516 + 0.8*522*2 ≈ 3351"
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "expert",
+      "trigger": "stagnation",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 32768,
+        "temperature": 1.0,
+        "reasoning_effort": "xhigh",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "diagnostic": {
+        "reason": "mae_stagnation",
+        "path": [
+          {
+            "node_id": "n000",
+            "mae": 6332.714285714285
+          },
+          {
+            "node_id": "n001",
+            "mae": 6332.714285714285
+          },
+          {
+            "node_id": "n005",
+            "mae": 6413.291428571429
+          }
+        ]
+      },
+      "prompt_sha256": "3ea03039c3fd454c27b026c60b8903cab95742f8efc026e650c65e0e806ec506",
+      "response_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "result_sha256": "973eadafd09f17e6c347518b7cac9550dde66b83cd9be9849bb39471ce8e75ea"
+    },
+    {
+      "directory": "attempts/0002",
+      "role": "primary",
+      "trigger": "manual",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "dc4445a156012aadf7e016bbba14f3b0842aa2c6887048c7a841316189d23d58",
+      "response_sha256": "dc6a7c662a284f56d1c143c4684d292d69252d27213ad1264088bd589d1a903a",
+      "result_sha256": "7a812972c846bc5c7ac711a05590a3bd5284241b5956df85d627045ea20e438c"
+    }
+  ]
+}

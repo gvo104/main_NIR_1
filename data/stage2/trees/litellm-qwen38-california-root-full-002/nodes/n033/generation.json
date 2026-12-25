@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 37.95290587999989,
+  "input_tokens": 2961,
+  "output_tokens": 5029,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n033",
+  "data_overview_sha256": "e505d4abe4bdef9e1cc6ac80e5b15a8e1c1953ece0eafcc320e8cd02b7061441",
+  "plan": "Local Trend with Seasonal Analogue Correction for weekly California influenza\nhospital admissions forecasting.\n\nMechanism:\n- Short-lag (gap <= 28 days):\n  1. Local trend: Take the last K=8 observations (or all if n<8). Fit OLS\n     y = a + b*t on t = arange(K). Project one week ahead:\n     trend_proj = a + b*K.\n  2. Seasonal correction: Compute analogue_date = target_end_date - 364 days.\n     Find the history row closest to analogue_date (must be within 21 days).\n     If found, take K observations ending at that row (or all available if\n     fewer), fit the same linear trend, and compute\n     trend_at_analogue = a2 + b2*K2 where K2 is the number of observations\n     used. seasonal_correction = analogue_actual - trend_at_analogue.\n  3. forecast = trend_proj + seasonal_correction.\n\n- Long-lag (gap > 28 days): Use the annual analogue (target_end_date - 364\n  days) as the forecast, finding the closest history row within 14 days.\n  Fallbacks: median of last 4 observations, then single last observation.\n\nFallbacks:\n- If n < 4, use last observation.\n- If no analogue within 21 days, use trend_proj alone.\n- Clip to nonnegative.\n\nRationale: The parent's global OLS over all ~111 rows represents a very slow\ndrift that cannot capture sharp recent acceleration. The local 8-week trend\ncaptures current momentum, while the seasonal analogue correction captures\nthe expected level at the target's position in the flu cycle. When the season\nis in transition (rapidly rising or falling), this decomposition outperforms\na single global model.\n\nDeviation: None significant. Implementation follows the direction instructions\nexactly.",
+  "prompt_sha256": "be3e916dc443f0baad6cfdd342252b1fedf9e06e757898ef93fa8e2fa6eadbc9",
+  "response_sha256": "c9d7abbf5e10fcaf69f27000b1bf3133ee88c997c3a2f95a1bbdc49e843866b9",
+  "code_sha256": "adb3bae277753fb285d08e3c399ea7285b8f25628e0c6bba819aa19a2f8edd0b",
+  "direction": {
+    "direction_id": "n015-d001",
+    "hypothesis": "Decomposing the forecast into a short-window local trend projection plus a seasonal correction (the gap between last year's actual and last year's local trend at the same seasonal position) captures both current momentum and seasonal position, outperforming the parent's global OLS when the season is in transition.",
+    "implementation_instructions": "Read history.csv and task.json. Compute gap_days. If gap_days <= 28: (1) Local trend: take the last K=8 observations (or all if n<8). Fit OLS y = a + b*t on t=arange(K). Project one week ahead: trend_proj = a + b*K. (2) Seasonal correction: compute analogue_date = target_end_date - 364 days. Find the history row closest to analogue_date (must be within 21 days). If found, take the K observations ending at that row (or all available if fewer), fit the same linear trend, and compute trend_at_analogue = a2 + b2*K2 where K2 is the number of observations used. seasonal_correction = analogue_actual - trend_at_analogue. (3) forecast = trend_proj + seasonal_correction. Fallbacks: if n < 4, use last observation. If no analogue within 21 days, use trend_proj alone. Clip to nonnegative. For gap_days > 28: use the parent's annual analogue logic unchanged. Ensure deterministic: use exact date matching with pandas, sort by date first.",
+    "rationale": "The parent's linear trend t over 111 rows represents a very slow global drift that cannot capture the sharp recent acceleration (30 to 142 in 6 weeks). Meanwhile, the seasonal analogue (2023-11-25 = 459) carries strong information about the expected peak that the global OLS dilutes across the entire history.",
+    "title": "Local Trend with Seasonal Analogue Correction",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-02",
+        "2024-11-09",
+        "2023-11-25"
+      ],
+      "expected": "forecast > 200, because the local trend from [30,30,70,130,89,142] projects above 142 and the seasonal correction from the 459 analogue (minus last year's trend projection at that point) adds a substantial positive offset"
+    }
+  },
+  "direction_sha256": "1dfa5271d14a70c11bdf6b1651f2a45c24f934204216d3f2eee6673b2cfd738a",
+  "planning_parent_id": "n015",
+  "planning_sha256": "59d85e7cdc793ff661bad3b1c906fde042f390760ffe2a4155111571f6b0df45"
+}

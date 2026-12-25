@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 20.081684133001545,
+  "input_tokens": 3152,
+  "output_tokens": 2859,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n039",
+  "data_overview_sha256": "e505d4abe4bdef9e1cc6ac80e5b15a8e1c1953ece0eafcc320e8cd02b7061441",
+  "plan": "Increased Seasonal Ratio Weight in Short-Lag Blend for Weekly California\nInfluenza Hospital Admissions Forecasting.\n\nMechanism: When the gap between the last observation and target_end_date is\n<= 28 days and at least 3 observations are available, compute two estimates\nand blend them with weights 0.3 (damped trend) and 0.7 (seasonal ratio):\n\n(a) Damped linear trend: OLS on last min(6, n) observations with damping\n    factor phi=0.7, extrapolated h = gap_days/7 weekly steps.\n\n(b) Seasonal ratio: target_analogue_date = target_end_date - 364 days;\n    last_obs_analogue_date = last_date - 364 days. Find the observation\n    closest to each analogue date within 14 days. If both are found and\n    last_obs_analogue > 0, then seasonal_forecast = last_obs *\n    (target_analogue / last_obs_analogue). Otherwise fall back to\n    damped_trend alone.\n\nThe blend is: forecast = 0.3 * damped_trend + 0.7 * seasonal_forecast.\n\nRationale: During the rising phase of flu season, the damped linear trend\nunderestimates acceleration because it fits a straight line to a convex\ncurve. The seasonal ratio from the previous year captures the true\nnon-linear shape of the seasonal peak build-up. Increasing the seasonal\nratio weight from 0.5 to 0.7 reduces systematic under-prediction on the\nshort-lag origins where the previous year's trajectory is more informative\nthan a linear extrapolation.\n\nFallback: When gap > 28 days or fewer than 3 observations, use an annual\nanalogue (observation closest to target_end_date - 364 days, within 14 days).\nIf no row is within 14 days, fall back to the mean of the last 4 observations.\n\nThe forecast is clipped to be nonnegative and finite.\n\nDeviation from parent: Only the blend weight in the short-lag branch is\nchanged from 0.5/0.5 to 0.3/0.7. All other logic is identical.",
+  "prompt_sha256": "0b5729a6fa3fc8d8502508ff13f547ff0f266118d3c4bf99a547e29ee675945c",
+  "response_sha256": "f976059cf20454480cb41a43d9559a5ec6c696d5862bc53eb29fd3086a12fc32",
+  "code_sha256": "ac08b3b1c21bd55ec637397473bef80a00f991766e8fdd54f3cc6dd5cff7422b",
+  "direction": {
+    "direction_id": "n018-d001",
+    "hypothesis": "During the rising phase of flu season, admissions follow a convex growth curve. The seasonal ratio (capturing the previous year's non-linear shape) is more accurate than the damped linear trend (a straight-line approximation). Increasing the seasonal ratio weight from 0.5 to 0.7 reduces systematic under-prediction on the 28 short-lag origins. Expected MAE reduction of 10-20 points.",
+    "implementation_instructions": "Modify only the blend weight in the short-lag branch (gap <= 28 days, n >= 3). Change: forecast = 0.5 * damped_trend + 0.5 * seasonal_forecast to forecast = 0.3 * damped_trend + 0.7 * seasonal_forecast. All other logic remains identical: damped trend uses OLS on last min(6,n) observations with phi=0.7; seasonal ratio uses find_closest_obs with max_days=14 for both target_analogue and last_obs_analogue; fallback to damped_trend alone if seasonal ratio prerequisites are not met. The long-lag fallback branch is unchanged. Required inputs: same as parent (history.csv, task.json). Fallback for zero denominator (last_obs_analogue=0) remains: use damped_trend alone.",
+    "rationale": "In the short_lag case, the damped trend gives ~169 while the seasonal ratio gives ~282 (last_obs=142, target_analogue=459, last_obs_analogue=231). The previous year's value at the target date was 459, indicating the seasonal ratio better captures the true trajectory. The parent's 50/50 blend yields ~226, likely under-predicting during the convex rising phase.",
+    "title": "Increased Seasonal Ratio Weight in Short-Lag Blend",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2023-11-25",
+        "2023-11-11"
+      ],
+      "expected": "Forecast equals 0.3*damped_trend + 0.7*seasonal_ratio which is approximately 248, strictly greater than the parent's 50/50 blend of approximately 226, because seasonal_ratio (~282) exceeds damped_trend (~169) in this rising-phase case."
+    }
+  },
+  "direction_sha256": "df6753479ef38d2b7c1ae68ca33d8873e7ba7dd875d58549c7919c9fa9f906e3",
+  "planning_parent_id": "n018",
+  "planning_sha256": "d6d2034a8f99c74ea532034c694a885ac7560b12e1d53476edf86f9b7f96cc85"
+}

@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 19.686635478000426,
+  "input_tokens": 2597,
+  "output_tokens": 2885,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n089",
+  "data_overview_sha256": "28e1883ca1d635b9b9d9e80786fdc61532f642a7c6e5d47b4c0420a9f2905e80",
+  "plan": "Momentum-adjusted persistence for short-lag NY influenza hospital admissions.\n\nMechanism:\n1. Read task.json and history.csv.\n2. Compute gap_days = (target_end_date - last_observation_date).days.\n3. If gap_days <= 21 (short-lag branch):\n   a. Let v1, v2, v3 be the last 3 admissions values (oldest to newest).\n   b. If v1 < v2 < v3 (strictly increasing): forecast = v3 + 0.25*(v3 - v2)\n   c. If v1 > v2 > v3 (strictly decreasing): forecast = v3 - 0.25*(v2 - v3)\n   d. Otherwise (non-monotonic): forecast = v3 (persistence)\n   e. If fewer than 3 rows: use the last available value (persistence).\n4. If gap_days > 21 (long-lag branch, unchanged from parent):\n   a. Compute analogue_date = target_end_date - 364 days.\n   b. Find all rows where |date - analogue_date| <= 21 days.\n   c. If at least one is found: forecast = mean of their admissions values.\n   d. If none within ±21 days: fall back to closest observation within ±28 days;\n      if none within ±28 days, use median of all admissions.\n5. Clip to nonnegative.\n\nDeviation from parent: The short-lag branch now uses momentum-adjusted\npersistence instead of pure persistence. When the last 3 observations are\nstrictly monotonic, a small momentum term (0.25× the last step) captures\nthe trend direction, reducing under-prediction during rising phases of\ninfluenza seasons that dominate the short-lag origins.\n\nNo learned parameters; fully deterministic; runs in <1 second.",
+  "prompt_sha256": "89be35baf28d74d012d751aaf1b7e821f596afae1ab68cc7ff2cc5fc5a8d8024",
+  "response_sha256": "9d7063c3e1cf9f2d4c3a367e6fae0c533ecb12fe2d5d379c24bff1355e8629e6",
+  "code_sha256": "7b2875fa43d993bb0da316c7800ee12908f96ea9d670efc6df1d775df8d328b9",
+  "direction": {
+    "direction_id": "n043-d001",
+    "hypothesis": "Pure persistence ignores directional trends in the last few weeks. When the last 3 observations are strictly monotonic (all increasing or all decreasing), adding a small momentum term (0.25× the last step) captures the trend direction, reducing under-prediction during the rising phase of influenza seasons that dominate the 28 short-lag origins.",
+    "implementation_instructions": "1. Read task.json and history.csv. 2. Compute gap_days; if > 21, use the parent's seasonal analogue logic (unchanged). 3. For the short-lag branch (gap_days ≤ 21): let v1, v2, v3 be the last 3 admissions values (oldest to newest). 4. If v1 < v2 < v3 (strictly increasing): forecast = v3 + 0.25*(v3 - v2). 5. If v1 > v2 > v3 (strictly decreasing): forecast = v3 - 0.25*(v2 - v3). 6. Otherwise (non-monotonic): forecast = v3 (persistence, same as parent). 7. If fewer than 3 rows exist: use the last available value (persistence). 8. Clip to nonnegative. Fallback: if history has < 3 rows, use the last value directly.",
+    "rationale": "In the short_lag case, the last 3 values are 7, 15, 55 (strictly increasing). Pure persistence gives 55, but the accelerating trend suggests the next week is likely higher. A momentum adjustment of 0.25×(55−15)=10 yields 65, a mild upward correction that should reduce MAE on rising-phase origins without large over-prediction risk.",
+    "title": "Momentum-adjusted persistence for short-lag",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-10-26",
+        "2024-11-02",
+        "2024-11-09"
+      ],
+      "expected": "The last 3 observations are 7, 15, 55 (strictly increasing), so the momentum branch activates: forecast = 55 + 0.25*(55-15) = 65, not the persistence value 55."
+    }
+  },
+  "direction_sha256": "c2a91a243e515fd419adeff3c13f91e5fc7ac7cacb65e2ea7625d4a6c64b36f0",
+  "planning_parent_id": "n043",
+  "planning_sha256": "a24bb9e4ce86cae637a550fa6276d88a689d292919869db7552190aadcb1158e"
+}

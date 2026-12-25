@@ -1,0 +1,79 @@
+{
+  "parent_id": "n044",
+  "context_sha256": "0438d152ee49de65cc198297ff39fc4c99a43f8340ba93cd0660a3260c9ca5c4",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n044-d000",
+      "hypothesis": "At 7-21 day lags, the latest value plus prior-year same-gap ratio is responsive but noisy, while Holt-Winters fitted seasonal state is more stable. A 75/25 blend of Holt-Winters and the parent's YoY ratio prediction should reduce large short-lag errors while retaining responsiveness when the current season deviates from the prior year.",
+      "implementation_instructions": "Read ./input/task.json and ./input/history.csv, sort by date, keep date <= issue_date, and compute target_lag_days from last_date to target_end_date. If 7 <= target_lag_days <= 21: compute HW forecast with statsmodels ExponentialSmoothing(y, trend='add', damped_trend=True, seasonal='add', seasonal_periods=52, initialization_method='estimated') for max(1, round(target_lag_days/7)) weeks when n >= 104, then hw=max(0, forecast[-1]) if finite. Compute ratio_pred as in parent: v_last=y[-1], v_pt closest to target_end_date-364d within 21d, v_pl closest to last_date-364d within 21d; if v_pl > 0 use v_last*clip(v_pt/v_pl,0.5,3.0), else if v_pt > 0 use v_pt. If both hw and ratio_pred are finite, prediction=0.75*hw+0.25*ratio_pred; if one is finite, use it; otherwise use multi-year seasonal lookup then overall mean. Clip to finite nonnegative.",
+      "rationale": "The parent's aggregate MAE 509.68 is worse than ancestor n009's Holt-Winters MAE 436.27, and n044 changed the primary mechanism for the 28 short-lag origins, so the pure YoY replacement is the plausible source of stagnation.",
+      "title": "Hybrid short-lag Holt-Winters with guarded YoY ratio",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09",
+          "2023-11-25",
+          "2023-11-11"
+        ],
+        "expected": "The 14-day hybrid branch is taken; the YoY component is 142*(459/231)=282.16, and the final prediction is 0.75*Holt-Winters_forecast + 0.25*282.16 after clipping."
+      }
+    },
+    {
+      "direction_id": "n044-d001",
+      "hypothesis": "For 100+ day lags, the last observation is spring and the target is winter. Using the current last value scaled by the prior-year spring-to-winter transition, v_last * v_pt / v_pl with clipping, uses the current-season level and prior seasonal shape that the parent lookup discards, and should improve long-lag forecasts when the current spring differs from the prior spring.",
+      "implementation_instructions": "Read the same inputs. For target_lag_days >= 100: if n >= 104, first try the parent Holt-Winters fallback; if HW is unavailable or n < 104, compute transfer prediction: v_last=y[-1], v_pt closest to target_end_date-364d within 21d, v_pl closest to last_date-364d within 21d. If v_last > 0, v_pt is finite, and v_pl > 0, prediction = v_last * clip(v_pt/v_pl, 0.25, 3.0). If v_pl <= 0, v_last <= 0, either lookup is missing, or the result is not finite, fall back to the parent multi_year_seasonal_lookup, then to the overall mean. Retain the parent short-lag branch and final nonnegative finite clipping.",
+      "rationale": "The long_lag case supplies 2024-04-27=151, 2023-04-29=26, and 2023-11-18=360, showing a large current-versus-prior spring difference and a prior seasonal transition available for a 203-day forecast.",
+      "title": "Long-lag spring-to-winter seasonal transfer",
+      "check": {
+        "case_id": "long_lag",
+        "observation_dates": [
+          "2024-04-27",
+          "2023-11-18",
+          "2023-04-29"
+        ],
+        "expected": "The 203-day/n=83 branch uses v_pt=360 and v_pl=26; 360/26 exceeds 3.0, so the prediction is 151*3.0=453.0."
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "expert",
+      "trigger": "stagnation",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 32768,
+        "temperature": 1.0,
+        "reasoning_effort": "xhigh",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "diagnostic": {
+        "reason": "mae_stagnation",
+        "path": [
+          {
+            "node_id": "n009",
+            "mae": 436.27131634148066
+          },
+          {
+            "node_id": "n021",
+            "mae": 475.6192286640332
+          },
+          {
+            "node_id": "n044",
+            "mae": 509.6819912808673
+          }
+        ]
+      },
+      "prompt_sha256": "2094dfb6cb670dc3422e5ae937e794deed7dc8f9fccb1d1dac0979fff74e40c1",
+      "response_sha256": "107bdc527918592c34a062331736425879d0e90e659e272566843235af6d0ec3",
+      "result_sha256": "ae7dd1c628823aed4fa66183d3e981bc3025e60df253dad15a72b80a7d88de1e"
+    }
+  ]
+}

@@ -1,0 +1,62 @@
+{
+  "parent_id": "n013",
+  "context_sha256": "06992c70c251ad5f6211646ea8d073b0ea290614b520808291a025b3f4523b74",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n013-d000",
+      "hypothesis": "During the rising phase of the influenza season, pure persistence underestimates the next week because the epidemic is accelerating. Scaling the same-week-last-year value by the ratio of the current recent observation to last year's value at the same calendar point captures year-to-year intensity while preserving seasonal shape. Expected benefit: reduced MAE on short-lag origins where the trend is rising or falling sharply.",
+      "implementation_instructions": "Read task.json and history.csv as in the parent. Compute lag_days. If lag_days <= 28 (short-lag): (1) Compute ref_target = target_end_date - 364 days. Find the row in history closest to ref_target within ±14 days; call its value seasonal_ref. (2) Compute ref_recent = last_observed_date - 364 days. Find the row closest to ref_recent within ±14 days; call its value last_year_recent. (3) If both found and last_year_recent > 0: ratio = last_value / last_year_recent. If 0.1 <= ratio <= 3.0: forecast = seasonal_ref * ratio. Else: forecast = last_value (persistence fallback). (4) If either reference not found: forecast = last_value (persistence fallback). If lag_days > 28: use parent's logic (single-year seasonal reference with median fallback). Clip to nonnegative, ensure finite. Write to ./working/prediction.json.",
+      "rationale": "In the short_lag fixed input, the last observation (2024-11-09) is 55 while the same week last year (2023-11-25) is 178, indicating a rising season where persistence (55) likely underestimates. The ratio 55/88 (where 88 is 2023-11-11) gives a season intensity multiplier of 0.625, yielding a forecast of 111.25 that is between the two anchors.",
+      "title": "Ratio-scaled seasonal reference for short-lag",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09",
+          "2023-11-25",
+          "2023-11-11"
+        ],
+        "expected": "ratio = 55/88 = 0.625, which is within [0.1, 3.0], so the branch takes forecast = 178 * 0.625 = 111.25 (not the persistence fallback of 55)"
+      }
+    },
+    {
+      "direction_id": "n013-d001",
+      "hypothesis": "Using a single point from last year introduces variance from week-to-week random fluctuation. Averaging all available weeks within a ±21-day window of target-364, weighted by exponential decay of distance, reduces this variance while staying within the same season. Expected benefit: slightly lower MAE on long-lag origins where multiple weeks are available in the reference window, with no harm when only one week exists.",
+      "implementation_instructions": "Read task.json and history.csv as in the parent. Compute lag_days. If lag_days > 28 (long-lag): (1) Compute ref = target_end_date - 364 days. (2) Select all rows in history with |date - ref| <= 21 days. (3) If no rows found: forecast = median of all admissions (parent fallback). (4) If exactly one row: forecast = that row's admissions (parent behavior). (5) If multiple rows: compute weights w_i = exp(-|date_i - ref| / 7) for each row. forecast = sum(w_i * admissions_i) / sum(w_i). If lag_days <= 28: use parent's persistence (last row). Clip to nonnegative, ensure finite. Write to ./working/prediction.json.",
+      "rationale": "In the long_lag fixed input, the reference date is 2023-11-18 (123 admissions). The parent uses this single point. If additional weeks (e.g., 2023-11-11 or 2023-11-25) exist in the history, a weighted average would smooth the estimate. When only one week is available (as in this case), the result equals the parent's, confirming the fallback is safe.",
+      "title": "Weighted multi-week seasonal reference for long-lag",
+      "check": {
+        "case_id": "long_lag",
+        "observation_dates": [
+          "2024-04-27",
+          "2023-11-18",
+          "2023-04-29"
+        ],
+        "expected": "Only 2023-11-18 (123) falls within ±21 days of ref=2023-11-18; 2023-04-29 is ~233 days away and excluded. With a single qualifying row, the weighted average equals 123, matching the parent's output."
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "06992c70c251ad5f6211646ea8d073b0ea290614b520808291a025b3f4523b74",
+      "response_sha256": "3c6c9fad2933ffbc943e64f6b82a973695cc84d82537ebcc872e0ecbb8bcbdf0",
+      "result_sha256": "1dd4eb257a06099748f401db0a8b275a61a4ffc0892f9dd645994aab1b3f7e6f"
+    }
+  ]
+}

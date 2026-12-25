@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 45.63635177600008,
+  "input_tokens": 3802,
+  "output_tokens": 6251,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n035",
+  "data_overview_sha256": "28e1883ca1d635b9b9d9e80786fdc61532f642a7c6e5d47b4c0420a9f2905e80",
+  "plan": "Phase-matched YoY ratio for long lag + Holt's Double Exponential Smoothing for short lag.\n\nMechanism:\n- For short lags (h <= 8): Fit Holt's level+trend model via grid search on (alpha, beta)\n  minimizing one-step-ahead MAE on the last 20% of history. Forecast h steps ahead.\n- For long lags (h > 8):\n  1. anchor = target_end_date - 364 days (the annual analogue).\n  2. seasonal_base = mean of observations within ±14 days of anchor.\n     Fallback: nearest single observation; if none or <= 0, use Holt forecast h steps\n     clamped nonnegative, or max(y[-1], 0) if unavailable.\n  3. Phase ratio: restrict evidence to observations within ±28 days of anchor.\n     For each such observation d with value x > 0, find d - 364 days within ±3 days\n     in history with value z > 0. If found, record ratio x/z.\n  4. If >= 3 valid ratios: raw = median(ratios), confidence = min(1, count/4),\n     ratio = 1 + (raw - 1) * confidence, capped to [0.5, 2.0].\n     Otherwise ratio = 1.\n  5. prediction = max(0, seasonal_base * ratio).\n\nApplicability: The parent used the last 30 weeks of history for the YoY ratio, which\nmixes spring and fall phases. For 161-203 day gaps, a late-April ratio (e.g., 163/37 ≈ 4.4)\ncan inflate a November forecast. By restricting ratio evidence to ±28 days around the\nanchor (the same calendar phase as the target), we avoid cross-phase contamination.\nIf phase evidence is weak (< 3 valid ratios), the forecast reverts to the unscaled\nseasonal analogue, which is a safe default.\n\nDeviation: None from the assigned direction.",
+  "prompt_sha256": "3a88e2d4613c948c01ce2693f0e7212cf6843c185aff72850e323147427b79a8",
+  "response_sha256": "5b9cfba9779cf84e483ca20ed30beb968fae2c9c08db67edfce33318716a4976",
+  "code_sha256": "e1171ab765d8fa21134bb0d2b892616c97319c44a844afbc9cb0fa9510216958",
+  "direction": {
+    "direction_id": "n016-d001",
+    "hypothesis": "Parent's long-lag ratio uses the last 30 weeks, mixing spring and fall phases. For 161-203 day gaps, a late-April ratio can inflate a November forecast. Restricting ratio evidence to +/-4 weeks around target-364, with shrinkage and cap, should lower MAE on the 7 long origins; if phase evidence is weak, the forecast reverts to the unscaled seasonal analogue.",
+    "implementation_instructions": "Read history/task, sort by date, compute h=max(1, round((target_end_date-last_obs).days/7)). If len(y)<4, prediction=max(y[-1],0). For h>8: anchor=target_end_date-364 days. seasonal_base=mean of y within +/-14 days of anchor; if none, nearest date; if none or <=0, use the parent Holt forecast h steps clamped nonnegative, or max(y[-1],0) if unavailable. Phase ratio window=dates within +/-28 days of anchor. For each observation d in that window with x>0, find d-364 within +/-3 days with prior z. If z>0, add x/z; zero or missing denominators are ignored. If at least 3 ratios are available, raw=median(ratios), confidence=min(1, count/4), ratio=1+(raw-1)*confidence, capped to [0.5,2.0]; otherwise ratio=1. prediction=max(0, seasonal_base*ratio); ensure finite. The phase window uses only historical rows released by issue_date and matches the target's calendar phase, not the latest spring data.",
+    "rationale": "long_lag shows 2024-04-27=163 versus 2023-04-29=37, a spring intensity pair, while the target analogue is 2023-11-18=123; ancestor n016 MAE 308.71 is worse than n007 289.14 after adding the broader YoY scaling.",
+    "title": "Phase-matched YoY ratio for long lag",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2023-11-18",
+        "2024-04-27",
+        "2023-04-29"
+      ],
+      "expected": "h=(2024-11-16-2024-04-27)/7=29, so long-lag branch runs; phase ratio window centered on 2023-11-18 includes 123 and excludes the April pair 163/37; if <3 valid phase ratios, ratio=1 and output is finite nonnegative."
+    }
+  },
+  "direction_sha256": "42e2ce4f054b004c977484f286d95f6fff8e79056e2d8bdad01fe1700ee19e39",
+  "planning_parent_id": "n016",
+  "planning_sha256": "fc5d843d7f452cdd4a6847f44ef4be9ecdde5fc115375203bec27af65330dce5"
+}

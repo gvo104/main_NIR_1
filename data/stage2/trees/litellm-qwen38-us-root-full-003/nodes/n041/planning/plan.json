@@ -1,0 +1,62 @@
+{
+  "parent_id": "n041",
+  "context_sha256": "3ddb876aac7841f558d23d14eb2106b1bb38c9ddaa0cfbb68ae1f80127449a8c",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n041-d000",
+      "hypothesis": "The ratio of the last observation to its own seasonal mean captures the year-specific epidemic intensity. Applying this ratio to the target week's seasonal mean scales the long-lag forecast to reflect whether the current season is running above or below historical norms. Expected effect: reduces MAE on the 7 long-lag origins (161-203 day lag) where the raw multi-year seasonal mean ignores the current season's elevated or suppressed level.",
+      "implementation_instructions": "Modify the long-lag branch (target_lag_days > 21) in the parent's main() function. Steps: (1) Compute seasonal_mean_target using the existing compute_seasonal_mean(df, target_end_date, first_date). (2) Compute seasonal_mean_last using compute_seasonal_mean(df, last_obs_date, first_date). (3) If both are not None and > 0: ratio = last_obs / seasonal_mean_last; forecast = ratio * seasonal_mean_target. (4) If seasonal_mean_last is None or <= 0: fall back to seasonal_mean_target (the parent's current behavior). (5) If seasonal_mean_target is None or <= 0: fall back to median of df['admissions']. (6) Clip forecast to max(0, forecast) and ensure finite. Required inputs: history.csv (for all seasonal mean computations), task.json (for target_end_date and last_obs_date from the last row). No new external dependencies needed. Fallback chain: ratio-scaled -> raw seasonal mean -> history median -> 0.0.",
+      "rationale": "In the long_lag fixed input, the last observation (2024-04-27, 2337) is 2.57x its seasonal reference (2023-04-29, 909), indicating a much stronger 2024 season. The parent's long-lag branch ignores this and forecasts the raw seasonal mean (3422 from 2023-11-18), which likely underestimates the true November 2024 value.",
+      "title": "Long-lag seasonal ratio scaling",
+      "check": {
+        "case_id": "long_lag",
+        "observation_dates": [
+          "2024-04-27",
+          "2023-04-29",
+          "2023-11-18"
+        ],
+        "expected": "Enters long-lag branch (lag=203>21); ratio=2337/909≈2.57; forecast≈2.57*3422≈8795, which is substantially higher than the parent's 3422"
+      }
+    },
+    {
+      "direction_id": "n041-d001",
+      "hypothesis": "Fitting a quadratic (degree-2) polynomial to the ratio series captures acceleration or deceleration in the epidemic trajectory that a linear trend misses. During rapid growth phases (e.g., the short_lag case where weekly admissions roughly double over 4 weeks), the ratio itself is accelerating, and a quadratic extrapolation will project a higher next-week ratio than a linear one. Expected effect: reduces MAE on the 28 short-lag origins during periods of non-linear epidemic growth or decay.",
+      "implementation_instructions": "Modify the short-lag branch (target_lag_days <= 21) in the parent's main() function. Steps: (1) Compute seasonal_mean_target using compute_seasonal_mean(df, target_end_date, first_date) as in the parent. (2) Compute ratios for the last up to 4 weeks exactly as the parent does (obs_t / seasonal_mean_t for t=0..3, collecting only valid ones). (3) Reverse ratios to oldest-to-newest order. Let n = len(ratios). (4) If n >= 3: fit np.polyfit(x, ratios, 2) where x = np.arange(n, dtype=float); extrapolated_ratio = np.polyval(coeffs, n). (5) If n == 2: fit degree-1 (same as parent). (6) If n == 1: use single-ratio fallback (same as parent). (7) If n == 0 or seasonal_mean_target is None/0: fall back to last_obs. (8) forecast = extrapolated_ratio * seasonal_mean_target; clip to max(0, forecast). Required inputs: same as parent (history.csv, task.json). Fallback: quadratic (n>=3) -> linear (n==2) -> single ratio (n==1) -> last_obs. Ensure np.polyfit does not produce NaN (check np.all(np.isfinite(coeffs)); if not, fall back to degree-1).",
+      "rationale": "In the short_lag fixed input, the last 6 observations (287, 261, 548, 1070, 1440, 2516) show clear acceleration. The parent fits a linear trend to the last 4 ratios, which assumes a constant rate of change in the ratio. A quadratic can capture the increasing rate, producing a higher extrapolated ratio and thus a higher forecast that better matches the accelerating trajectory.",
+      "title": "Short-lag quadratic ratio trend",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09",
+          "2024-11-02",
+          "2023-11-11"
+        ],
+        "expected": "Enters short-lag branch (lag=14≤21); with ≥3 valid ratios (including 2516/2776≈0.906 at 2024-11-09), fits degree-2 polynomial; extrapolated ratio > linear extrapolation; forecast = extrapolated_ratio * 4387"
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "3ddb876aac7841f558d23d14eb2106b1bb38c9ddaa0cfbb68ae1f80127449a8c",
+      "response_sha256": "7ed05d8703250369e9e86077c25ec13162c7e7caf6d7edae92df38df92f69749",
+      "result_sha256": "3dfc9024e79837e05c8744171560da0839fa613aef1f21a652f9b8136a966659"
+    }
+  ]
+}

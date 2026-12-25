@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 28.01562761599962,
+  "input_tokens": 2406,
+  "output_tokens": 3895,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n083",
+  "data_overview_sha256": "28e1883ca1d635b9b9d9e80786fdc61532f642a7c6e5d47b4c0420a9f2905e80",
+  "plan": "Long-lag YoY-scaled annual analogue for weekly NY influenza hospital admissions.\n\nMechanism:\n- Compute h = max(1, round((target_end_date - last_obs_date).days / 7)).\n- If h <= 4 (short-lag): use persistence (forecast = last observed admissions).\n- If h > 4 (long-lag):\n    a) Compute analogue_date = target_end_date - 364 days.\n    b) Find the single row in history with minimum |date_i - analogue_date| (tie: earliest date).\n       Set base_val to that row's admissions.\n    c) Compute prior_ref_date = last_obs_date - 364 days.\n    d) Find the single row in history with minimum |date_i - prior_ref_date| (tie: earliest date).\n       If found within 21 days and its value p > 0:\n           s = last_val / p; s = clip(s, 0.5, 1.5); forecast = base_val * s\n       Otherwise:\n           forecast = base_val\n- Fallback: if history is empty, forecast = 0.\n- Clip: forecast = max(0, forecast).\n\nRationale: The parent (n040) uses a single-point annual analogue for long-lag\nforecasting. This direction adds a year-over-year severity scaling: the ratio\nof the latest observation to its own prior-year analogue estimates how much\nthe current season differs from the prior one. This ratio is clipped to\n[0.5, 1.5] to limit the impact of stale-spring noise, and applied to the\nannual analogue to capture both phase and level shift.",
+  "prompt_sha256": "02b670046cddb7dc4c5807b26080cf3935008db9ed69bde1c06efe24afe275bb",
+  "response_sha256": "8a2a660ac8af4e5f79678984752375d8cba3758fbdd4572a95e86f47021dbfc3",
+  "code_sha256": "7649310415942b78ccaa7eb88ce75fce613a3ce4fced147f959d3a28e76c7b5e",
+  "direction": {
+    "direction_id": "n040-d001",
+    "hypothesis": "For h>4, the single previous-year analogue captures phase but discards year-over-year severity shifts. Scaling the analogue by a clipped ratio of the latest same calendar date to the previous same calendar date should lower MAE when the two most recent seasons show a level shift, with a tight clip limiting stale-spring noise.",
+    "implementation_instructions": "Load task.json and history.csv; sort by date. If empty write 0. last_date, last_val from final row. h=max(1, round((target_end_date-last_date).days/7)). If h<=4: forecast=last_val. If h>4: base=target_end_date-364 days; base_val=closest row value, fallback last_val if none. ref_date=last_date, ref_val=last_val; prior_ref=ref_date-364 days; find closest row to prior_ref. If found within 21 days and p>0: s=ref_val/p; s=clip(s,0.5,1.5); forecast=base_val*s. Otherwise forecast=base_val. Missing p, zero p, or nonfinite s use s=1. Tie choose earliest date. Clip forecast to max(0, forecast) and write JSON.",
+    "rationale": "long_lag base analogue 2023-11-18=123, but supplied rows show 2024-04-27=163 versus 2023-04-29=37; the parent ignores this YoY increase and repeats n008's 123.",
+    "title": "Long-lag YoY-scaled annual analogue",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2023-11-18",
+        "2024-04-27",
+        "2023-04-29"
+      ],
+      "expected": "h=29 long branch; base=123, scale=163/37=4.405 clipped to 1.5, so forecast=123*1.5=184.5, not parent/n008 123."
+    }
+  },
+  "direction_sha256": "a25edf93ce1a6fa029fb0b063428ed7a897a42e96e5b01e67ad13d049a28263d",
+  "planning_parent_id": "n040",
+  "planning_sha256": "08566a6464f350537caace8fa07abf359fd5d469dbdb25afd7a9bbf9039501a6"
+}

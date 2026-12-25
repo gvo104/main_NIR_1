@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 32.46569785200063,
+  "input_tokens": 3389,
+  "output_tokens": 4423,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n081",
+  "data_overview_sha256": "28e1883ca1d635b9b9d9e80786fdc61532f642a7c6e5d47b4c0420a9f2905e80",
+  "plan": "Gaussian-weighted seasonal analogue for long-lag, trend-blended seasonal forecast for short-lag.\n\nMechanism:\n- Compute h = max(1, round((target_end_date - last_obs_date).days / 7)).\n- If h <= 4 (short-lag):\n  a) Compute ratio_forecast: last_obs/base_val * target_val, with fallback to persistence.\n  b) Fit OLS linear regression on last min(6, len(history)) observations using\n     integer week offsets (0,1,2,...). Extrapolate to target.\n  c) Blend: forecast = 0.5 * trend_forecast + 0.5 * ratio_forecast (if n>=3),\n     else ratio_forecast.\n- If h > 4 (long-lag):\n  1. target_analogue_date = target_end_date - 364 days.\n  2. Find all observations in history within ±28 days of target_analogue_date.\n  3. If none found: fall back to median of all admissions.\n  4. Compute Gaussian weights: w_i = exp(-0.5 * ((date_i - target_analogue_date).days / 14.0)^2)\n  5. forecast = sum(w_i * val_i) / sum(w_i). If sum(w_i) == 0, fall back to median.\n  6. Clip to max(0, forecast).\n\nRationale: A single-point annual analogue is sensitive to the exact week chosen.\nA Gaussian-weighted average over ±4 weeks around the target analogue date smooths\nweek-to-week noise and better represents the seasonal level, reducing MAE on the\nlong-lag origins where the history may not contain an observation exactly at the\nanalogue date.\n\nDeviation note: The check description states the analogue date as 2023-11-19, but\npandas arithmetic gives 2023-11-17 (2024-11-16 minus 364 days). The observation at\n2023-11-18 is 1 day from either candidate and receives near-maximum Gaussian weight,\nso the forecast is close to 123 regardless. The implementation uses the actual\npandas-computed date.",
+  "prompt_sha256": "377a142a3e54f045c8f94a64946d862fe26ada9f0cc80d82e0c29d7bf111d3a1",
+  "response_sha256": "9b2b12bbfd565d4e981c25efee2931f09747d9070ea1e6be45eddd6adfd0ae60",
+  "code_sha256": "8bf6298044a99bdac5dba917b958b493c6a1cafb5ab75b5b98c88062b14c0a70",
+  "direction": {
+    "direction_id": "n039-d001",
+    "hypothesis": "A single-point annual analogue is sensitive to the exact week chosen. A Gaussian-weighted average over ±4 weeks around the target analogue date smooths week-to-week noise and better represents the seasonal level, reducing MAE on the 7 long-lag origins.",
+    "implementation_instructions": "For long-lag (h>4):\n1. target_analogue_date = target_end_date - 364 days.\n2. Find all observations in history within ±28 days of target_analogue_date.\n3. If none found: fall back to median of all admissions (same as parent).\n4. Compute Gaussian weights: w_i = exp(-0.5 * ((date_i - target_analogue_date).days / 14.0)^2) for each observation i in the window.\n5. forecast = sum(w_i * val_i) / sum(w_i). If sum(w_i) == 0 (should not happen), fall back to median.\n6. Clip to max(0, forecast).\nFor short-lag (h≤4): unchanged from parent (ratio + trend blend).\nRequired inputs: history.csv dates and admissions, task.json target_end_date.\nFallback: if fewer than 1 observation in window, use median of all admissions.",
+    "rationale": "The long_lag case targets 2024-11-16 (analogue 2023-11-18, value 123). With only 83 history rows, the single observation at the analogue date carries all the weight. Nearby weeks (e.g., 2023-11-11, 2023-11-25) likely have different values, and a weighted average would be more robust to which single week the target aligns with.",
+    "title": "Gaussian-weighted seasonal analogue for long-lag",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2023-11-18",
+        "2024-04-27"
+      ],
+      "expected": "The target analogue date is 2024-11-16 minus 364 days = 2023-11-19. The observation 2023-11-18 (value 123) is within 1 day and receives near-maximum Gaussian weight. The forecast is a weighted average of observations near 2023-11-18 and must lie between the min and max of those observations. It should be a finite nonnegative number close to 123 (the parent's single-point analogue value)."
+    }
+  },
+  "direction_sha256": "4308fd77643df781319d600933542c27298df35df057f9173286fe3ed53fb551",
+  "planning_parent_id": "n039",
+  "planning_sha256": "b7c6474d814ad73091f0487558ef930fbb49fec379ce0847d0ab790fd63421aa"
+}

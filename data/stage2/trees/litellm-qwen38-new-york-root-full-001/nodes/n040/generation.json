@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 40.20393940999929,
+  "input_tokens": 2926,
+  "output_tokens": 4748,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n040",
+  "data_overview_sha256": "28e1883ca1d635b9b9d9e80786fdc61532f642a7c6e5d47b4c0420a9f2905e80",
+  "plan": "Multi-week ratio-adjusted seasonal anchor for weekly NY influenza hospital admissions.\n\nMechanism:\n1. Read task.json and history.csv.\n2. Compute lag_days = (target_end_date - latest_date).days.\n3. If lag_days > 28 (stale): use parent logic (anchor or latest_val).\n4. If lag_days <= 28 (fresh):\n   a. Find anchor: closest row to target_end_date - 364 days within 28 days.\n   b. Compute multi-week ratio: for each of the last min(4, n) weeks, find its\n      closest prior-year counterpart (date - 364 days) within 28 days.\n      Collect pairs (current_val, prior_val) where prior_val > 0.\n   c. If at least 2 valid pairs: ratio = sum(current_vals) / sum(prior_vals),\n      clipped to [0.25, 4.0].\n   d. If exactly 1 valid pair: use that pair's ratio (single-week fallback).\n      If 0 valid pairs: prediction = latest_val.\n   e. prediction = (anchor_val or latest_val) * ratio.\n5. Clamp to finite nonnegative.\n\nRationale: The parent computes ratio from a single week (latest_val / its prior-year\ncounterpart). A single-week ratio is sensitive to weekly noise. Averaging over the\nlast 4 weeks (and their prior-year counterparts) smooths the ratio estimate, giving\na more stable intensity adjustment and reducing MAE on fresh origins.",
+  "prompt_sha256": "6a4a9ece73cd4df1130fb02129db216a420aa0a1ce97f42d56a606f8186a72f6",
+  "response_sha256": "65ac6a94672c867430d0bd94aac342405696509bbdd301e081de8fa66e277a7f",
+  "code_sha256": "eca56f8fc6fd6dc03bbe1471d6574eb26bd62a121e4088c24b1b2e4457438e89",
+  "direction": {
+    "direction_id": "n019-d000",
+    "hypothesis": "Averaging the ratio over the last 4 weeks (and their prior-year counterparts) reduces variance in the ratio estimate. When the latest single week is noisy relative to its prior-year counterpart, the multi-week ratio gives a more stable intensity adjustment, lowering MAE on the 28 fresh origins.",
+    "implementation_instructions": "1. Read task.json and history.csv as in the parent. 2. Compute lag_days = (target_end_date - latest_date).days. 3. If lag_days > 28 (stale): use parent logic (anchor or latest_val). 4. If lag_days <= 28 (fresh): (a) Find anchor: closest row to target_end_date - 364 days within 28 days. (b) Compute multi-week ratio: for each of the last min(4, n) weeks, find its closest prior-year counterpart (date - 364 days) within 28 days. Collect pairs (current_val, prior_val) where prior_val > 0. (c) If at least 2 valid pairs: ratio = sum(current_vals) / sum(prior_vals), clipped to [0.25, 4.0]. (d) If fewer than 2 valid pairs: fall back to single-week ratio (parent behavior). If no valid pair at all: prediction = latest_val. (e) prediction = (anchor_val or latest_val) * ratio. 5. Clamp to finite nonnegative. Fallback: if history has fewer than 4 rows, use min(4, n) weeks. If denominator sum is 0, fall back to latest_val.",
+    "rationale": "The parent computes ratio = latest_val / (latest_val's prior-year counterpart) from a single week. In the short_lag case, the latest week is 55 vs prior-year 88, giving ratio 0.625. A single-week ratio is sensitive to weekly noise; averaging over 4 weeks smooths this. The 4 recent weeks (5, 7, 15, 55) average to 20.5, and their prior-year counterparts (including 2023-11-11=88) give a different average denominator, yielding a more robust ratio.",
+    "title": "Multi-week ratio-adjusted seasonal anchor",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2023-11-11",
+        "2024-11-02"
+      ],
+      "expected": "The multi-week ratio uses the average of last 4 weeks (5,7,15,55) divided by the average of their prior-year counterparts (including 2023-11-11=88). This ratio will differ from the parent's single-week ratio of 55/88=0.625, producing a prediction different from 111.25."
+    }
+  },
+  "direction_sha256": "0f763683778bdfed787d42f8018b1c072f4398a42d1e7dc347050f9417f287f6",
+  "planning_parent_id": "n019",
+  "planning_sha256": "76287111ad7c9459d6fa2a763fce8ee561f85b0c0deb8ac904196c7216c8febb"
+}

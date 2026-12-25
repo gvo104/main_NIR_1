@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 38.0238494969999,
+  "input_tokens": 2564,
+  "output_tokens": 5104,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n010",
+  "data_overview_sha256": "b9bbbfc2e41fda1a5d1911b70fa5a15b6389575ae9a314b15858f4b2ce0c89ab",
+  "plan": "Short-lag damped trend with seasonal fallback for weekly US influenza hospital admissions.\n\nMechanism:\n- When target_end_date is within ~3 weeks (<=21 days) of the latest released observation,\n  recent week-over-week momentum is a stronger signal than the raw 52-week prior.\n  A damped linear trend (damping factor 0.5) extrapolated to target_end_date is used.\n- When target_lag_days > 21, fall back to the parent's 52-week seasonal anchor:\n  exact target_end_date - 52 weeks, else nearest within 7 days, else median in\n  [target-56w, target-48w], else latest value.\n\nSteps:\n1. Read task.json and history.csv; parse dates; keep finite rows with date <= issue_date.\n2. If empty, prediction = 0.\n3. Compute target_lag_days = (target_end_date - latest_date).days.\n4. If target_lag_days <= 21 (short branch):\n   a. Take last m = min(6, max(3, len(df))) rows (capped by actual length).\n   b. If fewer than 2 rows, prediction = latest_val.\n   c. Fit least-squares line with x = (date - latest_date).days / 7, y = admissions.\n   d. prediction = latest_val + 0.5 * slope * (target_lag_days / 7).\n5. If target_lag_days > 21 (seasonal branch): use parent's 52-week anchor logic.\n6. Clip to >= 0, write prediction.json.\n\nApplicability: All 35 rolling forecast origins. Minimum data: 1 row.\nDeviation: None; implements the planner direction exactly.",
+  "prompt_sha256": "bd5e6854d6a8f94e872bf6932b7dd2bc5b3c9b69aedec103f60020e5244a08fc",
+  "response_sha256": "79ce6fb92c8fb72e3f3e855edfff1141edb63d8c82f435f372e2c66fdbb05471",
+  "code_sha256": "f5be7e5ea6831703def1c2e1e208ce6f0448e7ba2204cf230d55ed0b566ceee5",
+  "direction": {
+    "direction_id": "n004-d000",
+    "hypothesis": "When target_end_date is within about three weeks of the latest released observation, recent week-over-week momentum is a stronger current signal than the raw 52-week prior. A damped linear trend to target_end_date should reduce MAE on the 28 fourteen-day origins when the season is rising or falling.",
+    "implementation_instructions": "Read ./input/task.json and ./input/history.csv; parse dates; keep finite rows with date <= issue_date. If empty, prediction=0. Otherwise latest_date=max(date), latest_val=admissions at latest_date, target_lag_days=(target_end_date-latest_date).days. If target_lag_days <= 21: use the last m=min(6,max(3,len(df))) rows; if m<2, prediction=latest_val. Else fit a deterministic least-squares line with x=(date-latest_date).days/7 and y=admissions; prediction=latest_val + 0.5*slope*(target_lag_days/7); if prediction is non-finite, use latest_val. If target_lag_days > 21: use the parent seasonal anchor: exact target_end_date-52w, else nearest date within 7 days, else median in [target_end_date-56w,target_end_date-48w], else latest_val. Clip to >=0 and write finite nonnegative prediction.json.",
+    "rationale": "The parent 52-week anchor ignores the sharp recent rise in short_lag from 548 on 2024-10-19 to 2516 on 2024-11-09, while ancestor persistence had lower aggregate MAE, 6332.71 versus 9213.83.",
+    "title": "Short-lag damped trend with seasonal fallback",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-02",
+        "2024-11-09"
+      ],
+      "expected": "target_lag_days=14 selects the short branch; admissions rose from 1440 on 2024-11-02 to 2516 on 2024-11-09, so the fitted slope is positive and the damped forecast is strictly greater than 2516."
+    }
+  },
+  "direction_sha256": "9c9b490e67691aac41b14b329b3f1ad75a9961b40011506995a06eaba60fded0",
+  "planning_parent_id": "n004",
+  "planning_sha256": "a9445eff17e981caa1100356c6c16326c10beb2c208e2a6c2b4ebea36235d598"
+}

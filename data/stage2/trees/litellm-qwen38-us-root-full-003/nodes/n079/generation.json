@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 20.25775799300027,
+  "input_tokens": 3354,
+  "output_tokens": 2702,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n079",
+  "data_overview_sha256": "b9bbbfc2e41fda1a5d1911b70fa5a15b6389575ae9a314b15858f4b2ce0c89ab",
+  "plan": "Fixed 50/50 trend-persistence blend for short-lag, seasonal mean for long-lag.\n\nMechanism:\n  1. Compute target_lag_days = (target_end_date - last_obs_date).days.\n  2. Short-lag branch (target_lag_days <= 21):\n     - Take the last min(6, len(df)) observations.\n     - If fewer than 3, use last_obs directly.\n     - Assign x = week offset from last observation: x[i] = i - (n-1),\n       so the last observation has x=0 and the oldest of the window has x=-(n-1).\n     - Fit y = a + b*x via np.polyfit(x, y, 1).\n     - Extrapolate to x_future = target_lag_days / 7.0 to get trend_pred.\n     - Set forecast = 0.5 * trend_pred + 0.5 * last_obs (fixed 50/50 blend).\n     - Clip to max(0, forecast).\n  3. Long-lag branch (target_lag_days > 21):\n     - Multi-year seasonal mean: anchor at target_end_date - 364*k for k=1,2,...\n       collect matches within 4 days, average them.\n     - Fallback: 1 match use it; 0 matches use median of history.\n  4. Ensure forecast is finite and nonnegative.\n\nApplicability:\n  The R²-adaptive weight in the parent (n038) systematically over-weights the\n  linear trend when R² is high (as during smooth accelerating arcs), pushing\n  the forecast away from the more reliable persistence component. Ancestor n018\n  with a fixed 50/50 blend achieved MAE 5950.38 vs. the parent's 6078.07,\n  demonstrating that the adaptive mechanism is counterproductive. This\n  implementation reverts to the fixed 50/50 blend.\n\nDeviation note:\n  The parent used w_trend = clip(0.3 + 0.4 * R², 0.3, 0.7). This implementation\n  replaces that with a fixed 0.5/0.5 split, removing the R² computation entirely.\n  All other logic (long-lag seasonal mean, x-axis convention, clipping) is\n  preserved from the parent.",
+  "prompt_sha256": "6356c5e33ccbdcce946a226d49e82a05d065ecc3b887659312203308b91229c9",
+  "response_sha256": "607ea12c82e4d2ff4bf0e0b9036bcfc5213a29349ba49085266b1569b97f607b",
+  "code_sha256": "4505d0fbd79abb8330856d12e73768a92420e657bc96aba9931aa9f79d70c12a",
+  "direction": {
+    "direction_id": "n038-d001",
+    "hypothesis": "The R²-adaptive weight systematically over-weights the trend when R² is high (as during smooth accelerating arcs), pushing the forecast away from the more reliable persistence component. Reverting to a fixed 50/50 blend recovers the ~128 MAE improvement demonstrated by ancestor n018 over n038.",
+    "implementation_instructions": "1. Read task.json and history.csv as in parent. 2. Compute target_lag_days = (target_end_date - last_obs_date).days. 3. Short-lag branch (target_lag_days <= 21): (a) Take last min(6, len(df)) observations. (b) If fewer than 3, use last_obs directly. (c) Fit y = a + b*x via np.polyfit with x = [-(n-1), ..., -1, 0]. (d) Extrapolate to x_future = target_lag_days/7 to get trend_pred. (e) Set forecast = 0.5 * trend_pred + 0.5 * last_obs (fixed 50/50, no R² computation needed). (f) Clip to max(0, forecast). 4. Long-lag branch: unchanged from parent (multi-year seasonal mean with 4-day tolerance, fallback to median). 5. Ensure finite and nonnegative, write to prediction.json.",
+    "rationale": "Ancestor n018 (fixed 50/50, MAE 5950.38) outperforms the parent n038 (R²-adaptive, MAE 6078.07) by 127.69 MAE points, directly demonstrating that the R²-adaptive mechanism is counterproductive on this dataset.",
+    "title": "Fixed 50/50 trend-persistence blend",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2024-11-02",
+        "2024-10-26"
+      ],
+      "expected": "Forecast is approximately 2746 (0.5*2975 + 0.5*2516) and strictly less than the parent's R²-adaptive forecast of ~2815, confirming the lower trend weight"
+    }
+  },
+  "direction_sha256": "7d32b4d6c378761f470bee789cbee768690865103381b70668c26f87b6f1a914",
+  "planning_parent_id": "n038",
+  "planning_sha256": "c18935a903a5cff009a61eb4d39a860f5a28484fd2f81e28b12e53a2e1b828ae"
+}

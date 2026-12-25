@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 67.51301481799965,
+  "input_tokens": 3518,
+  "output_tokens": 8920,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n090",
+  "data_overview_sha256": "b9bbbfc2e41fda1a5d1911b70fa5a15b6389575ae9a314b15858f4b2ce0c89ab",
+  "plan": "Smoothed multi-week prior-year ratio for short-lag forecasting of weekly US influenza hospital admissions.\n\nMechanism:\n- Read history.csv and task.json; sort by date.\n- Compute w = (target_end_date - last_obs_date).days / 7.0.\n- If n == 0: prediction = 0. If n == 1: prediction = last value.\n- If n >= 2 and w <= 4 (short-lag branch):\n    (1) Set k = min(3, n). Take the last k observations from history.\n    (2) For each of those k dates, determine its ISO week and find the prior year's\n        same-week Saturday (most recent prior year with a valid match within 7 days,\n        using the observation's own year as reference).\n    (3) If all k prior-year matches are found and all values > 0:\n        smoothed_ratio = mean(last_k_values) / mean(prior_k_values)\n        prediction = prior_year_target_week_value * smoothed_ratio\n        where prior_year_target_week_value uses the prior year matched to the last observation.\n    (4) If fewer than k matches found, fall back to single-week ratio (parent logic).\n    (5) If no prior-year match at all, fall back to shrunken OLS.\n    (6) Clip to >= 0.\n- If n >= 2 and w > 4 (long-lag branch):\n    Multi-year same-week average (unchanged from parent).\n- Write finite JSON to ./working/prediction.json.\n\nDeviation from parent: The short-lag branch now uses a smoothed multi-week ratio\nover the last k=min(3,n) observations instead of a single-week ratio. This reduces\nnoise in the interannual intensity estimate during the high-variability ramp-up phase\nwhere week-to-week ratio swings are large.",
+  "prompt_sha256": "d7732676352b57e1fd201dee9f3b195c4ca47a9cefc95f4a9ae71f428b366bb1",
+  "response_sha256": "d3cea2339aa1d7c3eb2629e136054a8201b83e67eaf567e6c6716f9893e5d266",
+  "code_sha256": "aab73ab7c4b7a4b48aa61a336d07f5058059610ea31fe5db1ca36df93b03c52d",
+  "direction": {
+    "direction_id": "n044-d000",
+    "hypothesis": "Averaging the interannual ratio over the last 3 weeks (instead of a single week) reduces noise in the intensity estimate, improving accuracy during the high-variability ramp-up phase where week-to-week ratio swings are large.",
+    "implementation_instructions": "In the short-lag branch (w<=4): (1) Set k=min(3,n). (2) Take the last k observations from history. (3) For each of those k dates, determine its ISO week and find the prior year's same-week Saturday (most recent prior year with a valid match within 7 days, same logic as parent). (4) If all k prior-year matches are found and all values >0: smoothed_ratio = mean(last_k_values) / mean(prior_k_values); prediction = prior_year_target_week_value * smoothed_ratio. (5) If fewer than k matches found, fall back to parent's single-week ratio. (6) If no prior-year match at all, fall back to shrunken OLS. (7) Clip to >=0. Required inputs: history.csv, task.json. No new packages needed.",
+    "rationale": "In the short_lag case, values rise from 287 to 2516 over 6 weeks. The single-week ratio (2516/2776=0.906) is sensitive to one week's noise; earlier weeks (e.g., 1070 vs prior-year ~1500) give a lower ratio, indicating the single-week ratio overestimates the smoothed interannual factor during rapid onset.",
+    "title": "Smoothed multi-week prior-year ratio for short-lag",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2024-11-02",
+        "2024-10-26"
+      ],
+      "expected": "The smoothed ratio over 3 weeks is lower than the single-week ratio of 0.906, so the prediction is below the parent's ~3975; the 3-week smoothed path is taken (all 3 prior-year matches found in 111-row history)."
+    }
+  },
+  "direction_sha256": "4445acc4fd42df7beec8e70db9e4f62c848c04966222a69eb9e1d22b8f2ac711",
+  "planning_parent_id": "n044",
+  "planning_sha256": "d8a5f97b87a30f5c13378e5207a89157cc53cc0ada76b90eb84f859db8af8d5b"
+}

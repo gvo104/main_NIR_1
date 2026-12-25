@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 40.33162217000017,
+  "input_tokens": 3358,
+  "output_tokens": 5511,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n055",
+  "data_overview_sha256": "b9bbbfc2e41fda1a5d1911b70fa5a15b6389575ae9a314b15858f4b2ce0c89ab",
+  "plan": "Spring-intensity-scaled seasonal anchor for long-lag origins.\n\nMechanism:\n- For long-lag origins (gap_days > 21):\n  1. Compute seasonal_anchor (nearest value to target-52w, or median of 48-56w window, or last value, or 0).\n  2. Identify this year's spring window: the last 8 rows of available history.\n     Compute spring_this = median of admissions in that window.\n  3. Identify last year's spring window: for each date in the spring window,\n     find the nearest observation within 7 days of (date - 52 weeks).\n     Compute spring_ly = median of those values.\n  4. If spring_ly > 0, compute spring_scale = spring_this / spring_ly.\n     Apply damped transfer: damped_scale = 1 + 0.3 * (spring_scale - 1).\n  5. Forecast = seasonal_anchor * damped_scale.\n  6. If spring_scale is non-finite or spring_ly <= 0, use raw seasonal_anchor.\n  7. Clamp to nonnegative.\n- For short-lag origins (0 < gap_days <= 21), use the parent's seasonal shape ratio\n  with damped trend fallback, then seasonal anchor fallback.\n\nApplicability: All 35 rolling forecast origins. Minimum data: 1 row.\nDeterministic O(n) per origin.\n\nDeviation from parent: Replaced the raw seasonal anchor for long-lag origins with\na spring-intensity-scaled version. The year-over-year spring intensity ratio\nprovides a signal about relative flu season strength that the parent discards\nentirely for long-lag cases.",
+  "prompt_sha256": "3567be90e03a75539112025b9429d5ec73b7bf38a71b7986c22a3d96794d999f",
+  "response_sha256": "0398121e097a0c47458d1715c958f0702b82199ba62bbf73c76525c7e9d1ccc9",
+  "code_sha256": "ec4e849e66a911302fdb98c2932208ce08c499adf5b3cb60e41a2c05e124adbb",
+  "direction": {
+    "direction_id": "n026-d001",
+    "hypothesis": "For long-lag origins where no fall data exists this year, the ratio of this year's spring flu intensity to last year's spring flu intensity provides a year-to-year signal that can conservatively scale the seasonal anchor, improving forecasts that currently ignore all recent observations.",
+    "implementation_instructions": "For long-lag origins (gap_days > 21): (1) Compute seasonal_anchor as in the parent (nearest value to target-52w, or median of 48-56w window, or last value, or 0). (2) Identify this year's spring window: the last 8 weeks of available history. Compute spring_this = median of admissions in that window. (3) Identify last year's spring window: same calendar dates minus 52 weeks. Compute spring_ly = median of admissions in that window (nearest within 7 days for each date). (4) If spring_ly > 0, compute spring_scale = spring_this / spring_ly. Apply damped transfer: damped_scale = 1 + 0.3 * (spring_scale - 1). (5) Forecast = seasonal_anchor * damped_scale. (6) If spring_scale is non-finite or spring_ly <= 0, use raw seasonal_anchor. (7) Clamp to nonnegative. Required inputs: history.csv, task.json. Fallback: raw seasonal anchor when spring comparison is unavailable.",
+    "rationale": "In the long_lag case, this year's spring tail is 2337 (2024-04-27) while last year's spring at the comparable date is 909 (2023-04-29), indicating a much stronger flu year. The parent uses the raw seasonal anchor 3422 (2023-11-18) with no adjustment, discarding this year-over-year intensity signal entirely.",
+    "title": "Spring-intensity-scaled seasonal anchor for long-lag",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2023-04-29",
+        "2023-11-18"
+      ],
+      "expected": "spring_this ≈ median of last 8 weeks (includes 2337), spring_ly includes 909 (2023-04-29). spring_scale > 1, so damped_scale > 1, and forecast = 3422 * damped_scale > 3422 (the raw seasonal anchor)."
+    }
+  },
+  "direction_sha256": "702a91820daf68ccf92eaa621ebcd181aa38570efd8f1bbc360f2ef97b4999de",
+  "planning_parent_id": "n026",
+  "planning_sha256": "eeb8c40a9670c996fb8591141c382163f62be20e3770730b4853f4b1cf8c883b"
+}

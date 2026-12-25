@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 59.180069308000384,
+  "input_tokens": 3049,
+  "output_tokens": 8356,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n044",
+  "data_overview_sha256": "b9bbbfc2e41fda1a5d1911b70fa5a15b6389575ae9a314b15858f4b2ce0c89ab",
+  "plan": "Prior-year seasonal ratio for short-lag forecasting of weekly US influenza hospital admissions.\n\nMechanism:\n- Read history.csv and task.json; sort by date.\n- Compute w = (target_end_date - last_obs_date).days / 7.0.\n- If n == 0: prediction = 0. If n == 1: prediction = last value.\n- If n >= 2 and w <= 4 (short-lag branch):\n    (1) Determine ISO week of last_obs_date. For each prior calendar year in history\n        (year < year of last_obs_date, most recent first), compute the Saturday of that\n        ISO week. Find the closest history date within 7 days. Take the most recent\n        such year with a valid (nonzero) match as 'prior_year'.\n    (2) Compute ratio = last_obs_value / prior_year_same_week_value.\n        Fallback: if no prior-year match found or value is 0, use parent's shrunken OLS.\n    (3) Determine ISO week of target_end_date. Find the prior year's Saturday for\n        that ISO week; find the closest history date within 7 days.\n    (4) prediction = prior_year_target_value * ratio. Clip to >= 0.\n        If the prior-year target-week match is not found, fall back to shrunken OLS.\n- If n >= 2 and w > 4 (long-lag branch):\n    Multi-year same-week average (unchanged from parent).\n- Write finite JSON to ./working/prediction.json.\n\nDeviation from parent: The short-lag branch replaces shrunken OLS with a prior-year\nseasonal ratio approach. The ratio of current observation to prior-year same-week value\ncaptures interannual intensity changes, and scaling the prior year's target-week value\nby this ratio incorporates both seasonal shape and current-year severity.",
+  "prompt_sha256": "0a6d6d57d0f310e0e69cd04df46eff6f1ecabaa8fefb04b27491cb19f02597c8",
+  "response_sha256": "fe22add4a7dd089d6d1539a7dcc4ca4f76f13ed01a4a30debdd0c358e50f5717",
+  "code_sha256": "0bf681837872f63af637adeb14fa0f1a1db63a91873219f22482d2632345513c",
+  "direction": {
+    "direction_id": "n021-d000",
+    "hypothesis": "During seasonal transitions, the ratio of the current observation to the prior year's same-week value captures interannual intensity. Scaling the prior year's target-week value by this ratio yields a forecast that incorporates both seasonal shape and current-year severity, outperforming raw 6-week OLS extrapolation which ignores seasonality entirely.",
+    "implementation_instructions": "Read history.csv and task.json. Compute w = (target_end_date - last_obs_date).days/7. If w <= 4 (short-lag branch): (1) Determine the ISO week of last_obs_date. For each prior calendar year in history, compute the Saturday of that ISO week using the same saturday_of_iso_week logic as the parent. Find the closest history date within 7 days; take the most recent such year as 'prior_year'. (2) Compute ratio = last_obs_value / prior_year_same_week_value. Fallback: if no prior-year match found (distance > 7 days or value is 0), fall back to the parent's shrunken OLS (0.5*last_val + 0.5*trend_pred). (3) Determine the ISO week of target_end_date. Find the prior year's Saturday for that ISO week; find the closest history date within 7 days. (4) prediction = prior_year_target_value * ratio. Clip to >= 0. If the prior-year target-week match is not found, fall back to the parent's shrunken OLS. For w > 4 (long-lag branch), retain the parent's multi-year same-week average unchanged. Write finite JSON to ./working/prediction.json.",
+    "rationale": "The parent's short-lag branch (28 of 35 origins) uses only the last 6 raw observations for OLS, discarding all seasonal structure. In the short_lag case, the last 6 values (287, 261, 548, 1070, 1440, 2516) show rapid onset; the OLS slope (~434/week) extrapolates to ~2975 at target, but the prior year's target-week value (4387) scaled by the ratio 2516/2776≈0.906 gives ~3975, reflecting that the season is still well below last year's peak trajectory.",
+    "title": "Prior-year seasonal ratio for short-lag",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2023-11-11",
+        "2023-11-25"
+      ],
+      "expected": "Enters prior-year ratio branch: ratio = 2516/2776 ≈ 0.906, prediction ≈ 4387 * 0.906 ≈ 3975 (within ±50 of 3975)"
+    }
+  },
+  "direction_sha256": "bb8ba9760e8af67d5cf04ba6f89a7250bce7eab5050b3f061672ee997ebc2996",
+  "planning_parent_id": "n021",
+  "planning_sha256": "57653e62de09e097a4ade2c65b2d7ed01b66dce7184121c423b5369cd4aacbca"
+}

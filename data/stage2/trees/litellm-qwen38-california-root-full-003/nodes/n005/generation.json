@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 49.14526523099994,
+  "input_tokens": 2681,
+  "output_tokens": 6285,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n005",
+  "data_overview_sha256": "e505d4abe4bdef9e1cc6ac80e5b15a8e1c1953ece0eafcc320e8cd02b7061441",
+  "plan": "Short-lag Linear Trend Extrapolation with Seasonal Naive Fallback\n\nMechanism:\n- When the target date is within 28 days of the last observation (short-lag),\n  fit an OLS linear regression to the last 6 observations (minimum 3) and\n  extrapolate one step forward (x = n). This captures directional momentum\n  during active flu seasons (rising toward peak or declining after peak).\n- When the target date is more than 28 days from the last observation\n  (long-lag), fall back to seasonal naive: the value observed 52 weeks\n  (364 days) before the target date, with ±14 day tolerance. If no row is\n  within tolerance, use the mean of the nearest rows on either side. If\n  history has fewer than 53 rows, use day-of-year matching with ±10 day\n  wrap-around tolerance.\n- If fewer than 3 rows available, use the mean of all rows.\n\nApplicability:\n- Short-lag origins benefit from trend extrapolation when the flu season\n  is actively rising or declining, outperforming both a flat recent average\n  and the 52-week-ago value during trending periods.\n- Long-lag origins (where recent data is from a different season) use\n  seasonal naive which relies on prior-year patterns.\n\nNo material deviation from the planner direction.",
+  "prompt_sha256": "2a8d46bed551973f22c4a2557658aed510e114aabb6caa7f91926b99365730d7",
+  "response_sha256": "275f6bb1dd7604b96edbb3cba7066249713b27eab1f4f681f66d65dd21185091",
+  "code_sha256": "5c8a3612ff2becc9ebd940cf47ab26b9135b2b0b1893523ef5dd94ba893a5678",
+  "direction": {
+    "direction_id": "n001-d001",
+    "hypothesis": "During active flu seasons, admissions follow a directional trajectory (rising toward peak or declining after peak). A linear trend fitted to the last 6 observations and extrapolated one week forward captures this direction, outperforming both a flat recent average and the 52-week-ago value during trending periods. For long-lag origins where recent data is from a different season, fall back to seasonal naive.",
+    "implementation_instructions": "1. Read ./input/task.json to get target_end_date. Read ./input/history.csv, sort by date. Compute target_lag_days = (target_end_date - last_observation_date).days.\n2. If target_lag_days <= 28 and len(df) >= 3: take the last 6 observations (or fewer if available, minimum 3). Assign x = 0, 1, 2, ..., n-1 and y = admissions. Fit OLS linear regression y = a + b*x. Predict at x = n (one step beyond the last observation). prediction = max(0, a + b*n).\n3. If target_lag_days > 28: use the parent's seasonal naive (52 weeks ago with ±14 day tolerance, fallback to day-of-year matching).\n4. Fallback: if fewer than 3 rows available, use mean of all rows. Clip to nonnegative, ensure finite. Write to ./working/prediction.json.",
+    "rationale": "The short_lag recent rows show a clear upward trajectory (30, 30, 70, 130, 89, 142 over 6 weeks), indicating the season is actively rising. A flat average (~108) would under-predict the next week's value, while a trend extrapolation (~178) better reflects the momentum. The parent's seasonal value of 459 from last year is far from the current trajectory.",
+    "title": "Short-lag linear trend extrapolation",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2024-11-02",
+        "2024-10-26"
+      ],
+      "expected": "target_lag_days=14 ≤ 28, trend branch taken. Six points (30,30,70,130,89,142) give slope≈22.8, intercept≈41.6, so prediction at x=6 ≈ 178. Expected prediction > 120 (above the flat mean of 108), reflecting the upward trend, and well below the seasonal value of 459."
+    }
+  },
+  "direction_sha256": "a882c414b38157ad9959ac2fa7a26f945656f5317472b08a70dcbf37d4defc90",
+  "planning_parent_id": "n001",
+  "planning_sha256": "edbd7493841512ec7ea3287432bb260b9e3ed31f49507851249175783743e3f9"
+}

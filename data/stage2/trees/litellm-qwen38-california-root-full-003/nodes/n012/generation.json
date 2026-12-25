@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 30.82366494699818,
+  "input_tokens": 2919,
+  "output_tokens": 4116,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n012",
+  "data_overview_sha256": "e505d4abe4bdef9e1cc6ac80e5b15a8e1c1953ece0eafcc320e8cd02b7061441",
+  "plan": "Short-lag Linear Trend Extrapolation with Corrected Horizon and Seasonal Naive Fallback\n\nMechanism:\n- When the target date is within 28 days of the last observation (short-lag),\n  fit an OLS linear regression to the last 6 observations (minimum 3) and\n  extrapolate to the correct future position matching target_end_date.\n  Specifically, compute steps = max(1, target_lag_days // 7) and predict at\n  x = n + (steps - 1), where n is the number of observations used. This ensures\n  the linear trend is evaluated at the position corresponding to the actual\n  target date rather than always one step beyond the last observation.\n- When the target date is more than 28 days from the last observation\n  (long-lag), fall back to seasonal naive: the value observed 52 weeks\n  (364 days) before the target date, with ±14 day tolerance. If no row is\n  within tolerance, use the mean of the nearest rows on either side. If\n  history has fewer than 53 rows, use day-of-year matching with ±10 day\n  wrap-around tolerance.\n- If fewer than 3 rows available, use the mean of all rows.\n\nApplicability:\n- Short-lag origins benefit from trend extrapolation when the flu season\n  is actively rising or declining. The corrected horizon ensures the\n  prediction aligns with the actual target date, improving accuracy when\n  the lag is 14 or 21 days (2 or 3 weeks beyond the last observation).\n- Long-lag origins (where recent data is from a different season) use\n  seasonal naive which relies on prior-year patterns.\n\nDeviation from planner direction: None. The implementation follows the\ndirection exactly: steps = max(1, target_lag_days // 7), predict at\nx = n + (steps - 1).",
+  "prompt_sha256": "92038721c21c53bf9d0e0b882d94f92aee451881f67259f59f9f865d46717f40",
+  "response_sha256": "1d5333c12601f2ae6542bfddccc4719275ae97f1bd2f363ee55bbe22b2e67456",
+  "code_sha256": "e429d6f72a3a848a59d1c0ca9c2b813a555d6773f4e32d2a22412e919aa77c1f",
+  "direction": {
+    "direction_id": "n005-d000",
+    "hypothesis": "The parent extrapolates one step (7 days) beyond the last observation, but the target is 14 days ahead. Correcting to extrapolate target_lag_days//7 steps will align the prediction with the actual target date, improving accuracy on all 28 short-lag origins where the trend is directional.",
+    "implementation_instructions": "In the short-lag branch, replace the fixed one-step extrapolation with a dynamic step count. Compute steps = max(1, target_lag_days // 7). Predict at x = n + (steps - 1) instead of x = n. This ensures the linear trend is evaluated at the correct future position matching target_end_date. All other logic (window size, fallback to seasonal naive for long-lag, nonnegativity clamp) remains unchanged. Required inputs: history.csv, task.json (for target_end_date). Fallback: if target_lag_days < 7, use steps=1 (same as current behavior).",
+    "rationale": "In the short_lag case, last observation is 2024-11-09 and target is 2024-11-23 (14 days = 2 weeks gap). The parent predicts at x=n (one step beyond), which corresponds to 2024-11-16, not the target date. With recent values [30,30,70,130,89,142] showing a rising flu season, the one-step prediction (~171) undershoots the two-step prediction (~196) which is the correct target.",
+    "title": "Fix extrapolation horizon to match target lag",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2024-11-02",
+        "2024-10-26"
+      ],
+      "expected": "Prediction is computed at x=7 (two steps beyond last obs at x=5), yielding approximately 195-196, which is higher than the parent's one-step value of ~171. The branch taken is short-lag (target_lag_days=14 <= 28)."
+    }
+  },
+  "direction_sha256": "b25ca263a5c2f33d6e001e396b6fa18f626e5c6e1feb91ad77ab7be143b14520",
+  "planning_parent_id": "n005",
+  "planning_sha256": "05db94a826a559386c6d4fd88b0ddd26cb86c1fd5f082ce0a09e9abe75664e1b"
+}

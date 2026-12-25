@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 23.562146264999683,
+  "input_tokens": 3542,
+  "output_tokens": 3164,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n031",
+  "data_overview_sha256": "28e1883ca1d635b9b9d9e80786fdc61532f642a7c6e5d47b4c0420a9f2905e80",
+  "plan": "Smoothed Multi-Week Seasonal Ratio for weekly NY influenza hospital admissions.\n\nMechanism: For short lags (h <= 8), instead of using a single-week ratio\n(current_obs / ly_current_val), we smooth by averaging the last 3 observations\ndivided by the mean of the 3 corresponding last-year observations. This reduces\nforecast variance when the last observation is an outlier relative to surrounding\nweeks.\n\nFor long lags (h > 8): uses the annual analogue alone.\n\nFallback hierarchy:\n  1. Smoothed 3-week ratio (main mechanism)\n  2. If ly_mean < 10 or any ly_i < 5: fall back to single-week ratio\n  3. If single-week ratio also fails (ly_current < 10 or diff > 21): Holt + analogue blend\n\nApplicability: Best when lag is short (h <= 8), same-period-last-year observations\nexist within a reasonable distance, and the 3-week last-year mean is sufficiently\nlarge (>= 10).\n\nDeviation: None from the assigned direction.",
+  "prompt_sha256": "d626402f9fb7621db8d1e7128551d804c04154daad13e56746a5899db858fe74",
+  "response_sha256": "eef397806f84d97531004b775c4ae87401bcdec91b7801ffee488a8547682826",
+  "code_sha256": "87e14651c599ed86a210fc494f9dfd17bbff348a37dacff357ea562da019be83",
+  "direction": {
+    "direction_id": "n014-d001",
+    "hypothesis": "Averaging the multiplicative ratio over the last 3 weeks (mean of recent 3 obs divided by mean of corresponding last-year 3 obs) will reduce forecast variance by smoothing single-week noise in the ratio estimate, lowering MAE on origins where the last observation is an outlier relative to the surrounding weeks.",
+    "implementation_instructions": "1. Read history.csv and task.json. Compute h from last_obs_date to target_end_date. 2. For h > 8: use annual analogue (same as parent). 3. For h <= 8: (a) Take the last 3 observations: y[-3], y[-2], y[-1] with dates d1, d2, d3. Compute recent_mean = mean(y[-3:]). (b) For each of d1, d2, d3, find the closest observation to (di - 364 days) in the history. Let these values be ly1, ly2, ly3. Compute ly_mean = mean(ly1, ly2, ly3). (c) Check: if ly_mean < 10 or any of ly1,ly2,ly3 < 5, fall back to the parent's single-week ratio (or Holt+analogue blend if that also fails). (d) smoothed_ratio = recent_mean / ly_mean. (e) Find ly_target (closest obs to target_end_date - 364d). prediction = ly_target_val * smoothed_ratio. 4. Clamp to nonnegative, ensure finite. Fallback: if fewer than 3 observations, use last observation. If ly_mean < 10, use parent's single-week ratio logic. If that also fails, use Holt+analogue blend.",
+    "rationale": "The parent computes ratio = current_obs / ly_current_val using only the single last observation. In the short_lag case, the last observation (55) is much larger than the two preceding weeks (15, 7), making the single-week ratio (55/88=0.625) potentially noisier than a 3-week average ratio would be.",
+    "title": "Smoothed Multi-Week Seasonal Ratio",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2024-11-02",
+        "2024-10-26"
+      ],
+      "expected": "The 3-week recent mean is (55+15+7)/3≈25.67, and the smoothed ratio = 25.67/ly_3wk_mean differs from the parent's single-week ratio of 55/88=0.625, so the forecast = 178*smoothed_ratio differs from the parent's 111.25."
+    }
+  },
+  "direction_sha256": "4a2c8dafd7f00273fb2ffa93d962b5f5264228e2c449150b00b30d4bd5a76cd6",
+  "planning_parent_id": "n014",
+  "planning_sha256": "14f7f5a4e89e5360ba0ae3367b4a432dcab828b80ec3e5030fbe82ae7d5d93c5"
+}

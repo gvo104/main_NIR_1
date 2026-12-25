@@ -1,0 +1,109 @@
+{
+  "parent_id": "n038",
+  "context_sha256": "d87ee1c22f7f99d440c3f43556f21fa4ffa12bb39fb525ad1280794e34379b97",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n038-d000",
+      "hypothesis": "The most recent week's year-over-year ratio captures current-season intensity better than averaging three recent weeks when h<=4, especially after a visible jump; expected to reduce MAE on the 28 short-lag origins while preserving the long-lag annual analogue path.",
+      "implementation_instructions": "Read ./input/task.json and ./input/history.csv, parse dates, sort by date, and keep only rows with date <= issue_date. If empty, write 0.0. Let last_date and last_value be the final row. h = max(1, round((target_end_date - last_date).days / 7)). If h <= 4: scan rows from the end backwards; for the first row whose date - 364 days has a history observation within 28 days with prior_value > 0, set ratio = row_value / prior_value. Then target_analogue = target_end_date - 364 days. If a history observation is within 28 days of target_analogue, forecast = ratio * analogue_value; otherwise forecast = last_value. If no valid ratio is found, forecast = last_value. If h > 4: use the nearest history observation to target_end_date - 364 days within 28 days; if none exists, forecast = median(admissions), or 0.0 if empty. Clip to 0.0 and write ./working/prediction.json deterministically.",
+      "rationale": "Ancestor n018's single-ratio MAE 334.04 is lower than selected parent n038's multi-ratio MAE 397.83, suggesting the added 3-week ratio averaging is overall harmful.",
+      "title": "Single recent YoY ratio short-lag",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09",
+          "2023-11-11",
+          "2023-11-25"
+        ],
+        "expected": "h=2; nearest prior for 2024-11-09 is 2023-11-11, giving 55/88=0.625, and target analogue is 2023-11-25=178, so prediction is 111.25."
+      }
+    },
+    {
+      "direction_id": "n038-d001",
+      "hypothesis": "For h>4, the parent discards the current-season level in the last released observation; scaling the prior-year target by a bounded last-observation-to-52-week-prior ratio can capture a real year-to-year intensity shift, with the cap limiting extrapolation when that same-season signal is unreliable.",
+      "implementation_instructions": "Read ./input/task.json and ./input/history.csv, parse dates, sort by date, and keep rows with date <= issue_date. If empty, write 0.0. last_date/last_value are the final row. h = max(1, round((target_end_date - last_date).days / 7)). Define nearest(date) as the value of the closest history row within 28 days, else None. If h <= 4: scan rows from the end backwards; for the first row with nearest(row.date - 364 days) not None and > 0, set ratio = row_value / prior_value. Let target_prior = nearest(target_end_date - 364 days). If both ratio and target_prior exist, forecast = ratio * target_prior; otherwise forecast = last_value. If h > 4: target_prior = nearest(target_end_date - 364 days) and last_prior = nearest(last_date - 364 days). If target_prior, last_prior, and last_prior > 0 all exist, set ratio = min(max(last_value / last_prior, 0.5), 2.0) and forecast = target_prior * ratio. Else if target_prior exists, forecast = target_prior. Else forecast = median(admissions), or 0.0 if empty. Clip to 0.0 and write prediction.json deterministically.",
+      "rationale": "long_lag shows a visible current-versus-prior spring level shift: 2024-04-27=163 versus supplied calendar row 2023-04-29=37, while the selected parent's long-lag branch only uses the prior-year target.",
+      "title": "Bounded cross-season ratio long-lag",
+      "check": {
+        "case_id": "long_lag",
+        "observation_dates": [
+          "2024-04-27",
+          "2023-04-29",
+          "2023-11-18"
+        ],
+        "expected": "h=29; ratio from 2024-04-27/2023-04-29 is 163/37, clipped to 2.0; target analogue is 2023-11-18=123, so prediction is 246.0."
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "d87ee1c22f7f99d440c3f43556f21fa4ffa12bb39fb525ad1280794e34379b97",
+      "response_sha256": "5e5e736aad54259175e88929f05674a36dce5253dc7ba90a40cb4232ab650922",
+      "result_sha256": "ce53645221b8c8070700880fdbc5c134c23b11eb3ff117427574981e097f6e6d"
+    },
+    {
+      "directory": "attempts/0002",
+      "role": "primary",
+      "trigger": "primary_retry",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "diagnostic": {
+        "reason": "response_format"
+      },
+      "prompt_sha256": "d87ee1c22f7f99d440c3f43556f21fa4ffa12bb39fb525ad1280794e34379b97",
+      "response_sha256": "5750d74b046e4f6c42a1947b0461e6d11d7cf74a8385f33bb11ced1671ebc45a",
+      "result_sha256": "f1f725e5092b8012026ef4e118519ed0334768ecf3577a1dabfa4de742fccd82"
+    },
+    {
+      "directory": "attempts/0003",
+      "role": "expert",
+      "trigger": "planning_failure",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 32768,
+        "temperature": 1.0,
+        "reasoning_effort": "xhigh",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "diagnostic": {
+        "reason": "response_format",
+        "message": "invalid direction fields"
+      },
+      "prompt_sha256": "b63f3ce0928a82e68faf6b359903f69fbb1f200f50e8731c6a55f5e25d4ec5fb",
+      "response_sha256": "5f92265d995ed90f8fe2e8f50e8fd784a574deacf1ec2a36cdebaeb14401f76c",
+      "result_sha256": "2e74e40221acb38028d4c738e526f2de7f399184bbff935c8e48815ed0fd309a"
+    }
+  ]
+}

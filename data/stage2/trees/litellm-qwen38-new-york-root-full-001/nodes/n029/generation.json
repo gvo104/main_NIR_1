@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 22.80150849599886,
+  "input_tokens": 2725,
+  "output_tokens": 2818,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n029",
+  "data_overview_sha256": "28e1883ca1d635b9b9d9e80786fdc61532f642a7c6e5d47b4c0420a9f2905e80",
+  "plan": "Same-week-last-year anchor for long-lag, two-week mean for short-lag.\n\nMechanism:\n  - If the gap between the last observed date and target_end_date is <= 28 days:\n      a. If len(df) >= 2: prediction = mean of the last two admissions values.\n      b. If len(df) == 1: prediction = the single value (fallback).\n  - If the gap > 28 days (long-lag branch):\n      a. Compute target_last_year = target_end_date - 364 days.\n      b. Find the observation whose date is closest to target_last_year; call its value seasonal_val.\n      c. prediction = seasonal_val.\n      d. Fallback: if history is empty, prediction = 0.0; if no seasonal row can be found\n         but a last row exists, use the last admissions.\n  - Clamp to nonnegative and write prediction.json.\n\nRationale:\n  The parent's geometric blend (sqrt(seasonal_val * last_val)) for long-lag cases\n  can pull the forecast toward a stale current value that represents a different\n  seasonal phase. Using the same-week-last-year value directly as the sole level\n  signal should reduce long-lag error, particularly when the stale current value\n  is far from the target season.\n\nControl check (sample n029):\n  - target_end_date = 2024-11-16, last_date = 2024-04-27, gap = 203 days > 28\n  - target_last_year = 2024-11-16 - 364 days = 2023-11-18\n  - Row at 2023-11-18 has admissions = 123\n  - prediction = 123.0",
+  "prompt_sha256": "8ca5e5ab59eb4568a5739d0fe3c216601068f3b7848c566f1fd6c6affa24fc3c",
+  "response_sha256": "9758a3332db825d8ea528251cac4b35e0e61ad169fb66f77ac92ed4d279d5b6c",
+  "code_sha256": "ce09b056a32d8ba6937ea9f8df690b1355f162ec282ce1f8d1cb59dbfb0242d6",
+  "direction": {
+    "direction_id": "n013-d001",
+    "hypothesis": "For gaps > 28 days, the latest observation can be many months old and may represent a different seasonal phase. Using the same week last year as the sole level signal should reduce long-lag error and overall MAE relative to the parent's geometric blend, particularly when the stale current value is far from the target season.",
+    "implementation_instructions": "Modify only the gap_days > 28 branch in the parent. Read ./input/task.json for target_end_date and ./input/history.csv, sort by date. Compute gap_days. If gap_days > 28, set target_last_year = target_end_date - pd.Timedelta(days=364), find the row whose date is closest to target_last_year, and set prediction to that row's admissions. If multiple dates tie, take the earliest. Fallback: if history is empty, prediction = 0.0; if no seasonal row can be found but a last row exists, use the last admissions. Do not use last_val, sqrt, or max in the long branch. Keep the parent's short branch unchanged for this independent direction. Clamp to nonnegative and write prediction.json. No denominator is used, so no zero-denominator fallback is needed.",
+    "rationale": "n005 introduced the geometric blend for long lag and its MAE was 356.90, above n001's 349.74. The fixed long_lag case has last observation 2024-04-27=163 and target-364 week 2023-11-18=123, showing the current value can pull the forecast away from the same-season anchor.",
+    "title": "Same-week-last-year anchor for long-lag",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2023-11-18"
+      ],
+      "expected": "gap from 2024-04-27 to 2024-11-16 is 203 > 28, so the long branch selects 2023-11-18 as closest to target-364 and outputs 123.0, not sqrt(163*123)."
+    }
+  },
+  "direction_sha256": "133e0265b77dd27aca7a54aa09677b8589ac909153de7af1981ac18f67aec262",
+  "planning_parent_id": "n013",
+  "planning_sha256": "ac7df0141eed8efdcc5fc366d5e2ded73703bb70aa4727d8b7118d34178d963a"
+}

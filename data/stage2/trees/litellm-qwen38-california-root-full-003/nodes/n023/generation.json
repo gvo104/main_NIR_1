@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 25.42569958600143,
+  "input_tokens": 2871,
+  "output_tokens": 3388,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n023",
+  "data_overview_sha256": "e505d4abe4bdef9e1cc6ac80e5b15a8e1c1953ece0eafcc320e8cd02b7061441",
+  "plan": "Trend-aware persistence for short-lag origins with seasonal fallback.\n\nMechanism:\n- Compute target_lag_days = (target_end_date - last_observation_date).days.\n- If target_lag_days <= 28 (short-lag):\n  - If at least 3 valid recent observations: compute d1 = obs[-2] - obs[-3], d2 = obs[-1] - obs[-2].\n    If sign(d1) == sign(d2) and |d1| > 10 and |d2| > 10: prediction = obs[-1] + d2 (trend extrapolation).\n    Otherwise: prediction = obs[-1] (persistence, same as parent).\n  - If fewer than 3 valid recent observations: prediction = mean of available observations.\n- If target_lag_days > 28 (long-lag): seasonal-naive logic (find row closest to target_end_date - 364 days;\n  if within 14 days use it, else mean of nearest rows on either side; if fewer than 53 rows use day-of-year matching).\n\nApplicability: The trend-aware extension captures momentum when admissions are consistently rising or falling\nover the last 2+ weeks. When no clear trend exists (signs differ or magnitudes too small), it falls back to\npure persistence, preserving the parent's behavior. For long-lag origins, seasonal alignment remains the best\nstrategy.\n\nNo material deviation from the planner direction.",
+  "prompt_sha256": "aa08f4f1a7a356b80ceecd0afe9a3130693925d642184ec0505069fcc7771808",
+  "response_sha256": "b20b2e798e22337b7e344a3f0151933e8bfe7a26a5b62a35fa9bd358753973d5",
+  "code_sha256": "754943c19571730dee8e08fcb3769a71c6052cc1040adc33bf7e295370eb7029",
+  "direction": {
+    "direction_id": "n010-d001",
+    "hypothesis": "Pure persistence discards the direction of recent change. When the last three observations show a consistent trend (both consecutive differences same sign and magnitude >10), extrapolating the last step captures momentum. Expected effect: small MAE reduction on short-lag origins during periods of consistent rise or fall, with no change when no clear trend exists (preserving parent's behavior).",
+    "implementation_instructions": "Steps: (1) Read task.json and history.csv as in parent. (2) Compute target_lag_days. (3) If target_lag_days <= 28: (a) If len(df) >= 3: compute d1 = obs[-2] - obs[-3], d2 = obs[-1] - obs[-2]. If sign(d1) == sign(d2) and abs(d1) > 10 and abs(d2) > 10: prediction = obs[-1] + d2 (extrapolate last step). Else: prediction = obs[-1] (persistence, same as parent). (b) If len(df) < 3: prediction = mean of available observations (fallback). (4) If target_lag_days > 28: use parent's seasonal logic unchanged. Fallback: if any observation is NaN, skip it and use remaining; if fewer than 2 valid recent observations, use mean of all available. Enforce nonnegative and finite.",
+    "rationale": "The parent's persistence (n010, MAE 516.03) is only ~10 points better than the all-persistence baseline (n000, 525.77), indicating the short-lag component is near its ceiling for pure level-based forecasting. The discarded signal is the trend direction: if admissions are consistently rising or falling over 2+ weeks, the next value is likely to continue that direction rather than stay flat.",
+    "title": "Trend-aware persistence for short-lag origins",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2024-11-02",
+        "2024-10-26"
+      ],
+      "expected": "Short-lag branch (lag=14). Last 3 values: 142, 89, 130. d1=89-130=-41, d2=142-89=+53. Signs differ, so no trend detected. Falls to persistence: prediction=142 (same as parent)."
+    }
+  },
+  "direction_sha256": "d2f8dcbf7c2ace794bd4c638622c46b22285290b49227dfe50abd7c88126ab73",
+  "planning_parent_id": "n010",
+  "planning_sha256": "e56100cca6e3379a228f0c0bc8fa248eb207e8f09a1d41a0b64a3ba089d724dc"
+}

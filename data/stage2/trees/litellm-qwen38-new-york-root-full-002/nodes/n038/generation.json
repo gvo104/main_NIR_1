@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 27.55639777000033,
+  "input_tokens": 2912,
+  "output_tokens": 3860,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n038",
+  "data_overview_sha256": "28e1883ca1d635b9b9d9e80786fdc61532f642a7c6e5d47b4c0420a9f2905e80",
+  "plan": "Multi-ratio smoothed seasonal forecast for short-lag origins.\n\nMechanism:\n- Compute h = max(1, round((target_end_date - last_obs_date).days / 7)).\n- If h <= 4 (short-lag):\n  a) For each of the last min(3, len(history)) observations, compute its\n     52-week-prior date (obs_date - 364 days).\n  b) For each, find the closest observation within 28 days. If found and\n     prior_val > 0, compute ratio_i = obs_val / prior_val.\n  c) Let valid_ratios be the list of successfully computed ratios.\n  d) If len(valid_ratios) >= 1: mean_ratio = mean(valid_ratios). Find\n     target_val (closest obs to target_end_date - 364 days within 28 days).\n     forecast = mean_ratio * target_val.\n  e) Fallback: if no valid ratios or target_val not found, use persistence\n     (forecast = last_obs).\n- If h > 4 (long-lag): use the parent's annual analogue logic (closest obs to\n  target_end_date - 364 days; fallback to median if none within 28 days).\n- Clip forecast to max(0, forecast). Write to ./working/prediction.json.\n\nRationale: Averaging the year-over-year ratio across the last 2-3 observations\nreduces single-observation noise and produces a more stable short-lag forecast,\nparticularly when individual weeks show high variance (e.g., 55 vs 15 in\nconsecutive weeks). The parent's single-ratio method may over- or under-estimate\nthe true seasonal ratio if either point is noisy.\n\nDeviation from plan: None. The implementation follows the direction exactly.",
+  "prompt_sha256": "ef51c05ceeb8d1995e6516274e38781c523e5e591a6af429aa18240b046ce48b",
+  "response_sha256": "398984b0af74a78a5bf3197fd95e73b23d36bfeb8e7b0ca75eb4f05e9b5d4e79",
+  "code_sha256": "e5f73b54c8658a5b906f9959c59a8e715c77c92f952d0a06e82afdce9248d72b",
+  "direction": {
+    "direction_id": "n018-d000",
+    "hypothesis": "Averaging the year-over-year ratio across the last 2-3 observations reduces single-observation noise and produces a more stable short-lag forecast, particularly when individual weeks show high variance (e.g., 55 vs 15 in consecutive weeks).",
+    "implementation_instructions": "1. Read history.csv and task.json as before. 2. Compute h as before; if h<=4 (short-lag): a) For each of the last min(3, len(history)) observations, compute its 52-week-prior date (obs_date - 364 days). b) For each, find the closest observation within 28 days. If found and prior_val > 0, compute ratio_i = obs_val / prior_val. c) Let valid_ratios be the list of successfully computed ratios. d) If len(valid_ratios) >= 1: mean_ratio = mean(valid_ratios). Find target_val (closest obs to target_end_date - 364 days within 28 days). forecast = mean_ratio * target_val. e) Fallback: if no valid ratios or target_val not found, use persistence (last_obs). 3. If h > 4: use parent's long-lag logic unchanged. 4. Clip to max(0, forecast). 5. Write to ./working/prediction.json. Required inputs: history.csv, task.json. Fallback for zero denominators: skip that ratio; if all skipped, use persistence.",
+    "rationale": "In the short_lag case, the last observation (55 on 2024-11-09) is 3.7x the previous week (15 on 2024-11-02), suggesting high week-to-week variability. The parent's single-ratio method (55/88=0.625) may over- or under-estimate the true seasonal ratio if either point is noisy.",
+    "title": "Multi-ratio smoothed seasonal forecast",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2024-11-02",
+        "2023-11-11"
+      ],
+      "expected": "Forecast equals mean(ratio_1, ratio_2) * 178 where ratio_1 = 55/88 = 0.625 (from 2024-11-09 vs 2023-11-11) and ratio_2 = 15 / value_at_52wk_prior_of_2024-11-02; result equals parent's 111.25 only if ratio_2 also equals 0.625"
+    }
+  },
+  "direction_sha256": "11cfcb1b359aa46ac073ec4517faf3b0c790a33d1767aefa8976c726b8454553",
+  "planning_parent_id": "n018",
+  "planning_sha256": "6b65b2b87262b9364a103a0d6ff4f85d30471109be6d6280b09b4696e199bbe3"
+}

@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 28.473934560999623,
+  "input_tokens": 3613,
+  "output_tokens": 3908,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n058",
+  "data_overview_sha256": "e505d4abe4bdef9e1cc6ac80e5b15a8e1c1953ece0eafcc320e8cd02b7061441",
+  "plan": "Trend-extrapolated persistence blend for weekly California influenza hospital admissions.\n\nMechanism:\n- For short-lag origins (gap <= 60 days between latest history date and target_end_date):\n  1. P = admissions at the latest history date (persistence signal).\n  2. Fit OLS linear regression to the last min(6, n) weeks of admissions vs. week index (0..k-1).\n  3. Extrapolate 1 week: P_trend = intercept + slope * k.\n  4. Clip P_trend to [0, 2*P] to prevent extreme extrapolation.\n  5. If fewer than 4 data points available, set P_trend = P.\n  6. S = 52-week seasonal anchor: nearest row to (target_end_date - 364 days) within 14 days;\n     fallback: median of rows in the analogue's ISO year+week;\n     fallback: median of Nov 1 – Jan 31 in the analogue calendar year;\n     fallback: overall median.\n  7. Forecast = 0.7 * P_trend + 0.3 * S.\n  8. If S nonfinite, use P_trend; if P_trend nonfinite, use S.\n\n- For long-lag origins (gap > 60 days):\n  Retain the parent's multi-year same-week seasonal median\n  (rows within 7 days of target_end_date - 364*k for k=1,2,...) scaled by\n  the latest valid same-week-last-year ratio clipped to [0.5, 1.5].\n\nThis direction improves on the parent by incorporating a linear trend extrapolation\nof the recent trajectory instead of using only the single latest observation,\ncapturing momentum in rising/falling flu seasons.",
+  "prompt_sha256": "c12db7ad6243ae1297081be8a208caa8dec423dc707c2dcbbe2defa81cffc6f0",
+  "response_sha256": "41081fd3c430dd64ae116509f79bbae0bb60f85cc1e02090051313f8de7ed58d",
+  "code_sha256": "743634522c812173bfbf64e8995c8e26091f07d88206c40ae639520463ddbe99",
+  "direction": {
+    "direction_id": "n028-d000",
+    "hypothesis": "At 14-day lead times (28 of 35 origins), admissions are often in a rising or falling phase of the flu season. A 1-week linear trend extrapolation added to the persistence signal captures momentum that the single latest observation misses, reducing MAE especially in early-season (rising) and late-season (falling) periods.",
+    "implementation_instructions": "For short-lag origins (gap <= 60 days): (1) Compute P as before (latest admission). (2) Fit OLS linear regression to the last min(6, n) weeks of admissions vs. week index (0..k-1). (3) Extrapolate 1 week: P_trend = intercept + slope*(k). (4) Clip P_trend to [0, 2*P] to prevent extreme extrapolation. (5) If fewer than 4 data points available, set P_trend = P. (6) Compute S identically to parent (52-week analogue with fallbacks). (7) Forecast = 0.7*P_trend + 0.3*S. (8) If S nonfinite, use P_trend; if P_trend nonfinite, use S. For long-lag origins (gap > 60 days): retain the parent's multi-year same-week median with scale factor unchanged. Required inputs: history.csv (date, admissions), task.json (target_end_date). Fallback: if history has fewer than 4 rows, use overall median as forecast.",
+    "rationale": "In the short_lag case, the last 6 values are 30, 30, 70, 130, 89, 142 showing a clear upward trend. The parent uses only the latest value (142) as P, ignoring that the trajectory suggests the next week will likely exceed 142. The persistence baseline (n000, MAE 525.77) already outperforms the pure seasonal anchor (n001, MAE 896.86), confirming current-level signals dominate at short lead times; enhancing that signal with trend should further reduce error.",
+    "title": "Trend-extrapolated persistence blend",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-10-26",
+        "2024-11-02",
+        "2024-11-09"
+      ],
+      "expected": "Trend slope over last 6 weeks is positive (30→142), so P_trend > 142 and forecast > parent's 0.7*142+0.3*459 = 237.1. Expected forecast approximately 250-260."
+    }
+  },
+  "direction_sha256": "8e11908eed67eb962a2c479edb8550c5404b1ced7e89c627db65c48bc45ad0ca",
+  "planning_parent_id": "n028",
+  "planning_sha256": "851f55b3520f406ea85035f7a08337e6595786c8876c9a5cd94b3d170be54803"
+}

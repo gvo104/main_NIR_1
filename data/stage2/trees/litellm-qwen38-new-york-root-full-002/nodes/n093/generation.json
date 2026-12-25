@@ -1,0 +1,44 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 10.73282622700026,
+  "input_tokens": 2593,
+  "output_tokens": 1546,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n093",
+  "data_overview_sha256": "28e1883ca1d635b9b9d9e80786fdc61532f642a7c6e5d47b4c0420a9f2905e80",
+  "plan": "Widened long-lag recency-weighted seasonal average for NY influenza hospital admissions.\n\nMechanism:\n1. Read task.json and history.csv.\n2. Compute gap_days = (target_end_date - last_date).days.\n3. If gap_days <= 21: forecast = last admissions value (persistence branch).\n4. If gap_days > 21 (long-lag branch):\n   a. For k = 1, 2, 3: compute candidate_date = target_end_date - 364*k days.\n      Find all history rows within +/-7 days of candidate_date (widened from parent's +/-3).\n      Collect (value, weight) pairs where weight = 1.0 / (1 + 0.3*(k-1)).\n      This gives weights: k=1 -> 1.0, k=2 -> ~0.769, k=3 -> ~0.556.\n   b. If at least one value collected: forecast = weighted average =\n      sum(value_i * w_i) / sum(w_i).\n   c. If no values found: forecast = median of all admissions in history.\n5. Clip to max(0, forecast).\n6. Write prediction.json. Fallback: empty history gives 0.\n\nDeviation from parent: The seasonal position search window is widened from +/-3 days\nto +/-7 days. This captures adjacent weekly observations at the target's calendar\nposition, yielding 2-3 data points per year instead of exactly 1. This reduces\nvariance in the seasonal estimate and should improve accuracy on long-lag origins\nwhere a single point is noisy.\n\nDeterministic, no learned parameters, < 1 second runtime.",
+  "prompt_sha256": "ae2b28d64e63b84c20ca3db8145201c109425433401003841d9e58f2249904a3",
+  "response_sha256": "5d5661599084a160bd6d401314650f7c7fb5bebc821a9e722d0d0c0600a78436",
+  "code_sha256": "271b830b6c549f71fda7a0fe483787671f65e6d2d137681f794972dabb960550",
+  "direction": {
+    "direction_id": "n045-d001",
+    "hypothesis": "Widening the seasonal position search from ±3 days to ±7 days captures adjacent weekly observations at the target's calendar position, yielding 2-3 data points per year instead of exactly 1. This reduces variance in the seasonal estimate and should improve accuracy on the 7 long-lag origins where a single point is noisy.",
+    "implementation_instructions": "In the long-lag branch (gap_days > 21), change the mask condition from diffs <= pd.Timedelta(days=3) to diffs <= pd.Timedelta(days=7). All other logic (recency weights for k=1,2,3, weighted average, fallback to median) remains unchanged. Required inputs: history.csv, task.json. Fallback: if no values are found within ±7 days for any k, use the overall median of all admissions (same as parent).",
+    "rationale": "In the long_lag fixed input, the k=1 candidate date is 2023-11-18 (value 123). With the parent's ±3-day window, only this single point is captured. The calendar shows neighboring weeks 2023-11-11 (88) and 2023-11-25 (178) are within 7 days, providing additional signal about the seasonal level at that position.",
+    "title": "Widen long-lag seasonal search window to ±7 days",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2023-11-18"
+      ],
+      "expected": "The k=1 search centered on 2023-11-18 with the widened ±7-day window captures this date (value 123) plus adjacent weeks, contributing multiple data points at weight 1.0 to the weighted average instead of only the single point the parent captures."
+    }
+  },
+  "direction_sha256": "e53d1ad894593d5641d312b64aaa04c485d1c7a41daaf1e02d018e86b558f7a2",
+  "planning_parent_id": "n045",
+  "planning_sha256": "e894dd199f6e7cb771f1817d131c1d95f1ad326c5fa3f96289cfc998850bb4a5"
+}

@@ -1,0 +1,61 @@
+{
+  "parent_id": "n015",
+  "context_sha256": "0bce50edaf793970fca808dcb1cc1997a04d0c179c91418e9d3ec83186de11b6",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n015-d000",
+      "hypothesis": "In the short-lag regime (gap≤21 days), the ratio of the last observation to its 364-day-prior counterpart captures inter-season intensity change. Multiplying this ratio by the prior-year target-week value yields a forecast that adapts to the current season's level while preserving seasonal timing. This should reduce MAE vs. pure persistence when the current season is at a different intensity than last year, which is the dominant case (28 of 35 origins).",
+      "implementation_instructions": "1. Read history.csv and task.json as in parent. Parse dates, coerce admissions to numeric, keep finite rows, sort by date. 2. Compute gap = (target_end_date - last_date).days. 3. If gap <= 21 (short-lag branch): a) Let D = last observation date, V = last observation value. b) Find the observation with date closest to D - 364 days (within 21 days tolerance). Call it V_ly. c) Find the observation with date closest to target_end_date - 364 days (within 21 days tolerance). Call it T_ly_val. d) If V_ly is found and V_ly > 0 and T_ly_val is finite: forecast = T_ly_val * (V / V_ly). e) Else: forecast = V (persistence fallback). 4. If gap > 21 (long-lag branch): use the parent's logic (nearest observation to target_end_date - 364 days; if none within 21 days, try target_end_date - 728 days; else last finite value). 5. Fallbacks: no finite rows → 0; fewer than 3 rows → mean of finite rows; non-finite result → 0; clip to >= 0. 6. Write to ./working/prediction.json.",
+      "rationale": "In the short_lag case, the last observation is 142 (2024-11-09) while last year's same week is 459 (2023-11-25), indicating a much weaker current season. Pure persistence (142) likely under-forecasts the ramp-up over the next 2 weeks, while pure seasonal naive (459) over-forecasts. The ratio 142/231≈0.61 applied to 459 gives ≈282, a middle-ground estimate that accounts for both the seasonal shape and current intensity.",
+      "title": "Ratio-adjusted seasonal naive for short-lag",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09",
+          "2023-11-11",
+          "2023-11-25"
+        ],
+        "expected": "Short-lag branch taken (gap=14). V=142 (2024-11-09), V_ly=231 (2023-11-11), T_ly_val=459 (2023-11-25). Forecast = 459*(142/231) ≈ 282.2, distinct from parent's persistence value of 142."
+      }
+    },
+    {
+      "direction_id": "n015-d001",
+      "hypothesis": "In the long-lag regime (gap>21 days), averaging prior-year same-week observations across all available years (within 28 days of each year's target week) reduces variance from single-year anomalies. With 83+ rows spanning 2022-10 onward, at least two years of autumn data should be available, providing a more robust seasonal anchor than a single year's value.",
+      "implementation_instructions": "1. Read history.csv and task.json as in parent. Parse dates, coerce admissions to numeric, keep finite rows, sort by date. 2. Compute gap = (target_end_date - last_date).days. 3. If gap > 21 (long-lag branch): a) For k = 1, 2, 3: compute target_k = target_end_date - 364*k days. Find all observations with |date - target_k| <= 28 days. Collect their admission values into a list. b) If the list is non-empty: forecast = mean of the list. c) Else: forecast = last finite value. 4. If gap <= 21 (short-lag branch): use persistence (last finite value), same as parent. 5. Fallbacks: no finite rows → 0; fewer than 3 rows → mean of finite rows; non-finite result → 0; clip to >= 0. 6. Write to ./working/prediction.json.",
+      "rationale": "The long_lag case has 83 rows from 2022-10-01 to 2024-04-27, covering both the 2022-23 and 2023-24 flu seasons. The parent uses only the 2023-11-18 value (360). The 2022-11-20 observation (364 days before 2023-11-18, or equivalently 728 days before target_end_date 2024-11-16) should exist in the history and can be averaged with the 2023 value to smooth year-to-year variation.",
+      "title": "Multi-year seasonal average for long-lag",
+      "check": {
+        "case_id": "long_lag",
+        "observation_dates": [
+          "2023-11-18",
+          "2024-04-27"
+        ],
+        "expected": "Long-lag branch taken (gap=203). Forecast is the mean of all observations within 28 days of 2023-11-18 (k=1) and within 28 days of 2022-11-20 (k=2), rather than the single value 360 from 2023-11-18 used by the parent."
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "0bce50edaf793970fca808dcb1cc1997a04d0c179c91418e9d3ec83186de11b6",
+      "response_sha256": "08592f0b15a03e5a375a93eda31a37541ad4379979914d92d0731aaaa65df4fe",
+      "result_sha256": "79bf5ecabb20b081c8ed64900fcfd68158a8f4d85c3b837f5da19d4352c9e6ce"
+    }
+  ]
+}

@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 46.07130963899908,
+  "input_tokens": 3314,
+  "output_tokens": 6156,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n063",
+  "data_overview_sha256": "e505d4abe4bdef9e1cc6ac80e5b15a8e1c1953ece0eafcc320e8cd02b7061441",
+  "plan": "Multi-observation seasonal base for long-lag weekly California influenza hospital admissions.\n\nMechanism:\n1. Determine the gap between the last observed date and target_end_date.\n2. If gap <= 21 days (short-lag branch): identical to parent — find seasonal base\n   at target_end_date - 364 (single nearest within 21 days), scan last 3 observations\n   for a 364-day ratio, and predict seasonal_base * ratio (or seasonal_base if no\n   valid ratio).\n3. If gap > 21 days (long-lag branch, the key modification):\n   a. Compute target_ly = target_end_date - 364 days.\n   b. Find ALL observations in history where |obs_date - target_ly| <= 14 days\n      AND value > 0.\n   c. If >= 1 found: seasonal_base = mean of their values.\n   d. If 0 found: fall back to last finite observation.\n   e. prediction = seasonal_base. Clip to [0, inf), ensure finite.\n\nRationale: In long-lag origins (gap 161-203 days), the last observation is from\na different season. Using multiple prior-year observations within 14 days of\ntarget_ly provides a more robust estimate of the expected seasonal level than\na single nearest observation, reducing variance when peak-season values\nfluctuate week-to-week.\n\nControl check trace:\n- target_end_date = 2024-11-16, last obs = 2024-04-27 (value 151), gap = 203 > 21.\n- target_ly = 2024-11-16 - 364 = 2023-11-18.\n- Observations within 14 days of 2023-11-18 with value > 0: 2023-11-18 (value 360).\n- seasonal_base = mean([360]) = 360. Prediction = 360. Matches expected.",
+  "prompt_sha256": "3506efcc442cd3f65e4c565706853c2f949cb2434fe931fd0fc453c008949ae8",
+  "response_sha256": "d37842c79d5f59dfc7a1a272c75793b6d8c3acbf17523dd853a6a99e11202032",
+  "code_sha256": "ef3a7b363fb83f106f206ca698e537d3d00c99e2a149e60c7997be2ed764ffec",
+  "direction": {
+    "direction_id": "n030-d001",
+    "hypothesis": "Averaging all prior-year observations within 14 days of target_ly (rather than using only the single nearest) reduces variance in the seasonal base when peak-season values fluctuate week-to-week. On the 7 long-lag origins, this provides a more robust estimate of the expected seasonal level, expected to reduce MAE by 5-20 points on those origins.",
+    "implementation_instructions": "In the long-lag branch (gap > 21):\n1. Compute target_ly = target_end_date - 364 days.\n2. Find ALL observations in history where |obs_date - target_ly| <= 14 days AND value > 0.\n3. If >= 1 found: seasonal_base = mean of their values.\n4. If 0 found: fall back to last finite observation (same as parent).\n5. prediction = seasonal_base. Clip to [0, inf), ensure finite.\n\nThe short-lag branch remains unchanged from the parent (single nearest seasonal base + latest valid ratio).\n\nRequired inputs: history.csv, task.json (same as parent). No new dependencies.\nFallback: if no observations within 14 days of target_ly, use last finite observation (parent fallback). If no finite rows at all, write 0.0.",
+    "rationale": "The parent uses the single nearest observation to target_ly as the seasonal base. In peak flu season, adjacent weeks can differ substantially (e.g., the short_lag calendar rows show 459 on 2023-11-25 vs 231 on 2023-11-11, a 2x difference). When multiple prior-year observations fall within 14 days of target_ly, their mean is a more stable estimate of the seasonal level than any single week.",
+    "title": "Multi-observation seasonal base for long-lag",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2023-11-18"
+      ],
+      "expected": "gap = 203 > 21, so long-lag branch. target_ly = 2023-11-18. The observation 2023-11-18 (value 360) is within 14 days (0 days). seasonal_base = 360. Prediction = 360."
+    }
+  },
+  "direction_sha256": "6080536047be8086e102e3322e93e782b3e8f87396d255bdee3ae2465030e237",
+  "planning_parent_id": "n030",
+  "planning_sha256": "f294b0271428965294ccaa0e89f0685a6c4a29c19ef288279e69c4de77dbc1ad"
+}

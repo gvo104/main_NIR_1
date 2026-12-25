@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 22.57718117300101,
+  "input_tokens": 3341,
+  "output_tokens": 3012,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n050",
+  "data_overview_sha256": "b9bbbfc2e41fda1a5d1911b70fa5a15b6389575ae9a314b15858f4b2ce0c89ab",
+  "plan": "3-point linear trend blend for weekly US influenza hospital admissions.\n\nMechanism:\n  - For short/mid-lag origins (lag_days <= 100):\n    1. Take the last n=min(3, len(df)) rows.\n    2. Fit a linear regression of admissions on row index (0..n-1).\n    3. Compute trend_forecast = fitted value at index n (one step ahead).\n    4. Compute R² of the fit.\n    5. If R² >= 0.5 and n >= 3: step_e = 0.5 * trend_forecast + 0.5 * persistence\n       Otherwise: step_e = persistence\n    6. Apply annual-analogue blend:\n       if lag_days <= 28: w_p = 1.0\n       elif lag_days <= 178: w_p = 1.0 - (lag_days-28)/150*0.8\n       else: w_p = 0.2\n       Final = w_p * step_e + (1-w_p) * annual\n\n  - For long-lag origins (lag_days > 100): retain parent's cross-season scale factor.\n\n  Rationale for 3-point window:\n    During the rapid rise phase (which dominates short-lag error), a 6-point fit is\n    diluted by older, lower values, underestimating the next step. A 3-point fit\n    captures the current momentum more accurately, reducing MAE on the 28 short-lag\n    origins.\n\n  Fallbacks:\n    - If history has 0 rows, output 0.0.\n    - If trend_forecast is negative, clip to 0.\n    - If R² is undefined (zero variance), treat as no trend (use persistence).\n    - If len(df) < 3, use persistence directly.\n    - Ensure output is finite and nonnegative.\n\n  Deviation from plan: None. The plan's \"row index\" is implemented as sequential\n  integer positions (0..n-1) over the last n rows, which captures the local\n  momentum regardless of any calendar gaps within those rows.",
+  "prompt_sha256": "a87ab041138550cf3bcb752232ea09364f0cb02c26c2c389cd2b68a460c2dbb3",
+  "response_sha256": "b7f12bccda5b2db399f588dadcd63acd100bb80a907b015f2e4da629d8bb9dae",
+  "code_sha256": "61ac8cf2c581a50ef07a165d9f159e191cc2e05dc34ab4b5de38398402b21790",
+  "direction": {
+    "direction_id": "n024-d000",
+    "hypothesis": "A 3-point trend is more responsive to recent acceleration/deceleration in flu admissions. During the rapid rise phase (which dominates short-lag error), the 6-point fit is diluted by older, lower values, underestimating the next step. A 3-point fit captures the current momentum more accurately, reducing MAE on the 28 short-lag origins.",
+    "implementation_instructions": "In the short/mid-lag branch (lag_days<=100), change n from min(6, len(df)) to min(3, len(df)). Keep the existing R² gate: if R²>=0.5 and n>=3, step_e = 0.5*trend_forecast + 0.5*persistence; otherwise step_e = persistence. The linear fit and R² computation remain identical (np.polyfit on x=arange(n)). Fallback: if len(df)<3, use persistence directly. No other changes to the long-lag branch or the annual-analogue blend weights.",
+    "rationale": "In the short_lag case, the last 6 values [287,261,548,1070,1440,2516] show clear acceleration (weekly increments: -26, 287, 522, 370, 1076). The 6-point linear fit gives slope≈434/week and forecast≈2541, while a 3-point fit on [1070,1440,2516] gives slope≈723/week and forecast≈3121. The 3-point better reflects the current trajectory.",
+    "title": "3-point linear trend for short-lag",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-10-26",
+        "2024-11-02",
+        "2024-11-09"
+      ],
+      "expected": "3-point fit on [1070,1440,2516] yields R²≈0.93≥0.5, so step_e=0.5*3121+0.5*2516≈2819, which exceeds the parent's 6-point step_e of ~2528"
+    }
+  },
+  "direction_sha256": "b560f5756830208cff2110fe1534a28dc4a4b0d68c26fbb4fce65f32146b972a",
+  "planning_parent_id": "n024",
+  "planning_sha256": "2e52dd827f221dd9dbceab0ad643e78a0c14cff3c6fccc36c0b94024ec0a2866"
+}

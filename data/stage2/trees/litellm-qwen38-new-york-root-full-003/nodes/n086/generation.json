@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 41.02154585599783,
+  "input_tokens": 3465,
+  "output_tokens": 5890,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n086",
+  "data_overview_sha256": "28e1883ca1d635b9b9d9e80786fdc61532f642a7c6e5d47b4c0420a9f2905e80",
+  "plan": "Window-smoothed seasonal ratio for short-lag forecasting of weekly NY influenza hospital admissions.\n\nMechanism:\n1. Compute lag_days = (target_end_date - last_obs_date).days\n2. If lag_days <= 28 (short-lag branch):\n   - target_prev = target_end_date - 364 days (52-week calendar shift)\n   - base_prev = last_obs_date - 364 days\n   - Collect all history dates within ±7 days of target_prev, average their admissions -> target_y_smooth\n   - Collect all history dates within ±7 days of base_prev, average their admissions -> base_y_smooth\n   - If both windows non-empty and base_y_smooth > 0: ratio = target_y_smooth / base_y_smooth,\n     clipped to [0.25, 4.0], pred = last_y * ratio\n   - Fallback to single-nearest-date logic if either window is empty\n   - If base_y_smooth == 0: pred = last_y\n3. If lag_days > 28 (long-lag branch):\n   - Use empirical seasonal analogue (nearest to target_end_date - 365 days within 21 days)\n   - Fallback to sinusoid if no close analogue\n4. Clip to max(0, pred)\n\nRationale: In the short-lag case, flu admissions can swing sharply week-to-week,\nso a single-observation ratio is high-variance. Smoothing over a ±7-day window\n(typically 2-3 weekly observations) stabilizes the ratio without changing the\ncore seasonal-ratio mechanism.\n\nDeviation from parent: The short-lag branch now averages admissions over a ±7-day\nwindow around each prior-year anchor date instead of using a single nearest\nobservation. The long-lag branch and all input/output handling are unchanged.",
+  "prompt_sha256": "67486c5590f31fb82d46b4534ad8c97d3730ba143879fa331628fb86981f20e3",
+  "response_sha256": "7ded129a5b184588772043c961c9287fb59aa46c9a5891ae4750af761ab989ab",
+  "code_sha256": "8a2ea28429039d4e6da74525f748170471cddb19234fd22475937bbfb8b949e5",
+  "direction": {
+    "direction_id": "n042-d000",
+    "hypothesis": "Averaging prior-year admissions over a ±7-day window around each ratio component reduces single-week noise in the ratio estimate, improving short-lag accuracy when individual weeks are noisy relative to the underlying trend.",
+    "implementation_instructions": "Modify the short-lag branch (lag_days <= 28) of the parent. Steps: 1) Compute target_prev = target_end_date - 364 days and base_prev = last_obs_date - 364 days as before. 2) Instead of find_nearest_date returning a single index, collect all history dates within 7 days of target_prev and average their admissions to get target_y_smooth. Do the same for base_prev to get base_y_smooth. 3) If at least one value exists in each window and base_y_smooth > 0: ratio = target_y_smooth / base_y_smooth, clip to [0.25, 4.0], pred = last_y * ratio. 4) Fallback: if either window is empty, fall back to the parent's single-nearest-date logic. If base_y_smooth == 0, pred = last_y. 5) Long-lag branch and all I/O handling unchanged. Required inputs: history.csv (date, admissions), task.json (target_end_date). Deterministic, no new packages needed.",
+    "rationale": "In the short_lag case, the prior-year pair is 2023-11-25 (178) and 2023-11-11 (88), giving ratio ≈ 2.02. Flu admissions can swing sharply week-to-week (e.g., 88→178 in two weeks), so a single-observation ratio is high-variance. Smoothing over nearby weeks stabilizes the ratio without changing the core mechanism.",
+    "title": "Window-smoothed seasonal ratio for short-lag",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2023-11-25",
+        "2023-11-11"
+      ],
+      "expected": "Ratio branch is taken: both prior-year windows are non-empty, base_y_smooth > 0, so prediction = 55 * clipped_ratio where clipped_ratio is in [0.25, 4.0] and prediction > 0."
+    }
+  },
+  "direction_sha256": "d88fb85be0ec6c707b8d242f9b7405f09b45feac7c6dd38a1b09ef38d9a1ee40",
+  "planning_parent_id": "n042",
+  "planning_sha256": "fdd5ba3edb897e42c041a70032e43875d3baf95f3d68627c0777cc11374b1768"
+}

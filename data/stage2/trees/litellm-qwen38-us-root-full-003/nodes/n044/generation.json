@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 29.383908527999665,
+  "input_tokens": 2874,
+  "output_tokens": 4338,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n044",
+  "data_overview_sha256": "b9bbbfc2e41fda1a5d1911b70fa5a15b6389575ae9a314b15858f4b2ce0c89ab",
+  "plan": "Linear trend extrapolation for short-lag, previous-year same-week for long-lag.\n\nMechanism:\n  1. Read task.json and history.csv. Parse dates, sort by date.\n  2. Filter: keep rows with date <= issue_date and date < target_end_date.\n  3. If no rows remain, forecast = 0.0.\n  4. Compute gap_days = (target_end_date - last_date).days.\n  5. If gap_days > 28: use the parent's long-lag logic (prev-year same-week, fallback to y_last).\n  6. If gap_days <= 28 (short-lag): take the last N = min(6, len(df)) observations.\n     Let x = day offset from first of these N points (0, 7, 14, ...).\n     Let y = admissions. Fit a degree-1 polynomial (np.polyfit).\n     Extrapolate to x_target = (target_end_date - first_of_N).days.\n     forecast = predicted value at x_target.\n  7. Fallback: if N < 3, or polyfit produces non-finite result, or predicted value < 0,\n     use y_last (persistence).\n  8. Clip to max(0, forecast). Replace non-finite with 0.0.\n  9. Write prediction.json.\n\nApplicability:\n  When the flu season is in a clear rising or falling phase, the target value\n  14 days ahead differs from the last observation by the trend increment.\n  A linear fit to the last 4-6 observations captures this direction and magnitude,\n  reducing MAE on the 28 short-lag origins where the parent uses pure persistence.\n\nControl check:\n  issue_date=2024-11-13, target_end_date=2024-11-23, last obs=2024-11-09 (2516).\n  gap_days=14 <= 28, N=6, x=[0,7,14,21,28,35], y=[287,261,548,1070,1440,2516].\n  x_target=49. Linear extrapolation gives ~2975 > 2516 (persistence), as expected.",
+  "prompt_sha256": "a4d137755bb046fbb49f2c2889963235ad66cffd71173c342c8be32565c77111",
+  "response_sha256": "4e616a05477ea5a338d246fc7428706eb20432ad135dca1ad7349278823bd8b7",
+  "code_sha256": "a53f8a3f660e18c98da1147a10ca6155b9820a53eb008a8d8f7608d7138a7898",
+  "direction": {
+    "direction_id": "n021-d000",
+    "hypothesis": "When the flu season is in a clear rising or falling phase, the target value 14 days ahead differs from the last observation by the trend increment. A linear fit to the last 4-6 observations captures this direction and magnitude, reducing MAE on the 28 short-lag origins where the parent uses pure persistence.",
+    "implementation_instructions": "1. Read task.json and history.csv. Parse dates, sort by date. 2. Filter: keep rows with date <= issue_date and date < target_end_date. 3. If no rows remain, forecast = 0.0. 4. Compute gap_days = (target_end_date - last_date).days. 5. If gap_days > 28: use the parent's long-lag logic (prev-year same-week, fallback to y_last). 6. If gap_days <= 28 (short-lag): take the last N = min(6, len(df)) observations. Let x = day offset from first of these N points (0, 7, 14, ...). Let y = admissions. Fit a degree-1 polynomial (np.polyfit). Extrapolate to x_target = (target_end_date - first_of_N).days. forecast = predicted value at x_target. 7. Fallback: if N < 3, or polyfit produces non-finite result, or predicted value < 0, use y_last (persistence). 8. Clip to max(0, forecast). Replace non-finite with 0.0. 9. Write prediction.json.",
+    "rationale": "In the short_lag fixed input, recent values show 287→261→548→1070→1440→2516 over six consecutive weeks, a clear upward trend. Pure persistence (2516) ignores the rate of increase, which is the key predictive signal for a 14-day-ahead forecast during a rising season.",
+    "title": "Linear trend extrapolation for short-lag",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-10-26",
+        "2024-11-02",
+        "2024-11-09"
+      ],
+      "expected": "The last 6 recent values (287,261,548,1070,1440,2516) have a positive linear trend, so the extrapolated forecast to 2024-11-23 must be strictly greater than 2516 (the persistence value)."
+    }
+  },
+  "direction_sha256": "13ffcf9ef4d79a936f5bba9575eea4adcbb9a4a2ddfaba719c15fd5b9213a440",
+  "planning_parent_id": "n021",
+  "planning_sha256": "8620dbe87abf76c635dab7e5cb1c8e09e80e616dff35150ce5e4ce3db7c1ef45"
+}

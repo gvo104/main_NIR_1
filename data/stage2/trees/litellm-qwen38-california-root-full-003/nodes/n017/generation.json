@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 24.954695772998093,
+  "input_tokens": 2365,
+  "output_tokens": 3212,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n017",
+  "data_overview_sha256": "e505d4abe4bdef9e1cc6ac80e5b15a8e1c1953ece0eafcc320e8cd02b7061441",
+  "plan": "Exact same-week-last-year anchor with recent fallback for weekly California\ninfluenza hospital admissions.\n\nMechanism:\n1. Read task.json and history.csv. Parse dates, sort, and retain rows with\n   date <= min(issue_date, target_end_date).\n2. Compute lag_days = target_end_date - max(retained dates).\n3. If lag_days <= 28: use the admission value of the latest retained row\n   (short-lag recent fallback avoids forcing seasonal persistence at 14-day\n   origins).\n4. Otherwise (long-lag seasonal branch):\n   a. Compute target_ly = target_end_date - 364 days.\n   b. If any retained row has date exactly equal to target_ly, write the\n      median of its admissions (the exact same-week-last-year anchor).\n   c. If no exact date, collect retained rows within ±14 days of target_ly\n      and write their median.\n   d. If that set is empty, write the admission value of the retained row\n      closest to target_ly.\n\nApplicability: Designed for origins where the last released observation\nlags target_end_date by more than 28 days (i.e., recent spring data doesn't\ncover the flu-season target week). The exact calendar-date anchor provides a\nstable seasonal signal without dilution from multi-week averaging.\n\nDeviation from parent: The parent always uses a ±14 day window mean regardless\nof lag. This implementation (1) adds a short-lag recent fallback for\nlag_days <= 28, (2) prioritizes the exact calendar match before any window\naveraging, and (3) uses median instead of mean for robustness.",
+  "prompt_sha256": "00dbe56433a6d41ba3e5657f7394356bae9753895b79dcf85333e394180286ce",
+  "response_sha256": "ef374edecd9321c225801a10231d06fd9e6b9310ca44d48290145e1e332b153d",
+  "code_sha256": "539e3d22d3324b15c57c4458342c642347a565cd8728fa310caf24cb4c2084f2",
+  "direction": {
+    "direction_id": "n007-d001",
+    "hypothesis": "For origins with 161-203 day gaps, recent spring observations do not cover the target flu-season week, so the exact same-week-last-year observation is the strongest released seasonal signal; checking the exact weekly calendar date before any ±14-day averaging should give a stable long-horizon anchor, while a short-lag recent fallback avoids forcing seasonal persistence at 14-day origins.",
+    "implementation_instructions": "Read ./input/task.json and ./input/history.csv. Parse dates, sort by date, and retain rows with date <= min(issue_date, target_end_date). If no rows remain, write 0.0. Compute lag_days as target_end_date minus the maximum retained date. If lag_days <= 28, write the admission value of the latest retained row. Otherwise set target_ly = target_end_date - 364 days; if any retained row has date exactly equal to target_ly, write the median of its admissions. If no exact date exists, collect retained rows within 14 days of target_ly and write their median; if that set is empty, write the admission value of the retained row closest to target_ly. Use deterministic operations, clamp nonfinite or negative results to 0.0, and use no division, so an empty set never creates a zero denominator.",
+    "rationale": "The fixed long_lag case has target_lag_days 203, latest row 2024-04-27 with admissions 151, and calendar row 2023-11-18 with admissions 360, which is exactly target_end_date minus 364 days and could be diluted by the parent's multi-week average.",
+    "title": "Exact same-week-last-year anchor with recent fallback",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2023-11-18",
+        "2024-04-27"
+      ],
+      "expected": "lag_days=203 selects the seasonal branch; target_ly is 2023-11-18, the exact anchor is present with admissions 360, so prediction is 360.0."
+    }
+  },
+  "direction_sha256": "f811323259ca5de87b2be6a34db872e46885995748d25b5832240d16c03c4495",
+  "planning_parent_id": "n007",
+  "planning_sha256": "e7ece31e84f2ee8ac203436af935b831a88b07a8f8c523133a0e62214bac6b0e"
+}

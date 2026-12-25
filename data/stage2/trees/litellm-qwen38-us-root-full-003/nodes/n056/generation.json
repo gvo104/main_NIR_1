@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 13.49599900099929,
+  "input_tokens": 2989,
+  "output_tokens": 1788,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n056",
+  "data_overview_sha256": "b9bbbfc2e41fda1a5d1911b70fa5a15b6389575ae9a314b15858f4b2ce0c89ab",
+  "plan": "Momentum-adjusted persistence for short-lag origins.\n\nMechanism:\n- If the gap between the last observation and target_end_date is <= 28 days, use\n  momentum-adjusted persistence: forecast = last_val + 0.3 * (last_val - prev_val).\n  This captures the direction of the seasonal curve (rising or falling phase)\n  without over-extrapolating. The alpha=0.3 is conservative to avoid overshooting\n  at seasonal peaks where the trend reverses.\n- If the gap is 29-91 days, blend 50/50 between persistence and the prior-year\n  same-week seasonal value.\n- If the gap is > 91 days, use the prior-year same-week seasonal value ALONE.\n  Rationale: when the gap exceeds 91 days, the last observation is from a completely\n  different seasonal phase. Including it biases the forecast toward the off-season level.\n\nThe seasonal anchor is target_end_date minus 364 days (one full year in weeks).\nThe seasonal value is the admissions count from the closest observation within\n28 days of that anchor (ties broken by earlier date).\n\nFallbacks:\n- Empty history after filtering -> prediction 0\n- Missing issue_date in task.json -> use target_end_date as the release cutoff\n- len(df) < 2 in short-lag branch -> fall back to pure persistence (last_val)\n- No seasonal match found (gap > 91) -> fall back to pure persistence\n- Zero or missing last_val -> use seasonal value when available\n- Negative or non-finite result -> clip to 0\n\nThis is a modification of the parent (n012) where the gap<=28 branch previously\nused pure persistence. The change adds a momentum term to track the direction of\nthe seasonal curve on the 28 short-lag origins.",
+  "prompt_sha256": "e7e71c6fe38a9773065dd3120aa36041adf1d3eabe11152464d68c78b351a936",
+  "response_sha256": "6992df585b07543cfdf82d917bef69a3808c07e16613bdc1f1ae0d4f83e17dc0",
+  "code_sha256": "863dce1ad37ef819af974bf450dd4ca1a7a2373ef8d223db325f4e797573acf3",
+  "direction": {
+    "direction_id": "n027-d000",
+    "hypothesis": "Adding a fraction (alpha=0.3) of the most recent week-over-week change to the persistence forecast captures seasonal momentum (rising or falling phase) that pure persistence misses. Expected to reduce MAE on the 28 short-lag origins by tracking the direction of the seasonal curve without over-extrapolating.",
+    "implementation_instructions": "Read history.csv and task.json as in the parent. Filter to observations <= issue_date and < target_end_date. Compute gap_days = (target_end_date - last_date).days. If gap_days <= 28: if len(df) >= 2, compute prev_val = df['admissions'].iloc[-2]; forecast = last_val + 0.3 * (last_val - prev_val). If len(df) < 2, fall back to forecast = last_val. If gap_days > 28, retain the parent's logic (50/50 blend for 29-91, pure seasonal for >91). Fallback: if the result is negative or non-finite, clip to 0. Required inputs: last two admissions values from the filtered history. The alpha=0.3 is conservative to avoid over-extrapolation at seasonal peaks where the trend reverses.",
+    "rationale": "The short_lag case shows a clear accelerating upward trend in the last 6 weeks (287, 261, 548, 1070, 1440, 2516). Pure persistence predicts 2516, but the week-over-week change of +1076 indicates the season is still rising sharply. A momentum term of 0.3*1076 ≈ 323 would push the forecast to ~2839, better tracking the trajectory. In declining phases the same mechanism would correctly predict lower values.",
+    "title": "Momentum-adjusted persistence for short-lag origins",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2024-11-02",
+        "2024-10-26"
+      ],
+      "expected": "Forecast exceeds 2516 (last_val) because last_val - prev_val = 2516 - 1440 = 1076 > 0, so the momentum term 0.3*1076 = 322.8 is added, giving forecast ≈ 2838.8."
+    }
+  },
+  "direction_sha256": "52e97b34cf220ed706ca0ba9a3bc214cb16ba01dfebdde408682d6f8ea0866f3",
+  "planning_parent_id": "n027",
+  "planning_sha256": "850df8a58908fa53ccba0a4a8e4c5cd7813981a297136a7711eaec3e370b4b05"
+}

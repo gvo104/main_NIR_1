@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 16.33470721699996,
+  "input_tokens": 2321,
+  "output_tokens": 2229,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n004",
+  "data_overview_sha256": "28e1883ca1d635b9b9d9e80786fdc61532f642a7c6e5d47b4c0420a9f2905e80",
+  "plan": "Lag-aware recent/seasonal hybrid forecasting for NY influenza hospital admissions.\n\nMechanism:\n- Compute lag_days = (target_end_date - last_observation_date).days\n- If lag_days <= 28: the most recent observations capture the current level well.\n  Forecast = mean of the last 3 weeks (or fewer if history has <3 rows).\n- If lag_days > 28: the annual analogue is more appropriate since recent data\n  may be from a different season. Compute ref_date = target_end_date - 364 days.\n  Find the row with date closest to ref_date within ±14 days; forecast = that row's\n  admissions. Fallback: median of rows in same calendar month/year as ref_date;\n  if still none, overall median.\n\nApplicability: This hybrid substantially improves on the pure annual analogue\n(parent, MAE 532.71) by leveraging recent in-season data when available (28 of 35\norigins have a 14-day lag where the last observation is just one week before the\ntarget). For longer lags where the last observation is from a different season,\nthe annual analogue remains the best strategy.",
+  "prompt_sha256": "25f205ee2562b985ab2c36c8d7ca6dba7aa4c2caf1a7d2188b7a271f235051fd",
+  "response_sha256": "d83f9abf251946d735b3589010c4a24d94596e11d4a1bfd081d226fa587ea90a",
+  "code_sha256": "ce217d32a0590704081551122fbf2e10a9f60533a4bb118a6729dc018df97b72",
+  "direction": {
+    "direction_id": "n001-d000",
+    "hypothesis": "When the last observation is within 28 days of the target, the mean of the last 3 weeks captures the current level far better than a 52-week-old analogue. For longer lags the annual analogue remains appropriate. This should substantially reduce MAE on the 28 short-lag origins.",
+    "implementation_instructions": "1. Read task.json to get target_end_date; read history.csv with parse_dates on 'date'. 2. Compute last_date = df['date'].max(); lag_days = (target_end_date - last_date).days. 3. If lag_days <= 28: take the last 3 rows (or fewer if history has <3 rows) and set forecast = mean of their admissions. 4. If lag_days > 28: compute ref_date = target_end_date - 364 days; find the row with date closest to ref_date within ±14 days; forecast = that row's admissions. Fallback if no row within ±14 days: median of all rows in the same calendar month/year as ref_date; if still none, overall median. 5. Clip forecast to >= 0; if not finite, set to 0. 6. Write {'prediction': forecast} to ./working/prediction.json.",
+    "rationale": "The persistence baseline (MAE 370.46) outperforms the annual analogue (MAE 532.71) overall, and 28 of 35 validation origins have only a 14-day lag where the last observation is just one week before the target—information the parent entirely discards.",
+    "title": "Lag-aware recent/seasonal hybrid",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2024-11-02",
+        "2024-10-26"
+      ],
+      "expected": "Lag is 14 days (≤28), so the recent-data branch is taken; forecast = mean of last 3 weeks = (55+15+7)/3 ≈ 25.67, not the annual analogue value."
+    }
+  },
+  "direction_sha256": "f4202825294fde63cc9887d7b4e41e4ce90450ee679184ec464af7b0bbdeb47c",
+  "planning_parent_id": "n001",
+  "planning_sha256": "14a27bbc757d40dba2836fbe38d75cd6787926d21653c6ff0ccfb705482c6add"
+}

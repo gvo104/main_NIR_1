@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 10.208215034006571,
+  "input_tokens": 2540,
+  "output_tokens": 1380,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n010",
+  "data_overview_sha256": "28e1883ca1d635b9b9d9e80786fdc61532f642a7c6e5d47b4c0420a9f2905e80",
+  "plan": "Persistence for short-lag branch, annual analogue for long-lag branch.\n\nMechanism:\n- Compute lag_days = (target_end_date - last_observation_date).days\n- If lag_days <= 28: use the last observed value (persistence). Rationale:\n  influenza admissions trend sharply week-to-week, so a 3-week mean dilutes\n  the current trajectory. The persistence baseline (MAE 370.46) outperforms\n  the parent hybrid (MAE 503.91) because 28 of 35 origins have a 14-day lag\n  where the last value is a stronger predictor than the mean of the last 3.\n- If lag_days > 28: use the annual analogue logic from the parent.\n  ref_date = target_end_date - 364 days; find the row closest to ref_date\n  within ±14 days; fallback to median of rows in same calendar month/year as\n  ref_date; if still none, overall median.\n\nApplicability: This direction corrects the parent's regression on short-lag\norigins by replacing the 3-week mean with the single most recent observation,\nwhile preserving the seasonal analogue for longer lags where recent data is\nfrom a different season.",
+  "prompt_sha256": "21b33b7e13e4ddf38670c1e89f699cb0a440cd5cbaaf7a59126d2ead5d90636f",
+  "response_sha256": "88a78ef5c3af3151e93a26196ed434ba0572974f8648d2d00fa391545e532a3f",
+  "code_sha256": "1d3dcc88f990c80176225c09f0507af6673a47c967cbc9df755beaadf11b21ee",
+  "direction": {
+    "direction_id": "n004-d000",
+    "hypothesis": "For 14-day lag origins (28 of 35), the most recent observation is a stronger predictor than the mean of the last 3 weeks. Influenza admissions trend sharply (e.g., 7→0→5→7→15→55 in the short_lag case), so a 3-week mean dilutes the current trajectory. The persistence baseline (MAE 370.46) already outperforms the hybrid (503.91), confirming that the last value is superior on short-lag origins.",
+    "implementation_instructions": "Read task.json and history.csv as before. Compute lag_days = (target_end_date - last_observation_date).days. If lag_days <= 28: set forecast = float(df['admissions'].iloc[-1]) (the last observation). If lag_days > 28: keep the parent's annual analogue logic unchanged (ref_date = target_end_date - 364 days; find row closest to ref_date within ±14 days; fallback to month median then overall median). Clip to nonnegative, ensure finite, write to ./working/prediction.json. No new inputs required beyond the existing history.csv and task.json.",
+    "rationale": "The ancestor persistence baseline (n000, MAE 370.46) beats the parent hybrid (n004, MAE 503.91) by 133 points. Since 28 of 35 origins have a 14-day lag where the parent uses mean-of-last-3 instead of the last value, the short-lag branch is the source of the regression. The short_lag case shows values 7,0,5,7,15,55 where the mean of last 3 is 25.67 but the last value is 55, capturing the sharp uptrend.",
+    "title": "Persistence for short-lag branch",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2024-11-02",
+        "2024-10-26"
+      ],
+      "expected": "Method enters short-lag branch (lag=14<=28); forecast equals 55, the admissions value at the last observation date 2024-11-09."
+    }
+  },
+  "direction_sha256": "60a369a1b145855a08a832befdd07ed54354e403b79465274bb5cf4963769fa7",
+  "planning_parent_id": "n004",
+  "planning_sha256": "f7ee186fadbfbee777f76c48328e60557f7637e128fb55800ba6aad8b0481060"
+}

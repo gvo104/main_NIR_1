@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 30.803359354999884,
+  "input_tokens": 3100,
+  "output_tokens": 4127,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n041",
+  "data_overview_sha256": "b9bbbfc2e41fda1a5d1911b70fa5a15b6389575ae9a314b15858f4b2ce0c89ab",
+  "plan": "Exponential (log-linear) trend blend for short-lag origins in weekly US influenza\nhospital admissions.\n\nMechanism:\n- Compute w = (target_end_date - last_obs_date).days / 7.0.\n- If n >= 2 and w <= 4:\n  (a) Exponential trend: Take the last min(6, n) observations. Filter to positive\n      values. If >= 3 positive values remain, fit OLS log(y_i) = a + b*t_i where\n      t_i = 0, 1, ..., m-1. Exponential prediction = exp(a + b*(m-1+w)).\n      If fewer than 3 positive values, fall back to the damped linear trend\n      (parent mechanism).\n  (b) Seasonal ratio: find the row closest to (last_obs_date - 364 days) -> val_ref,\n      and the row closest to (target_end_date - 364 days) -> val_target.\n      If both exist and val_ref > 0: sr = (last_value / val_ref) * val_target.\n      Otherwise: sr = trend_component (fallback).\n  (c) prediction = 0.5 * trend_component + 0.5 * sr, clipped to >= 0.\n- If n >= 2 and w > 4: use annual analogue (row closest to target_end_date - 364 days).\n- If n == 1: use that single value.\n- If n == 0: prediction = 0.0.\n\nRationale: During rapid seasonal onset, weekly influenza admissions follow\napproximately exponential growth. A log-linear trend fitted to recent rising\nobservations captures the convex acceleration that the parent's damped linear\ntrend systematically under-predicts. This reduces under-prediction bias on\nshort-lag origins during the rising phase of the season.\n\nDeviation from plan: None. Implementation follows the planner direction exactly.",
+  "prompt_sha256": "91e29d86ed12e5a11f7cfd7ceefda634b3409bdfa6c08db93b08abc2b6e099fa",
+  "response_sha256": "fed3ee8292246fe31e054f8fd468fd9536099f5579237166151c41c617f4a8d9",
+  "code_sha256": "46d0720cfa155786df097851dccb3cce29a50b97dc1059d61e2e3d334b1a28ed",
+  "direction": {
+    "direction_id": "n019-d001",
+    "hypothesis": "During rapid seasonal onset, weekly influenza admissions follow approximately exponential growth. A log-linear trend fitted to recent rising observations captures the convex acceleration that the parent's linear damped trend systematically under-predicts. Expected effect: reduced under-prediction bias on short-lag origins during the rising phase of the season (the majority of the 28 short-lag origins).",
+    "implementation_instructions": "1. Read history.csv and task.json. Compute w as before. 2. In the w <= 4 branch, replace the damped linear trend with an exponential trend: (a) Take the last min(6, n) observations. (b) Filter to only positive values (log requires y > 0). If fewer than 3 positive values remain, fall back to the parent's damped linear trend. (c) Fit OLS: log(y_i) = a + b * t_i where t_i = 0, 1, ..., m-1. (d) Exponential prediction = exp(a + b * (m - 1 + w)) = last_value * exp(b * w). (e) Clip to >= 0. 3. Keep the seasonal ratio component unchanged. 4. Blend: prediction = 0.5 * exponential_trend + 0.5 * seasonal_ratio, clipped to >= 0. 5. All other branches unchanged. Required inputs: history.csv with at least 3 positive recent values, task.json. Fallback: if fewer than 3 positive values in the window, use the parent's damped linear trend as the trend component.",
+    "rationale": "In the short_lag case, the last 4 observations (548, 1070, 1440, 2516) have log-values (6.31, 6.98, 7.27, 7.83) that are approximately linear with a weekly log-growth rate of about 0.5, confirming exponential dynamics. The parent's damped linear trend extrapolates only to ~2850, while the exponential model predicts ~6900, and the seasonal ratio gives ~3986. The parent's 50/50 blend (~3418) sits below what the exponential dynamics suggest.",
+    "title": "Exponential (log-linear) trend component for short-lag onset",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2024-10-19",
+        "2024-10-26"
+      ],
+      "expected": "The exponential trend component (last_value * exp(b*w) with b~0.5, w=2) yields approximately 2516*exp(1.0)~6830, which exceeds the parent's damped linear trend of ~2850, confirming the log-linear model captures the convex onset acceleration."
+    }
+  },
+  "direction_sha256": "8ac5a32c4876ed2e80570a3d8c5018ec618c37af23444492dec48ce1ca928dc4",
+  "planning_parent_id": "n019",
+  "planning_sha256": "6344d8a5d12766aca78e3def4eb42134f7ec1c7b6ad2c225f8e605d4cd4c5aad"
+}

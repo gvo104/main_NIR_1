@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 16.60751349399925,
+  "input_tokens": 3954,
+  "output_tokens": 2281,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n034",
+  "data_overview_sha256": "b9bbbfc2e41fda1a5d1911b70fa5a15b6389575ae9a314b15858f4b2ce0c89ab",
+  "plan": "Single most-recent YoY ratio for short lags.\n\nMechanism:\n1. Compute analogue_date = target_end_date - 364 days (52 weeks, same day-of-week).\n   Find the analogue value using a fallback chain:\n   - Exact match at analogue_date\n   - Closest date within ±7 days\n   - Median of previous-year rows in target month ± 1 month\n   - Median of last 52 rows\n   - 0 (final fallback)\n\n2. Compute lag_days = (target_end_date - last_observed_date).days.\n\n3. If lag_days > 28: prediction = analogue_value (no ratio applied).\n\n4. If lag_days <= 28 (short-lag branch):\n   - last_value = admissions at last_observed_date\n   - prior_date = last_observed_date - 364 days\n   - prior_value = find_value_near_date(df, prior_date, tolerance=7)\n   - If prior_value is not None, finite, and > 0:\n       ratio = last_value / prior_value\n       prediction = analogue_value * ratio\n   - Else: prediction = analogue_value\n\n5. Clamp prediction to [0, inf); replace NaN/inf with 0.\n\nApplicability: For short-lag origins (≤28 days), the single most recent\nyear-over-year ratio (last observation divided by its prior-year counterpart)\nbetter estimates current-season amplitude than a recency-weighted average of\nmultiple ratios, because early-season ratios have small noisy denominators\nthat inflate variance.\n\nDeviation: None from the planner direction. This is a simplification of the\nparent (n016) which used a recency-weighted average of up to 8 ratios.\nThe single-ratio approach (inherited from ancestor n007, MAE 4946) is\nexpected to outperform the multi-ratio averaging (parent MAE 6391).",
+  "prompt_sha256": "19fdc0465ec5a88fb75998c3fdded1fe02082a1eeefde8c80dd06467479096fb",
+  "response_sha256": "6c9700b70995cf4ef7c9a1b6e39d7d0e5a15d070c3da925c239129566bd84ebb",
+  "code_sha256": "ab823bc47248ac310beed43ea8944064acfee269e57c1e33b916a8cec101624a",
+  "direction": {
+    "direction_id": "n016-d000",
+    "hypothesis": "The most recent single year-over-year ratio (last observation divided by its prior-year counterpart) better estimates current-season amplitude than a recency-weighted average of up to 8 ratios, because early-season ratios have small noisy denominators that inflate variance. Expected effect: MAE improvement of ~20-30% over parent on the 28 short-lag origins, bringing performance closer to n007's 4946.",
+    "implementation_instructions": "1. Read task.json for target_end_date; read history.csv sorted by date.\n2. Compute analogue_date = target_end_date - 364 days. Find analogue_value using fallback chain: (a) exact date match, (b) closest date within ±7 days, (c) median of prior-year rows in target month ±1 month, (d) median of last 52 rows, (e) 0.\n3. Compute lag_days = (target_end_date - last_observed_date).days.\n4. If lag_days > 28: prediction = analogue_value (unchanged from parent).\n5. If lag_days <= 28 (short-lag branch):\n   a. last_value = admissions at last_observed_date.\n   b. prior_date = last_observed_date - 364 days.\n   c. prior_value = find_value_near_date(df, prior_date, tolerance=7).\n   d. If prior_value is not None, finite, and > 0: ratio = last_value / prior_value; prediction = analogue_value * ratio.\n   e. Else: prediction = analogue_value.\n6. Clamp prediction to [0, inf); replace NaN/inf with 0.\n7. Write {\"prediction\": prediction} to ./working/prediction.json.\n\nFallback: If history is empty, write 0. If prior-year value is missing or zero, use raw analogue. No division by zero possible due to the > 0 check.",
+    "rationale": "Ancestor n007 (single recent YoY ratio applied to analogue) achieved MAE 4946.14, substantially better than parent n016 (recency-weighted 8-ratio average) at MAE 6391.08. The score difference of ~1445 points across 35 origins indicates the multi-ratio averaging is harmful rather than beneficial.",
+    "title": "Single most-recent YoY ratio",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2023-11-11",
+        "2023-11-25"
+      ],
+      "expected": "Short-lag branch taken (lag=14≤28). Exactly one ratio computed: 2516/2776≈0.906. Analogue from 2023-11-25 is 4387. Prediction ≈ 4387×0.906 ≈ 3975."
+    }
+  },
+  "direction_sha256": "d5b375fc58ae7823d2c1dd5844ec04209602f270aaa8826994fe9b1d93a1e0be",
+  "planning_parent_id": "n016",
+  "planning_sha256": "073e13ade153e66a4b3328103833b5387c817b1ad28d9699d6a43ac69e92e572"
+}

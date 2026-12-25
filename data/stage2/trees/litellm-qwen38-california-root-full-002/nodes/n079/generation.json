@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 42.78202742099893,
+  "input_tokens": 3365,
+  "output_tokens": 5982,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n079",
+  "data_overview_sha256": "e505d4abe4bdef9e1cc6ac80e5b15a8e1c1953ece0eafcc320e8cd02b7061441",
+  "plan": "Bounded Seasonal Carry-Over Long-Lag Scaling for Weekly California\nInfluenza Hospital Admissions.\n\nMechanism:\n- Short-lag (gap <= 28 days, n >= 3): Blend 50/50 of damped linear trend\n  and seasonal ratio (unchanged from parent).\n- Long-lag (gap > 28 days):\n  1. Compute base_forecast using windowed multi-point seasonal analogue\n     (distance-weighted average within 21 days of target_end_date-364,\n     optionally blended 0.7/0.3 with target_end_date-728).\n  2. Compute a bounded year-over-year scaling factor:\n     - Find the observation closest to last_date - 364 days (within 14 days).\n     - If last_obs > 5 and last_obs_analogue > 5, compute raw_ratio = last_obs / last_obs_analogue.\n     - Otherwise raw_ratio = 1.\n     - Clip raw_ratio to [0.5, 2.0].\n     - scale = 1 + 0.4 * (clipped_ratio - 1).\n  3. final_forecast = base_forecast * scale.\n  4. If base_forecast is missing or nonfinite, fall back to mean of last min(4, n) observations.\n     If n == 0, use 0.\n\nRationale: The parent's long-lag analogue assumes the current year follows\nthe previous year. The last released observation and its prior-year analogue\ncan indicate a year-over-year level shift. A bounded multiplier reduces bias\nwhen the current year is atypical and remains near no-op when the ratio is\nclose to 1. In the fixed long_lag check case, 151/26 is clipped to 2.0 giving\nscale=1.4, so prediction = 1.4 * parent long-lag base.\n\nUses 364-day shifts to preserve the Saturday cycle. All operations are\ndeterministic and use only released rows.",
+  "prompt_sha256": "610a7f7951193a7b428f881272fc3022c6a75dddb03c00d3418d393f2139ccb3",
+  "response_sha256": "54cb87d6addae6fd8f89c05acab557879e3e5944f106a75d350f79470902643d",
+  "code_sha256": "fd82091a6e31b1463c38693bcab1eab9f7cf8d82d5c47ff73895507ed237ca83",
+  "direction": {
+    "direction_id": "n038-d001",
+    "hypothesis": "For the 7 long-lag origins, the parent's previous-year winter analogue assumes the current year follows the previous year. The last released observation and its prior-year analogue can indicate a year-over-year shift; a bounded multiplier on the parent long-lag base should reduce bias when the current year is atypical and remain near no-op when the ratio is close to 1. In the fixed long_lag case the 151/26 spring difference becomes a conservative 1.4 multiplier.",
+    "implementation_instructions": "Keep the parent inputs, sorting, gap split, and short-lag logic unchanged. For gap_days > 28, first compute base_forecast using the parent long-lag logic: windowed analogue around target_end_date-364, optionally windowed analogue around target_end_date-728 with the parent 0.7/0.3 blend, and last-4-mean fallback. Use 364-day shifts to preserve the Saturday cycle. Find last_obs_analogue within 14 days of last_date-364. If last_obs > 5 and last_obs_analogue > 5, raw_ratio = last_obs / last_obs_analogue; otherwise raw_ratio = 1. Clip raw_ratio to [0.5, 2.0] and set scale = 1 + 0.4 * (clipped_ratio - 1). Multiply base_forecast by scale. If base_forecast is missing or nonfinite, use the mean of the last min(4,n) observations; if n=0 use 0. Clip the final forecast to 0 and replace nonfinite values with 0. Operations are deterministic and use only released rows.",
+    "rationale": "Fixed long_lag shows the parent can use target analogue 2023-11-18=360 but discards last released 2024-04-27=151 and its annual analogue 2023-04-29=26, a large current-year versus previous-year spring level difference.",
+    "title": "Bounded Seasonal Carry-Over Long-Lag Scaling",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2023-11-18",
+        "2023-04-29"
+      ],
+      "expected": "long-lag branch; 151/26 is clipped to 2 and scale=1.4, so prediction=1.4*parent long-lag base, where base uses 2023-11-18=360 in the one-year window; finite nonnegative."
+    }
+  },
+  "direction_sha256": "0ba7d99bb557c730da15855f61c30446935a0a17e848a56a2e490f9d127bb799",
+  "planning_parent_id": "n038",
+  "planning_sha256": "ad4792b305fe6cbc45b699cf17f044aa0aafc024028b970c8ccee625e6bca2f9"
+}

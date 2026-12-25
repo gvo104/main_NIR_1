@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 38.40792920900094,
+  "input_tokens": 3090,
+  "output_tokens": 5342,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n019",
+  "data_overview_sha256": "b9bbbfc2e41fda1a5d1911b70fa5a15b6389575ae9a314b15858f4b2ce0c89ab",
+  "plan": "Seasonal ratio scaling for short-lag, with seasonal mean for long-lag.\n\nMechanism:\n  1. Compute target_lag_days = (target_end_date - last_obs_date).days.\n  2. Short-lag branch (target_lag_days <= 21):\n     - Compute seasonal_mean_last: for k=1,2,..., anchor = last_obs_date - 364*k days;\n       collect admissions within 4 days of each anchor; average them.\n     - Compute seasonal_mean_target: same procedure anchored at target_end_date.\n     - If seasonal_mean_last > 0 and seasonal_mean_target > 0:\n       ratio = last_obs / seasonal_mean_last; forecast = ratio * seasonal_mean_target.\n     - Fallback: if seasonal_mean_last has 0 matches or equals 0, use last_obs.\n       If seasonal_mean_target has 0 matches, use last_obs.\n     - Clip to max(0, forecast).\n  3. Long-lag branch (target_lag_days > 21):\n     - Multi-year seasonal mean anchored at target_end_date (parent algorithm).\n     - Fallback: 1 match use it; 0 matches use median of history.\n  4. Ensure forecast is finite and nonnegative.\n\nApplicability:\n  The seasonal ratio captures year-specific intensity multipliers. When the last\n  observation is above/below its historical seasonal norm, the ratio scales the\n  target week's seasonal expectation accordingly. This respects the calendar\n  seasonal shape that a linear trend cannot capture, particularly when the\n  target week sits at a different seasonal point than the last observation.\n\nControl trace (target_lag_days=14, short-lag branch):\n  last_obs_date=2024-11-09, last_obs=2516, target_end_date=2024-11-23\n  seasonal_mean_last: anchor 2023-11-10 -> match 2023-11-11 (2776)\n  seasonal_mean_target: anchor 2023-11-24 -> match 2023-11-25 (4387)\n  ratio = 2516/2776; forecast = ratio * 4387 ≈ 3975 (> 2516 as expected)",
+  "prompt_sha256": "ef6f03c113ba1b210541bcab0e38a4f56c9c48ae9e59556d907c6336febbd1c5",
+  "response_sha256": "5ae0fda86d5f69fcc891035b36ebbadde18f2271aaa9ee13a37b3de70ce002ff",
+  "code_sha256": "c8b73021358ed6de3c429b180d3adebb83cc70b82a7b8886a7f704e657cb2bda",
+  "direction": {
+    "direction_id": "n008-d001",
+    "hypothesis": "The ratio of the last observation to its same-calendar-week historical mean captures the year-specific intensity multiplier. Applying this ratio to the target week's seasonal expected value projects forward while respecting the seasonal shape. This multiplicative mechanism differs from additive linear trend and uses the seasonal information the parent discards in the short-lag branch.",
+    "implementation_instructions": "In the short-lag branch (target_lag_days <= 21): 1) Compute seasonal_mean_last: for k=1,2,..., anchor=last_obs_date-364*k days; collect admissions within 4 days of each anchor; average them. 2) Compute seasonal_mean_target: same procedure anchored at target_end_date. 3) If seasonal_mean_last > 0 and seasonal_mean_target > 0: ratio = last_obs / seasonal_mean_last; forecast = ratio * seasonal_mean_target. 4) Fallback: if seasonal_mean_last has 0 matches or equals 0, use last_obs. If seasonal_mean_target has 0 matches, use last_obs. 5) Clip to max(0, forecast). Long-lag branch unchanged. Required inputs: history.csv, task.json. No new dependencies.",
+    "rationale": "The parent ignores all calendar information in the short-lag branch, yet the calendar rows for the short_lag case show 2023-11-25=4387 versus the last observation 2024-11-09=2516, revealing strong seasonal structure (the target week is at a higher seasonal point) that a linear trend cannot capture.",
+    "title": "Seasonal ratio scaling for short-lag",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2023-11-11",
+        "2023-11-25"
+      ],
+      "expected": "Forecast exceeds 2516 because the target-week seasonal mean (4387 from 2023-11-25) exceeds the last-observation-week seasonal mean (2776 from 2023-11-11); expected value approximately 2516/2776*4387 ≈ 3975."
+    }
+  },
+  "direction_sha256": "c476b1f7f639d5dd0941dee5f46808f3b43e2338d02949601e2e6918a8f1ea45",
+  "planning_parent_id": "n008",
+  "planning_sha256": "1caf9f129c19368dbec8b19cda88c91710b70d54197d2aa1550ec5a82cc754d2"
+}

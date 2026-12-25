@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 41.94544563999989,
+  "input_tokens": 3583,
+  "output_tokens": 5859,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n063",
+  "data_overview_sha256": "28e1883ca1d635b9b9d9e80786fdc61532f642a7c6e5d47b4c0420a9f2905e80",
+  "plan": "Local trend extrapolation around annual analogue for long-lag forecasting\nof weekly NY influenza hospital admissions.\n\nMechanism: For short lags (h <= 8), the parent's Ratio-Holt Trend Blend is\npreserved unchanged. For long lags (h > 8), instead of using the single annual\nanalogue point, we fit a local linear trend to the observations nearest the\nannual analogue date (target_end_date - 364d). Specifically:\n  1. Find the 5 observations in history nearest to the analogue date.\n  2. If at least 3 of those 5 fall within ±21 days of the analogue date,\n     fit OLS regression of admissions on (obs_date - analogue_target).days.\n     The intercept (fitted value at x=0) is the trend-adjusted estimate.\n  3. Blend: prediction = 0.5 * intercept + 0.5 * y_closest (single closest obs).\n  4. If fewer than 3 points within ±21d, fall back to the single closest\n     observation (parent behavior).\n\nApplicability: Best when the long-lag target's analogue date has sufficient\nsurrounding observations to estimate a local slope. This captures seasonal\ntrajectory (rising/falling phase) that a single point discards, improving\nforecasts where the seasonal curve is in a rising or falling phase.\n\nDeviation: None from the assigned direction.",
+  "prompt_sha256": "8f6f13f7d4855d5eb83373ccfa90a33fe1db9b7a4146a3ae77625e218cc292bc",
+  "response_sha256": "b0ee59bd9483e2058b2172548076e30e1f28da536d94ec4c96fc5716f0ea8ce9",
+  "code_sha256": "d042f6f0321cf1df0c1dbf3ed93afbb8cbcfa56e3e4518629c88a2d79d6e6e99",
+  "direction": {
+    "direction_id": "n030-d001",
+    "hypothesis": "Fitting a local linear trend to the 3-5 observations nearest the annual analogue date and extrapolating to the target captures the seasonal trajectory (rising/falling phase), improving long-lag forecasts where the single analogue point ignores the direction of the seasonal curve.",
+    "implementation_instructions": "1. For long lags (h>8): compute analogue_target = target_end_date - 364d. 2. Find the 5 observations in history nearest to analogue_target (by calendar distance). 3. If ≥3 points exist within ±21 days of analogue_target: fit OLS linear regression of admissions on (date - analogue_target).days. Extrapolate to (target_end_date - 364d) offset, i.e., predict at x = (target_end_date - analogue_target).days (which is 0 since target_end_date - 364d ≈ analogue_target, so the prediction is the intercept). Actually, the correct approach: fit y = a + b*x where x = (obs_date - analogue_target).days for the nearby points. Then predict at x = 0 (the analogue date itself gives the intercept). Since we want the value AT the target (which corresponds to the analogue date), the intercept IS the trend-adjusted estimate. Alternatively, if we want to extrapolate slightly: the target maps to the analogue date, so the trend-adjusted value is simply the fitted value at x=0 (the intercept). Blend: prediction = 0.5 * intercept + 0.5 * y_closest (the single closest observation). 4. If fewer than 3 points within ±21d, fall back to the parent's single analogue. 5. Clip to ≥0, ensure finite. 6. Short-lag logic remains unchanged from the parent.",
+    "rationale": "In the long_lag case, the analogue is 2023-11-18 with value 123. If admissions were rising through November 2023, the true mid-November 2024 value likely exceeds 123. The parent's single-point analogue discards this local trend information available in the history.",
+    "title": "Local trend extrapolation around analogue for long lags",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2023-11-18",
+        "2024-04-27"
+      ],
+      "expected": "Forecast is finite and nonnegative; the trend-adjusted long-lag prediction equals 0.5*(OLS intercept from nearby points around 2023-11-18) + 0.5*123, which will differ from the raw analogue of 123 if a local slope is detected."
+    }
+  },
+  "direction_sha256": "8010b8098cd17021a3cbbc6dea805581e711323f01daa0dafbd6680fffb50ffe",
+  "planning_parent_id": "n030",
+  "planning_sha256": "4d324392692e5eb0788ca26715da8fa9a0869bc32b57604670837f460d56b6bf"
+}

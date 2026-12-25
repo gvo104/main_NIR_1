@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 29.856810844001302,
+  "input_tokens": 3775,
+  "output_tokens": 4203,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n088",
+  "data_overview_sha256": "28e1883ca1d635b9b9d9e80786fdc61532f642a7c6e5d47b4c0420a9f2905e80",
+  "plan": "Multi-year autumn ensemble for weekly NY influenza hospital admissions.\n\nMechanism:\n1. Parse task.json for target_end_date; read history.csv sorted by date.\n2. Compute lag_days = (target_end_date - last_obs_date).days.\n3. If lag_days <= 28: prediction = last observed admissions (persistence).\n4. If lag_days > 28: multi-year autumn ensemble:\n   a. For k = 1, 2, 3: compute target_k = target_end_date - k*364 days.\n   b. For each target_k, find the nearest date in history within ±21 days.\n   c. Collect all found values into analogue_values.\n   d. If len(analogue_values) >= 1: prediction = mean(analogue_values).\n   e. If no analogue found at all: fall back to sinusoid (two-harmonic if n>=100,\n      one-harmonic if n>=52, nearest same-week-last-year otherwise).\n5. Clip prediction to max(0, pred).\n\nRationale: For long-lag origins (161-203 day gaps), the history spans ~1.5 years,\nso at least one (often two) prior autumn values exist. The mean of multiple\nanalogues is more stable than any single one, and avoids the noisy spring-ratio\nscaling that inflated the parent's MAE by ~12 points over n020.\n\nDeviation from parent: The parent used a single prior-year analogue with a shrunk\nspring scale factor (last_y / prior_y). This version replaces that with a\nmulti-year ensemble average across k=1,2,3 prior years, removing the noisy\nratio scaling entirely. This reduces variance from the single-analogue approach\nand eliminates the source of the parent's excess error.",
+  "prompt_sha256": "0b003ca4a8a26088aa695b60640bffc7f6791fc3aac7696c5450713df05d247d",
+  "response_sha256": "eb087720f4f74344850cbda92eab11a5576f82428ed6b072961ca5997fb252df",
+  "code_sha256": "e102a1333ff0bad5a56aa45c25887827d443a39710b693d9377553a0f3fde5a6",
+  "direction": {
+    "direction_id": "n043-d000",
+    "hypothesis": "Averaging all available prior-year values at the target week reduces variance compared to a single analogue. For the 7 long-lag origins (161-203 day gaps), the history spans ~1.5 years, so at least one (often two) prior autumn values exist. The mean of multiple analogues is more stable than any single one, and avoids the noisy spring-ratio scaling that inflated the parent's MAE by ~12 points over n020.",
+    "implementation_instructions": "1. Parse task.json for target_end_date; read history.csv sorted by date.\n2. Compute lag_days = (target_end_date - last_obs_date).days.\n3. If lag_days <= 28: prediction = last observed admissions (unchanged persistence).\n4. If lag_days > 28: multi-year autumn ensemble:\n   a. For k = 1, 2, 3: compute target_k = target_end_date - k*364 days.\n   b. For each target_k, find the nearest date in history within ±21 days. Collect all found values into a list `analogue_values`.\n   c. If len(analogue_values) >= 1: prediction = mean(analogue_values).\n   d. If no analogue found at all: fall back to sinusoid (two-harmonic if n>=100, one-harmonic if n>=52, nearest same-week-last-year otherwise).\n5. Clip prediction to max(0, pred).\n6. Fallback for zero denominators: not applicable here since we only average, no division.\n7. Write {\"prediction\": pred} to ./working/prediction.json.",
+    "rationale": "The parent (n043, MAE 361.63) is worse than n020 (MAE 349.74) solely because of the spring scale factor. The scale uses a single spring point ratio (last_y/prior_y) which is extremely noisy with one data point per numerator and denominator. Meanwhile, the history for long-lag origins (83 rows, ~1.5 years) contains values from two prior autumn periods that the parent discards by only using the nearest prior-year date.",
+    "title": "Multi-year autumn ensemble for long-lag",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2023-11-18",
+        "2023-04-29"
+      ],
+      "expected": "The code must find 2023-11-18 (123) as the k=1 analogue (within 21 days of 2024-11-16 minus 364 = 2023-11-18) and also search for a k=2 analogue near 2022-11-19. Prediction equals the mean of all found analogue values (at least 123; if a 2022 autumn value exists in the 83-row history, it is included in the average). No spring-ratio scaling is applied."
+    }
+  },
+  "direction_sha256": "3cd2efc413e74b9b7d7ffd54e463a0f66a566d81a4ca31d70277d150f6df9b89",
+  "planning_parent_id": "n043",
+  "planning_sha256": "03236a00c05331310b823b82b3c3e477ac0a47b047c22b02129181faaed1bbb5"
+}

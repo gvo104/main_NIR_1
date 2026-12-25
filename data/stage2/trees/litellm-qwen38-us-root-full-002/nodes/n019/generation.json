@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 25.75465480800085,
+  "input_tokens": 2696,
+  "output_tokens": 3498,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n019",
+  "data_overview_sha256": "b9bbbfc2e41fda1a5d1911b70fa5a15b6389575ae9a314b15858f4b2ce0c89ab",
+  "plan": "Seasonal-ratio blend for short-lag origins in weekly US influenza hospital admissions.\n\nMechanism:\n- Compute w = (target_end_date - last_obs_date).days / 7.0.\n- If n >= 2 and w <= 4:\n  (a) Damped trend: OLS on last min(6, n) observations, phi=0.5,\n      damped_sum = phi*(1-phi**w)/(1-phi), prediction_dt = last_value + b*damped_sum.\n  (b) Seasonal ratio: find the row closest to (last_obs_date - 364 days) -> val_ref,\n      and the row closest to (target_end_date - 364 days) -> val_target.\n      If both exist and val_ref > 0: sr = (last_value / val_ref) * val_target.\n      Otherwise: sr = damped_trend (fallback).\n  (c) prediction = 0.5 * damped_trend + 0.5 * sr, clipped to >= 0.\n- If n >= 2 and w > 4: use annual analogue (row closest to target_end_date - 364 days).\n- If n == 1: use that single value.\n- If n == 0: prediction = 0.0.\n\nRationale: During seasonal onset the damped trend under-predicts because it cannot\ncapture the convex acceleration of the flu curve. The seasonal-ratio component\n(last_value / last_year_same_week * last_year_target_week) encodes the expected\nseasonal shape from the prior year. Blending 50/50 reduces MAE during onset and\npeak-transition weeks by sitting between the conservative damped trend and the\nmore aggressive seasonal analogue.\n\nDeviation from plan: None. Implementation follows the planner direction exactly.",
+  "prompt_sha256": "bfe49ffe4ba8f93d3fd46ae64ee14dd80ddf23e4cd8f3b874f285af61d33d698",
+  "response_sha256": "eb9deb04ed8c5cf3e4f795d7934b804e81e9ced778ec62473217072cfc838989",
+  "code_sha256": "30f272a317e0f0d3ce8dff91192064471a081cf7a9657236baffd83db89e32e4",
+  "direction": {
+    "direction_id": "n008-d001",
+    "hypothesis": "During seasonal onset the damped trend under-predicts because it cannot capture the convex acceleration of the flu curve. A seasonal-ratio component (last_value / last_year_same_week × last_year_target_week) encodes the expected seasonal shape from the prior year; blending it with the damped trend at 50/50 reduces MAE during onset and peak-transition weeks.",
+    "implementation_instructions": "Steps: (1) Read history.csv and task.json. (2) Compute w. (3) If w <= 4 and n >= 2: (a) Compute damped_trend as in parent (OLS on last min(6,n), phi=0.5, damped_sum). (b) Compute seasonal_ratio: find row closest to (last_obs_date - 364 days) → val_ref; find row closest to (target_end_date - 364 days) → val_target. If both exist and val_ref > 0: sr = (last_value / val_ref) * val_target. Else sr = damped_trend (fallback). (c) prediction = 0.5 * damped_trend + 0.5 * sr, clipped to >= 0. (4) If w > 4: keep parent's single annual analogue. (5) If n == 1: use that value. If n == 0: 0.0. Required inputs: history.csv, task.json. Fallback for missing analogue rows: use damped_trend alone.",
+    "rationale": "In the short_lag case, the damped trend gives ≈2842 while the seasonal ratio (2516/2776 × 4387 ≈ 3976) captures the rapid rise seen in the 2023-24 season at the same calendar position. The 50/50 blend (≈3409) sits between them and is robust to year-to-year amplitude differences that would make either extreme wrong.",
+    "title": "Seasonal-ratio blend for short-lag origins",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2023-11-11",
+        "2023-11-25",
+        "2024-11-09"
+      ],
+      "expected": "Seasonal ratio = (2516/2776)*4387 ≈ 3976; damped trend ≈ 2842; blended prediction ≈ 3409, strictly between the two component values."
+    }
+  },
+  "direction_sha256": "b5e0afb1242c4563f49abb2b0fd7b12ee4ce9433129ccc00a8d04e774c31c4bb",
+  "planning_parent_id": "n008",
+  "planning_sha256": "5beec7f659c595719f5986a089c7b00f9d383d92e60770767cd579be9f62e37c"
+}

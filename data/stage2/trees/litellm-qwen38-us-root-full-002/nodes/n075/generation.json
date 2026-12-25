@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 20.836980201000188,
+  "input_tokens": 3190,
+  "output_tokens": 2785,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n075",
+  "data_overview_sha256": "b9bbbfc2e41fda1a5d1911b70fa5a15b6389575ae9a314b15858f4b2ce0c89ab",
+  "plan": "Short-lag clipped recent momentum on top of seasonal ratio.\n\nMechanism:\n1. Compute the parent seasonal-ratio prediction unchanged:\n   - analogue_date = target_end_date - 364 days, found via fallback chain\n   - prior_year_date = last_observed_date - 364 days, found via exact/±7d match\n   - parent_prediction = analogue_value * (last_obs_value / prior_year_value)\n     (or analogue_value if prior_year_value is missing or <= 0)\n\n2. Compute lag_days = (target_end_date - last_observed_date).days.\n   If lag_days <= 28 and at least 3 rows exist:\n     - last = final admissions value\n     - prev2 = the two prior admissions values (rows at positions -2 and -3)\n     - Keep only positive values from prev2; if none positive, factor = 1\n     - Otherwise factor_raw = last / median(prev2_positive)\n     - Clip factor_raw to [0.8, 1.25]\n     - prediction = parent_prediction * factor\n   If lag_days > 28, fewer than 3 rows, or factor nonfinite: factor = 1.\n\n3. Clamp final prediction to finite nonnegative.\n\nRationale: At short lead times (<=28 days), the most recent weekly trajectory\ncaptures rapid increases or decreases that the single-value YoY ratio does not\nencode. The clipped momentum factor adjusts the parent estimate to reflect\nrecent acceleration or deceleration.\n\nCheck trace (control input):\n  target_end_date = 2024-11-23\n  last_observed_date = 2024-11-09, last_obs_value = 2516\n  lag_days = 14 (<= 28, enters short branch)\n  prev2 = [1440, 1070], both positive\n  factor_raw = 2516 / median(1440, 1070) = 2516 / 1255 ≈ 2.005\n  Clipped to 1.25\n  analogue_date = 2024-11-23 - 364d = 2023-11-25 → value = 4387\n  prior_year_date = 2024-11-09 - 364d = 2023-11-11 → value = 2776\n  parent_prediction = 4387 * (2516 / 2776) ≈ 3976.6\n  prediction = 3976.6 * 1.25 ≈ 4970.7 (finite, nonnegative)",
+  "prompt_sha256": "cde0ed6df0c5431119aa5fc86cdd41e27f3bd4d73747a18b247de4696cc3e8ce",
+  "response_sha256": "88e3534829a54bfc15bcab30248ad96323ffcf86079acbad4a69f5563b3a598e",
+  "code_sha256": "7c5018275ece7686e405f3f0cd862c2dfe98db0d62368f6d32c52d9e5b90ec7d",
+  "direction": {
+    "direction_id": "n036-d001",
+    "hypothesis": "For target_lag_days <= 28, the parent uses only the last observation's YoY ratio and discards the most recent weekly trajectory. Multiplying the parent seasonal-ratio estimate by a clipped factor from the last three observations should capture rapid increases or decreases at short lead times and reduce MAE on the 28 short-lag origins.",
+    "implementation_instructions": "Read ./input/task.json and ./input/history.csv. Compute the parent prediction unchanged: analogue at target_end_date-364 with the parent fallback chain, prior-year value for last_observed_date-364, and prediction=analogue*(last_obs_value/prior_year_value) when prior_year_value>0, else analogue. Compute lag_days=(target_end_date-last_observed_date).days. If lag_days<=28 and at least three final rows exist: let last be the final admissions value and prev2 be the two prior admissions values. Use only positive prev2 values; if none are positive, set factor=1. Otherwise factor_raw=last/median(prev2_positive). Clip factor_raw to [0.8,1.25] and set prediction=parent_prediction*factor. If lag_days>28, fewer than three rows exist, or factor is nonfinite, use factor=1. Clamp the final prediction to finite nonnegative. Zero-denominator fallback is factor=1. Runtime is linear and deterministic.",
+    "rationale": "short_lag recent rows show 2024-10-26=1070, 2024-11-02=1440, and 2024-11-09=2516, a steep rise that the parent's single-value ratio from 2516 to 2023-11-11=2776 does not separately encode.",
+    "title": "Short-lag clipped recent momentum",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2024-11-02",
+        "2024-10-26"
+      ],
+      "expected": "lag_days=14 enters the short branch; raw factor=2516/median(1440,1070) about 2.12 is clipped to 1.25; output=parent estimate*1.25 and is finite nonnegative."
+    }
+  },
+  "direction_sha256": "91b9431966e1e0c0af0cfa065ab3d63b83563c0b4ba4fdc9711a73f54f63494d",
+  "planning_parent_id": "n036",
+  "planning_sha256": "01715a8cd3baae6f7156c763141cec1874f6715153d1c709dd6cfa741cba0329"
+}

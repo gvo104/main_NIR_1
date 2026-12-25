@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 18.526291516998754,
+  "input_tokens": 3419,
+  "output_tokens": 2481,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n049",
+  "data_overview_sha256": "b9bbbfc2e41fda1a5d1911b70fa5a15b6389575ae9a314b15858f4b2ce0c89ab",
+  "plan": "Long-lag prior-year target-phase analogue for weekly US influenza hospital admissions forecasting.\n\nMechanism:\n  - Compute lag_days from the last observed date to target_end_date.\n  - Compute annual_analogue: the observation closest to (target_end_date - 364 days).\n    If fewer than 53 rows, fall back to the most recent prior-year ISO-week match.\n    If annual is nonfinite, fall back to persistence.\n\n  - For long-lag origins (lag_days >= 150):\n    The last observation is from the prior season's tail (5-7 months before target)\n    and is a poor one-week-ahead level for the next season. Override the parent's\n    interpolated persistence-analogue blend and set forecast = annual directly\n    (zero persistence weight). This anchors the forecast to the prior-year\n    target-phase value, which is a much better analogue for the upcoming season.\n\n  - For short-lag origins (lag_days <= 28):\n    1. Compute seasonal_ratio from the last 3 observations vs their prior-year matches.\n    2. seasonal_forecast = seasonal_ratio * annual_analogue.\n    3. trend_forecast: linear extrapolation on last 4 points.\n    4. Blend: forecast = 0.5 * seasonal_forecast + 0.5 * trend_forecast.\n\n  - For medium-lag origins (28 < lag_days < 150):\n    Retain parent's interpolated persistence-analogue blend.\n\nFallbacks:\n  - If fewer than 2 valid ratio pairs, seasonal_ratio = 1.0 (neutral).\n  - If annual_analogue cannot be computed, seasonal_forecast = persistence.\n  - If history has 0 rows, prediction is 0.0.\n  - Ensure output is finite and nonnegative.\n\nDeviation from parent:\n  - When lag_days >= 150, the parent still blends 20% persistence (w_p = 0.2).\n    This implementation sets persistence weight to zero, using the annual analogue\n    exclusively. Rationale: at 203-day lag, the last observation (e.g., 2024-04-27\n    = 2337 after a spring decline) is from a completely different seasonal phase\n    than the target (e.g., 2023-11-18 = 3422 in the fall rise), so persistence\n    introduces bias.",
+  "prompt_sha256": "27543e97f419af25076429ef0791923bd50c51c80fe782bae251c770fc3e6f96",
+  "response_sha256": "4b2c19888243aac0d81a6f30c5f6c726ea0055903ed1da26e0a6fa01abeb5a40",
+  "code_sha256": "52782926f395e5986d23aeb5e341b48bf412fda65de70ba29698e437694de194",
+  "direction": {
+    "direction_id": "n023-d001",
+    "hypothesis": "For long-lag origins, the last observation can be 5-7 months before target and is from the prior season's tail; it is a poor one-week-ahead level for the next season. A point forecast anchored to the prior-year target-phase value, with persistence removed for lag >=150, should reduce bias on the seven long-lag origins.",
+    "implementation_instructions": "Read ./input/task.json and ./input/history.csv as in the parent and compute lag_days from the last observed date to target_end_date. Compute annual as in the parent: closest row to target_end_date-364d; if fewer than 53 rows use the most recent prior-year ISO-week match; fallback to persistence if annual is nonfinite. If lag_days >=150, override the parent long-lag blend and set forecast=annual. For all other lags, keep the parent's selected-branch logic unchanged. If history is empty, prediction=0. If the lag>=150 fallback persistence is used, still ensure finite and nonnegative. Write ./working/prediction.json. No denominator computations are introduced.",
+    "rationale": "Fixed long_lag has target_lag_days=203, last released row 2024-04-27=2337 after a spring decline, while the target-phase prior-year row is 2023-11-18=3422; parent still blends persistence at 20% when lag >178.",
+    "title": "Long-lag prior-year target-phase analogue",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2023-11-18",
+        "2024-04-27"
+      ],
+      "expected": "Enters lag>=150 override: 2023-11-18=3422 is selected as prior-year analogue and 2024-04-27=2337 receives zero persistence weight, so prediction is 3422 within 1e-6 and finite nonnegative."
+    }
+  },
+  "direction_sha256": "e8abea5435a136084de5458eaa119913f29e0d30dbb43103fa9b50e81334b4b0",
+  "planning_parent_id": "n023",
+  "planning_sha256": "d3717a4a1b9c36d479f76a829415f3fef84dea0832c5a0f732c7fa5600fbd949"
+}

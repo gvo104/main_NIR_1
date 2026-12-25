@@ -1,0 +1,85 @@
+{
+  "parent_id": "n032",
+  "context_sha256": "308d207e4f12c8380edd83e3ded74ad56fa8dbee27837f64a26b3f15dc554503",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n032-d000",
+      "hypothesis": "Influenza admissions grow approximately exponentially during a season, so the proportional seasonal change (ratio) is a more appropriate signal than the absolute change (additive delta). Replacing the additive seasonal component with a multiplicative ratio should reduce MAE on the 28 short-lag origins where the base level is moderate (50-200), because the ratio correctly scales the expected acceleration with the current level rather than adding a fixed absolute increment.",
+      "implementation_instructions": "For h<=8: (1) Compute ly_current_val and ly_target_val as in the parent (closest obs to last_obs_date-364d and target_end_date-364d within 21 days). (2) If ly_current_val > 5 and ly_target_val is not None: seasonal_ratio = ly_target_val / ly_current_val; seasonal_forecast = current_obs * seasonal_ratio. (3) If ly_current_val <= 5 or either LY value is None: fall back to the parent's additive delta (current_obs + ly_target_val - ly_current_val) if available, else use Holt's alone. (4) Compute Holt's forecast as in the parent (grid search alpha in [0.1,0.3,0.5,0.7,0.9], beta in [0.01,0.05,0.1,0.3,0.5], one-step-ahead MAE on last 20%). (5) prediction = 0.6 * seasonal_forecast + 0.4 * holt_forecast. (6) Clip to max(0, prediction). For h>8: retain parent's annual analogue logic unchanged. Fallback for zero denominators: if ly_current_val == 0, use additive delta if ly_target_val available, else Holt's alone, else current_obs.",
+      "rationale": "In the short_lag case, current_obs=55, ly_current≈88 (2023-11-11), ly_target≈178 (2023-11-25). The additive delta gives 55+(178-88)=145, while the multiplicative ratio gives 55*(178/88)≈111. The ratio better reflects the proportional acceleration expected as a flu season progresses from early to mid-November, and avoids over-predicting when the current level is below last year's level.",
+      "title": "Multiplicative seasonal ratio for short lags",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09",
+          "2024-11-02",
+          "2024-10-26"
+        ],
+        "expected": "The seasonal component equals 55*(178/88)≈111 (multiplicative), not 55+(178-88)=145 (additive), so the total forecast is lower than the parent's; specifically the 0.6-weighted seasonal contribution is ≈67 vs ≈87 in the parent"
+      }
+    },
+    {
+      "direction_id": "n032-d001",
+      "hypothesis": "For long-lag origins (h>8, 7 of 35), the raw annual analogue ignores the relative severity of the current season versus the prior season. If the current season's peak is higher (or lower) than the prior season's, the November/December levels will likely scale proportionally. Adjusting the annual analogue by the ratio of the two season peaks should reduce MAE on these 7 origins by incorporating cross-season severity information the parent discards.",
+      "implementation_instructions": "For h>8: (1) Find the annual analogue as in the parent (closest obs to target_end_date-364d within 365 days). (2) Split the history at the midpoint index n//2. Compute first_half_peak = max(y[:n//2]) and second_half_peak = max(y[n//2:]). (3) If both peaks are > 0: ratio = second_half_peak / first_half_peak; ratio = clip(ratio, 0.5, 2.0); prediction = annual_analogue * ratio. (4) Fallback: if n < 10 (insufficient for two halves) or either peak is 0, use the raw annual analogue. (5) If the annual analogue itself is None (no obs within 365 days), use current_obs. (6) Clip to max(0, prediction). For h<=8: retain parent's blend logic unchanged. Required inputs: history.csv (sorted by date), task.json for target_end_date. No external data needed.",
+      "rationale": "In the long_lag case (83 rows, 2022-10-01 to 2024-04-27), the current season peaked at 411 (2024-04-06) while the prior season's tail was only 37 (2023-04-29), indicating a much stronger current season. The raw annual analogue of 123 (from 2023-11-18) likely underpredicts because it does not account for the overall severity increase.",
+      "title": "Peak-ratio adjusted annual analogue for long lags",
+      "check": {
+        "case_id": "long_lag",
+        "observation_dates": [
+          "2024-04-06",
+          "2024-04-27",
+          "2023-04-29"
+        ],
+        "expected": "The forecast equals 123 * clip(max(y[41:])/max(y[:41]), 0.5, 2.0); since max(y[41:])=411 and max(y[:41]) is the 2022-2023 season peak (likely 200-400), the ratio is in [1.0, 2.0] and the forecast exceeds 123, differing from the parent's raw analogue"
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "308d207e4f12c8380edd83e3ded74ad56fa8dbee27837f64a26b3f15dc554503",
+      "response_sha256": "e707048e4e1aec0b2ffdbdc529f907acfab346dd438b6f84ba53dbdd64783fb4",
+      "result_sha256": "940d63edbc8087399e019b05fc4092c79c77540234e7d6117986c915326fff04"
+    },
+    {
+      "directory": "attempts/0002",
+      "role": "primary",
+      "trigger": "primary_retry",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "diagnostic": {
+        "reason": "response_format"
+      },
+      "prompt_sha256": "308d207e4f12c8380edd83e3ded74ad56fa8dbee27837f64a26b3f15dc554503",
+      "response_sha256": "dffed09459294e8ad5f5725fd56a462de9e219d4bf38ebe73a638de9eb016bf5",
+      "result_sha256": "98b1e09446044d00f3ac46132e2bbec1dce855e42fc0a45974d470b02734552c"
+    }
+  ]
+}

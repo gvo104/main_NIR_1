@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 32.86524043499958,
+  "input_tokens": 2915,
+  "output_tokens": 4746,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n059",
+  "data_overview_sha256": "28e1883ca1d635b9b9d9e80786fdc61532f642a7c6e5d47b4c0420a9f2905e80",
+  "plan": "Multi-year seasonal reference with ratio scaling for short-lag forecasting of NY influenza hospital admissions.\n\nMechanism:\n- For short-lag origins (lag_days <= 28):\n  1. Compute ref_target = target_end_date - 364 days.\n  2. For n = 0, 1, 2, ...: compute candidate_date = ref_target - n*364 days. Find the row in history closest to candidate_date within ±14 days tolerance. Collect all found values. Stop when candidate_date is more than 14 days before the first date in history.\n  3. If >= 1 value found: seasonal_ref = mean of all found values. If 0 found: fallback to persistence (forecast = last_value).\n  4. Compute last_year_recent: find row closest to last_observed_date - 364 days within ±14 days.\n  5. If last_year_recent found and > 0: ratio = last_value / last_year_recent. If 0.1 <= ratio <= 3.0: forecast = seasonal_ref * ratio. Else: forecast = last_value.\n  6. If last_year_recent not found or = 0: forecast = seasonal_ref (use shape without intensity adjustment).\n- For long-lag origins (lag_days > 28): single-year seasonal reference with median fallback (same as parent).\n\nApplicability: Averaging the same-calendar-week value across all available years in history reduces year-to-year variance in the seasonal shape estimate. The ratio scaling still adjusts for current-year intensity, so a more stable shape reference improves accuracy without losing the intensity adaptation.\n\nDeviation from parent: The parent uses only k=1 (last year) as the seasonal reference. This implementation averages across all available years at the same calendar week for a lower-variance shape estimate, while the ratio scaling handles intensity separately. When only one year's value is available, the multi-year mean reduces to the single-year value (identical to parent behavior).",
+  "prompt_sha256": "f81f19ad3951b54d40d10cde8b86f92794818f20d756d81ffa40c3a190ecc681",
+  "response_sha256": "008e101bd7253137376b49bf051fa53e1e06f80494780957819490ad1563d313",
+  "code_sha256": "93ce7add46a993c00ce2444c13e7ea5d2064be6dbc95fdb58604486329d65fca",
+  "direction": {
+    "direction_id": "n028-d001",
+    "hypothesis": "Averaging the same-calendar-week value across all available years in history for the seasonal reference reduces year-to-year variance in the seasonal shape estimate. The ratio scaling still adjusts for current-year intensity, so a more stable shape reference improves accuracy without losing the intensity adaptation.",
+    "implementation_instructions": "For short-lag origins (lag_days <= 28): (1) Compute ref_target = target_end_date - 364 days. (2) For n = 0, 1, 2, ...: compute candidate_date = ref_target - n*364 days. Find the row in history closest to candidate_date within ±14 days tolerance. Collect all found values. Stop when candidate_date is before the first date in history. (3) If >= 1 value found: seasonal_ref = mean of all found values. If 0 found: fallback to persistence (forecast = last_value). (4) Compute last_year_recent: find row closest to last_observed_date - 364 days within ±14 days. (5) If last_year_recent found and > 0: ratio = last_value / last_year_recent. If 0.1 <= ratio <= 3.0: forecast = seasonal_ref * ratio. Else: forecast = last_value. (6) If last_year_recent not found or = 0: forecast = seasonal_ref (use shape without intensity adjustment). (7) For long-lag origins: unchanged from parent. (8) Clip to [0, inf), ensure finite. Fallback: if no multi-year values found, seasonal_ref defaults to the single closest value (reduces to parent behavior).",
+    "rationale": "The parent uses only k=1 (last year, 2023-11-25=178) as the seasonal reference. Ancestor n005 showed multi-year averaging was worse for long-lag (515 vs 350), but that was without ratio scaling. With ratio scaling handling intensity separately, a lower-variance shape estimate from multiple years should complement the ratio rather than conflict with it.",
+    "title": "Multi-year seasonal reference with ratio scaling",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2023-11-25",
+        "2024-11-09",
+        "2023-11-11"
+      ],
+      "expected": "The seasonal reference at 2023-11-25 is 178. With the fixed input, if only one year's value exists at that calendar week, the multi-year mean equals 178 (single-year fallback). The ratio is 55/88≈0.625, yielding forecast ≈178×0.625≈111, same as parent in this case."
+    }
+  },
+  "direction_sha256": "eac223c6d6f66a1c7ce3d7ec3b43ad1116d7cd529b5ed7a56af756b4e5a4faea",
+  "planning_parent_id": "n028",
+  "planning_sha256": "bf70ad92517b27425a84e2595ca89d6e59d50e4ed78175321f7f94450eb88247"
+}

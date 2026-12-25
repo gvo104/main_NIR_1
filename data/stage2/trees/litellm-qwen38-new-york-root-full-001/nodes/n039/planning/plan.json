@@ -1,0 +1,62 @@
+{
+  "parent_id": "n039",
+  "context_sha256": "407558e8a31411eb49e7881e19d54a88e9dc603097ffacdfddc77f26eba5c0f8",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n039-d000",
+      "hypothesis": "The week-over-week change in flu admissions follows a repeatable seasonal pattern. Computing the ratio of last year's target-week value to last year's current-week value and applying it to this year's latest observation captures expected seasonal acceleration during onset, outperforming EWMA which is dragged down by pre-season low values. Expected benefit: on the 28 fresh origins where the flu is ramping up, the ratio > 1 correctly projects growth that EWMA underestimates.",
+      "implementation_instructions": "1. Read task.json for target_end_date; read and sort history.csv by date.\n2. If n==0, prediction=0.\n3. Compute lag_days=(target_end_date - latest_date).days, clamped to >=0.\n4. If lag_days > 28: use seasonal anchor (target_end_date - 364 days, closest row within 28 days), else latest value. (Same as parent for stale origins.)\n5. If lag_days <= 28 (fresh origin):\n   a. Compute prev_anchor = latest_date - 364 days. Find row in history closest to prev_anchor within 14 days. Call its value y_prev.\n   b. Compute target_anchor = target_end_date - 364 days. Find row in history closest to target_anchor within 14 days. Call its value y_target_prev.\n   c. If y_prev > 0 and both lookups succeeded: prediction = latest_value * (y_target_prev / y_prev).\n   d. Fallback: if y_prev <= 0 or either lookup fails (no row within 14 days), prediction = latest_value (persistence).\n6. Clamp to finite nonnegative.",
+      "rationale": "In the short_lag fixed input, the latest observation is 55 (2024-11-09) while the calendar rows show 2023-11-11=88 and 2023-11-25=178, giving a YoY ratio of 178/88≈2.02. EWMA(alpha=0.5) would yield ~32.5 by blending in the near-zero pre-season values, but the seasonal ratio projects ~111, better matching the rapid onset pattern visible in the recent rows (7→0→5→7→15→55).",
+      "title": "Seasonal ratio projection for fresh origins",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09",
+          "2023-11-11",
+          "2023-11-25"
+        ],
+        "expected": "Prediction equals 55 * (178/88) ≈ 111.25, using latest=55 from 2024-11-09, y_prev=88 from 2023-11-11, y_target_prev=178 from 2023-11-25."
+      }
+    },
+    {
+      "direction_id": "n039-d001",
+      "hypothesis": "During flu season onset, admissions grow rapidly and the latest observation is the best single predictor of the target week. EWMA(alpha=0.5) systematically underestimates by blending in pre-season low values (near-zero). Replacing EWMA with simple persistence (latest value) for fresh origins should reduce MAE on the 28 fresh (lag=14) origins.",
+      "implementation_instructions": "1. Read task.json for target_end_date; read and sort history.csv by date.\n2. If n==0, prediction=0.\n3. Compute lag_days=(target_end_date - latest_date).days, clamped to >=0.\n4. If lag_days <= 28: prediction = latest_value (the admissions at the most recent date).\n5. If lag_days > 28: seasonal anchor at target_end_date - 364 days (closest row within 28 days), else latest_value. (Unchanged from parent.)\n6. Clamp to finite nonnegative.\n7. Fallback: if history is empty after filtering, prediction=0.",
+      "rationale": "Ancestor n018 (lag-gated persistence-seasonal, MAE 349.74) substantially outperforms the parent n039 (EWMA+seasonal, MAE 492.70), indicating that using the latest value directly for fresh origins is markedly better than EWMA smoothing. The 143-point MAE difference is driven by the 28 fresh origins where EWMA's backward bias costs the most.",
+      "title": "Persistence for fresh origins",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09",
+          "2024-11-02",
+          "2024-10-26"
+        ],
+        "expected": "Prediction equals 55, the admissions value at the latest observation date 2024-11-09."
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "407558e8a31411eb49e7881e19d54a88e9dc603097ffacdfddc77f26eba5c0f8",
+      "response_sha256": "9b4f46d8216efde1cb5a61a8efac56c30b86611655edf173c9475d4136a655db",
+      "result_sha256": "1b7439ec070b577961c4b1ba360d321629563457b263ec81b3ab66ea841b1b0e"
+    }
+  ]
+}

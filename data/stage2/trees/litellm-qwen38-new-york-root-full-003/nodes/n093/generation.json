@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 35.313451415997406,
+  "input_tokens": 3659,
+  "output_tokens": 5196,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n093",
+  "data_overview_sha256": "28e1883ca1d635b9b9d9e80786fdc61532f642a7c6e5d47b4c0420a9f2905e80",
+  "plan": "Multi-Year Seasonal Average for Long-Lag Origins.\n\nMechanism: For long-lag origins (lag_days > 28), we compute exponentially weighted\nseasonal analogue estimates for up to 3 prior years (k=1,2,3) and take the unweighted\nmean across all available years. This reduces single-year variance by leveraging\nmultiple independent seasonal estimates when history spans multiple flu seasons.\n\nImplementation:\n1. Read task.json and history.csv.\n2. Compute lag_days = (target_end_date - last_obs_date).days.\n3. If lag_days <= 28: prediction = last observation (persistence).\n4. If lag_days > 28 (long-lag branch):\n   For k = 1, 2, 3:\n     a. anchor_k = target_end_date - 365*k days.\n     b. Select all rows with |row_date - anchor_k| <= 21 days.\n     c. Compute exponentially weighted average (tau=7) for the selected rows.\n     d. If non-empty, add to list of year estimates.\n   If list non-empty: prediction = mean of all year estimates (equal weight).\n   If list empty: fall back to sinusoid.\n5. Clip: pred = max(0.0, pred).\n6. Write to ./working/prediction.json.\n\nDeviation from parent: The long-lag branch now averages across multiple prior years\n(k=1,2,3) instead of only using k=1. Each year's estimate uses the same ±21-day\nexponentially weighted window (tau=7). Years with no data in the window are skipped.\nThe final prediction is the unweighted mean of all available year estimates.\nThe short-lag branch (lag_days <= 28) now uses simple persistence (last observation)\nas specified by the direction, rather than the parent's nearest-analogue approach.\n\nControl check (long_lag case):\n- target_end_date = 2024-11-16, last_obs = 2024-04-27, lag_days = 203 → long-lag branch\n- k=1: anchor = 2023-11-16, captures 2023-11-18 (admissions=123), EWA = 123.0\n- k=2: anchor = 2022-11-16, captures rows in 2022-10-26 to 2022-12-07 (if available)\n- k=3: anchor = 2021-11-16, no data (history starts 2022-10-01), skipped\n- Prediction = mean of available year estimates (at least 123.0 from k=1)",
+  "prompt_sha256": "42dacf0b34aa1194b06f28e8d2767df9821817beeb1912cc9fbcffb68d02103d",
+  "response_sha256": "dc2260ad2151754ffb9d7f1c2444d82108a11cbe45e4d376aefaaa32b7320c83",
+  "code_sha256": "ff97947a772768ec03541fafdb2c1a53a1cca0dd782bf5f3581dc4f41cd02464",
+  "direction": {
+    "direction_id": "n045-d001",
+    "hypothesis": "For long-lag origins (7 of 35, gaps 161–203 days), the current method only uses the most recent year's data around the target season. When history spans multiple flu seasons (83+ rows from Oct 2022), averaging the exponentially weighted seasonal analogue across all available years reduces single-year variance and yields a more robust peak-season estimate. Expected effect: modest MAE improvement on the 7 long-lag origins by leveraging the second year of data.",
+    "implementation_instructions": "1. Read task.json and history.csv. 2. Compute lag_days. If lag_days <= 28: prediction = last observation (persistence). 3. If lag_days > 28 (long-lag branch): for k = 1, 2, 3: compute anchor_k = target_end_date - 365*k days. For each anchor_k, select all rows with |row_date - anchor_k| <= 21 days. Compute exponentially weighted average (tau=7) for each non-empty year. Collect all non-empty year estimates into a list. 4. If the list is non-empty: prediction = mean of all year estimates (equal weight across years). 5. If the list is empty (no rows in any year's window): fall back to sinusoid_fallback as in the parent. 6. Fallback for zero denominators: if a year's window has no rows, skip that year; if all years are empty, use sinusoid. 7. Clip: pred = max(0.0, pred). 8. Write to ./working/prediction.json.",
+    "rationale": "The long_lag case has 83 rows from 2022-10-01 through 2024-04-27, meaning both the 2022-23 and 2023-24 flu seasons are present in history. The current method only uses 2023-11-18 (admissions=123) as the k=1 analogue, discarding the 2022-11 season data that provides an independent estimate of peak-season levels. The ancestor n021 (±14 uniform, MAE 532.16) and n045 (±21 exp, MAE 533.21) show that window width alone gives diminishing returns, suggesting the information bottleneck is single-year sampling rather than window shape.",
+    "title": "Multi-Year Seasonal Average for Long-Lag Origins",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2023-11-18",
+        "2024-04-27"
+      ],
+      "expected": "Enters long-lag branch (lag_days=203 > 28); k=1 anchor is 2023-11-16, captures 2023-11-18 (admissions=123) within ±21 days; k=2 anchor is 2022-11-16, captures any 2022-11 rows within ±21 days; prediction is the unweighted mean of all available year estimates (at least 123 from k=1)."
+    }
+  },
+  "direction_sha256": "0f01309fdcdaa2ce4bcf32edc9b45b1651af10d7111db6472ac51dcfa794d1fa",
+  "planning_parent_id": "n045",
+  "planning_sha256": "d81ab67b8b0af73db86839e6f8360a425d4b2e30dd809a9314c60b043ae59fd6"
+}

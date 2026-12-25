@@ -1,0 +1,62 @@
+{
+  "parent_id": "n027",
+  "context_sha256": "af75bf02fcd1ec0e45cbdf5dad55b7a24637d9405098ead23edcac8d4b7bbad0",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n027-d000",
+      "hypothesis": "The parent's season-intensity ratio uses windows relative to last_date that misalign with the influenza season (Oct-Apr). For the long_lag case, the 'prior' window [last_date-364d, last_date-182d] captures only the tail of the prior season, producing an artificially small denominator and an inflated ratio. Removing the scaling and using the raw seasonal anchor should reduce MAE from 10557 back toward 5902 on the 7 long-lag origins.",
+      "implementation_instructions": "In the long-lag branch (gap_days > 21), remove the peak_recent/peak_prior computation and the ratio scaling. Set prediction = seasonal_anchor directly. Keep the seasonal anchor computation unchanged (exact match at target-52w, nearest within 7d, median of 48-56w window, last value fallback). Keep the short-lag damped trend branch unchanged. Fallback: if seasonal_anchor is 0 or non-finite, use last_y. Clamp to max(0, prediction).",
+      "rationale": "n012 (MAE 5902) used a simple seasonal anchor for long-lag origins. n027 added intensity scaling and regressed to MAE 10557. The 28 short-lag origins are unchanged between n012 and n027, so the entire regression is attributable to the long-lag scaling on 7 origins.",
+      "title": "Revert long-lag to pure seasonal anchor",
+      "check": {
+        "case_id": "long_lag",
+        "observation_dates": [
+          "2024-04-27",
+          "2024-04-20",
+          "2024-04-13"
+        ],
+        "expected": "prediction equals the seasonal anchor value (3422, the admissions on 2023-11-18), with no ratio applied"
+      }
+    },
+    {
+      "direction_id": "n027-d001",
+      "hypothesis": "Defining seasons by calendar (Oct 1 to Apr 30) rather than by windows relative to last_date ensures both the current and prior season peaks are captured within complete seasonal cycles. The ratio of these properly aligned peaks provides a meaningful intensity adjustment that the parent's misaligned windows cannot. Bounding the ratio to [0.5, 2.0] prevents extreme values.",
+      "implementation_instructions": "For long-lag origins (gap_days > 21): 1) Compute seasonal_anchor as before. 2) Determine the most recent complete Oct-Apr season ending on or before last_date: season_end_year = year of last_date if last_date month >= 4, else year-1. Current season = [Oct 1 of (season_end_year-1), Apr 30 of season_end_year]. 3) Prior season = [Oct 1 of (season_end_year-2), Apr 30 of (season_end_year-1)]. 4) peak_curr = max admissions in current season window (from df). 5) peak_prior = max admissions in prior season window (from df). 6) If both peaks exist and peak_prior > 0: ratio = clip(peak_curr/peak_prior, 0.5, 2.0); prediction = seasonal_anchor * ratio. 7) Fallback: if either peak is missing or peak_prior == 0, prediction = seasonal_anchor. Keep short-lag branch unchanged. Clamp to max(0, prediction).",
+      "rationale": "In the long_lag case, last_date is 2024-04-27. The parent's 'prior' window [2023-04-29, 2023-10-27] captures the off-season (low values) rather than the 2022-2023 peak (which occurred around Feb-Mar 2023, before 2023-04-29). This makes peak_prior artificially small, inflating the ratio and the prediction.",
+      "title": "Calendar-aligned seasonal peak ratio for long-lag",
+      "check": {
+        "case_id": "long_lag",
+        "observation_dates": [
+          "2024-03-23",
+          "2024-04-27",
+          "2023-11-18"
+        ],
+        "expected": "prediction = 3422 * clip(max in [2023-10-01,2024-04-30] / max in [2022-10-01,2023-04-30], 0.5, 2.0); the ratio should be moderate (not >3) since both windows capture full seasons"
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "af75bf02fcd1ec0e45cbdf5dad55b7a24637d9405098ead23edcac8d4b7bbad0",
+      "response_sha256": "5b2b74ba486d29dd6cae1a5d9adca5ca82492a31e98b6161e6f93eaf432c6276",
+      "result_sha256": "618e1e0aff7f5c87e0fbccb121fb263d6b00e6206aa27915df4fac96263960bc"
+    }
+  ]
+}

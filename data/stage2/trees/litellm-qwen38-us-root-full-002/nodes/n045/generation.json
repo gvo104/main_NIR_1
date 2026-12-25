@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 36.21093738000036,
+  "input_tokens": 2978,
+  "output_tokens": 4945,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n045",
+  "data_overview_sha256": "b9bbbfc2e41fda1a5d1911b70fa5a15b6389575ae9a314b15858f4b2ce0c89ab",
+  "plan": "Multi-year seasonal target-week average blended with last observation for weekly US influenza hospital admissions.\n\nMechanism:\n- Read history.csv and task.json; sort by date.\n- Compute w = (target_end_date - last_obs_date).days / 7.0.\n- If n == 0: prediction = 0. If n == 1: prediction = last value.\n- If n >= 2 and w <= 4 (short-lag branch):\n    (1) Determine the ISO week of target_end_date.\n    (2) For each distinct calendar year in history, compute the Saturday of that ISO week.\n        Find the closest history date within 7 days; collect its admissions value.\n    (3) seasonal_avg = mean of all collected values.\n        Fallback: if no values collected, use the last observation value.\n    (4) prediction = 0.7 * last_obs_value + 0.3 * seasonal_avg.\n    Clip to >= 0.\n- If n >= 2 and w > 4 (long-lag branch):\n    Retain parent's multi-year same-week average unchanged.\n    Determine target ISO week from target_end_date.\n    For each distinct calendar year in history, compute the Saturday of that ISO week.\n    Find the closest history date to that Saturday; include it only if within 7 days.\n    prediction = mean of collected values.\n    Fallback: if no values collected, use overall median of admissions.\n- Clip to >= 0. Write finite JSON.\n\nDeviation from parent: The short-lag branch replaces the shrunken OLS trend with a\nseasonal blend (0.7 * last_obs + 0.3 * multi-year same-week average). This anchors\nthe forecast to the expected seasonal magnitude while respecting the current year's\nactual level, reducing error from pure persistence or pure seasonal extrapolation.",
+  "prompt_sha256": "e066134cf8938d805cd2848cd8ceae7f8074f9ccc1a02aa6426aa524453f5641",
+  "response_sha256": "e592ebed38a386f0647f74dde606bae383e722c12f20391acc74033c22d3a393",
+  "code_sha256": "8a03d2317e06fc20d3490f5f9fb42d60e08d4e0cbc8eae6bf6595464a755cb1a",
+  "direction": {
+    "direction_id": "n021-d001",
+    "hypothesis": "The multi-year average of the target ISO week across all available prior years provides a robust seasonal level estimate. Blending this with the last observation (weight 0.3 on seasonal, 0.7 on last) captures both the expected seasonal magnitude and the current year's actual level, reducing error from either pure persistence or pure seasonal extrapolation.",
+    "implementation_instructions": "Read history.csv and task.json. Compute w = (target_end_date - last_obs_date).days/7. If w <= 4 (short-lag branch): (1) Determine the ISO week of target_end_date. For each distinct calendar year in history, compute the Saturday of that ISO week (same saturday_of_iso_week logic). Find the closest history date within 7 days; collect its admissions value. (2) seasonal_avg = mean of all collected values. Fallback: if no values collected, use the parent's shrunken OLS. (3) prediction = 0.7 * last_obs_value + 0.3 * seasonal_avg. Clip to >= 0. For w > 4 (long-lag branch), retain the parent's multi-year same-week average unchanged. Write finite JSON to ./working/prediction.json. Deterministic, uses only stdlib + numpy + pandas.",
+    "rationale": "The parent's short-lag branch has no seasonal component at all, relying solely on a 6-week raw trend. In the short_lag case, the prior year's target-week value is 4387 (from 2023-11-25), while the last observation is 2516. A 0.7/0.3 blend gives 0.7*2516 + 0.3*4387 ≈ 3077, which anchors the forecast to the expected seasonal peak while respecting that this year is running below last year. This is mechanistically distinct from the parent's OLS extrapolation and from Direction 1's ratio approach.",
+    "title": "Multi-year seasonal target-week average blended with last observation",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2023-11-25"
+      ],
+      "expected": "Enters seasonal-blend branch: seasonal_avg includes 4387 (from 2023-11-25) and possibly the 2022 same-week value; prediction = 0.7*2516 + 0.3*seasonal_avg, which is between 1761 and 3077 depending on how many years match"
+    }
+  },
+  "direction_sha256": "e019f9518990d63c98baac5c035e0e8bd5874aa40455c03f0df91d86520ed021",
+  "planning_parent_id": "n021",
+  "planning_sha256": "57653e62de09e097a4ade2c65b2d7ed01b66dce7184121c423b5369cd4aacbca"
+}

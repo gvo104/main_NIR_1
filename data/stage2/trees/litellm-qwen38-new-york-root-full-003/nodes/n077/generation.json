@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 19.61399294000148,
+  "input_tokens": 3811,
+  "output_tokens": 2806,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n077",
+  "data_overview_sha256": "28e1883ca1d635b9b9d9e80786fdc61532f642a7c6e5d47b4c0420a9f2905e80",
+  "plan": "Long-lag base-weight decay at extreme gaps for weekly NY influenza hospital admissions forecasting.\n\nMechanism:\n- Compute gap_days between last observation and target_end_date.\n- If gap_days <= 21: ratio-adaptive blend weight (unchanged from parent).\n- If gap_days <= 60: medium branch (unchanged from parent).\n- If gap_days <= 120: long branch (unchanged from parent).\n- If gap_days > 120: off-season reset with adaptive base weight.\n  (1) Find target_value: admissions closest to target_end_date - 364d within 21 days.\n  (2) Find base_value: admissions closest to last_date - 364d within 21 days.\n  (3) Set base_weight = 0.05 if gap_days >= 185, else base_weight = 0.15.\n  (4) If target_value found and base_value found:\n         forecast = (1 - base_weight) * target_value + base_weight * base_value\n      If target_value found but base_value not found:\n         forecast = (1 - base_weight) * target_value + base_weight * last_obs\n      If target_value not found:\n         Fallback to closest overall row to target_end_date - 364d, or mean of last min(3,n).\n\nRationale: As the availability gap grows beyond 185 days, the base week (last_date - 364d)\nbecomes farther from the prior-year target week and less seasonally informative. Reducing\nthe base weight from 0.15 to 0.05 lets the prior-year target anchor dominate while\npreserving a small fallback component, improving forecasts on the largest-lag origins.\n\nControl check: gap=203 >= 185, target_value=123 (2023-11-18), base_value=37 (2023-04-29),\n  prediction = 0.95*123 + 0.05*37 = 118.7",
+  "prompt_sha256": "c3c609c2014cf51dbe2ff14430a407d30722c4c54bc46f101bfa395c71409eba",
+  "response_sha256": "74b6f71a9532b4826162d6054008cf0b834aee1d8bbc604f9f053b6968eea967",
+  "code_sha256": "265eb43db8cc0306fa652723518a80ed78ea70638e57991ddbbea5f8eeeb7dd4",
+  "direction": {
+    "direction_id": "n037-d001",
+    "hypothesis": "For gap>120 the parent uses a fixed 0.85 prior-year target weight and 0.15 prior-year base weight. As the availability gap grows, the base week is farther from the prior-year target week and less seasonally informative; reducing the base weight to 0.05 for gap>=185 should let the prior-year target anchor dominate while preserving a small fallback component, improving forecasts on the largest-lag origins.",
+    "implementation_instructions": "Modify only the gap_days > 120 branch of the parent program. Read ./input/task.json and ./input/history.csv, sort by date, and if history is empty write 0. Compute last_date, last_obs, and gap_days as in the parent. Compute target_value as the admissions value closest to target_end_date - 364 days within 21 days, and base_value as the admissions value closest to last_date - 364 days within 21 days, using the parent tie-breaking. Set base_weight = 0.05 if gap_days >= 185, otherwise base_weight = 0.15. If target_value is not None: if base_value is not None, forecast = (1-base_weight)*target_value + base_weight*base_value; otherwise forecast = (1-base_weight)*target_value + base_weight*last_obs. If target_value is None, retain the parent fallback: use the closest overall row to target_end_date - 364 days if present; if that is unavailable, use the mean of the last min(3, len(history)) admissions values. If the result is non-finite, use target_value if finite, else last_obs if finite, else 0. Clip to nonnegative. Leave all other branches unchanged. The method is deterministic and uses only released rows.",
+    "rationale": "The long_lag fixed input has a 203-day gap from 2024-04-27 to 2024-11-16, with prior-year target 2023-11-18=123 and prior-year base 2023-04-29=37; the parent's fixed 15% base weight depresses the November seasonal anchor, and the gap-specific relevance of that base week is discarded.",
+    "title": "Long-lag base-weight decay at extreme gaps",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2023-11-18",
+        "2023-04-29"
+      ],
+      "expected": "gap=203 from 2024-04-27 to target_end_date is >=185, target_value=123, base_value=37, so prediction=0.95*123+0.05*37=118.6."
+    }
+  },
+  "direction_sha256": "dd80e03ba5db145873e3c0e7d1ae08f788a6a32ca12d4f28f8ea310577ba8198",
+  "planning_parent_id": "n037",
+  "planning_sha256": "83a049631211c9d488bc16d423f84d216d7a7d816f3e431e3c90ef8b85e4ddea"
+}

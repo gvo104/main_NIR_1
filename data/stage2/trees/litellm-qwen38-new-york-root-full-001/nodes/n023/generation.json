@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 33.41320046100009,
+  "input_tokens": 3082,
+  "output_tokens": 4069,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n023",
+  "data_overview_sha256": "28e1883ca1d635b9b9d9e80786fdc61532f642a7c6e5d47b4c0420a9f2905e80",
+  "plan": "Peak-ratio seasonal scaling for long-lag forecast of weekly NY influenza admissions.\n\nMechanism:\n  - If gap_days <= 28 (short-lag branch): same as parent (seasonal ratio + 6-point linear\n    trend, 50/50 blend).\n  - If gap_days > 28 (long-lag branch):\n    1. seasonal_naive: observation closest to target_end_date - 364 days.\n    2. this_year_window: last min(40, n) observations.\n    3. last_year_window: min(40, n-40) observations immediately preceding this_year_window.\n    4. peak_ratio = this_year_peak / last_year_peak (if last_year_peak > 0 and n >= 40).\n    5. prediction = seasonal_naive * peak_ratio.\n    6. Fallback: if last_year_peak == 0 or n < 40, use seasonal_naive directly.\n  - Final clamp: max(0, prediction).\n  - NaN/Inf guard: fall back to seasonal_naive.\n\nApplicability:\n  - Long gaps: The last observation is from the tail of the current flu season and the target\n    falls in the early period of the next season. Scaling the seasonal naive by the ratio of\n    this year's seasonal peak to last year's seasonal peak accounts for inter-seasonal\n    intensity differences, reducing error when seasons differ in magnitude.\n  - Short gaps: The seasonal ratio captures proportional year-over-year shape, while the\n    linear trend captures recent momentum.\n\nDeviation from plan: None. The implementation follows the direction exactly.",
+  "prompt_sha256": "0055b97fa680f8a3e6e1fa55e78539f7871f1b6d9130754c5fcf777e89229f8b",
+  "response_sha256": "650a3c1629b663fd6a947ff064ba7b750e67fea16471d88b898d374df22285e5",
+  "code_sha256": "2bc4a7206ea24f6942af1d165ce3df84751cc050fb0b68bd537992cadf8cb8a2",
+  "direction": {
+    "direction_id": "n010-d001",
+    "hypothesis": "For long-lag origins (gap 161-203 days), the last observation is from the tail of the current flu season and the target falls in the early period of the next season. The parent's pure seasonal naive assumes the next season matches last year's intensity exactly. Scaling the seasonal naive by the ratio of this year's seasonal peak to last year's seasonal peak accounts for inter-seasonal intensity differences, reducing error when seasons differ in magnitude.",
+    "implementation_instructions": "1. Load history.csv, sort by date. Compute gap_days = (target_end_date - last_date).days.\n2. If gap_days > 28 (long-lag branch):\n   a. Compute seasonal_naive: find observation closest to target_end_date - 364 days; seasonal_naive = that observation's admissions.\n   b. Identify this_year_window: last min(40, n) observations.\n   c. Identify last_year_window: the min(40, n - 40) observations immediately preceding this_year_window. If n < 40, skip ratio and use seasonal_naive directly.\n   d. this_year_peak = max(admissions in this_year_window). last_year_peak = max(admissions in last_year_window).\n   e. If last_year_peak > 0: peak_ratio = this_year_peak / last_year_peak; prediction = seasonal_naive * peak_ratio.\n   f. If last_year_peak == 0 or n < 40: prediction = seasonal_naive (fallback).\n   g. Clamp: prediction = max(0, prediction).\n3. If gap_days <= 28 (short-lag branch): use parent's mechanism (seasonal ratio + 6-point linear trend, 50/50 blend).\n4. Write {'prediction': prediction} to ./working/prediction.json.\n\nFallback: zero-denominator guard on last_year_peak; if any NaN/Inf, use seasonal_naive.",
+    "rationale": "In the long_lag case, this year's season peaked at 411 (2024-04-06) while last year's end-of-season value was only 37 (2023-04-29), indicating a much stronger season. The seasonal naive gives 123 (from 2023-11-18). If this year's season was ~4x stronger than last year's at comparable points, the next season's onset may also be stronger than 123, suggesting the peak-ratio adjustment would improve the forecast.",
+    "title": "Peak-ratio seasonal scaling for long-lag",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-06",
+        "2024-04-27",
+        "2023-11-18"
+      ],
+      "expected": "Enters long-lag branch (gap=203>28, n=83>=40). this_year_peak=411 (2024-04-06). Prediction equals 123 * (411 / last_year_peak) where last_year_peak is the max admissions in observations 43-82. Prediction is finite, nonnegative, and differs from pure seasonal naive (123) unless last_year_peak also equals 411."
+    }
+  },
+  "direction_sha256": "a600682b7dfd0bfb7fc6efac32a044be645e5967c854936863a1f02348bd1997",
+  "planning_parent_id": "n010",
+  "planning_sha256": "3557c7e7289a2fdb420ca079b39105ad7f909c1147d5f4e0230c9358995870d9"
+}

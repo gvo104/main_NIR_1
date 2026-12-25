@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 26.65269821200127,
+  "input_tokens": 3334,
+  "output_tokens": 3509,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n047",
+  "data_overview_sha256": "e505d4abe4bdef9e1cc6ac80e5b15a8e1c1953ece0eafcc320e8cd02b7061441",
+  "plan": "Seasonal ratio scaling for long-lag origins with damped bidirectional OLS trend\nfor short-lag origins, for weekly California influenza hospital admissions.\n\nMechanism:\n- If gap <= 14 (short-lag): Damped bidirectional OLS trend (same as parent).\n  Take last min(6, len) rows, fit OLS, if R^2 >= 0.2 extrapolate with 0.8 damping,\n  else use persistence.\n- If gap > 14 (long-lag):\n  1. Compute 52-week seasonal analogue: closest date in history to target_end_date - 364 days\n     (tolerance 14 days), with fallbacks to ISO-week median, seasonal median, overall median.\n  2. Compute seasonal ratio:\n     a. Take last min(6, len(history)) rows.\n     b. For each row, shift its date back by 364 days.\n     c. Find all history rows within ±7 days of each shifted date.\n     d. ratio = median(last_6_admissions) / median(all_matched_last_year_admissions).\n     e. If no matches or median is 0, ratio = 1.0.\n     f. Cap ratio at [0.7, 1.5].\n  3. forecast = analogue * ratio.\n- Clamp to >= 0, ensure finite.\n\nRationale: When the current season's recent level differs substantially from the\nsame period last year, the raw 52-week analogue is biased. The capped seasonal\nratio corrects for inter-seasonal intensity variation, improving forecasts on\nlong-lag origins (161-203 day gaps) where the last observations are from a\ndifferent season than the target.",
+  "prompt_sha256": "3f7cb7d7cd6d8ff4c699c40ede5662c77e99a3299496f4c137d78b5c63954d00",
+  "response_sha256": "c040371af6723adeb3db311197188085bc9b1e17f35af8eb7adf5e368b4c02ae",
+  "code_sha256": "f5be45dba0faad64b9b592df606bfee036b61e84141345e993ffb54b0fa82adb",
+  "direction": {
+    "direction_id": "n022-d001",
+    "hypothesis": "When the current season's recent level differs substantially from the same period last year, the raw 52-week analogue is biased. Scaling by a capped seasonal ratio (current_median / last_year_same_period_median) corrects for inter-seasonal intensity variation, improving forecasts on the 7 long-lag origins where the gap is 161-203 days.",
+    "implementation_instructions": "1. Read task.json and history.csv as in parent. 2. Compute gap. 3. If gap > 14 (long-lag branch): (a) Compute 52-week analogue as in parent (closest date within 14 days of target-364; fallbacks: ISO-week median, seasonal median, overall median). (b) Compute seasonal ratio: take last min(6,len) rows of history; for each, compute its date minus 364 days; find all history rows within ±7 days of those shifted dates; compute ratio = median(last_6_admissions) / median(matched_last_year_admissions). (c) If matched_last_year_admissions is empty or its median is 0: ratio = 1.0 (no adjustment). (d) Cap ratio at [0.7, 1.5]. (e) forecast = analogue * ratio. 4. If gap <= 14: use parent's damped trend logic unchanged. 5. Clamp to >= 0, ensure finite. Fallback: if history has < 3 rows, use overall median.",
+    "rationale": "In the long_lag fixed input, the last 6 observations (175,181,150,178,154,151; median≈164.5) are in March-April 2024, while the same period last year (2023-04-29) shows only 26 admissions. The 52-week analogue for target 2024-11-16 is 2023-11-18=360. The current season is clearly much stronger than last year, suggesting the true November value exceeds 360.",
+    "title": "Seasonal ratio scaling for long-lag origins",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-03-30",
+        "2024-04-06",
+        "2024-04-13"
+      ],
+      "expected": "The seasonal ratio (median of last 6 ≈ 164.5 divided by median of same-period-last-year which includes 2023-04-29=26) far exceeds the 1.5 cap, so the forecast = 360 * 1.5 = 540, which is higher than the parent's unadjusted 360."
+    }
+  },
+  "direction_sha256": "9e8e554d850e61c6e019dbf8dcc04a490e68a07df4d9d13e97008f9e0d491680",
+  "planning_parent_id": "n022",
+  "planning_sha256": "24de6fe8453af0ad32dc0424a28ec4dd1cc2bf45d3a8c877c9e00f2bd0c67029"
+}

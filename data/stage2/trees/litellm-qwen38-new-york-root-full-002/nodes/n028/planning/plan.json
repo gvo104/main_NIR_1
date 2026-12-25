@@ -1,0 +1,59 @@
+{
+  "parent_id": "n028",
+  "context_sha256": "2b85e31bb3d0a7b19f8dda18ee7f9e159dc3ec836a3833de27c3c40d9aba6963",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n028-d000",
+      "hypothesis": "Averaging the last two released weeks reduces sensitivity to single-week reporting noise (holiday undercounts, data revision spikes) while preserving the seasonal trend signal. Expected to reduce MAE on the 28 short-lag origins where the final week is an outlier relative to the prior week.",
+      "implementation_instructions": "Read ./input/task.json for issue_date and target_end_date. Read ./input/history.csv, parse dates, keep rows with date <= issue_date, sort by date. If no rows, prediction = 0. Compute lag_days = (target_end_date - last_observed_date).days. If lag_days <= 60: if len(df) >= 2, prediction = mean of the last two admissions values; else prediction = the single value. If lag_days > 60: use the parent's long-lag logic (median of ±14-day window around 364-day anchor, expand to ±28 if empty, fallback to median of all values). Clamp to >= 0, replace non-finite with 0. Write to ./working/prediction.json.",
+      "rationale": "In the short_lag fixed input, the last two values are 15 (2024-11-02) and 55 (2024-11-09), a 3.7x jump in one week. Such jumps in weekly influenza admissions can reflect reporting artifacts rather than true demand step-changes, making the raw last value a noisy predictor.",
+      "title": "Short-lag: 2-week mean",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-02",
+          "2024-11-09"
+        ],
+        "expected": "prediction equals 35.0 (mean of 15 and 55)"
+      }
+    },
+    {
+      "direction_id": "n028-d001",
+      "hypothesis": "Selecting the single observation closest to the 364-day anchor (rather than the median of all observations in the ±14-day window) avoids dilution when multiple observations at varying distances fall in the window. n013 (nearest) scored MAE 349.74 vs the parent's 350.06, indicating the median introduces a small systematic bias on the 7 long-lag origins.",
+      "implementation_instructions": "Read ./input/task.json for issue_date and target_end_date. Read ./input/history.csv, parse dates, keep rows with date <= issue_date, sort by date. If no rows, prediction = 0. Compute lag_days = (target_end_date - last_observed_date).days. If lag_days <= 60: prediction = last observed value (persistence, same as parent). If lag_days > 60: anchor = target_end_date - 364 days. Compute |date - anchor| for each row. Select the row with minimum distance. If minimum distance > 28 days, expand search to 56 days. If still no row within 56 days, fallback to median of all admissions. Clamp to >= 0, replace non-finite with 0. Write to ./working/prediction.json.",
+      "rationale": "The parent's change from single-closest (n013, MAE 349.74) to median-of-window (n028, MAE 350.06) increased MAE by 0.32. Since the short-lag branch is unchanged, the entire difference comes from the 7 long-lag origins, suggesting the median is slightly worse than the nearest-observation selection.",
+      "title": "Long-lag: nearest observation to 364-day anchor",
+      "check": {
+        "case_id": "long_lag",
+        "observation_dates": [
+          "2023-11-18"
+        ],
+        "expected": "prediction equals 123 (the single observation at 2023-11-18, which is exactly at the 364-day anchor for target 2024-11-16)"
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "2b85e31bb3d0a7b19f8dda18ee7f9e159dc3ec836a3833de27c3c40d9aba6963",
+      "response_sha256": "c1247ea035534053b7f70951118e12763532292ca16e035f9b512504aeec2f43",
+      "result_sha256": "928965726b448e62caa3f1996bc2eaccd5034ea7ced1487ecb177947fcad2de2"
+    }
+  ]
+}

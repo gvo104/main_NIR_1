@@ -1,0 +1,62 @@
+{
+  "parent_id": "n012",
+  "context_sha256": "ccf6b45d5409e4730429e889603f8ce32284dca1785e10e043c9a71c1d184e1e",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n012-d000",
+      "hypothesis": "The parent's pure seasonal median for long-lag origins over-predicts relative to actual values, as evidenced by n000 (pure persistence, MAE 525.77) outperforming the parent (MAE 530.86). An equal-weight blend of the seasonal median and the last observation hedges against mild seasons where the prior-year peak is too high, reducing MAE on the 7 long-lag origins without affecting the 28 short-lag origins.",
+      "implementation_instructions": "Read task.json and history.csv as in the parent. Compute gap = (target_end_date - last_history_date).days. If gap <= 60: use persistence (last row admissions) as in the parent. If gap > 60: compute seasonal_median using the same multi-year same-week logic as the parent's stale_branch (collect admissions from all prior-year rows within 7 days of target_end_date minus 364*k days for k=1,2,...; take median). Then forecast = 0.5 * seasonal_median + 0.5 * last_admissions. Fallbacks: if seasonal_median cannot be computed (no candidates found), use last_admissions alone. If last_admissions is missing or nonfinite, use seasonal_median alone. If both are unavailable, use overall history median. Ensure forecast is nonnegative and finite.",
+      "rationale": "n000 pure persistence (MAE 525.77) beats the parent's hybrid (MAE 530.86) by 5.09, and since both use identical persistence for the 28 short-lag origins, the entire difference comes from the 7 long-lag origins where the seasonal median is worse than persistence by ~25 per origin on average.",
+      "title": "Long-lag equal-weight seasonal-persistence blend",
+      "check": {
+        "case_id": "long_lag",
+        "observation_dates": [
+          "2024-03-23",
+          "2024-04-13",
+          "2024-04-27"
+        ],
+        "expected": "Gap is 203 days (>60), so the long-lag branch activates. Last observation is 151 (2024-04-27). The k=1 anchor is 2023-11-16; row 2023-11-18 (360) is within 7 days, so seasonal_median includes 360. Forecast = 0.5*seasonal_median + 0.5*151, which must be strictly between 151 and seasonal_median (i.e., > 151 and < seasonal_median)."
+      }
+    },
+    {
+      "direction_id": "n012-d001",
+      "hypothesis": "In the 28 short-lag origins, occasional single-week spikes (a week much higher than surrounding weeks) inflate the persistence forecast and increase MAE. Capping the last value at 2x the median of the last 4 weeks reduces error on spike weeks while leaving normal weeks unchanged, yielding a small but consistent MAE reduction across the dominant 28-origin group.",
+      "implementation_instructions": "Read task.json and history.csv as in the parent. Compute gap. If gap <= 60: take the last 4 admissions values (or fewer if history has fewer rows, minimum 2). Compute med4 = median of those values. If last_admissions > 2 * med4, set forecast = 2 * med4; otherwise set forecast = last_admissions. If fewer than 2 rows available, use last_admissions directly. If last_admissions is missing or nonfinite, use med4. If gap > 60: use the parent's stale_branch unchanged. Ensure forecast is nonnegative and finite. All date alignment via task.json target_end_date.",
+      "rationale": "The parent uses pure persistence for all 28 short-lag origins (gap=14 days). Flu admissions are noisy week-to-week; a single spike week (e.g., 142 after 89) can overstate the true next-week level. The fixed short_lag input shows values [70,130,89,142] in the last 4 weeks, where 142 is the max but the median is 109.5, illustrating the spike scenario.",
+      "title": "Spike-capped persistence for short-lag",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-10-26",
+          "2024-11-02",
+          "2024-11-09"
+        ],
+        "expected": "Gap is 14 days (<=60), short-lag branch. Last 4 values are [70, 130, 89, 142], median = 109.5, cap = 219. Since last value 142 < 219, the cap is not triggered and forecast equals 142 (identical to parent persistence on this case)."
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "ccf6b45d5409e4730429e889603f8ce32284dca1785e10e043c9a71c1d184e1e",
+      "response_sha256": "c43b6257ba973f8783b5c2c072b1bd5d858c5dbe45d7cba80232018e3d82341b",
+      "result_sha256": "ef44dfadedf2efd4f817081241c818b7ed54fc5f794c460844d89f15ba7ddacf"
+    }
+  ]
+}

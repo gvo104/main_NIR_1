@@ -1,0 +1,82 @@
+{
+  "parent_id": "n023",
+  "context_sha256": "ec4c6ee776e96c7c0eac7be108a5b64f0f6f7e977525aeb455fe3ed091eb69c7",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n023-d000",
+      "hypothesis": "The last observed value is a stronger short-horizon predictor than the geometric-mean blend with the seasonal reference. Reverting to pure persistence recovers the MAE advantage demonstrated by n010 (349.74) over n023 (364.23), a ~15-point improvement concentrated in the 28 short-lag origins.",
+      "implementation_instructions": "Modify the short-lag branch (lag_days <= 28) to set forecast = float(df['admissions'].iloc[-1]) directly. Remove the seasonal reference lookup and geometric mean computation from this branch. Keep the long-lag branch (lag_days > 28) unchanged: annual analogue with ref_date = target_end_date - 364 days, closest row within ±14 days, fallback to same-month-year median, then overall median. Fallback: if the history is empty (should not occur given 83+ rows), output 0.0.",
+      "rationale": "n010 used pure persistence for the short-lag branch and achieved MAE 349.74, while n023 (the current parent) uses the geometric mean of persistence and seasonal reference and achieved MAE 364.23. The geometric mean dampens the persistence signal, which is empirically harmful at 14-day horizons where the last value already reflects the current season level.",
+      "title": "Pure persistence for short-lag branch",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09"
+        ],
+        "expected": "forecast equals 55, the last observed admissions value on 2024-11-09"
+      }
+    },
+    {
+      "direction_id": "n023-d001",
+      "hypothesis": "The week-over-week growth rate observed at the same calendar point in last year's season predicts this year's near-term growth. Multiplying the last observed value by last year's growth factor captures seasonal acceleration that pure persistence (flat) and geometric mean (dampening) both miss, particularly during the rising phase of the flu season.",
+      "implementation_instructions": "In the short-lag branch (lag_days <= 28): (1) Compute ref_date = target_end_date - 364 days. (2) Find the history row with date closest to ref_date within ±14 days; call its value V_ref. (3) Compute prev_ref_date = ref_date - 7 days. Find the history row with date closest to prev_ref_date within ±14 days; call its value V_prev. (4) If V_prev > 0: growth = V_ref / V_prev; forecast = last_value * growth. (5) Fallback: if V_ref is not found, or V_prev is not found, or V_prev == 0, use pure persistence (forecast = last_value). Keep the long-lag branch unchanged. Clip to nonnegative and ensure finiteness as in the parent.",
+      "rationale": "In the short_lag case, recent admissions show clear acceleration (7→0→5→7→15→55). The seasonal reference at 2023-11-25 has value 178, and the value one week earlier at 2023-11-18 is 123 (confirmed in the shared history via the long_lag calendar_rows), giving a growth factor of 178/123 ≈ 1.45. Applying this to the current value of 55 yields ≈79.6, which reflects the expected continued build-up of the season.",
+      "title": "Seasonal growth-rate projection for short-lag",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2023-11-25",
+          "2024-11-09"
+        ],
+        "expected": "forecast equals 55 * (178 / v) where v is the admissions value at the history row closest to 2023-11-18; with v=123 the forecast is approximately 79.6, which is greater than the persistence value of 55"
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "ec4c6ee776e96c7c0eac7be108a5b64f0f6f7e977525aeb455fe3ed091eb69c7",
+      "response_sha256": "252ecfeca72c3aee71eae201143456671b3b1b2ed07b8e5e71dd81ced7ef06a3",
+      "result_sha256": "4436560fb0ffe27d652105a7e22b3e23cb8302bd90c91d3c60a234cff41d4d9a"
+    },
+    {
+      "directory": "attempts/0002",
+      "role": "primary",
+      "trigger": "primary_retry",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "diagnostic": {
+        "reason": "response_format"
+      },
+      "prompt_sha256": "ec4c6ee776e96c7c0eac7be108a5b64f0f6f7e977525aeb455fe3ed091eb69c7",
+      "response_sha256": "6072730e7cab7d72e44b69360a006c11f80ca8bdcc49d25f149c479e0b4e42fc",
+      "result_sha256": "6463047127ff9ef8212eac3c5b62997e39c4067724c3e1f2d89b10f9839749b0"
+    }
+  ]
+}

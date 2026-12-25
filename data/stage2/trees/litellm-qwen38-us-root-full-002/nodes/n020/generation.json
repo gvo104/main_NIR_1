@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 50.17792396599998,
+  "input_tokens": 2851,
+  "output_tokens": 6952,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n020",
+  "data_overview_sha256": "b9bbbfc2e41fda1a5d1911b70fa5a15b6389575ae9a314b15858f4b2ce0c89ab",
+  "plan": "Persistence for short lag and latest-season analogue for long lag.\n\nMechanism:\n- Read history.csv and task.json; sort by date.\n- Let n = len(df), last_date = df['date'].iloc[-1], last_val = df['admissions'].iloc[-1].\n- If n == 0: prediction = 0.\n- If n == 1: prediction = last_val.\n- Else compute w = (target_end_date - last_date).days / 7.0.\n- If w <= 4: prediction = last_val (persistence; lower variance than OLS trend for short horizons).\n- If w > 4: determine target ISO week number from target_end_date.\n  For each distinct calendar year present in history in descending order:\n    Compute the Saturday of that ISO week in that year.\n    Find the closest history date to that Saturday.\n    If within 7 days, select that admissions value and stop.\n  If no candidate found, fallback to median of admissions in the same calendar month\n  as target_end_date if any, else overall median.\n- Clip to >= 0. Write finite JSON to ./working/prediction.json.\n\nDeviation from parent:\n1. Short lag: use persistence (last value) instead of 6-week OLS trend. The hypothesis\n   is that for target_lag_days ~ 14 (w ~ 2), the latest level is a lower-variance forecast.\n2. Long lag: use only the most recent matching year (latest-season analogue) instead of\n   averaging across all matching years. This avoids diluting the forecast with older,\n   potentially less representative seasons. The most recent completed season is the most\n   relevant analogue when the target is 161-203 days ahead.",
+  "prompt_sha256": "955034f44e85de1eb224e3c779f5c76f87414ac0eb55e45a03efa01812997ed7",
+  "response_sha256": "b10e76e2bda7d2e7b132c3a89df4da3e15d7bf4287b2554dacd05c6ec78612bf",
+  "code_sha256": "9af418fcaf72fe414c598d197f872dce3fa2b529dcc86d95ae4c4e8fe85d0d62",
+  "direction": {
+    "direction_id": "n009-d000",
+    "hypothesis": "When target_lag_days is 14, the latest released level is a lower-variance forecast than a six-week OLS trend. When target is 161-203 days ahead, the same ISO week from the most recent completed season is a more relevant seasonal analogue than an unweighted multi-year mean. This should reduce MAE on the 28 short-lag origins and improve long-lag origins when the previous year is representative.",
+    "implementation_instructions": "Read ./input/history.csv and ./input/task.json; sort by date. Let n, last_date, last_val. If n==0 write 0. If n==1 write last_val. Else w=(target_end_date-last_date).days/7. If w<=4: prediction=last_val. If w>4: get target ISO week. For each calendar year present in history in descending order, compute the Saturday of that ISO week (Monday of ISO week 1 + (week-1) weeks + 5 days). Find the closest history date; if within 7 days, select that admissions value and stop. If no candidate exists, fallback to the median of admissions in the same calendar month as target_end_date if any, else overall median. Clip to >=0 and write finite JSON to ./working/prediction.json. Use only available rows; no future data.",
+    "rationale": "The fixed long_lag case provides 2023-11-18,3422 for target 2024-11-16 while the history also contains earlier years, so an unweighted multi-year average can dilute the latest available seasonal analogue.",
+    "title": "Persistence for short lag and latest-season analogue for long lag",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2023-11-18",
+        "2024-04-27"
+      ],
+      "expected": "w=(2024-11-16-2024-04-27).days/7 approx 29 > 4; descending years: 2024 has no row within 7 days of 2024-11-16, but 2023-11-18 is within 0 days, so the latest-season analogue selects 3422 and prediction=3422."
+    }
+  },
+  "direction_sha256": "2153403006769b14bb9941ae88fe012db6be33d177ee71912b35c5e91e9bb953",
+  "planning_parent_id": "n009",
+  "planning_sha256": "21598c3f02b773c7598efd2adaf4258eef13dfaeb3f996f426c7b4a929876ef0"
+}

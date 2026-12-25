@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 37.56269619399973,
+  "input_tokens": 2994,
+  "output_tokens": 4966,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n089",
+  "data_overview_sha256": "b9bbbfc2e41fda1a5d1911b70fa5a15b6389575ae9a314b15858f4b2ce0c89ab",
+  "plan": "Peak-ratio scaled seasonal analog for long-lag origins.\n\nMechanism:\n  1. Read task.json and history.csv. Parse dates, sort by date.\n  2. Filter: keep only rows with date <= issue_date and date < target_end_date.\n  3. If no rows remain, write prediction 0.0.\n  4. Let last_date = max date, y_last = its admissions.\n  5. Compute gap_days = (target_end_date - last_date).days.\n  6. If gap_days <= 21: forecast = y_last (persistence).\n  7. If gap_days > 21 (long-lag):\n     a. anchor = target_end_date - 364 days. Find row closest to anchor\n        within +/-7 days. If found, analog = that row's admissions.\n        If not found, forecast = y_last (persistence fallback).\n     b. current_season_peak = max admissions in last min(30, len(df)) rows.\n     c. last_year_window = rows with date in [target_end_date - 728,\n        target_end_date - 364]. last_year_peak = max admissions in that\n        window, or None if no rows fall in the window.\n     d. If both peaks are valid (> 0):\n        ratio = current_season_peak / last_year_peak\n        If 0.3 <= ratio <= 5.0: scale = 1 + 0.3*(ratio - 1);\n            forecast = analog * scale\n        Else: forecast = analog (ratio out of sane range, no scaling)\n     e. If either peak is invalid (None or <= 0): forecast = analog.\n  8. Clip to max(0, forecast), replace nonfinite with 0.0.\n  9. Write prediction.json.\n\nApplicability:\n  For long-lag origins where the last observation is more than 3 weeks before\n  the target week, the previous year's value at the same calendar week (364\n  days prior, preserving Saturday alignment) provides a strong seasonal\n  reference. However, when the current season's peak intensity differs from\n  last year's, the raw analog is biased. The damped peak ratio correction\n  (damping factor 0.3) adjusts for inter-season intensity differences while\n  remaining conservative to avoid overcorrection.\n\nDeviation from parent:\n  The parent used the raw 364-day-prior seasonal analog without any scaling.\n  This implementation adds a peak-ratio scaling factor to correct for cases\n  where the current season is notably stronger or weaker than the previous\n  year's season, which is expected to reduce MAE on long-lag origins where\n  seasonal intensity varies year-over-year.",
+  "prompt_sha256": "95266320f4c91d2d605b5663494353ca1675745572fd6de597d37f0bbbb72d67",
+  "response_sha256": "6f076f49d73353bd74b43f428f7d83f5c484c9452399adac706a0c05c32eee08",
+  "code_sha256": "a768e83eb079751dda3fb3144ee886883ddee3225062060e0a67f50bf54a0e4d",
+  "direction": {
+    "direction_id": "n043-d001",
+    "hypothesis": "When the current season's peak intensity differs from last year's peak, the raw 364-day-prior seasonal analog is biased. Scaling the analog by a damped peak ratio (1 + 0.3*(ratio-1)) corrects for inter-season intensity differences, reducing MAE on the 7 long-lag origins.",
+    "implementation_instructions": "1. Read task.json and history.csv. Parse dates, sort by date. Filter: date <= issue_date and date < target_end_date. If no rows, write 0.0.\n2. Let last_date = max date, y_last = its admissions. Compute gap_days = (target_end_date - last_date).days.\n3. If gap_days <= 21: forecast = y_last (persistence, same as parent).\n4. If gap_days > 21 (long-lag):\n   a. Compute seasonal analog: anchor = target_end_date - 364 days. Find row closest to anchor within +/-7 days. If found, analog = that row's admissions. If not found, forecast = y_last and skip to step 5.\n   b. Compute current_season_peak: max admissions in the last min(30, len(df)) rows of filtered history.\n   c. Compute last_year_window: rows with date in [target_end_date - 728 days, target_end_date - 364 days]. If any rows exist, last_year_peak = max admissions in that window. If no rows, last_year_peak = None.\n   d. If last_year_peak is not None and last_year_peak > 0 and current_season_peak > 0:\n      - ratio = current_season_peak / last_year_peak\n      - If 0.3 <= ratio <= 5.0: scale = 1.0 + 0.3 * (ratio - 1.0); forecast = analog * scale\n      - Else: forecast = analog\n   e. If last_year_peak is None or <= 0 or current_season_peak <= 0: forecast = analog (no scaling, fallback to raw analog).\n5. Clip to max(0, forecast), replace nonfinite with 0.0. Write prediction.json.",
+    "rationale": "In the long_lag fixed input, the current season's peak is 5911 (2024-03-23) while the seasonal analog at 2023-11-18 is 3422. The 2023-24 season is clearly more intense than 2022-23 (calendar_rows show 2023-04-29 = 909 vs the 2023-24 season's values in the thousands). The raw analog of 3422 likely underestimates the November 2024 level if the current season maintains its relative intensity.",
+    "title": "Peak-ratio scaled seasonal analog for long-lag",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-03-23",
+        "2024-04-27",
+        "2023-11-18"
+      ],
+      "expected": "Scaling branch triggers: analog = 3422 (2023-11-18), current_season_peak >= 5911 (2024-03-23), last_year_peak from 2022-23 season window. Since 2023-24 peak (5911) exceeds 2022-23 peak, ratio > 1, so forecast = 3422 * (1 + 0.3*(ratio-1)) > 3422"
+    }
+  },
+  "direction_sha256": "e64d49525f18f0e2e193929ba9f960a44edf4b6aa21e4f83bcad0a675c2d6f9a",
+  "planning_parent_id": "n043",
+  "planning_sha256": "5dd1e740ca52f77942bb68da331d71aca84af583c7407f4e83be609a5fc34b89"
+}

@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 17.871162884000114,
+  "input_tokens": 2640,
+  "output_tokens": 2519,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n045",
+  "data_overview_sha256": "28e1883ca1d635b9b9d9e80786fdc61532f642a7c6e5d47b4c0420a9f2905e80",
+  "plan": "Long-lag recency-weighted seasonal average for NY influenza hospital admissions.\n\nMechanism:\n1. Read task.json and history.csv.\n2. Compute gap_days = (target_end_date - last_date).days.\n3. If gap_days <= 21: forecast = last admissions value (persistence branch).\n4. If gap_days > 21 (long-lag branch):\n   a. For k = 1, 2, 3: compute candidate_date = target_end_date - 364*k days.\n      Find all history rows within +/-3 days of candidate_date.\n      Collect (value, weight) pairs where weight = 1.0 / (1 + 0.3*(k-1)).\n      This gives weights: k=1 -> 1.0, k=2 -> ~0.769, k=3 -> ~0.556.\n   b. If at least one value collected: forecast = weighted average =\n      sum(value_i * w_i) / sum(w_i).\n   c. If no values found: forecast = median of all admissions in history.\n5. Clip to max(0, forecast).\n6. Write prediction.json. Fallback: empty history gives 0.\n\nRationale: More recent years' observations at the target's calendar position\nbetter reflect current reporting practices, population size, and healthcare\naccess. Replacing the unweighted median with a recency-weighted average\nreduces the influence of older, potentially less representative years and\nshould improve accuracy on long-lag origins.\n\nDeterministic, no learned parameters, < 1 second runtime.",
+  "prompt_sha256": "1b7914f0efd9aba97505e28e2993775e96328f45bd8cdccec29a737a073b35b7",
+  "response_sha256": "acac912ad470ba15f99d331cbeaa469a99653a81e5510706d91f16d2738b3f77",
+  "code_sha256": "8d18dce03df79ae4836a98d464c022207f6e27eb523662255804779583f5d1b6",
+  "direction": {
+    "direction_id": "n021-d001",
+    "hypothesis": "More recent years' observations at the target's calendar position better reflect current reporting practices, population size, and healthcare access. Replacing the unweighted median with a recency-weighted average (weights 1.0, 0.7, 0.5 for k=1,2,3) reduces the influence of older, potentially less representative years and should improve accuracy on the 7 long-lag origins.",
+    "implementation_instructions": "1. Read task.json and history.csv as in the parent.\n2. Compute gap_days = (target_end_date - last_date).days.\n3. If gap_days <= 21: keep parent logic (persistence).\n4. If gap_days > 21 (long-lag branch):\n   a. For k = 1, 2, 3: compute candidate_date = target_end_date - 364*k days. Find all history rows within ±3 days of candidate_date. Collect (value, k) pairs.\n   b. If at least one value collected: assign weights w_k = 1.0 / (1 + 0.3*(k-1)) for each collected value (so k=1→1.0, k=2→0.77, k=3→0.55). Compute weighted average = sum(value_i * w_i) / sum(w_i).\n   c. If no values found: forecast = median of all admissions in history (same fallback as parent).\n5. Clip to max(0, forecast). Write prediction.json.\nFallback: empty history gives 0. If denominator of weighted average is 0 (shouldn't happen if at least one value exists), fall back to unweighted mean.",
+    "rationale": "In the long_lag fixed input, the seasonal branch collects values from 2023-11-18 (123) and 2022-11-20 (in history). The parent takes the unweighted median (average of two). The 2023 value is more likely to reflect current conditions than the 2022 value, so weighting it more heavily is expected to reduce error.",
+    "title": "Long-lag recency-weighted seasonal average",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2023-11-18"
+      ],
+      "expected": "k=1 finds 2023-11-18 (value 123, weight 1.0); k=2 finds 2022-11-20 (value X, weight 0.77). Weighted avg = (123 + 0.77*X)/1.77, which differs from parent's median (123+X)/2 by giving more weight to the 2023 value."
+    }
+  },
+  "direction_sha256": "93fe63674a926840fb9eea2fda8035da5373416abbd5a09f885ae5325111a5fb",
+  "planning_parent_id": "n021",
+  "planning_sha256": "8a5c27be0644914383fd77bccdaaf2dafa254a53c6f685aaedf9b0723c4f6623"
+}

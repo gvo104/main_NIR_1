@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 20.334616527000435,
+  "input_tokens": 3103,
+  "output_tokens": 2887,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n049",
+  "data_overview_sha256": "28e1883ca1d635b9b9d9e80786fdc61532f642a7c6e5d47b4c0420a9f2905e80",
+  "plan": "Window-averaged annual analogue for long-lag, damped trend for short-lag.\n\nMechanism:\n- Compute lag_days = (target_end_date - last_observed_date).days.\n- If lag_days <= 60: use damped linear extrapolation (unchanged from parent):\n    forecast = last + 0.5 * (last - second_to_last)\n  This captures week-over-week momentum with damping to prevent overshooting.\n- If lag_days > 60: use window-averaged annual analogue:\n    target_minus_1yr = target_end_date - 364 days\n    Step 1: mean of all observations within +/-14 days of target_minus_1yr\n    Step 2: mean of all observations within +/-28 days of target_minus_1yr\n    Step 3: median of observations in same calendar month, previous year\n    Step 4: median of observations in same calendar month, any year\n    Step 5: median of all observations\n\nDeviation from parent: The parent's long-lag branch selects the single closest\nobservation to target_end_date - 364d. This implementation instead averages\nall observations within a +/-14-day window around that date, reducing the\nimpact of single-week noise. If no observations fall in the +/-14 window,\nit expands to +/-28. This is expected to reduce MAE on long-lag origins\nwhere weekly variability in the seasonal reference is significant.\n\nControl check (long_lag case):\n- target_end_date = 2024-11-16, last obs = 2024-04-27, lag = 203 > 60\n- target_minus_1yr = 2023-11-18\n- Observations within +/-14 days of 2023-11-18 (i.e., 2023-11-04 to 2023-12-02)\n  are averaged. The value at 2023-11-18 is 123; neighboring weeks may shift\n  the mean slightly. Expected forecast in range 100-150.",
+  "prompt_sha256": "ab83363c9cadad9297843f9f23b734dcc56c434a65ea024431c45648f2f95ddd",
+  "response_sha256": "e288ed92b2a110b970ef68bfcd5ac0d482f31004786e256c54d3c7e3086b54fb",
+  "code_sha256": "f14d6d7c54b19447c33a114c282d18355e8f0a6bd9f7e01a0915553578ecc93a",
+  "direction": {
+    "direction_id": "n023-d001",
+    "hypothesis": "Averaging all observations within a +/-14-day window around the same calendar week last year reduces single-week noise in the long-lag forecast. The parent uses only the single closest observation, which can be an outlier. Expected to reduce MAE on the 7 long-lag origins by smoothing weekly variability in the seasonal reference.",
+    "implementation_instructions": "Read history.csv and task.json. Compute lag_days. If lag_days <= 60: use the parent's damped trend extrapolation (last + 0.5*(last - second_to_last)) unchanged. If lag_days > 60: compute target_minus_1yr = target_end_date - 364 days. Step 1: find all rows where |date - target_minus_1yr| <= 14 days. If any exist, forecast = mean of their admissions. Step 2: if none in +/-14, expand to +/-28 days and take mean. Step 3: if still none, use median of same calendar month in previous year. Step 4: median of same calendar month any year. Step 5: median of all observations. Fallback for zero denominators: if no rows match at any step, use global median. Ensure forecast >= 0 and finite.",
+    "rationale": "The parent's long-lag branch selects the single closest observation to target_end_date - 364d. In the long_lag check case, target_end_date - 364d = 2023-11-18 with value 123. The surrounding weeks (e.g., 2023-11-11: 88, 2023-11-25: 178 from calendar_rows of the short_lag case showing the same season) indicate weekly variability of +/-40 around the peak. Averaging the window stabilizes the estimate.",
+    "title": "Window-averaged annual analogue for long-lag",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2023-11-18",
+        "2024-04-27"
+      ],
+      "expected": "Long-lag branch taken (lag=203>60). Window-averaged annual analogue around 2023-11-18 yields a forecast near 123 (the value at that date), averaged with neighboring weeks within +/-14 days, expected in range 100-150."
+    }
+  },
+  "direction_sha256": "d03b5047e25d086f779e030da15ab016cff868f2815abc3bc0fc745ccc7e59b3",
+  "planning_parent_id": "n023",
+  "planning_sha256": "0be5f097075e88042e27e624318b25f441534a6bcef64f8edd96d32a27a4596d"
+}

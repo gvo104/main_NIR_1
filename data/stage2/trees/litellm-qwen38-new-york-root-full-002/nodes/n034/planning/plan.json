@@ -1,0 +1,60 @@
+{
+  "parent_id": "n034",
+  "context_sha256": "64dab97fe5292dd0b3ab9e12ba760c227bd20e32187bb5ad43dcf254c67cca2f",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n034-d000",
+      "hypothesis": "Removing the 50/50 seasonal blend (short lag) and the YoY ratio scaling (long lag) will reduce MAE from 298.77 toward the 287-289 range demonstrated by n002 and n007. The seasonal anchor adds noise at 14-day horizons where recent trend dominates, and the unscaled annual analogue is a more reliable predictor of early-season levels than a ratio-scaled version.",
+      "implementation_instructions": "Read history.csv and task.json as before. Compute h = round((target_end_date - last_obs_date).days / 7), min 1. If len(y) < 4: prediction = max(y[-1], 0). If h <= 8 (short lag): Fit Holt's double exponential smoothing via grid search over alphas=[0.1,0.3,0.5,0.7,0.9], betas=[0.01,0.05,0.1,0.3,0.5], minimizing one-step-ahead MAE on the last 20% of history (split at index max(2, int(0.8*n))). Forecast h steps: L + h*T. Clip to max(0, fc). No seasonal blend. If h > 8 (long lag): Compute anchor = target_end_date - 364 days. Find all observations with dates in [anchor-14d, anchor+14d]. If >= 1 found: seasonal_base = mean of those values. Else: seasonal_base = value at nearest date to anchor. If seasonal_base <= 0 or no dates at all: prediction = max(y[-1], 0). Else: prediction = max(0, seasonal_base). No ratio scaling. Fallback for any non-finite or negative result: max(y[-1], 0). Write to ./working/prediction.json.",
+      "rationale": "n002 (pure Holt, MAE 286.96) and n007 (Holt + unscaled multi-week window, MAE 289.14) both outperform the parent n034 (MAE 298.77). The parent's short-lag blend and long-lag YoY ratio scaling each independently degraded performance relative to their simpler alternatives.",
+      "title": "Pure Holt for short lag + unscaled seasonal window for long lag",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-02",
+          "2024-11-09"
+        ],
+        "expected": "Prediction equals the pure Holt forecast with no seasonal blend. Given the recent upward trend (15 on 2024-11-02 to 55 on 2024-11-09), the Holt forecast for 2 weeks ahead should exceed 55."
+      }
+    },
+    {
+      "direction_id": "n034-d001",
+      "hypothesis": "A YoY ratio capped to [0.75, 1.5] and computed from only the last 12 weeks provides a mild season-intensity adjustment for long lag without the over-correction of the parent's uncapped 30-week ratio. This should match or slightly beat the unscaled approach when the next season is moderately stronger or weaker than the prior one.",
+      "implementation_instructions": "Read history.csv and task.json. Compute h as before. If len(y) < 4: prediction = max(y[-1], 0). If h <= 8 (short lag): Identical to Direction 1 — Holt grid search, forecast h steps, clip to 0. No seasonal blend. If h > 8 (long lag): (1) seasonal_base = mean of observations within ±14 days of (target_end_date - 364d); fallback to nearest single observation; if none or <= 0, prediction = max(y[-1], 0) and stop. (2) Compute YoY ratios: for each of the last 12 weeks, find the observation 364 days earlier (±3 days tolerance). If both current and prior are > 0, record current/prior. (3) If >= 3 valid ratios: ratio = median(ratios), then ratio = max(0.75, min(1.5, ratio)). Else ratio = 1.0. (4) prediction = max(0, seasonal_base * ratio). Fallback for non-finite or negative: max(y[-1], 0). Write to ./working/prediction.json.",
+      "rationale": "n016 (full YoY ratio over 30 weeks, no cap, MAE 308.71) was substantially worse than n007 (no ratio, MAE 289.14), indicating the uncapped ratio over-corrects. A tightly-capped ratio from a shorter window retains some signal while bounding the correction to a plausible range for early-season levels.",
+      "title": "Pure Holt for short lag + tightly-capped ratio for long lag",
+      "check": {
+        "case_id": "long_lag",
+        "observation_dates": [
+          "2023-11-18",
+          "2024-04-27"
+        ],
+        "expected": "Prediction equals seasonal_base * ratio where ratio is capped to [0.75, 1.5]. With 2023-11-18 (123) in the ±14d window around 2023-11-16, seasonal_base is at least partially determined by 123. The 2024-04-27 value (163) vs 2023-04-29 (37) gives a raw ratio ~4.4 which caps to 1.5, so prediction should fall in [92, 185]."
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "64dab97fe5292dd0b3ab9e12ba760c227bd20e32187bb5ad43dcf254c67cca2f",
+      "response_sha256": "c6c38cf617faf2bf4e231d752e27bf6325e4569dffc04e7fa64340adc1ed9229",
+      "result_sha256": "5599034afac33bfd964b61ddae1869a6bc134682845bd54d3d8bcabc159d13eb"
+    }
+  ]
+}

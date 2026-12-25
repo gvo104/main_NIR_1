@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 18.340033951000805,
+  "input_tokens": 3165,
+  "output_tokens": 2467,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n076",
+  "data_overview_sha256": "e505d4abe4bdef9e1cc6ac80e5b15a8e1c1953ece0eafcc320e8cd02b7061441",
+  "plan": "Short-lag last-observation persistence for weekly California influenza\nhospital admissions.\n\nMechanism:\n- Read history.csv and task.json; parse target_end_date; sort history by date.\n- If history is empty, write 0.0.\n- Let last_date and last be the final row.\n- Compute gap_days = (target_end_date - last_date).days.\n- If gap_days <= 28: prediction = last (pure persistence).\n- If gap_days > 28: analogue = target_end_date - 364 days; prediction = mean\n  of admissions for rows within ±28 days of analogue; if no such rows and\n  at least 4 rows exist, use median of last 4; if fewer rows, use last.\n- If no rows, use 0.0.\n- Clip to nonnegative; if nonfinite, use last if finite else 0.0.\n\nDeviation from parent (n037): The parent used a 50/50 blend of last observation\nand a prior-year seasonal ratio for short-lag cases. This version removes that\nblend and uses pure last-observation persistence for short-lag, based on the\nfinding that n017 (pure persistence + same long-lag logic) had MAE 522.375\nwhile n037 (with the ratio blend) had MAE 543.955.\n\nControl check trace:\n- target_end_date = 2024-11-23, last_date = 2024-11-09, gap = 14 <= 28\n- Short branch taken: prediction = 142 (the last observation)\n- Ignores 2023-11-25 (459) and 2023-11-11 (231) as expected.",
+  "prompt_sha256": "8a4a36a168766e3ffdb29b10957c4c63de2b3c080b1cdbf944d63968b903c353",
+  "response_sha256": "684eece4629df09ff46597550f8c9056d62ba5f1b59d3d46efd14ee46fe47323",
+  "code_sha256": "b72ecc11ae3ce388b0ff89aae1e0c110e1d92fd415ce6f43911eb3a41cfb9335",
+  "direction": {
+    "direction_id": "n037-d000",
+    "hypothesis": "For gap <= 28 days, the last released week is the most reliable current-season level; removing the parent's 50/50 prior-year ratio should reduce MAE on the 28 short-lag origins, especially when current and prior-year reference weeks differ.",
+    "implementation_instructions": "Read ./input/history.csv and ./input/task.json; parse target_end_date; sort history by date. If history is empty, write 0.0. Let last_date and last be the final row. Compute gap_days=(target_end_date-last_date).days. If gap_days <= 28, set prediction=last. If gap_days > 28, retain the parent long-lag logic: analogue=target_end_date-364 days; prediction=mean of admissions for rows within ±28 days of analogue; if no such rows and at least 4 rows exist, use median of last 4; if fewer rows, use last. If no rows, use 0.0. Clip to nonnegative; if nonfinite, use last if finite else 0.0. Deterministic, no training.",
+    "rationale": "n017, which used last-observation short-lag with the parent's ±28-day long-lag window, had MAE 522.375; n037 added the short-lag ratio and MAE rose to 543.955.",
+    "title": "Restore short-lag last-observation persistence",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2023-11-25",
+        "2023-11-11"
+      ],
+      "expected": "2024-11-23 is 14 days after last row 2024-11-09 (142), so the short branch is taken and prediction is exactly 142, ignoring 2023-11-25 (459) and 2023-11-11 (231)."
+    }
+  },
+  "direction_sha256": "84ff0a56d3d135d3ababbfb1ba11a448ef2a3bd60dca18f03fa9a4d5ffa9ece3",
+  "planning_parent_id": "n037",
+  "planning_sha256": "d5842ea1dd099b47bc9d8cc5c702189a8cb42a94a78e3dcf95ae8ab32135be03"
+}

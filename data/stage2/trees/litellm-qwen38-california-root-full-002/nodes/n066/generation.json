@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 15.358204325002589,
+  "input_tokens": 3109,
+  "output_tokens": 2060,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n066",
+  "data_overview_sha256": "e505d4abe4bdef9e1cc6ac80e5b15a8e1c1953ece0eafcc320e8cd02b7061441",
+  "plan": "Calendar-aligned weighted seasonal regression for weekly California influenza\nhospital admissions forecasting.\n\nMechanism:\n- Short-lag (gap <= 28 days, n >= 10): Fit weighted least squares regression\n  of admissions on [1, sin(2*pi*iso_week/52), cos(2*pi*iso_week/52), t] where\n  t is the 0-based row index. Exponential decay weights w_i = exp(-lambda *\n  (n-1-i)) with lambda = ln(2)/26 (half-life 26 weeks) give more influence\n  to recent observations. The WLS is solved by transforming to\n  (W^0.5 * X) beta = (W^0.5 * y) and using np.linalg.lstsq.\n\n  Key deviation from parent: The trend target t_target is now computed as\n  (n-1) + h_weeks where h_weeks = max(1.0, gap_days/7.0), rather than\n  t_target = n. This correctly aligns the forecast horizon to the actual\n  calendar gap between the last observation and target_end_date. For a\n  14-day gap (2 weeks), the parent used t_target = n (one step beyond the\n  last row), but the correct value is (n-1) + 2 = n + 1, properly\n  extrapolating the linear trend two weekly steps forward.\n\n- Long-lag (gap > 28 days): Use the annual analogue (target_end_date - 364\n  days) as the forecast, finding the closest history row within 14 days.\n  Fallbacks: median of last 4 observations, then single last observation.\n\nApplicability: The seasonal regression requires at least 10 observations.\nWith exponential weighting and correct calendar alignment, the model adapts\nto level changes in the most recent weeks while properly accounting for the\nactual forecast horizon. For the control check (target 2024-11-23, last\nobs 2024-11-09=142, gap=14 days, n=111), h_weeks=2.0 and t_target=112.0,\nso the forecast extrapolates the rising trend two weeks beyond the last\nobservation.",
+  "prompt_sha256": "e5080e14c783df831d4a4149b4ca59f02a1f4ef045b910270f0e97a4f683d95a",
+  "response_sha256": "559d170f4766ef300d57f8368978a96a7b194b9d5ab384b393eaa9866d2a1a43",
+  "code_sha256": "bffe9083d9d28320e863fe0e8c1ef154b6c4536959bad2dad3e32e8eade66d79",
+  "direction": {
+    "direction_id": "n032-d000",
+    "hypothesis": "The 14-day short-lag origins require the linear trend term to be evaluated two weekly steps after the last row, not one. Aligning t_target to target_end_date should remove a systematic one-week trend bias and lower MAE on the 28 short-lag origins, especially when recent admissions are rising or falling.",
+    "implementation_instructions": "Read ./input/history.csv and ./input/task.json; sort by date. If history is empty, write 0.0. Compute last_date, last_admissions, and gap_days from target_end_date. For gap_days <= 28 and n >= 10, keep the parent feature matrix [1, sin(2*pi*iso_week/52), cos(2*pi*iso_week/52), t] with t=0..n-1 and exponential weights lambda=ln(2)/26. Set h_weeks=max(1.0, gap_days/7.0) and t_target=(n-1)+h_weeks instead of n. Solve weighted least squares by applying sqrt(weights) to X and y and using np.linalg.lstsq. If n<10, exception, or nonfinite result, fall back to last_admissions. For gap_days > 28, keep the parent annual analogue: nearest history date to target_end_date - 364 days within 14 days; otherwise median of last 4 observations; otherwise last observation. Clip to nonnegative and replace nonfinite values with last_admissions (or 0.0 if no history). Write ./working/prediction.json deterministically.",
+    "rationale": "The parent code sets t_target=float(n), but the short_lag fixed input has target_lag_days=14 with last date 2024-11-09 and target 2024-11-23, and the validation origins show 28 cases at a 14-day lag. This discards the actual calendar horizon from the latest released observation.",
+    "title": "Calendar-aligned weighted seasonal regression",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2023-11-25"
+      ],
+      "expected": "Short-lag branch: with history_rows=111, last date 2024-11-09, target 2024-11-23, h_weeks=2.0 and target_t=(111-1)+2=112.0; prediction is finite and nonnegative."
+    }
+  },
+  "direction_sha256": "caa00711ca3a2a2fd28ca720051fc7e5c9e9330aee546960332b4fb9461d1b4d",
+  "planning_parent_id": "n032",
+  "planning_sha256": "1ecb2086816ff8dcacbc50a0163a6347c878585306a9dc74ebe836d5477a2263"
+}

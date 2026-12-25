@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 19.326713863003533,
+  "input_tokens": 3057,
+  "output_tokens": 2650,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n048",
+  "data_overview_sha256": "e505d4abe4bdef9e1cc6ac80e5b15a8e1c1953ece0eafcc320e8cd02b7061441",
+  "plan": "Damped 4-week OLS trend for short-lag origins with seasonal fallback.\n\nMechanism:\n- Compute target_lag_days = (target_end_date - last_observation_date).days.\n- If target_lag_days <= 28 (short-lag):\n  - If at least 4 valid recent observations: take the last 4 dates/values;\n    set x = (date - first_date).days / 7.0; compute OLS slope.\n    If abs(slope) > 10: prediction = last_value + 0.6 * slope (damped trend).\n    Otherwise: prediction = last_value (persistence).\n  - If fewer than 4 valid observations: fall back to parent's two-difference rule\n    for 3 observations, mean for 1-2, 0 for none.\n- If target_lag_days > 28 (long-lag): seasonal-naive logic (find row closest to\n  target_end_date - 364 days; if within 14 days use it, else mean of nearest rows\n  on either side; if fewer than 53 rows use day-of-year matching).\n\nApplicability: The damped OLS slope over 4 weekly observations captures sustained\nmomentum that the parent's two-difference rule discards when there is one noisy\nreversal. The 0.6 damping factor limits overshoot. For long-lag origins, seasonal\nalignment remains the best strategy.\n\nNo material deviation from the planner direction.",
+  "prompt_sha256": "5fea8132445d4f1449b4c71c37788b8ba041bc7b984730f1d3a13898d185edda",
+  "response_sha256": "3148f802eac85d682a52acbf5a4649343f7db3dba6475bc78377bd7c352f8980",
+  "code_sha256": "56167fc960211aabc26a93cab96ff3e25310af14b7621c9ebf7691975a84bc35",
+  "direction": {
+    "direction_id": "n023-d000",
+    "hypothesis": "When a short-lag origin has a sustained 4-week rise or fall with one noisy reversal, a damped OLS slope over the last 4 weekly observations captures momentum that the parent's two-difference rule discards; damping limits overshoot, so MAE should improve on active 14-day origins without changing long-lag behavior.",
+    "implementation_instructions": "Read task.json and history.csv; keep rows with date <= issue_date, sort by date, and drop nonfinite admissions. Compute lag = (target_end_date - last_date).days. If lag <= 28: if at least 4 finite observations, take the last 4 dates/values; set x = (date - first_date).days / 7.0; if variance(x) > 0, slope = sum((x-mean(x))*(y-mean(y))) / sum((x-mean(x))**2), else slope=0. If abs(slope) > 10, prediction = last_value + 0.6*slope; otherwise prediction = last_value. If fewer than 4 finite observations, keep the parent short-lag rule: two-difference trend for 3 observations, mean of available values for 1-2, 0 for none. If lag > 28, keep the parent seasonal fallback unchanged. Clip to a finite nonnegative value and write prediction.json. Deterministic O(n) operations only.",
+    "rationale": "Parent MAE improved from 516 to 409 after adding trend, but the two-difference rule is brittle: in supplied short_lag the last four values 70,130,89,142 have OLS slope +17.5/week, while the last two differences -41 and +53 make parent output 142.",
+    "title": "Damped 4-week OLS trend for short-lag",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-10-19",
+        "2024-11-02",
+        "2024-11-09"
+      ],
+      "expected": "Enters the short-lag branch. The last four rows 2024-10-19=70, 2024-10-26=130, 2024-11-02=89, 2024-11-09=142 give OLS slope 17.5, so prediction = 142 + 0.6*17.5 = 152.5."
+    }
+  },
+  "direction_sha256": "e966c345cd0d1bbab10a7e95a4be3bdf712543fc67193e59880048ed4db6c7c4",
+  "planning_parent_id": "n023",
+  "planning_sha256": "e8317f354f4a3de622f013048ff03bfe9df11d11cfcf73979189b55a9ddd65c1"
+}

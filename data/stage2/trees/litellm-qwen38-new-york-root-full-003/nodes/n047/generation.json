@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 26.399528750000172,
+  "input_tokens": 2900,
+  "output_tokens": 3619,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n047",
+  "data_overview_sha256": "28e1883ca1d635b9b9d9e80786fdc61532f642a7c6e5d47b4c0420a9f2905e80",
+  "plan": "Trend-seasonal blend for short-lag, annual analogue for long-lag.\n\nMechanism:\n- Compute lag_days = (target_end_date - last_observation_date).days\n- If lag_days > 28 (long-lag branch): use the parent's annual analogue logic\n  unchanged (ref_date = target_end_date - 364 days, closest row within ±14 days,\n  fallback to month median, then overall median).\n- If lag_days <= 28 (short-lag branch):\n  1) Compute momentum_forecast exactly as the parent does:\n     - ref_target = target_end_date - 364 days; find closest row within ±14 days → seasonal_target\n     - ref_last = last_obs_date - 364 days; find closest row within ±14 days → seasonal_last\n     - If both found and seasonal_last > 0: momentum = last_value * (seasonal_target / seasonal_last)\n     - Fallback: persistence (last_value)\n  2) Compute trend_forecast:\n     - Take the last min(8, n) weekly values from history (n = total rows)\n     - If n >= 4: fit OLS linear regression with x = 0..k-1, y = values,\n       extrapolate to x = k → trend_forecast\n     - If n < 4: trend_forecast = momentum_forecast\n  3) forecast = 0.5 * trend_forecast + 0.5 * momentum_forecast\n  4) Clip to nonnegative and ensure finite.\n\nRationale: In the short-lag case, influenza admissions often show seasonal\nacceleration. The linear trend captures the current trajectory (e.g., rapid\nramp-up), while the seasonal momentum captures last year's pattern at the\nsame point in the season. A 50/50 blend hedges against either mechanism\nbeing wrong and reduces MAE when the current season's rate of change differs\nfrom last year's.\n\nControl check (sample_id n047):\n- last_date = 2024-11-09, target_end_date = 2024-11-23, lag_days = 14 (short-lag)\n- last_value = 55\n- ref_target = 2023-11-25 → seasonal_target = 178\n- ref_last = 2023-11-11 → seasonal_last = 88\n- momentum_forecast = 55 * (178/88) ≈ 111.25\n- Last 6 values (as shown in recent_rows): [7, 0, 5, 7, 15, 55]\n  (with 111 rows, we'd actually take last 8, but the 6 shown give the same\n  qualitative result)\n- OLS on [7,0,5,7,15,55]: slope ≈ 8.2, intercept ≈ -5.7, extrapolate to x=6 → ≈ 43.5\n- forecast = 0.5*43.5 + 0.5*111.25 ≈ 77.4 (between 40 and 120 ✓)",
+  "prompt_sha256": "6c1701856aaaf4c43cbc3f5eda379df82f8c178f727541b0ca04586669e1c9bb",
+  "response_sha256": "4e1eecd9275a1df92ed1b4d300a6f30303167de34cbd8e26843910e1eadb507b",
+  "code_sha256": "b1c2ab8377b4425a0d4616eaf73c481843d879e136384e53c045537950e928d4",
+  "direction": {
+    "direction_id": "n022-d001",
+    "hypothesis": "Blending a local linear trend extrapolation with the seasonal momentum forecast captures both the current trajectory and the seasonal pattern, reducing error when the current season's rate of change differs from last year's. The trend corrects for over- or under-shooting by pure seasonal scaling.",
+    "implementation_instructions": "Read history.csv and task.json as before. Compute lag_days; if >28 use the parent's long-lag branch unchanged. For the short-lag branch: (1) Compute momentum_forecast exactly as the parent does (last_value * seasonal_target / seasonal_last, with fallback to persistence). (2) Take the last min(8, n) weekly values from history. If n >= 4, fit OLS linear regression with x = 0..n-1 and y = the values. Extrapolate to x = n to get trend_forecast. If n < 4, set trend_forecast = momentum_forecast. (3) forecast = 0.5 * trend_forecast + 0.5 * momentum_forecast. (4) Clip to nonnegative and ensure finite. Required inputs: history.csv (last 8 rows), task.json (target_end_date). No additional packages beyond numpy/pandas.",
+    "rationale": "The short_lag case shows accelerating admissions (7, 0, 5, 7, 15, 55 over 6 weeks). A linear trend on these points extrapolates to roughly 43, while the parent's seasonal momentum gives roughly 111. The true target likely falls between these, and a 50/50 blend hedges against either mechanism being wrong.",
+    "title": "Trend-seasonal blend for short-lag",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2024-11-02",
+        "2024-10-26"
+      ],
+      "expected": "Forecast equals the arithmetic mean of the OLS linear trend extrapolation from the last 6 weeks (approximately 43) and the seasonal momentum forecast (approximately 111), yielding a value between 40 and 120."
+    }
+  },
+  "direction_sha256": "084664d40bc041480b9b12776699039865e4c6c617ad40042402927a03b221a8",
+  "planning_parent_id": "n022",
+  "planning_sha256": "10c454a519aea2f2bf6122369a978953d6556accdd34270e87288439295a7015"
+}

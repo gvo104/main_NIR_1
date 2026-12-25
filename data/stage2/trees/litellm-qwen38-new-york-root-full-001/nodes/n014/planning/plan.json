@@ -1,0 +1,62 @@
+{
+  "parent_id": "n014",
+  "context_sha256": "4c3e5e2600fbbcdc91030d4259e1f644b863aaa97afada80420a197cc0d25461",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n014-d000",
+      "hypothesis": "The parent's short-lag branch uses only the last observation's level scaled by a prior-year ratio, discarding the multi-week momentum of the current season. Blending a linear trend extrapolation (fit on last 4-6 weeks, projected to target_end_date) with the seasonal-ratio prediction at 50/50 weight captures both the current trajectory and the prior-year seasonal shape, reducing MAE when the season is in a clear rising or falling phase.",
+      "implementation_instructions": "1. Read history.csv and task.json as in the parent. Filter to date <= issue_date. 2. Compute lag = (target_end_date - last_date).days. 3. If lag <= 21 (short-lag branch): a) Compute the seasonal-ratio prediction exactly as the parent: find p_target (closest obs to target_end_date - 364d, tol 7d) and p_last (closest obs to last_date - 364d, tol 7d). If last>0, p_last>0, p_target found: ratio_pred = last * clip(p_target/p_last, 0.25, 4.0). Else ratio_pred = last. b) Compute the trend prediction: take the last min(6, len(history)) rows. Fit a linear regression of admissions on day-index (0-based from first of these rows). Extrapolate to the day-index corresponding to target_end_date. If the extrapolated value is negative, clip to 0. If fewer than 3 rows, set trend_pred = last. c) Final prediction = 0.5 * ratio_pred + 0.5 * trend_pred. 4. If lag > 21 (long-lag branch): use the parent's seasonal naive (closest obs to target_end_date - 364d within 7d; fallback median). 5. Clamp to nonnegative, replace non-finite with 0. Fallback: if history is empty, prediction = 0. If trend fit fails (e.g., all same value), trend_pred = last.",
+      "rationale": "In the short_lag fixed input, the last 6 weeks are 7, 0, 5, 7, 15, 55 — a strong upward trend. The parent's ratio gives 55*(178/88)≈111, but a linear fit extrapolated 2 weeks gives ≈52. The true value likely lies between these, and the blend is more robust to either the trend being noisy or the ratio being miscalibrated.",
+      "title": "Short-lag blend: seasonal ratio + linear trend extrapolation",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09",
+          "2023-11-25",
+          "2023-11-11"
+        ],
+        "expected": "Short-lag branch taken (lag=14). Seasonal ratio = 178/88 ≈ 2.02, ratio_pred ≈ 111. Linear trend slope over last 6 weeks is positive. Blended prediction is strictly between the trend-only extrapolation (~52) and the ratio-only prediction (~111), i.e. between 50 and 112."
+      }
+    },
+    {
+      "direction_id": "n014-d001",
+      "hypothesis": "The parent anchors on a single last observation and two prior-year points. Holt's double exponential smoothing adaptively tracks level and trend across all available history using exponential decay weights, providing a fundamentally different mechanism that is robust to single-week noise and naturally adapts to regime changes in the seasonal cycle.",
+      "implementation_instructions": "1. Read history.csv and task.json. Filter to date <= issue_date. 2. Compute lag = (target_end_date - last_date).days. 3. If lag <= 21 (short-lag branch): a) Sort history by date. Extract the admissions series. b) Initialize Holt's method: level_0 = first value, trend_0 = 0 (or (second - first) if len >= 2). c) Use fixed parameters alpha=0.4, beta=0.2 (chosen for weekly flu data; no grid search needed for determinism). Iterate through all rows: level_t = alpha*y_t + (1-alpha)*(level_{t-1} + trend_{t-1}); trend_t = beta*(level_t - level_{t-1}) + (1-beta)*trend_{t-1}. d) h = (target_end_date - last_date).days / 7.0 (forecast horizon in weeks, = 2.0 for 14-day lag). Forecast = level_T + h * trend_T. e) If forecast < 0, clip to 0. f) Fallback: if history has fewer than 3 rows, use the parent's seasonal-ratio logic. 4. If lag > 21 (long-lag branch): use the parent's seasonal naive (closest obs to target_end_date - 364d within 7d; fallback median). 5. Clamp to nonnegative, replace non-finite with 0. Fallback: if history is empty, prediction = 0.",
+      "rationale": "In the short_lag fixed input, the last 6 weeks (7, 0, 5, 7, 15, 55) show a sharp recent acceleration. A ratio-based method treats the last value as a point estimate, while Holt's method uses all history with recency weighting, producing a smoothed level and trend that are less sensitive to any single week's noise. The 111 rows of history provide ample data for stable parameter estimation.",
+      "title": "Short-lag Holt linear exponential smoothing",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09",
+          "2024-11-02",
+          "2024-10-26"
+        ],
+        "expected": "Short-lag branch taken (lag=14). After processing all 111 rows with alpha=0.4, beta=0.2, the final level is positive and the final trend is positive (recent values 7→15→55 drive trend upward). Forecast = level + 2*trend is positive and finite, and differs from the parent's ratio-based prediction of ≈111."
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "4c3e5e2600fbbcdc91030d4259e1f644b863aaa97afada80420a197cc0d25461",
+      "response_sha256": "97e60bd9c5a78d1d6d5d47c156f84ec75151ac8d88d2129e8c0588febfbbb6a2",
+      "result_sha256": "166b198bf037bcf2b59ed75e1790f92df94c11654869cc6b86b9228db9377937"
+    }
+  ]
+}

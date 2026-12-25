@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 35.89992636599982,
+  "input_tokens": 3543,
+  "output_tokens": 4788,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n071",
+  "data_overview_sha256": "b9bbbfc2e41fda1a5d1911b70fa5a15b6389575ae9a314b15858f4b2ce0c89ab",
+  "plan": "Recency-weighted multi-season seasonal base.\n\nMechanism:\n1. Read task.json and history.csv, sort by date, use only published rows.\n2. Compute lag_days = (target_end_date - last_date).days.\n3. Build multi-season base:\n   For k=1,2,3: candidate_date = target_end_date - 364*k.\n   Find exact row or nearest within ±7 days. Keep finite nonnegative values.\n   - If none found: base = median(last 52 admissions), or 0 if none.\n   - If one found: base = that value.\n   - If two or more: recency weights w=0.75^(k-1), normalize over found\n     candidates, base = sum(w*value)/sum(w).\n4. If lag_days <= 28 (short-lag branch):\n   - prior_value = value near (last_date - 364) within ±7 days.\n   - If prior_value is finite and > 0: ratio = last_value/prior_value,\n     prediction = base * ratio.\n   - Otherwise: prediction = base.\n5. If lag_days > 28 (long-lag branch): prediction = base.\n6. Clamp to finite nonnegative.\n\nApplicability: For long-lag origins (>28 days), the latest observation is months\nbefore target, so the relevant signal is previous seasons at the same calendar\nweek. A recency-weighted average of up to three prior same-week candidates\nreduces single-season variance compared to using only the k=1 analogue.\nFor short lags, applying the latest single YoY ratio to this multi-season base\nretains current-scale information without the multi-ratio averaging of n016.\n\nDeviation: None from the planner direction.",
+  "prompt_sha256": "1901f1e51bffd37eef55c32e0c4ce58f6ab9e1c3b7cfdc73396baf60453756a9",
+  "response_sha256": "c82ad322bb6984c6cb6bcab2bb1ac3ef4fcb436f0ba81c95be599a67e0cfe584",
+  "code_sha256": "298558699f735ec6059621a8f7d5f90ed7b8301a1ee845a05dbed8c69685ac8d",
+  "direction": {
+    "direction_id": "n034-d001",
+    "hypothesis": "For the seven lag-161+ origins, the latest observation is months before target, so the relevant signal is previous seasons at the same calendar week. A recency-weighted average of up to three prior same-week candidates should reduce single-season variance; for short lags, applying the latest single YoY ratio to this multi-season base retains current-scale information without the n016 multi-ratio average.",
+    "implementation_instructions": "Read task.json and history.csv, sort by date, and use only published rows. Let last_date be the final row and lag_days=(target_end_date-last_date).days. Build a multi-season base: for k=1,2,3, set candidate_date=target_end_date-364*k and find the exact row or nearest row within +/-7 days. Keep finite nonnegative values. If none, base=median(last 52 admissions), or 0 if none. If one candidate, base=that value. If two or more, use recency weights w=0.75^(k-1), normalize over found candidates, and base=sum(w*value)/sum(w). If lag_days<=28, also compute prior_value near last_date-364 within +/-7 days; if prior_value is finite and >0, ratio=last_value/prior_value and prediction=base*ratio; otherwise prediction=base. If lag_days>28, prediction=base. Clamp to finite nonnegative. This preserves the interface and uses only prior-year rows for the seasonal base; zero or missing prior_value triggers the no-ratio fallback.",
+    "rationale": "long_lag has target_end_date 2024-11-16, last recent row 2024-04-27=2337 (lag 203), and visible k=1 candidate 2023-11-18=3422; with history_rows=83 ending at 2024-04-27, the full file spans about 83 weeks back, so an earlier same-week candidate may be present but is discarded by the parent.",
+    "title": "Recency-weighted multi-season seasonal base",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2023-11-18",
+        "2024-04-27"
+      ],
+      "expected": "lag_days=203>28, so the long-lag branch is taken; 2023-11-18=3422 is accepted as the k=1 candidate, and the prediction is the recency-weighted average of found prior-year candidates, falling back to 3422 if no earlier candidate is found."
+    }
+  },
+  "direction_sha256": "f172f325e586d4ddf62b9dd8fcf77b3b5082dcce1736b53c12984f23d914927e",
+  "planning_parent_id": "n034",
+  "planning_sha256": "554c40c313c932d1493f73d6aca5498344a8073d942180d1afa1fe24597e3a1c"
+}

@@ -1,0 +1,85 @@
+{
+  "parent_id": "n044",
+  "context_sha256": "a4651eaa90c8d39454e640b55185410a50e60af15cd5a78deec6c76fb1ba0881",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n044-d000",
+      "hypothesis": "The seasonal analogue at 50% weight is net-negative for short-lag origins. Shifting to 0.75 recency / 0.25 seasonal brings the prediction closer to the persistence baseline (which achieves MAE 370.46 vs parent's 400.27) while retaining a small seasonal timing signal. Expected MAE improvement of 10-25 points primarily from the 28 short-lag origins.",
+      "implementation_instructions": "1. Read task.json and history.csv as before.\n2. Compute lag_days = (target_end_date - last_obs_date).days.\n3. If lag_days <= 28 (short-lag branch):\n   a. Compute seasonal_analogue: find row nearest to (target_end_date - 365 days); if within 21 days use its value, else fall back to sinusoid_fallback.\n   b. Compute recent_mean: mean of last min(4, n) admissions values.\n   c. If n >= 2: prediction = 0.75 * recent_mean + 0.25 * seasonal_analogue.\n   d. If n < 2: prediction = seasonal_analogue.\n4. If lag_days > 28: use the same windowed empirical analogue (±14-day uniform mean, sinusoid fallback) as parent.\n5. Clip to max(0, prediction).\n\nRequired inputs: ./input/history.csv, ./input/task.json.\nFallback: if n == 0, predict 0.0. If no analogue within 21 days, use sinusoid_fallback.",
+      "rationale": "The persistence baseline (n000, MAE 370.46) outperforms the parent's 0.5/0.5 blend (n044, MAE 400.27) by ~30 points. This indicates the seasonal analogue component is adding more error than signal at equal weight for 14-day-ahead forecasts where the current season's level is the dominant predictor.",
+      "title": "Shift short-lag blend to 0.75 recency / 0.25 seasonal",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09",
+          "2024-11-02",
+          "2024-10-26"
+        ],
+        "expected": "Prediction = 0.75 * mean(5,7,15,55) + 0.25 * 178 = 0.75*20.5 + 0.25*178 = 15.375 + 44.5 = 59.875. Branch: short-lag, n>=2, analogue within 21 days (2023-11-25 is 2 days from 2023-11-23)."
+      }
+    },
+    {
+      "direction_id": "n044-d001",
+      "hypothesis": "The recent trajectory of admissions encodes the season's momentum. A linear trend fitted to the last 6 observations and extrapolated one week forward captures acceleration that a flat mean misses. Unlike the parent's level-based blend, this is a momentum-based mechanism that naturally adapts to ramping or declining seasons. Expected to outperform persistence in seasons with consistent trends and to be competitive in flat seasons.",
+      "implementation_instructions": "1. Read task.json and history.csv as before.\n2. Compute lag_days = (target_end_date - last_obs_date).days.\n3. If lag_days <= 28 (short-lag branch):\n   a. Let k = min(6, n). Take the last k (date, admissions) pairs.\n   b. Assign x = 0, 1, ..., k-1 to these points (oldest to newest).\n   c. Fit OLS: y = intercept + slope * x.\n   d. Extrapolate: trend_pred = intercept + slope * k (one step beyond last point).\n   e. prediction = max(0.0, trend_pred).\n   f. Fallback: if k < 3, use the last observation value directly.\n4. If lag_days > 28: use the same windowed empirical analogue (±14-day uniform mean, sinusoid fallback) as parent.\n5. Clip to max(0, prediction).\n\nRequired inputs: ./input/history.csv, ./input/task.json.\nFallback: if n == 0, predict 0.0. If k < 3, predict last observation. If slope is NaN (constant series), predict last observation.",
+      "rationale": "In the short_lag case, the last 6 values [7, 0, 5, 7, 15, 55] show clear upward acceleration. The flat recent_mean (20.5) severely underestimates the current trajectory, while the last observation (55) may overestimate if the spike is transient. A trend line (slope ≈ 8.2/week) extrapolated gives ~43.5, a more balanced estimate between these two extremes.",
+      "title": "Linear trend extrapolation for short-lag origins",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-10-26",
+          "2024-11-02",
+          "2024-11-09"
+        ],
+        "expected": "Branch: short-lag, k=6, n>=3. Last 6 values [7,0,5,7,15,55] give OLS slope≈8.2, intercept≈-5.7. trend_pred = -5.7+8.2*6≈43.5. Prediction ≈ 43.5 (positive, between 0 and last_obs*2=110)."
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "a4651eaa90c8d39454e640b55185410a50e60af15cd5a78deec6c76fb1ba0881",
+      "response_sha256": "abc25fdae9a8917e21e69abcbc6be56fff35fdd383eff306d15e8b7f9a2dd5f6",
+      "result_sha256": "90979a2883154494c855b4b65b9bdc65646b900b01096461739e4fdefb7c45f6"
+    },
+    {
+      "directory": "attempts/0002",
+      "role": "primary",
+      "trigger": "primary_retry",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "diagnostic": {
+        "reason": "response_format"
+      },
+      "prompt_sha256": "a4651eaa90c8d39454e640b55185410a50e60af15cd5a78deec6c76fb1ba0881",
+      "response_sha256": "56eb79729a3636b11e8ed4a02f0c23be94fedf41459e2d951a16d68c00c05731",
+      "result_sha256": "61badf61e0c05818992d9b0504532e42688516561e2af38225f2cb90fabb0551"
+    }
+  ]
+}

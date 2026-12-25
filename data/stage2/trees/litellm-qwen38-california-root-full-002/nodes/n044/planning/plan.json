@@ -1,0 +1,62 @@
+{
+  "parent_id": "n044",
+  "context_sha256": "945aadb195511736e5099f738af50dc48dba115435278014e3c499c211927c1f",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n044-d000",
+      "hypothesis": "The parent's MAE regression (496→3505) stems from replacing the trajectory signal A/B with a level signal mean(v_i/p_i). By using multiple nearby observations to stabilize A and B rather than averaging cross-position ratios, we preserve the seasonal trajectory while reducing sensitivity to a single anomalous reference week. Expected to recover toward or below n021's MAE of 496.",
+      "implementation_instructions": "In the short-gap branch (gap_days <= 28, n >= 3): (1) Compute target_prior = target_end_date - 364 days. Find all rows in df where |date - target_prior| <= 14 days. If any exist, A = mean of their admissions; else A = None. (2) Compute last_prior = last_date - 364 days. Find all rows in df where |date - last_prior| <= 14 days. If any exist, B = mean of their admissions; else B = None. (3) If A is not None and B is not None and B > 0: forecast = last_obs * (A / B). (4) Else: forecast = last_obs (persistence). Long-gap branch (gap_days > 28 or n < 3) remains unchanged from parent: 50/50 blend of annual analogue and same-month seasonal mean. Clip to nonnegative, ensure finite. Required inputs: history.csv (date, admissions), task.json (target_end_date). Fallback: if no prior-year observations exist within 14 days of either reference date, use persistence (last_obs).",
+      "rationale": "n021 (single A/B ratio) achieved MAE 496.50. n044 (mean of v_i/p_i across recent weeks) achieved MAE 3505.04. The multi-week averaging was intended to reduce sensitivity to one anomalous week, but averaging ratios from different seasonal positions destroys the trajectory information that A/B encodes. The correct application of multi-observation averaging is to stabilize the reference points A and B themselves.",
+      "title": "Stabilized reference points for seasonal ratio",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09",
+          "2023-11-25",
+          "2023-11-11"
+        ],
+        "expected": "Short-gap branch entered (gap=14, n=111). A computed from obs within 14 days of 2023-11-24: includes 2023-11-25 (459). B computed from obs within 14 days of 2023-11-09: includes 2023-11-11 (231). Forecast = 142 * (A/B) where A >= 459 and B includes 231, yielding a positive value greater than last_obs."
+      }
+    },
+    {
+      "direction_id": "n044-d001",
+      "hypothesis": "The multi-week mean ratio captures overall year-over-year severity but discards the seasonal trajectory from the last observation's position to the target's position. Multiplying the trajectory (A/B) by a bounded severity correction (mean_ratios / r_last) restores the trajectory while retaining the multi-week averaging benefit. Expected to outperform both n021 (which ignores multi-week info) and n044 (which ignores trajectory).",
+      "implementation_instructions": "In the short-gap branch (gap_days <= 28, n >= 3): (1) Compute k = min(4, n). For each of the last k observations at date d_i with value v_i, find the observation closest to (d_i - 364 days) within 14 days. If found with value p_i > 0, record ratio r_i = v_i/p_i. Collect valid_ratios. (2) Compute A = closest observation to (target_end_date - 364) within 14 days. Compute B = closest observation to (last_date - 364) within 14 days. (3) If len(valid_ratios) >= 2 and A is not None and B is not None and B > 0: find r_last (the ratio corresponding to the most recent observation; if the most recent has no valid ratio, use the latest one that does). If r_last > 0: correction = clip(mean(valid_ratios) / r_last, 0.5, 2.0). forecast = last_obs * (A/B) * correction. Else: forecast = last_obs * (A/B). (4) If conditions in step 3 not met: fall back to persistence (forecast = last_obs). Long-gap branch unchanged. Clip to nonnegative, ensure finite. Required inputs: history.csv, task.json. Fallback: if fewer than 2 valid ratios or A/B unavailable, use persistence.",
+      "rationale": "In the short_lag case, the last observation (2024-11-09, value 142) has prior-year counterpart 2023-11-11 (231), giving r_last = 0.615. The target's prior-year counterpart is 2023-11-25 (459), giving trajectory A/B = 459/231 = 1.987. The parent computed mean(v_i/p_i) which mixes trajectory and severity into one number, producing an incorrect forecast. Separating them allows each to contribute its appropriate signal.",
+      "title": "Trajectory-corrected multi-week ratio",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09",
+          "2024-11-02",
+          "2023-11-11"
+        ],
+        "expected": "Short-gap branch entered. Valid ratios include 142/231 (for 2024-11-09, prior 2023-11-11) and 89/231 (for 2024-11-02, prior 2023-11-11 within 9 days of 2023-11-02). r_last = 142/231. Trajectory A/B = 459/231. Correction = mean(ratios)/r_last, clipped to [0.5, 2.0]. Forecast = 142 * (459/231) * correction, a positive finite value."
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "945aadb195511736e5099f738af50dc48dba115435278014e3c499c211927c1f",
+      "response_sha256": "5953feffda59caadaf04ebbeb95bd483439762ecb33fee37b8dc3eb99d4eda11",
+      "result_sha256": "b06e8381b65cc8b0968c403a5be6f103f0bfdd5e48f9ddf58648dc147878ed4e"
+    }
+  ]
+}

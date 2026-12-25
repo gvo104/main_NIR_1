@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 27.23893235899959,
+  "input_tokens": 3145,
+  "output_tokens": 3532,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n022",
+  "data_overview_sha256": "e505d4abe4bdef9e1cc6ac80e5b15a8e1c1953ece0eafcc320e8cd02b7061441",
+  "plan": "Damped bidirectional OLS trend for short-lag origins with 52-week seasonal\nanalogue fallback for weekly California influenza hospital admissions.\n\nMechanism:\n- If the latest released observation is within 14 days of target_end_date (gap <= 14):\n  - Take the last min(6, len(history)) rows.\n  - If fewer than 3 rows, use the last value (persistence fallback).\n  - Fit OLS linear regression with x = 0..n-1 (week indices) and y = admissions.\n  - If R² >= 0.2 (any slope sign): forecast = intercept + 0.8 * slope * target_x,\n    where target_x = n + gap//7 - 1. Clamp to >= 0.\n  - If R² < 0.2: forecast = last value (persistence).\n- If gap > 14: use 52-week seasonal analogue logic (closest date, ISO week match,\n  seasonal median, overall median fallbacks).\n\nDeviation from parent: The parent only extrapolates when slope > 0. This version\nallows negative slopes as well, but applies a 0.8 damping factor to the slope in\nall cases. This reduces overestimation on post-peak (declining) origins where\npersistence would overestimate by the amount of decline over the forecast horizon,\nand slightly reduces overshoot on rising origins by tempering the extrapolation.",
+  "prompt_sha256": "179de1bef4221a4d5b18b11eaf0700a189e69e57707bd0b2282de6e03d55ed4d",
+  "response_sha256": "cd802f8af157f2fd6f5cbd18423851b1f865a2718901c9b56893b5bc0077a08f",
+  "code_sha256": "5c4ede2ffb41435a473fe75f9f1cdb5f5f38faa2a14e7e0635cc836724895d02",
+  "direction": {
+    "direction_id": "n010-d000",
+    "hypothesis": "Allowing negative slopes with a 0.8 damping factor reduces overestimation on post-peak (declining) short-lag origins and slightly reduces overshoot on rising origins. The parent's persistence fallback on declining series overestimates by the amount of decline over 2 weeks.",
+    "implementation_instructions": "1. Read history.csv and task.json as in the parent. 2. If gap <= 14 (short-lag branch): take last min(6, len) rows. If < 3 rows, use last value. 3. Fit OLS: x = 0..n-1, y = admissions. Compute slope, intercept, R². 4. If R² >= 0.2 (any slope sign): forecast = intercept + 0.8 * slope * (n + gap//7 - 1). Clamp to >= 0. 5. If R² < 0.2: forecast = last value (persistence). 6. If gap > 14: use the parent's 52-week seasonal analogue logic unchanged. 7. Fallback: if history is empty, write 0. If any computation yields NaN/Inf, write 0.",
+    "rationale": "The parent only extrapolates when slope > 0 and R² >= 0.2, falling back to the last value otherwise. For declining flu series (common in Feb-Mar), persistence overestimates the 2-week-ahead target. The short_lag case (30,30,70,130,89,142) shows non-monotonic data where a damped trend is more conservative than undamped OLS.",
+    "title": "Damped bidirectional OLS trend",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-10-26",
+        "2024-11-02",
+        "2024-11-09"
+      ],
+      "expected": "Slope is positive and R² >= 0.2, so the damped trend branch is taken. The forecast equals intercept + 0.8*slope*target_x, which is strictly less than the parent's undamped forecast (intercept + slope*target_x) because slope > 0 and damping factor 0.8 < 1."
+    }
+  },
+  "direction_sha256": "da03579682644969e3b022c669b733134252eee89d813c6f664464ee0343f57b",
+  "planning_parent_id": "n010",
+  "planning_sha256": "e193aa409c8c7c34237a05cdbd503cf8443b5ace8655ac113c15830de4d0b24d"
+}

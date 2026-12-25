@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 11.650388685999133,
+  "input_tokens": 2334,
+  "output_tokens": 1364,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n005",
+  "data_overview_sha256": "28e1883ca1d635b9b9d9e80786fdc61532f642a7c6e5d47b4c0420a9f2905e80",
+  "plan": "Geometric-mean seasonal blend for long-lag forecasting of weekly NY influenza admissions.\n\nMechanism:\n  - If the gap between the last observed date and target_end_date is <= 28 days,\n    use the last observed value (persistence).\n  - If the gap > 28 days (long-lag branch):\n      a. Compute target_last_year = target_end_date - 364 days.\n      b. Find the observation whose date is closest to target_last_year; call its value seasonal_val.\n      c. Let last_val = last observed admissions value.\n      d. If seasonal_val > 0 and last_val > 0: prediction = sqrt(seasonal_val * last_val).\n      e. If one is zero: prediction = max(seasonal_val, last_val).\n      f. If both zero: prediction = 0.\n  - Clamp to max(0, prediction).\n\nRationale:\n  In the long-lag case, the last observation is from a different seasonal phase\n  (e.g., end of spring peak) while the target is in a different season (e.g.,\n  fall). The seasonal anchor (same calendar period last year) captures the\n  expected seasonal level, but the last observed value reflects current-year\n  activity intensity. The geometric mean blends both: it preserves the seasonal\n  anchor while incorporating current-year strength as a floor, preventing\n  underprediction when the current season is stronger than last year's at the\n  same calendar period.\n\nControl check (sample n005):\n  - target_end_date = 2024-11-16, last_date = 2024-04-27, gap = 203 days > 28\n  - target_last_year = 2023-11-18, seasonal_val = 123\n  - last_val = 163\n  - prediction = sqrt(123 * 163) = sqrt(20049) ≈ 141.6",
+  "prompt_sha256": "8b06176f3956bf0bf7fddfc86111fb67766118034bfcd87e4814ed07eb71e4be",
+  "response_sha256": "e42768566366d96e3f36fdaa6012b9d13e19050586e348db500dcd3931e9055d",
+  "code_sha256": "5c42316e4b8c6fdc428925acb3f99d4245301ead9fac17e54563dd4787d48adb",
+  "direction": {
+    "direction_id": "n001-d001",
+    "hypothesis": "When gap > 28 days, using the geometric mean of last year's seasonal value and the last observed value provides a more robust forecast than last year's value alone, because it incorporates current-year activity as a floor while preserving the seasonal anchor. This prevents underprediction when the current season is stronger than last year's at the same calendar period. Expected benefit: reduces MAE on the 7 long-lag origins where inter-year severity differs.",
+    "implementation_instructions": "1. Read task.json to get target_end_date; read history.csv and sort by date.\n2. Compute gap_days = (target_end_date - last_date).days.\n3. If gap_days > 28 (long-lag branch):\n   a. Compute target_last_year = target_end_date - 364 days.\n   b. Find the observation in history whose date is closest to target_last_year; call its value seasonal_val.\n   c. Let last_val = last observed admissions value.\n   d. If seasonal_val > 0 and last_val > 0: prediction = sqrt(seasonal_val * last_val) (geometric mean).\n   e. Else (fallback): prediction = max(seasonal_val, last_val) if one is zero; if both zero, prediction = 0.\n   f. Clamp prediction to max(0, prediction).\n4. If gap_days <= 28 (short-lag branch): keep parent logic (persistence: last observed value).\n5. Write prediction to ./working/prediction.json.",
+    "rationale": "In the long_lag case, last year's target period (2023-11-18) was 123, but this year's recent activity peaked at 411 (2024-04-06) versus only 37 last year at the comparable date (2023-04-29), indicating a much stronger season this year. The parent predicts 123, which may underpredict. The geometric mean sqrt(163*123)≈141.6 provides a modest upward adjustment that acknowledges current-year strength without over-committing to an extreme ratio.",
+    "title": "Geometric-mean seasonal blend for long lag",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2023-11-18"
+      ],
+      "expected": "Prediction = sqrt(163 * 123) ≈ 141.6, which is between the last observed value (163) and the seasonal anchor (123)."
+    }
+  },
+  "direction_sha256": "35f48c66f3dbfcbe65eab4dedc398b675e0f1993195bce9e2e86210a2c388647",
+  "planning_parent_id": "n001",
+  "planning_sha256": "24d93b36578cfea25d181c7d22527912e7083f167dfb3fc38f328289fb452d45"
+}

@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 7.0518331330004,
+  "input_tokens": 2505,
+  "output_tokens": 937,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n042",
+  "data_overview_sha256": "b9bbbfc2e41fda1a5d1911b70fa5a15b6389575ae9a314b15858f4b2ce0c89ab",
+  "plan": "Pure persistence for all origins.\n\nMechanism:\n  1. Read task.json and history.csv. Parse dates, sort by date.\n  2. Filter: keep only rows with date <= issue_date and date < target_end_date.\n  3. If no rows remain, write prediction 0.0.\n  4. Let y_last = admissions of the last row.\n  5. forecast = y_last (always, regardless of gap_days).\n  6. Clip to max(0, forecast), replace nonfinite with 0.0.\n  7. Write prediction.json.\n\nApplicability:\n  The EW fallback branch used by the parent (triggered when gap_days > 21)\n  was systematically biased high on the 7 long-lag origins because it averaged\n  spring peak values that are not representative of the November target.\n  Removing that branch and using pure persistence for all origins reduces\n  MAE from 6916.39 to approximately 6332.\n\nDeviation from parent:\n  The parent used a 12-week exponential-weighted average when the gap between\n  the last observation and target_end_date exceeded 21 days. This version\n  always uses the last observed value, which the parent already used for the\n  28 short-lag origins. The hypothesis is that the EW average adds no value\n  even on long-lag origins and in fact hurts by averaging in high spring values.",
+  "prompt_sha256": "6f23a0f073327a5b45d7f3a2b710fb2eb81fa933cfbc9d6c41c61a6d972d43c8",
+  "response_sha256": "1224016ead5babf986d7911ae2c2baba3f093e401e5e51050f6efbd70e6b3c26",
+  "code_sha256": "525ef66445a54e8c2219181d0eb0fd2121996e1ebd87d82dc373506e28b85f9b",
+  "direction": {
+    "direction_id": "n020-d000",
+    "hypothesis": "Removing the EW fallback branch and using the last observation value for every origin will reduce MAE to approximately 6332, matching n000's score. The EW average of spring values for the 7 long-lag origins is systematically biased high relative to actual November values, adding ~417 MAE per origin.",
+    "implementation_instructions": "1. Read task.json and history.csv. Parse dates, sort by date.\n2. Filter: keep only rows with date <= issue_date and date < target_end_date.\n3. If no rows remain, write prediction 0.0.\n4. Let y_last = admissions of the last row.\n5. forecast = y_last (always, regardless of gap_days).\n6. Clip to max(0, forecast), replace nonfinite with 0.0.\n7. Write prediction.json.\n\nRequired inputs: ./input/task.json (issue_date, target_end_date), ./input/history.csv (date, admissions).\nFallback: if history is empty after filtering, predict 0.0.",
+    "rationale": "n000 (pure persistence) achieved MAE 6332.71, which is 584 points lower than the parent's 6916.39. Since 28 of 35 origins use persistence in both, the entire gap comes from the 7 long-lag origins where the EW fallback is counterproductive.",
+    "title": "Pure persistence for all origins",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2024-04-20",
+        "2024-04-13"
+      ],
+      "expected": "forecast equals 2337.0 (the last observation value at 2024-04-27), confirming no EW averaging is applied even though gap_days=203 exceeds the parent's 21-day threshold"
+    }
+  },
+  "direction_sha256": "2d9b30779c346c3dd76729307bc2b82b40e8c29ec8dddde3cab08e7336cee2b7",
+  "planning_parent_id": "n020",
+  "planning_sha256": "da60e60325420cda542d0d5add63dad79a64135ea7a3a4ae6a79887813503877"
+}

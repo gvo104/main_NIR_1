@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 31.142620032002014,
+  "input_tokens": 2853,
+  "output_tokens": 4107,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n085",
+  "data_overview_sha256": "e505d4abe4bdef9e1cc6ac80e5b15a8e1c1953ece0eafcc320e8cd02b7061441",
+  "plan": "Persistence for short-lag origins and trend-free harmonic annual model for\nlong-lag origins, for weekly California influenza hospital admissions.\n\nMechanism:\n- Compute target_lag_days = (target_end_date - last_observed_date).days\n- If target_lag_days <= 28 (short lag):\n  - prediction = last observed admissions (persistence)\n  - If no history, prediction = 0\n- If target_lag_days > 28 (long lag):\n  - Let d = (date - first_observed_date).days for all history rows\n  - Let target_d = (target_end_date - first_observed_date).days\n  - Fit admissions ~ intercept + sin(2*pi*d/364) + cos(2*pi*d/364)\n    using np.linalg.lstsq\n  - prediction = intercept + a*sin(2*pi*target_d/364) + b*cos(2*pi*target_d/364)\n  - If n < 8, fit is unavailable or nonfinite, or prediction < 0:\n    fall back to multi-year seasonal average: mean of rows within 14 days\n    of target_end_date - 364*k for k=1..9, else overall mean\n- Clip to nonnegative, ensure finite.\n\nRationale: The harmonic model uses only calendar phase (seasonal position),\nso it can forecast stale targets without unbounded trend extrapolation.\nFor the long-lag case where the last observation is months old, the annual\nseasonal shape provides a much better anchor than the stale value. The\nshort-lag branch uses simple persistence to avoid slope overfitting on\nfew recent points.",
+  "prompt_sha256": "9bbe0e4bcf701dc4ed3286f219327c0dae844b9b6b5c2e7de2f0b0f611cd92f2",
+  "response_sha256": "d9883f576f58788ada6001ce22ea19b10e440fa1d410efcf10af9ec52d4d2c7e",
+  "code_sha256": "a5a59784bc15b1ead8c6100bfb30fa77908fed09337c19d2942754227fe3385b",
+  "direction": {
+    "direction_id": "n041-d001",
+    "hypothesis": "The aggregate path shows the linear-trend parent is worse than earlier lag-adaptive variants, and the released long case has a stale last observation but a strong prior-year seasonal anchor. Use persistence for target_lag_days <=28 and a trend-free harmonic annual model for target_lag_days >28. The harmonic fit uses only past calendar phase, so it can forecast stale targets without unbounded trend extrapolation; expected to reduce long-lag MAE while the short branch avoids slope overfitting.",
+    "implementation_instructions": "Read ./input/task.json and ./input/history.csv; parse and sort dates. Let last_observed_date be the maximum date and target_lag_days=(target_end_date-last_observed_date).days. If target_lag_days <= 28: prediction=last observed admissions (persistence); if no history, prediction=0. If target_lag_days > 28: let d=(date-first_observed_date).days for all history rows and target_d=(target_end_date-first_observed_date).days. Fit admissions to intercept, sin(2*pi*d/364), and cos(2*pi*d/364) using np.linalg.lstsq. These features are known from past dates and the target calendar date only, so no future observations are used. prediction=intercept+sin/cos terms at target_d. If n<8, the fit is unavailable or nonfinite, or prediction<0, fall back to the parent long multi-year seasonal average: mean rows within 14 days of target_end_date-364*k for k=1..9, else overall mean. Fallbacks: if history is empty write 0; if prediction is nonfinite after fallback use overall mean or 0; clip to 0. No division is used, so no zero-denominator case. Deterministic and below the time limit.",
+    "rationale": "long_lag has target_end_date 2024-11-16, stale last row 2024-04-27=151, and calendar row 2023-11-18=360, a 364-day-prior seasonal anchor for the target.",
+    "title": "Persistence short, trend-free harmonic long",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2023-11-18",
+        "2023-04-29"
+      ],
+      "expected": "target_lag_days=203 >28 selects the long branch; 2024-11-16 is 364 days after 2023-11-18, so the 364-day harmonic phase matches the 2023-11-18=360 anchor, and output is finite nonnegative."
+    }
+  },
+  "direction_sha256": "313b5ca827b18e5042049417ad92ba04ca97685412f0388de8ab7be7474571e4",
+  "planning_parent_id": "n041",
+  "planning_sha256": "fd70caa808a5f590e5bfca453efbd68d6e0c1bca49c12a69cca5a87ce6c34e49"
+}

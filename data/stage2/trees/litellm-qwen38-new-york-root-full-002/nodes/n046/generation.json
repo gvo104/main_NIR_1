@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 31.880296442000144,
+  "input_tokens": 2927,
+  "output_tokens": 4593,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n046",
+  "data_overview_sha256": "28e1883ca1d635b9b9d9e80786fdc61532f642a7c6e5d47b4c0420a9f2905e80",
+  "plan": "Short-lag persistence with seasonal-kernel prior.\n\nMechanism:\n- Compute lag_days = (target_end_date - last_observed_date).days.\n- If lag_days <= 60 (short-lag branch):\n    L = last observed admissions value.\n    P = target_end_date - 364 days (approximate same week last year).\n    Seasonal set = rows with |date - P| <= 21 days.\n    If nonempty: S = weighted mean of admissions with w = exp(-|date - P| / 14 days).\n      If weight sum is zero or not finite, use unweighted mean.\n    If no seasonal set: fallback to median of same month previous year,\n      then median of all rows, then L.\n    Forecast = 0.8 * L + 0.2 * S.\n- If lag_days > 60 (long-lag branch): keep parent's annual-analogue hierarchy.\n\nRationale: For 14-day-lag origins the last value is strongest, but blending with\na small seasonal prior (20% weight) reduces repeated pure-persistence forecasts\nand lowers MAE when the recent week is an isolated zero/spike or when seasonal\nonset matters. The distance-weighted kernel gives more weight to dates closer\nto the same week last year.\n\nControl check: target_end_date=2024-11-23, last obs=2024-11-09 (lag=14d <= 60),\nL=55, P=2023-11-24, seasonal rows: 2023-11-25 (178) and 2023-11-11 (88).\nS = (exp(-1/14)*178 + exp(-13/14)*88) / (exp(-1/14) + exp(-13/14)) ≈ 151.2\nforecast = 0.8*55 + 0.2*151.2 ≈ 74.2. Finite and nonnegative.",
+  "prompt_sha256": "a87274e2447796efb56881378d3ea2aaf21df25d7cf9f5ed09bdf06ce8dcd142",
+  "response_sha256": "270dcd341dc024bddc8921bd785cae4d7858c5b0067c3ba62bc68ccfbe772792",
+  "code_sha256": "e2950fa99c7c1c3badd8786e264af830058a1ad85a7566615008acab1bd6a01e",
+  "direction": {
+    "direction_id": "n022-d000",
+    "hypothesis": "For 14-day-lag origins the last value is strongest; annual analogue alone (532.71) is worse than the parent, so it should be only a small prior. A blend forecast=0.8*last+0.2*S, where S is a distance-weighted mean of previous-year rows within 21 days of target-364, should reduce repeated pure-persistence forecasts and lower MAE when the recent week is an isolated zero/spike or when seasonal onset matters.",
+    "implementation_instructions": "Use the parent input/output contract. Read task.json and history.csv, sort by date. If history is empty, write 0. Compute last_date and lag_days=(target_end_date-last_date).days. If lag_days<=60: L=last admissions. Let P=target_end_date-364d. Seasonal set=rows with |date-P|<=21d. If nonempty, S=weighted mean of admissions with w=exp(-|date-P|/14d); if weight sum is zero or not finite, use unweighted mean. If no seasonal set, fallback to median of same month previous year, then median of all rows, then L. Forecast=0.8*L+0.2*S. If lag_days>60, keep the parent long-lag annual-analogue hierarchy unchanged. Finally clip to max(0.0, finite value) and write prediction.json.",
+    "rationale": "short_lag releases 2024-11-09=55 after 0-15 recent weeks, while 2023-11-25=178 and 2023-11-11=88 are released; the parent's short branch discards this target-specific seasonal evidence.",
+    "title": "Short-lag persistence with seasonal-kernel prior",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2023-11-25",
+        "2023-11-11"
+      ],
+      "expected": "lag=14 selects short branch; forecast=0.8*55+0.2*S, with S the weighted seasonal mean of released rows near 2023-11-23 including 2023-11-25=178 and 2023-11-11=88; output is finite nonnegative."
+    }
+  },
+  "direction_sha256": "457d5640070e0b15e0acf1db45017b61bf20e2b4b1aeb2eb132a8ff1fca0b0aa",
+  "planning_parent_id": "n022",
+  "planning_sha256": "67226f46e805600bcf0ac9293154e78eb078ac460b68f7fc32ff4d71a173fce3"
+}

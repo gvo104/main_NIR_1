@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 15.042104084997845,
+  "input_tokens": 3059,
+  "output_tokens": 2070,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n071",
+  "data_overview_sha256": "28e1883ca1d635b9b9d9e80786fdc61532f642a7c6e5d47b4c0420a9f2905e80",
+  "plan": "Median 3-point seasonal analogue for weekly NY influenza hospital admissions forecasting.\n\nMechanism:\n- Compute gap_days = (target_end_date - last_date).days\n- Compute analogue_date = target_end_date - 364d\n- Find the 3 observations in the history with dates closest to analogue_date (by absolute day difference).\n  If fewer than 3 rows exist, use all available. seasonal_analogue = median of their admissions.\n- Branch on gap_days:\n  - If gap_days <= 21: forecast = 0.6 * last_obs + 0.4 * seasonal_analogue (or last_obs if None)\n  - If 22 <= gap_days <= 60: forecast = 0.5 * mean(last 3) + 0.5 * seasonal_analogue (or mean(last 3) if None)\n  - If gap_days > 60: forecast = 0.9 * seasonal_analogue + 0.1 * mean(last 3) (or mean(last 3) if None)\n- Clip to nonnegative, NaN to 0.\n- Fallback: if history is empty, write 0.0.\n\nRationale: The parent uses a single closest prior-year point as the seasonal analogue.\nIn the long-lag case (>60 days), that single point carries 90% of the forecast weight.\nIf that point is an outlier relative to its neighbors, the forecast is inflated or deflated.\nUsing the median of the 3 nearest observations provides a more robust seasonal estimate,\nreducing sensitivity to a single anomalous week in the prior-year data.\n\nDeviation from parent: Replaced the single-point find_closest (with 21-day window) with\na 3-nearest median (no distance window). This is strictly more robust and always finds\na value if the history has any rows.",
+  "prompt_sha256": "cfe32e766e9fd954e429ccecf189d664487d61d44d2d5e204ec75c7f43bd25bb",
+  "response_sha256": "65fa4280a9371cd7bf2e40589c7d9205d04b4c947e67b6a5378794f963f46d8b",
+  "code_sha256": "34554faeec6e404964356a4169a6fc63e57b493751fc17b9282694dc9a6d263d",
+  "direction": {
+    "direction_id": "n034-d001",
+    "hypothesis": "Using the median of the 3 nearest prior-year observations to (target_end_date - 364d) reduces sensitivity to a single anomalous week in the prior-year data. This provides a more robust seasonal estimate, particularly benefiting long-lag origins where the seasonal analogue carries 90% weight. Expected effect: lower MAE on origins where the single closest prior-year point is an outlier relative to its neighbors.",
+    "implementation_instructions": "Steps: (1) Read task.json and history.csv as in parent. (2) Compute gap_days. (3) Compute analogue_date = target_end_date - 364d. (4) Find the 3 observations in df with dates closest to analogue_date (by absolute day difference). If fewer than 3 rows exist in df, use all available. Compute seasonal_analogue = median of their admissions values. If 0 rows, seasonal_analogue = None. (5) Branch on gap_days as in parent: if <= 21, forecast = 0.6*last_obs + 0.4*seasonal_analogue (or last_obs if None). If 22-60, forecast = 0.5*mean(last3) + 0.5*seasonal_analogue (or mean(last3) if None). If > 60, forecast = 0.9*seasonal_analogue + 0.1*mean(last3) (or mean(last3) if None). (6) Clip to nonnegative, NaN to 0. Required inputs: history.csv, task.json. Fallback: if history empty, write 0.0; if no observations near analogue_date, use recent_mean as in parent.",
+    "rationale": "The parent's seasonal analogue is a single point (closest to target-364d within 21 days). In the long_lag case, the single point 2023-11-18 (123) carries 90% of the forecast weight. If neighboring weeks differ substantially, the single point may misrepresent the typical seasonal level, inflating MAE on the 7 long-lag origins.",
+    "title": "Median 3-point seasonal analogue",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2023-11-18",
+        "2024-04-27",
+        "2024-04-20"
+      ],
+      "expected": "Forecast = 0.9 * median(3 nearest obs to 2023-11-17) + 0.1 * (217+163+366)/3. The 3-point median differs from the single-point value 123 (from 2023-11-18), so the forecast differs from the parent's 0.9*123+0.1*248.67=140.3."
+    }
+  },
+  "direction_sha256": "7e080b455626b24ac0f8b06bd540a6619effc5787678387c44c7b3233a508f60",
+  "planning_parent_id": "n034",
+  "planning_sha256": "1d4def2b196c7508dc3624c38d965a290f7f6782a72a47f540d3fb494fc8186b"
+}

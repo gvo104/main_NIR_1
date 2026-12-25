@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 45.27301874300019,
+  "input_tokens": 3475,
+  "output_tokens": 6024,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n091",
+  "data_overview_sha256": "b9bbbfc2e41fda1a5d1911b70fa5a15b6389575ae9a314b15858f4b2ce0c89ab",
+  "plan": "Recency-weighted multi-year seasonal forecast for long-lag, prior-year seasonal ratio for short-lag.\n\nMechanism:\n- Read history.csv and task.json; sort by date.\n- Compute w = (target_end_date - last_obs_date).days / 7.0.\n- If n == 0: prediction = 0. If n == 1: prediction = last value.\n- If n >= 2 and w <= 4 (short-lag branch):\n    Prior-year seasonal ratio (same as parent n009).\n- If n >= 2 and w > 4 (long-lag branch):\n    (1) For each year present in history, find the same-ISO-week Saturday value (within 7 days).\n    (2) Let max_year be the largest year with a valid match.\n    (3) For each matched year y, assign weight = exp(-0.5 * (max_year - y)).\n    (4) prediction = sum(weight_i * value_i) / sum(weight_i).\n    (5) Fallback: if no matches found, use median of all admissions.\n    (6) Clip to >= 0.\n\nDeviation from parent: The long-lag branch replaces the equal-weight mean across years\nwith an exponentially recency-weighted mean (lambda=0.5), giving the most recent season\n~62% influence versus equal weight. This reduces error when the upcoming season resembles\nthe most recent one more than older seasons.",
+  "prompt_sha256": "3a5709babc087260a00bd532fc019c1426bd400e6a02a92a28535385f660375c",
+  "response_sha256": "fbd5bcda1012bbcfd29d8ec06d0a6485f21d451ad0664f4cf600c31ca0b1d5e7",
+  "code_sha256": "1e26bd84ec1a77e5c6c3626a87300ccbedf9dc6a1b910e8cbfd7a23d6203df24",
+  "direction": {
+    "direction_id": "n044-d001",
+    "hypothesis": "Exponentially weighting same-week values by year recency (lambda=0.5) gives the most recent season ~62% influence versus equal weight, reducing error when the upcoming season resembles the most recent one more than older seasons.",
+    "implementation_instructions": "In the long-lag branch (w>4): (1) For each year present in history, find the same-ISO-week Saturday value (within 7 days), as the parent does. (2) Let max_year be the largest year with a valid match. (3) For each matched year y, assign weight = exp(-0.5*(max_year - y)). (4) prediction = sum(weight_i * value_i) / sum(weight_i). (5) Fallback: if no matches found, use median of all admissions (as parent does). (6) Clip to >=0. Required inputs: history.csv, task.json. No new packages needed.",
+    "rationale": "The long_lag case has 83 rows spanning 2022-2024. The parent (n009) uses equal-weight mean across all years for the target ISO week. The 2023 same-week value is 3422; if the 2022 value is lower (typical for a milder prior season), equal weighting pulls the forecast down, underpredicting if the next season resembles 2023.",
+    "title": "Recency-weighted multi-year seasonal for long-lag",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2023-11-18"
+      ],
+      "expected": "The prediction is closer to the 2023 same-week value (3422) than to the unweighted mean of all years' same-week values, because the 2023 weight (1.0) exceeds the 2022 weight (0.607)."
+    }
+  },
+  "direction_sha256": "d05e05fe9d0a86e54dea770f2323ba1278a3c01a3ccb3ce30c7000a27a90c73f",
+  "planning_parent_id": "n044",
+  "planning_sha256": "d8a5f97b87a30f5c13378e5207a89157cc53cc0ada76b90eb84f859db8af8d5b"
+}

@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 32.21755661899988,
+  "input_tokens": 2102,
+  "output_tokens": 4410,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n005",
+  "data_overview_sha256": "b9bbbfc2e41fda1a5d1911b70fa5a15b6389575ae9a314b15858f4b2ce0c89ab",
+  "plan": "Short-lag damped trend with seasonal fallback for weekly US influenza hospital admissions.\n\nMechanism:\n- For short-lag origins (0 < gap_days <= 21), compute a damped linear trend from\n  the last up to 4 recent rows (within 35 days of the last observation). The trend\n  slope is the median of per-week slopes between consecutive pairs. The forecast\n  is last_value + 0.8 * slope * (gap_days / 7). This captures onset momentum\n  that the parent (last-observation-only) discards.\n- For long-lag origins or when trend preconditions fail, use a seasonal anchor:\n  the observation at target - 52 weeks (exact match, nearest within 7 days, or\n  median of the 48-56 week window), falling back to the last observed value or 0.\n\nApplicability: All 35 rolling forecast origins. Minimum data: 1 row.\nDeterministic O(n) per origin.",
+  "prompt_sha256": "ad66afeeed674c6dca9429b6050696f8a276aba76ec1c8fcfc38c4af77fad8cb",
+  "response_sha256": "d1e9f5c860602156f880dc66fd368430918f179e40a48f784301e762f5beba32",
+  "code_sha256": "22402fbf2a9a23f316a457bc836b5b788f2924977a13349718e993f2216461ce",
+  "direction": {
+    "direction_id": "n001-d001",
+    "hypothesis": "For the 28 origins whose target is 14 days after the latest observation, recent weekly increments contain onset momentum that the parent discards. A damped linear trend should forecast above the last value when recent admissions are rising and below when falling. For long gaps, trend extrapolation is unreliable, so use the prior-year target-date anchor to avoid repeated end-of-season forecasts.",
+    "implementation_instructions": "Read and filter as above; sort by date. Let target = target_end_date. Compute seasonal_anchor: anchor_date = target - 52 weeks; use exact value, else nearest available within 7 days, else median of rows between target - 56 weeks and target - 48 weeks, else last value, else 0. Let last be the maximum-date row and gap_days = (target - last.date).days. If 0 < gap_days <= 21 and at least 3 rows have date >= last.date - 35 days, take the last up to 4 such rows. For consecutive pairs with delta_days > 0, slope_i = (y_i - y_prev) / (delta_days / 7.0); let s = median(slope_i). If s > 0 and finite, p = last.y + 0.8 * s * (gap_days / 7.0); use p if finite and p >= 0. If trend preconditions fail or p invalid, use seasonal_anchor. Skip zero delta_days; if no valid slope, use seasonal_anchor. Clip p >=0. Deterministic O(n).",
+    "rationale": "Parent's code uses only df.iloc[-1], so in short_lag it discards the visible rise from 2024-10-26=1070 through 2024-11-09=2516 toward target 2024-11-23.",
+    "title": "Short-lag damped trend with seasonal fallback",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-10-26",
+        "2024-11-02",
+        "2024-11-09"
+      ],
+      "expected": "gap_days=14<=21 and the recent values 1070, 1440, 2516 are increasing, so the positive-slope trend branch is taken and prediction > 2516.0."
+    }
+  },
+  "direction_sha256": "8a1b65e89e390d720e750f3bc2afed7cd6eda1e2dfcd5a70dc33db4790f52b13",
+  "planning_parent_id": "n001",
+  "planning_sha256": "dfecc3b32077dea95ab5735ee1746eb0d0cc2360add242927c95b8276a5ed733"
+}

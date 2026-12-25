@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 49.80617209999946,
+  "input_tokens": 3137,
+  "output_tokens": 6655,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n048",
+  "data_overview_sha256": "28e1883ca1d635b9b9d9e80786fdc61532f642a7c6e5d47b4c0420a9f2905e80",
+  "plan": "Holt's damped exponential smoothing for short-lag, annual analogue for long-lag.\n\nMechanism:\n- Compute lag_days = (target_end_date - last_observed_date).days.\n- If lag_days <= 60: implement Holt's damped exponential smoothing over the full history.\n  Parameters: alpha=0.3, beta=0.1, phi=0.9.\n  Initialize l_1 = y_1, b_1 = y_2 - y_1 (or 0 if only 1 obs).\n  Iterate for t=2..T:\n      l_t = alpha*y_t + (1-alpha)*(l_{t-1} + phi*b_{t-1})\n      b_t = beta*(l_t - l_{t-1}) + (1-beta)*phi*b_{t-1}\n  Forecast horizon h = max(1, round(lag_days/7)).\n  Forecast = l_T + b_T * sum(phi^j for j=1..h).\n- If lag_days > 60: use the parent's annual analogue hierarchy unchanged.\n- Fallback: if len(df) < 2, forecast = last observation.\n- Ensure forecast >= 0 and finite.\n\nRationale: Holt's method integrates all history into level and trend components\nvia exponentially decaying weights, giving a more robust forecast than the\nparent's 2-point difference. The damping factor phi=0.9 prevents the trend\nfrom extrapolating indefinitely, making it suitable for volatile transition\nphases where a 2-point difference can be noisy.",
+  "prompt_sha256": "a38113311bd3437ef5add6c7bb2971d08eb1504e443639108f2ec4c46930a83a",
+  "response_sha256": "7009aba981bb2158bfac931a58cfe1edd58b7d59a0bc9222ef2f0b8a32d819ad",
+  "code_sha256": "4f182813b8a60e12f9c18cc31da0deff8d1307be029f421e3af2677c1d1468a7",
+  "direction": {
+    "direction_id": "n023-d000",
+    "hypothesis": "Holt's damped exponential smoothing uses the full history with exponentially decaying weights to estimate level and trend, rather than only the last 2 points. This produces a more stable trend estimate that is less sensitive to single-week noise. Expected to reduce MAE on the 28 short-lag origins where the 2-point difference can be noisy, particularly when the series is in a volatile transition phase.",
+    "implementation_instructions": "Read history.csv and task.json as in the parent. Compute lag_days = (target_end_date - last_observed_date).days. If lag_days <= 60: implement Holt's damped exponential smoothing. Initialize l_1 = y_1, b_1 = y_2 - y_1 (or 0 if only 1 obs). Iterate: l_t = alpha*y_t + (1-alpha)*(l_{t-1} + phi*b_{t-1}); b_t = beta*(l_t - l_{t-1}) + (1-beta)*phi*b_{t-1}. Use alpha=0.3, beta=0.1, phi=0.9. Forecast horizon h = max(1, round(lag_days/7)). Forecast = l_T + b_T * sum(phi^j for j=1..h). If h=2 and phi=0.9: multiplier = 0.9+0.81=1.71. If lag_days > 60: use the parent's annual analogue hierarchy unchanged. Fallback: if len(df) < 2, forecast = last observation. Ensure forecast >= 0 and finite.",
+    "rationale": "The parent uses only last and second_to_last for the trend (55-15=40 per week, damped to 20). The recent 6 values (7,0,5,7,15,55) show a clear accelerating pattern that a 2-point difference captures only partially. Holt's method integrates all history into the level and trend components, giving a smoother and more robust forecast that adapts to the full trajectory.",
+    "title": "Damped Holt exponential smoothing for short-lag",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-10-05",
+        "2024-11-02",
+        "2024-11-09"
+      ],
+      "expected": "Short-lag branch taken (lag=14<=60). Holt's damped smoothing over 111 rows with recent uptrend (7,0,5,7,15,55) yields a positive forecast in range 50-100, reflecting the elevated level and positive trend with damping."
+    }
+  },
+  "direction_sha256": "13ae4e505663528706bf35646f37b83c6e921c54980014dbd65edfd206b4fefd",
+  "planning_parent_id": "n023",
+  "planning_sha256": "0be5f097075e88042e27e624318b25f441534a6bcef64f8edd96d32a27a4596d"
+}

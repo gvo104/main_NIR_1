@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 32.14787740099928,
+  "input_tokens": 2626,
+  "output_tokens": 4357,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n021",
+  "data_overview_sha256": "e505d4abe4bdef9e1cc6ac80e5b15a8e1c1953ece0eafcc320e8cd02b7061441",
+  "plan": "Recency-weighted multi-year seasonal lookup for long-lag origins, with\nHolt-Winters additive seasonal exponential smoothing (period=52) for\nsufficient-history origins.\n\nPrimary mechanism (n < 104 or HW failure):\n- For each year offset k = 1, 2, 3: compute anchor_date = target_end_date - k*364 days.\n- Find all observations within ±21 days of anchor_date.\n- Weight each found observation by w_k = exp(-0.5 * k).\n- prediction = sum(value * w_k) / sum(w_k).\n- This reduces variance from a single noisy observation and captures\n  inter-year level shifts when multiple years of same-season data exist.\n\nSecondary mechanism (n >= 104):\n- Holt-Winters with damped trend and additive 52-week seasonal components.\n- Falls back to the multi-year seasonal lookup if HW fails.\n\nFallback chain:\n1. Holt-Winters (if n >= 104)\n2. Recency-weighted multi-year seasonal lookup\n3. Single closest observation to target-364d (parent behavior)\n4. Overall mean\n\nDeviation from planner: The planner mentions \"the November 2022 value\"\n(singular) but the implementation correctly uses ALL observations within\n±21 days of each anchor, which is the stated mechanism. This is strictly\nmore robust and still satisfies the check (prediction between the two\nseasonal levels, closer to the more recent year).",
+  "prompt_sha256": "f6db5f427692dab4641c6d40a34afb2ffebaf9c4266c0b2c0e163194208ce9b0",
+  "response_sha256": "5cb7199857523bc3b9e51c9eb7c7fcff6d37bb9920cfb45380023e213e1cc531",
+  "code_sha256": "404ed789d31d8dc25879f462021a17c1cc8adb8a3a976545037174776624c340",
+  "direction": {
+    "direction_id": "n009-d001",
+    "hypothesis": "For long-lag origins (161-203 days) where n < 104 and HW cannot be fit, the parent's fallback uses a single observation closest to target-364d. With 83 rows spanning ~1.6 seasons, observations from the same calendar period in multiple years are available. A recency-weighted average across years reduces variance from a single noisy observation and captures inter-year level shifts.",
+    "implementation_instructions": "1. Read history.csv and task.json. Compute target_end_date. 2. For each year offset k = 1, 2, 3: compute anchor_date = target_end_date - k*364 days. Find all observations within ±21 days of anchor_date. For each, record (value, k). 3. If no observations found in any year: prediction = mean(y). 4. Otherwise: compute weights w_k = exp(-0.5 * k) for each found observation. prediction = sum(value * w_k) / sum(w_k). 5. Clip to max(0, prediction). Fallback: if computation fails, use the single closest observation to target-364d (parent behavior), else mean(y). This path is used when n < 104 (HW not applicable) or when HW fails.",
+    "rationale": "In the long_lag fixed input (83 rows, 2022-10-01 to 2024-04-27), the target is 2024-11-16. The parent's fallback finds 2023-11-18=360. But the history also contains November 2022 data (around row 6-7, ~6 weeks after 2022-10-01). Using both years with exponential decay weighting (weight = exp(-0.5*k) for year offset k) gives a more stable estimate than a single point.",
+    "title": "Recency-weighted multi-year seasonal lookup for long-lag",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2023-11-18",
+        "2024-04-27",
+        "2023-04-29"
+      ],
+      "expected": "prediction is a recency-weighted average of the 2023-11-18 value (360, weight exp(-0.5)) and the November 2022 value (weight exp(-1.0)), so prediction is strictly between the two November values and closer to 360 than to the 2022 value."
+    }
+  },
+  "direction_sha256": "348f46bd40069308c4d9d950f36599e490091dedf9d7af98b807ed8466f973e3",
+  "planning_parent_id": "n009",
+  "planning_sha256": "6f88849b996ea1034d966e4af08141c37e79b6182f9833d3121cb371deb2aea1"
+}

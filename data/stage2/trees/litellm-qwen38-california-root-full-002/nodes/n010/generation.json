@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 37.911021414998686,
+  "input_tokens": 2838,
+  "output_tokens": 5126,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n010",
+  "data_overview_sha256": "e505d4abe4bdef9e1cc6ac80e5b15a8e1c1953ece0eafcc320e8cd02b7061441",
+  "plan": "Linear trend extrapolation for short-lag origins with 52-week seasonal fallback\nfor weekly California influenza hospital admissions.\n\nMechanism:\n- If the latest released observation is within 14 days of target_end_date (gap <= 14):\n  - Take the last min(6, len(history)) rows.\n  - If fewer than 3 rows, use the last value (persistence fallback).\n  - Fit OLS linear regression with x = 0..n-1 (week indices) and y = admissions.\n  - If slope > 0 and R² >= 0.2, extrapolate to the target week index\n    (x = n + gap//7 - 1). Clamp to >= 0.\n  - Otherwise, fall back to persistence (last value).\n- If gap > 14: use the parent's 52-week seasonal analogue logic unchanged.\n\nThis improves upon the parent's persistence-only approach for short-lag origins by\ncapturing seasonal ramp trends (e.g., flu onset/peak transitions) where the recent\ntrajectory is clearly directional. Only upward trends are extrapolated to avoid\nunrealistic negative forecasts from declining series.",
+  "prompt_sha256": "27052e7d7c78dcd19789216986f96e8a1b189f516d04c19c65018e5bd386dc25",
+  "response_sha256": "fe422063f0fa18a9ded8c4ac914b81c6160e8739149c960a93b8116376846e52",
+  "code_sha256": "ac95004d05cfa548b18083786fa5168ffe4427a22644c3be78e6af29fa0c2612",
+  "direction": {
+    "direction_id": "n004-d000",
+    "hypothesis": "When recent observations exhibit a consistent upward or downward trend (as seen in the short_lag case: 30→30→70→130→89→142 over 6 weeks), a least-squares linear trend extrapolated to the target date captures the seasonal ramp better than a single persistence value. Expected to reduce MAE on the 28 short-lag origins, particularly during flu-season onset/peak transitions.",
+    "implementation_instructions": "1. Read history.csv and task.json as in the parent. 2. Compute gap = (target_end_date - latest_date).days. 3. If gap <= 14: take the last min(6, len(history)) rows. If fewer than 3 rows, use the last value (persistence fallback). Otherwise, fit OLS linear regression with x = 0..n-1 (week indices) and y = admissions values. Compute R². If slope > 0 and R² >= 0.2, extrapolate to x = n + (gap // 7) - 1 (i.e., the week index of target_end_date relative to the first of the selected window). Clamp forecast to >= 0. If slope <= 0 or R² < 0.2, fall back to the last value (persistence). 4. If gap > 14: use the parent's existing seasonal analogue logic unchanged. 5. Ensure output is finite and nonnegative. Required inputs: history.csv, task.json. Fallback: if history has < 3 rows, use last value; if NaN results, use 0.",
+    "rationale": "The short_lag recent_rows show a clear 6-week upward trajectory from 30 to 142; the parent's persistence branch outputs exactly 142, discarding the slope information that suggests the true value at target_end_date (2 weeks later) is likely higher.",
+    "title": "Linear trend extrapolation for short-lag origins",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-10-26",
+        "2024-11-02",
+        "2024-11-09"
+      ],
+      "expected": "forecast > 142 (the last observed value), confirming the trend branch is active and extrapolating the upward slope"
+    }
+  },
+  "direction_sha256": "4b7e6d27ebfc2a7d8f9e92997c901388ce927c7c1d58e434550f54271b8cc502",
+  "planning_parent_id": "n004",
+  "planning_sha256": "a3db51614e47b8e9e0e72259269c6240602d38c8b2e2964714c47f7f612bbd66"
+}

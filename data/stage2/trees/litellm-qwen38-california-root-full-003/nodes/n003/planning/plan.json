@@ -1,0 +1,62 @@
+{
+  "parent_id": "n003",
+  "context_sha256": "7e29e950a998da91f154b5aa7b49e292981098161b419dc1c514d9c83253a603",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n003-d000",
+      "hypothesis": "The harmonic model's linear trend extrapolation is the primary source of error, especially for the 7 long-lag origins (161-203 days). For the 28 short-lag origins (14 days), the last observation is 1 week before target and is the best predictor. For long-lag origins, the same-week-last-year value is the best seasonal signal. Switching between these two simple estimators based on lag should reduce MAE substantially below both the baseline (525.77) and the harmonic parent (839.65).",
+      "implementation_instructions": "1. Read task.json to get target_end_date and compute target_lag_days = (target_end_date - last_observed_date).days. 2. If target_lag_days <= 28: forecast = last observed admissions value (persistence). 3. If target_lag_days > 28: compute target_minus_52w = target_end_date - 364 days; find the row in history whose date is closest to target_minus_52w (by absolute day difference); forecast = that row's admissions value. 4. Clip forecast to max(0, forecast). 5. Fallback: if no row exists within 14 days of target_minus_52w (e.g., seasonal gap), use the mean of all observations from the same calendar month in the prior year; if that set is empty, use the overall mean of y. 6. Write prediction to ./working/prediction.json.",
+      "rationale": "The validation origins split into two clear regimes: 28 origins with 14-day lag where the last observation is 1 week before target, and 7 origins with 161-203 day lag where the last observation is 5-30 weeks stale. The harmonic model treats all origins identically with a global trend+sinusoid fit, which extrapolates poorly in the long-lag regime and adds unnecessary variance in the short-lag regime where persistence is near-optimal.",
+      "title": "Lag-adaptive: persistence for short lag, seasonal naive for long lag",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09",
+          "2024-11-02",
+          "2024-10-26"
+        ],
+        "expected": "target_lag_days=14 which is <=28, so the method takes the last observed value from 2024-11-09 which is 142; forecast equals 142"
+      }
+    },
+    {
+      "direction_id": "n003-d001",
+      "hypothesis": "Holt-Winters jointly estimates level, trend, and 52-week seasonal components via local exponential smoothing. Unlike the harmonic model's global sinusoid, it adapts the seasonal shape to recent history and does not extrapolate a linear trend far beyond the data. For short-lag origins the level component tracks recent values closely; for long-lag origins the seasonal component provides the November peak adjustment while the level reflects the most recent observed state. Expected MAE improvement over the harmonic parent because the method avoids trend extrapolation bias and captures year-to-year seasonal variation.",
+      "implementation_instructions": "1. Read history.csv, sort by date, extract dates and admissions as y. 2. Compute target_lag_weeks = (target_end_date - last_date).days / 7. 3. Use statsmodels.tsa.holtwinters.ExponentialSmoothing with trend='add', seasonal='add', seasonal_periods=52, initialization_method='estimated'. 4. Fit on y. 5. Forecast horizon = round(target_lag_weeks) steps ahead (minimum 1). 6. forecast = fitted.forecast(horizon)[-1]. 7. Clip to max(0, forecast). 8. Fallback: if fitting fails (insufficient data < 2*52 rows, or convergence error), fall back to seasonal naive: find observation closest to target_end_date - 364 days; if none within 21 days, use overall mean of y. 9. Ensure determinism: set random_state where applicable, use fixed parameters. 10. Write to ./working/prediction.json.",
+      "rationale": "The harmonic parent assumes a fixed sinusoidal shape fitted over all available data, which cannot adapt to shifting flu-season peaks or intensity changes. The long_lag case shows the last observation (2024-04-27, value 151) is from April while the target is November (2024-11-16); last year's November was 360. Holt-Winters would use the fitted seasonal component for November (learned from prior November observations like 360) added to the current level estimate, naturally producing a forecast in the hundreds rather than extrapolating a trend from April data.",
+      "title": "Holt-Winters additive seasonal exponential smoothing (period=52)",
+      "check": {
+        "case_id": "long_lag",
+        "observation_dates": [
+          "2024-04-27",
+          "2024-04-20",
+          "2023-11-18"
+        ],
+        "expected": "The model fits on 83 rows of history ending 2024-04-27 and forecasts 29 weeks ahead to 2024-11-16. The seasonal component for late November (learned from 2023-11-18=360 and other November data) should push the forecast well above the April level of ~151; expected forecast is positive and in the range 200-600, reflecting the seasonal peak."
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "7e29e950a998da91f154b5aa7b49e292981098161b419dc1c514d9c83253a603",
+      "response_sha256": "7f722f3bb5b33d08f23bf1faffec9e8213b26d6c507052fbf66afe37dbeee2ef",
+      "result_sha256": "3ad96241315118c45e67145b728965490a93dcaa0d4ccdef4cd26410519346a3"
+    }
+  ]
+}

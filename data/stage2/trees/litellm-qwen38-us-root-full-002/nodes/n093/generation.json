@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 114.24596932900022,
+  "input_tokens": 3061,
+  "output_tokens": 15644,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n093",
+  "data_overview_sha256": "b9bbbfc2e41fda1a5d1911b70fa5a15b6389575ae9a314b15858f4b2ce0c89ab",
+  "plan": "Recency-weighted multi-year seasonal forecast for weekly US influenza hospital admissions.\n\nMechanism:\n- Read history.csv and task.json; sort by date.\n- Compute w = (target_end_date - last_obs_date).days / 7.0.\n- If n == 0: prediction = 0. If n == 1: prediction = last value.\n- If n >= 2 and w <= 4 (short-lag branch):\n    prediction = 0.7 * last_obs + 0.3 * seasonal_avg (same as parent).\n- If n >= 2 and w > 4 (long-lag branch):\n    (1) Determine target ISO week from target_end_date.\n    (2) For each distinct calendar year in history, compute the Saturday of that ISO week;\n        find the closest history date within 7 days; record (year, value) pairs.\n    (3) If no pairs found: prediction = median of all admissions.\n    (4) Otherwise: for each pair, compute weight = 0.5 ** ((max_year - year) / 1.0)\n        where max_year is the maximum year among matched pairs.\n        prediction = sum(weight_i * value_i) / sum(weight_i).\n    (5) Clip to >= 0. Write finite JSON to ./working/prediction.json.\n\nDeviation from parent: The long-lag branch replaces the equal-weight mean with\nexponential recency decay (half-life 1 year), so more recent seasons' same-week\nvalues receive higher weight. This anchors the forecast to the most recent\ncompleted season's intensity, which is expected to be more informative about\nthe upcoming season than older seasons.",
+  "prompt_sha256": "8392e1ca8b11499a90277b40e05d044be31a32e5dabdd72e6cc1b3c1e686389e",
+  "response_sha256": "64f5e47470320cc9363f1673dbf0237c0a2bb572349600f92cc65af4b15ba725",
+  "code_sha256": "41b674c8829c4d8f8b76eb48225a1a6959b598fbdef5d4a74fe114631acdc037",
+  "direction": {
+    "direction_id": "n045-d001",
+    "hypothesis": "Flu season severity varies year to year and the most recent completed season is the best anchor for the upcoming season. Weighting same-week seasonal values by exponential recency decay (half-life 1 year) instead of equal weights should reduce MAE on the 7 long-lag origins by anchoring to the more relevant recent season's intensity.",
+    "implementation_instructions": "Read history.csv and task.json; sort by date. Compute w = (target_end_date - last_obs_date).days / 7.0. If n==0: prediction=0. If n==1: prediction=last value. If n>=2 and w<=4: retain parent's short-lag logic (0.7*last_obs + 0.3*seasonal_avg) unchanged. If n>=2 and w>4 (long-lag): (1) Determine target ISO week from target_end_date. (2) For each distinct calendar year in history, compute the Saturday of that ISO week; find the closest history date within 7 days; record (year, value) pairs. (3) If no pairs found: prediction = median of all admissions. (4) Otherwise: for each pair, compute weight = 0.5 ** ((max_year_in_history - year) / 1.0) where max_year_in_history is the maximum year present in the matched pairs. (5) prediction = sum(weight_i * value_i) / sum(weight_i). Clip to >= 0. Write finite JSON to ./working/prediction.json.",
+    "rationale": "The long_lag case has 83 rows (2022-10-01 through 2024-04-27) and targets 2024-11-16 (ISO week 47). The calendar row shows 2023-11-18 = 3422. The 2022-2023 season's same-week value is likely different in magnitude. An equal-weight mean treats both years identically, but the 2023-2024 season (with peak ~5911) is more informative about the 2024-2025 season's likely intensity than the 2022-2023 season.",
+    "title": "Recency-weighted multi-year seasonal for long-lag",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2024-04-20",
+        "2023-11-18"
+      ],
+      "expected": "prediction is the recency-weighted mean where the 2023 matched value (3422, weight 0.5) dominates over any 2022 matched value (weight 0.25), so the result is strictly closer to 3422 than the equal-weight mean of all matched years would be"
+    }
+  },
+  "direction_sha256": "ee9984f508e9a25b2fcac6d784cac15975b2e35753e7aef8f147fefe4486c92f",
+  "planning_parent_id": "n045",
+  "planning_sha256": "7ba4a5ecfbd4b42271075f8474ce2a9fb099f475174022b759f7e643b6d57eb4"
+}

@@ -1,0 +1,76 @@
+{
+  "parent_id": "n013",
+  "context_sha256": "239b84240f4ef028aababa300988bcd8ad39fdd23a716a08bfc67e4e9d2bdf87",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n013-d000",
+      "hypothesis": "For 14-day gaps, the most recent released week is the strongest level signal. Replacing the parent's two-week average with the last observation should restore responsiveness on the 28 short-lag origins and lower MAE, especially when adjacent weeks differ as in the short_lag case (15 then 55).",
+      "implementation_instructions": "Modify only the gap_days <= 28 branch in the parent. Read ./input/task.json for target_end_date and ./input/history.csv, sort by date. Compute gap_days from the last row to target_end_date. If gap_days <= 28, set prediction = float(admissions.iloc[-1]) instead of the mean of the last two values. Fallback: if history is empty, prediction = 0.0; if one row exists, the same last-value rule applies. Leave the parent's gap_days > 28 branch unchanged so this direction is independently implementable. Clamp to max(0.0, prediction) and write prediction.json. No division is used, so no zero-denominator fallback is needed.",
+      "rationale": "n001, which used the last observation for gap <= 28, had MAE 349.74, while parent n013 uses the mean of the last two values and has MAE 436.59. The fixed short_lag recent rows show 2024-11-02=15 and 2024-11-09=55, so the parent's average dilutes the latest level.",
+      "title": "Restore short-lag persistence",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09"
+        ],
+        "expected": "gap from 2024-11-09 to 2024-11-23 is 14 <= 28, so the short branch is taken and the output is the last row value, 55.0."
+      }
+    },
+    {
+      "direction_id": "n013-d001",
+      "hypothesis": "For gaps > 28 days, the latest observation can be many months old and may represent a different seasonal phase. Using the same week last year as the sole level signal should reduce long-lag error and overall MAE relative to the parent's geometric blend, particularly when the stale current value is far from the target season.",
+      "implementation_instructions": "Modify only the gap_days > 28 branch in the parent. Read ./input/task.json for target_end_date and ./input/history.csv, sort by date. Compute gap_days. If gap_days > 28, set target_last_year = target_end_date - pd.Timedelta(days=364), find the row whose date is closest to target_last_year, and set prediction to that row's admissions. If multiple dates tie, take the earliest. Fallback: if history is empty, prediction = 0.0; if no seasonal row can be found but a last row exists, use the last admissions. Do not use last_val, sqrt, or max in the long branch. Keep the parent's short branch unchanged for this independent direction. Clamp to nonnegative and write prediction.json. No denominator is used, so no zero-denominator fallback is needed.",
+      "rationale": "n005 introduced the geometric blend for long lag and its MAE was 356.90, above n001's 349.74. The fixed long_lag case has last observation 2024-04-27=163 and target-364 week 2023-11-18=123, showing the current value can pull the forecast away from the same-season anchor.",
+      "title": "Same-week-last-year anchor for long-lag",
+      "check": {
+        "case_id": "long_lag",
+        "observation_dates": [
+          "2024-04-27",
+          "2023-11-18"
+        ],
+        "expected": "gap from 2024-04-27 to 2024-11-16 is 203 > 28, so the long branch selects 2023-11-18 as closest to target-364 and outputs 123.0, not sqrt(163*123)."
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "expert",
+      "trigger": "stagnation",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 32768,
+        "temperature": 1.0,
+        "reasoning_effort": "xhigh",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "diagnostic": {
+        "reason": "mae_stagnation",
+        "path": [
+          {
+            "node_id": "n001",
+            "mae": 349.74285714285713
+          },
+          {
+            "node_id": "n005",
+            "mae": 356.9035169013593
+          },
+          {
+            "node_id": "n013",
+            "mae": 436.5892311870736
+          }
+        ]
+      },
+      "prompt_sha256": "7821eae92bcd1aab85b5fd8afac07454992ebea184ed71e44c1dc707964bf0c9",
+      "response_sha256": "1a17cda10c931c625d19ab16fad2f30750053275dd220012a7b4e42c872cfd8d",
+      "result_sha256": "e215a966132a4fdea8a67c9f0e337bd85241c8b4cf73fdef490491ad7773f66e"
+    }
+  ]
+}

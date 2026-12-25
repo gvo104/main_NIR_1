@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 24.2222931719989,
+  "input_tokens": 3175,
+  "output_tokens": 3160,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n023",
+  "data_overview_sha256": "e505d4abe4bdef9e1cc6ac80e5b15a8e1c1953ece0eafcc320e8cd02b7061441",
+  "plan": "Holt's double exponential smoothing for short-lag origins with 52-week seasonal\nanalogue fallback for weekly California influenza hospital admissions.\n\nMechanism:\n- If the latest released observation is within 14 days of target_end_date (gap <= 14):\n  - Take the last min(6, len(history)) rows.\n  - If fewer than 2 rows, use the last value (persistence fallback).\n  - Apply Holt's double exponential smoothing with fixed alpha=0.5, beta=0.3.\n  - Initialize: L = y[0], T = 0.\n  - For t=1..n-1: L_new = alpha*y[t] + alpha*(L+T); T = beta*(L_new - L) + (1-beta)*T.\n  - h = gap // 7 (weeks ahead).\n  - forecast = L + h * T. Clamp to >= 0.\n- If gap > 14: use the 52-week seasonal analogue logic (unchanged from parent).\n\nThis improves upon the parent's OLS linear trend extrapolation for short-lag origins\nby adaptively tracking level and trend separately with exponential weighting.\nHolt's method naturally damps the trend projection, which reduces overshoot on\nnon-monotonic recent patterns (e.g., dips before spikes in flu season onset).\nAll parameters are fixed, making execution fully deterministic and fast.",
+  "prompt_sha256": "7d6b59980b3ae19b41d64d07c7a7767679aea4d3f099d1323a955dabcc08418a",
+  "response_sha256": "6decd2ceaa2302d5b665af355bfd6aa54223243cfb5a355c3bdc40254c0ab006",
+  "code_sha256": "993f451aaa8b35bc0ae6d9c48388fbc26bfd1fcf13c3f7ced9e0bc3f4ccead19",
+  "direction": {
+    "direction_id": "n010-d001",
+    "hypothesis": "Holt's double exponential smoothing (α=0.5, β=0.3) produces a more responsive and naturally damped forecast than OLS on 6 points, adapting to recent acceleration while avoiding overshoot. It captures both level and trend adaptively, handling non-monotonic patterns better than a single linear fit.",
+    "implementation_instructions": "1. Read history.csv and task.json as in the parent. 2. If gap <= 14 (short-lag branch): take last min(6, len) rows. If < 2 rows, use last value. 3. Initialize Holt's: L = y[0], T = 0. For t=1..n-1: L = 0.5*y[t] + 0.5*(L+T); T = 0.3*(L_new - L_old) + 0.7*T. 4. h = gap // 7 (weeks ahead, = 2 for gap=14). forecast = L + h*T. Clamp to >= 0. 5. If gap > 14: use the parent's 52-week seasonal analogue logic unchanged. 6. Fallback: if history is empty, write 0. If any value is NaN/Inf, write 0. All parameters are fixed (no fitting) so execution is deterministic and fast.",
+    "rationale": "The short_lag case shows non-monotonic recent data (30,30,70,130,89,142) where a single OLS line is a poor fit. Holt's method tracks the level and trend separately, giving more weight to recent observations and naturally damping the trend projection, which should reduce MAE on noisy short-lag origins.",
+    "title": "Holt's exponential smoothing for short-lag",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-10-19",
+        "2024-11-02",
+        "2024-11-09"
+      ],
+      "expected": "Holt's method is taken (gap=14 <= 14, n=6 >= 2). The resulting forecast is in the range [100, 200], lower than the parent's OLS extrapolation (~184) because Holt's damps the trend component, reflecting the non-monotonic recent pattern (89 dip before 142 spike)."
+    }
+  },
+  "direction_sha256": "7680dba2bc402700368c8287dd62f13438ab000c34f5cd05da1b0eaf0505c75f",
+  "planning_parent_id": "n010",
+  "planning_sha256": "e193aa409c8c7c34237a05cdbd503cf8443b5ace8655ac113c15830de4d0b24d"
+}

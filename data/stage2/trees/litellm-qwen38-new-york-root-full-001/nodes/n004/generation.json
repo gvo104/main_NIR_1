@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 20.870957012000872,
+  "input_tokens": 2357,
+  "output_tokens": 2584,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n004",
+  "data_overview_sha256": "28e1883ca1d635b9b9d9e80786fdc61532f642a7c6e5d47b4c0420a9f2905e80",
+  "plan": "Seasonal-ratio short-lag forecast for weekly NY influenza admissions.\n\nMechanism:\n  - If the gap between the last observed date and target_end_date is <= 28 days (short-lag branch):\n    1. Compute target_last_year = target_end_date - 364 days.\n    2. Find the observation closest to target_last_year; call its value seasonal_val.\n    3. Compute last_obs_last_year = last_date - 364 days.\n    4. Find the observation closest to last_obs_last_year; call its value recent_last_year.\n    5. If recent_last_year > 0: ratio = last_val / recent_last_year; prediction = seasonal_val * ratio.\n    6. Else (fallback): prediction = last_val (persistence).\n    7. Clamp to max(0, prediction).\n  - If gap > 28 days (long-lag branch): seasonal naive (value closest to target_end_date - 364 days).\n\nApplicability:\n  - Short gaps (<= 28 days): The seasonal-ratio method incorporates the seasonal trajectory\n    shape while adjusting for year-over-year intensity, reducing underprediction during\n    rising phases and overprediction during declining phases.\n  - Long gaps (> 28 days): The last observation is from a different seasonal phase,\n    so we anchor to the same calendar period last year.\n\nDeviation from plan: None. The implementation follows the direction exactly.",
+  "prompt_sha256": "bc833a8ff6a13f2c84ad97cf53f566d073391902de37ac0ea8dccb016261cd64",
+  "response_sha256": "6a64ec3d128bfde495018c27513d74456e6090be430eb8871c02ec49abf7f456",
+  "code_sha256": "98b7a5b3c73748e80c266638a8a253800dc7205cc519408567e02115604f7522",
+  "direction": {
+    "direction_id": "n001-d000",
+    "hypothesis": "When gap ≤ 28 days, scaling last year's seasonal value by the ratio of this year's last observation to last year's same-period observation better captures the expected 2-week-ahead level than pure persistence, because it incorporates the seasonal trajectory shape while adjusting for year-over-year intensity. Expected benefit: reduces underprediction during rising phases and overprediction during declining phases across the 28 short-lag origins.",
+    "implementation_instructions": "1. Read task.json to get target_end_date; read history.csv and sort by date.\n2. Compute gap_days = (target_end_date - last_date).days.\n3. If gap_days <= 28 (short-lag branch):\n   a. Compute target_last_year = target_end_date - 364 days.\n   b. Find the observation in history whose date is closest to target_last_year; call its value seasonal_val.\n   c. Compute last_obs_last_year = last_date - 364 days.\n   d. Find the observation in history whose date is closest to last_obs_last_year; call its value recent_last_year.\n   e. If recent_last_year > 0: ratio = last_val / recent_last_year; prediction = seasonal_val * ratio.\n   f. Else (fallback): prediction = last_val (persistence).\n   g. Clamp prediction to max(0, prediction).\n4. If gap_days > 28 (long-lag branch): keep parent logic (seasonal naive: value closest to target_end_date - 364 days).\n5. Write prediction to ./working/prediction.json.",
+    "rationale": "In the short_lag case, recent values show 7, 0, 5, 7, 15, 55 (clear upward trend), while last year at the target period (2023-11-25) was 178 and at the comparable recent period (2023-11-11) was 88. Pure persistence gives 55, which likely underpredicts if the season continues its upward trajectory toward the seasonal norm of ~178. The ratio method gives 178*(55/88)=111.25, a more informed estimate that respects both the current level and the seasonal shape.",
+    "title": "Seasonal-ratio short-lag forecast",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2023-11-25",
+        "2023-11-11"
+      ],
+      "expected": "Prediction = 178 * (55/88) = 111.25, which is between persistence (55) and raw seasonal (178)."
+    }
+  },
+  "direction_sha256": "2b8a91a4c401d66ecefdca35ea11a2b9be20ae549c821b25dda3ad7ff2a23fc3",
+  "planning_parent_id": "n001",
+  "planning_sha256": "24d93b36578cfea25d181c7d22527912e7083f167dfb3fc38f328289fb452d45"
+}

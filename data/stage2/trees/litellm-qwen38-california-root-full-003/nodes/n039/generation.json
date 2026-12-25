@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 28.004260557001544,
+  "input_tokens": 2678,
+  "output_tokens": 3739,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n039",
+  "data_overview_sha256": "e505d4abe4bdef9e1cc6ac80e5b15a8e1c1953ece0eafcc320e8cd02b7061441",
+  "plan": "Harmonic seasonal forecasting for weekly California influenza hospital admissions.\n\nMechanism:\n- Compute target_lag_days = (target_end_date - last_observed_date).days\n- If target_lag_days <= 28: forecast = mean of the last 4 observations (parent's short-lag logic).\n- If target_lag_days > 28: fit a parametric harmonic regression (annual + semi-annual sinusoids,\n  no linear trend) on all available history using least squares.\n  Design matrix: [1, sin(2*pi*t/52), cos(2*pi*t/52), sin(4*pi*t/52), cos(4*pi*t/52)]\n  where t = 0, 1, 2, ..., n-1 for sorted observations.\n  Forecast at t_target = (target_end_date - dates[0]).days / 7.\n  Rationale: a parametric seasonal fit averages over all in-season and off-season\n  observations, smoothing out week-to-week noise in the seasonal estimate, which\n  is more robust than a single-point seasonal naive on long-lag origins.\n- Fallback: if n < 10, lstsq fails, or prediction is non-finite, use the parent's\n  seasonal-naive logic (closest observation to target_end_date - 364 days).\n- Forecast is clipped to nonnegative.\n\nApplicability: Designed for the observed validation regime where 28 origins\nhave ~14-day lag and 7 origins have 161-203 day lag. The harmonic model\nis expected to reduce MAE on the 7 long-lag origins by being less sensitive\nto a single anomalous same-week-last-year observation.",
+  "prompt_sha256": "b2a3b83ea44830906dcf9b1b58f0b7d4eaa1b27e99b9dc16b96daa140fa023f7",
+  "response_sha256": "3121f58ee00d08364ca0ef42e06cb849b4b7dd70eb8b9ed803e9f5a029e71528",
+  "code_sha256": "4307f5b6d4c38c1ef99afaad067ec12f3b76d48380a4b02a67af4aa2a98df614",
+  "direction": {
+    "direction_id": "n018-d001",
+    "hypothesis": "A harmonic regression (annual + semi-annual sinusoids, no linear trend) fitted on all available history captures the November flu-season level more robustly than a single-point seasonal naive, reducing sensitivity to one anomalous same-week-last-year observation. Expected to lower error on the 7 long-lag origins (161–203 day gaps).",
+    "implementation_instructions": "For target_lag_days > 28: (1) Assign t = 0,1,2,...,n-1 to sorted observations. (2) Build design matrix with columns [1, sin(2πt/52), cos(2πt/52), sin(4πt/52), cos(4πt/52)]. (3) Solve least-squares via numpy.linalg.lstsq. (4) Compute t_target = (target_end_date - dates[0]).days / 7. (5) prediction = b0 + b2*sin(2π*t_target/52) + b3*cos(2π*t_target/52) + b4*sin(4π*t_target/52) + b5*cos(4π*t_target/52). Fallback: if n < 10, lstsq fails, or prediction is non-finite, use the parent's seasonal-naive logic. Clip to nonnegative. For target_lag_days <= 28, use persistence (y[-1]) as in Direction 1. Write prediction.json.",
+    "rationale": "The parent's long-lag branch uses a single observation closest to target_end_date minus 364 days (e.g., 360 on 2023-11-18 for the long_lag case). With only 83 rows spanning ~18 months, a parametric seasonal fit averages over all in-season and off-season observations, smoothing out week-to-week noise in the seasonal estimate.",
+    "title": "Parametric harmonic seasonal model for long-lag origins",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2023-11-18",
+        "2024-04-27"
+      ],
+      "expected": "Forecast is finite, nonnegative, and differs from 360.0 (the single-point seasonal-naive value on 2023-11-18) by more than 5 units, confirming the parametric harmonic fit was used."
+    }
+  },
+  "direction_sha256": "dd3520d5be2eb16aae29eb9b03e86ea8a377ee4c746e275bf37d97130a54634c",
+  "planning_parent_id": "n018",
+  "planning_sha256": "7d3101006875b04d45324640122815946fd2a0e74c6dccdba9cb5c455c3b807b"
+}

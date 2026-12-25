@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 37.31795484999748,
+  "input_tokens": 2980,
+  "output_tokens": 5401,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n070",
+  "data_overview_sha256": "28e1883ca1d635b9b9d9e80786fdc61532f642a7c6e5d47b4c0420a9f2905e80",
+  "plan": "Linear trend projection for short lag in weekly NY influenza hospital admissions forecasting.\n\nMechanism:\n- Compute gap_days = (target_end_date - last_date).days\n- If gap_days <= 21 (short lag):\n  - Take the last min(5, len(df)) rows\n  - If fewer than 3 rows or all values are 0, use last_obs as level (fallback)\n  - Otherwise, fit a linear regression with x = day offsets from the first selected row\n    and y = admissions. Project to x = (target_end_date - first_selected_date).days\n  - Clip projection to nonnegative\n  - Find seasonal_analogue_target (closest to target_end_date - 364d within 21 days)\n  - If seasonal_analogue_target is None: forecast = projection\n  - Else: forecast = 0.5 * projection + 0.5 * seasonal_analogue_target\n- If 22 <= gap_days <= 60 (medium lag):\n  - forecast = 0.5 * mean(last 3) + 0.5 * seasonal_analogue_target (or mean(last 3) if None)\n- If gap_days > 60 (long lag):\n  - forecast = 0.9 * seasonal_analogue_target + 0.1 * mean(last 3) (or mean(last 3) if None)\n- Clip to nonnegative, NaN to 0.\n- Fallback: if history is empty, write 0.0.\n\nRationale: When the epidemic is accelerating (common in early flu season), a linear trend\nfitted to recent observations projects above the last observation, capturing expected growth\nover the gap. This reduces under-forecasting on short-lag origins during rising phases.\nThe 50/50 blend with the seasonal analogue balances the trend projection with prior-year\ninformation.",
+  "prompt_sha256": "d2134db9b037c31fcdd9f58424e6f47d681ff9d20a2f7469bbc931696028f8b2",
+  "response_sha256": "dcf5ff146e44c802417c0fae0219b7c0761bc0ad3a3f31257b4731e5cee14faf",
+  "code_sha256": "e47f9b6451207d971b8c7180816d3a242bbf5e802f47311bf6df3c43460f30fc",
+  "direction": {
+    "direction_id": "n034-d000",
+    "hypothesis": "When the epidemic is accelerating (common in early flu season), a linear trend fitted to recent observations projects above the last observation, capturing expected growth over the 14-day gap. This reduces under-forecasting on the 28 short-lag origins during rising phases. Expected effect: lower MAE on origins where recent admissions are trending upward.",
+    "implementation_instructions": "Steps: (1) Read task.json and history.csv as in parent. (2) Compute gap_days. (3) If gap_days <= 21: take the last min(5, len(df)) rows. If len < 3 or all values are 0, set level = last_obs (fallback). Otherwise, fit a linear regression with x = day offsets from the first of these rows (0, 7, 14, ...) and y = admissions. Project to x = gap_days (days from first row to target_end_date). Clip projection to nonnegative; if negative, set to 0. (4) Find seasonal_analogue_target as in parent (closest to target-364d within 21 days). (5) If seasonal_analogue_target is None: forecast = projection. Else: forecast = 0.5 * projection + 0.5 * seasonal_analogue_target. (6) For gap_days > 21, use parent's logic unchanged. (7) Clip to nonnegative, NaN to 0. Required inputs: history.csv, task.json. Fallback: if history empty, write 0.0; if < 3 recent obs or all zero, use last_obs instead of trend projection.",
+    "rationale": "The short_lag case shows clear acceleration: 5→7→15→55 over the last 4 weeks. The parent uses only the last observation (55) as the level estimate, discarding the rate of change. A linear trend projection to the target date would yield a higher value, better reflecting the trajectory.",
+    "title": "Linear trend projection for short lag",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-10-19",
+        "2024-11-02",
+        "2024-11-09"
+      ],
+      "expected": "Forecast exceeds 104 (parent's 0.6*55+0.4*178=104.2) because the linear trend through [5,7,15,55] projects above 55 at the target date, and the 50/50 blend with seasonal analogue 178 yields a value > 104."
+    }
+  },
+  "direction_sha256": "78a4767e7ac21b608ef21cef22004703d7d8f820bb4d39c4eb8d735e0433174f",
+  "planning_parent_id": "n034",
+  "planning_sha256": "1d4def2b196c7508dc3624c38d965a290f7f6782a72a47f540d3fb494fc8186b"
+}

@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 53.21684032099802,
+  "input_tokens": 3517,
+  "output_tokens": 7252,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n029",
+  "data_overview_sha256": "e505d4abe4bdef9e1cc6ac80e5b15a8e1c1953ece0eafcc320e8cd02b7061441",
+  "plan": "Season-gated stale-season scale for long-lag weekly influenza hospital admission forecasting.\n\nMechanism:\n- For short-lag origins (gap <= 60 days): use the parent's 52-week analogue logic unchanged.\n- For long-lag origins (gap > 60 days):\n  1. Build multi-year same-week candidate set: for k=1,2,..., find rows within 7 days\n     of target_end_date - 364*k while anchor >= first history date. Base = median.\n  2. Compute scale factor using season-gated pairing:\n     - Define in-season window as 4 consecutive months starting one month before\n       target month (e.g., target Nov -> window Oct, Nov, Dec, Jan).\n     - Scan history from latest backward; for each date d in the in-season window,\n       find nearest row to d-364 within 14 days (ties -> earlier date).\n       If prior_admissions > 0, set scale = clip(d/prior, 0.5, 1.5) and stop.\n       If prior_admissions <= 0, skip and continue scanning.\n     - If no valid in-season pair found, scale = 1.0.\n  3. Forecast = max(0, base * scale).\n\nKey deviation from parent: The parent's scale scan considers ALL rows regardless of\nseason. This implementation gates the scale computation to only in-season dates,\npreventing spurious inflation/deflation from out-of-season (e.g., spring) rows\nbeing paired with their 52-week priors.\n\nNo material deviation from the direction instructions was necessary.",
+  "prompt_sha256": "48c8e742f75f04a49d37d7992df2e15dac0ebcaace4d7216cbf61e88136910ee",
+  "response_sha256": "3ba840c0cdbe353497bc82e59a3ab15b6d5881d4a4f016f0351fdb61b80e5130",
+  "code_sha256": "343551fa4d62a2658fbe1e35ad3224c2ff295cf4210b1fcb092979465f8a6f70",
+  "direction": {
+    "direction_id": "n013-d001",
+    "hypothesis": "For the 161-203 day lead times, the multi-year same-week median captures target-season phase, but the parent's current-season scale can be computed from out-of-season spring rows and small denominators. Using a scale only when an available current-season row is paired with its 52-week prior row, otherwise scale=1.0, should remove spurious inflation or deflation on long-lag origins while preserving the intended seasonal median.",
+    "implementation_instructions": "Keep the parent interface and filter history to date <= issue_date. If gap <= 60, use the parent short branch unchanged. If gap > 60: build the parent multi-year candidate set from anchors target_end_date - 364*k days within 7 days while anchor >= first history date; base = median(candidates), or fall back to the parent 52-week logic if none exist. For scale, define the target in-season window as the four consecutive calendar months beginning one month before target month, wrapping December to January, so November includes October through January. Scan history from latest backward and consider only dates d whose month is in that window. For each such d, find the nearest row to d - 364 days within 14 days, breaking ties by earlier date; if prior_admissions > 0, set ratio = clip(d_admissions / prior_admissions, 0.5, 1.5) and stop; skip prior_admissions <= 0. If no valid in-season pair is found, scale = 1.0. Forecast = max(0, base * scale), replacing nonfinite values with 0. Required inputs are the released history and task dates. Zero denominators are skipped, and missing in-season pairs fall back to scale 1.0.",
+    "rationale": "In long_lag, target_end_date is 2024-11-16, latest released row is 2024-04-27 with admissions 151, and the parent's backward scan would pair it with 2023-04-29 with admissions 26, producing a clipped 1.5 multiplier even though no 2024 November observation is available.",
+    "title": "Season-gated stale-season scale",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2023-11-18",
+        "2023-04-29"
+      ],
+      "expected": "gap=203 selects the stale branch; 2023-11-18=360 is the 52-week seasonal candidate, while 2024-04-27/2023-04-29 is out-of-season, so scale=1.0 and the forecast is the un-scaled seasonal median."
+    }
+  },
+  "direction_sha256": "b65269883cec63c3675c02e971f521b4d7d7922110bacba8bbbb9c2455f16202",
+  "planning_parent_id": "n013",
+  "planning_sha256": "2cbb1ef5db5065949c1d1886fa591ae8d9cefc18d849d57b647d74cde30a5dcc"
+}

@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 20.303944719002175,
+  "input_tokens": 3526,
+  "output_tokens": 2909,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n062",
+  "data_overview_sha256": "28e1883ca1d635b9b9d9e80786fdc61532f642a7c6e5d47b4c0420a9f2905e80",
+  "plan": "Fixed 50/50 Trend-Seasonal Blend Weight for weekly NY influenza hospital admissions.\n\nMechanism:\n- Computes gap_days = (target_end_date - last_observed_date).days.\n- Finds seasonal analogues: the admissions value at the date closest to\n  (target_end_date - 364 days) and (last_date - 364 days), requiring the\n  closest match to be within 14 days of the target seasonal date.\n\n- Short lag (gap <= 21 days): Blends a linear trend extrapolation with the\n  seasonal ratio forecast using a FIXED weight of 0.5 for the trend component.\n  (a) Trend: Fit OLS linear regression to the last min(6, len(df)) observations\n      with x = sequential week index (0-based). Extrapolate to target by\n      evaluating at x = (n_selected - 1) + week_offset, where week_offset is\n      the number of weeks from last observation to target_end_date.\n  (b) Seasonal ratio: last_obs * (seasonal_analogue_target / seasonal_analogue_last),\n      falling back to last_obs if seasonal data is unavailable or denominator is zero.\n  (c) Fixed weight: w_trend = 0.5.\n  (d) Final = 0.5 * trend_extrapolation + 0.5 * seasonal_ratio_forecast.\n  If fewer than 3 observations are available, set w_trend=0 and use seasonal_ratio_forecast.\n\n- Medium lag (22-60 days): forecast = mean(last 3) * (seasonal_target / seasonal_last),\n  falling back to mean(last 3) if seasonal data is unavailable or denominator is zero.\n\n- Long lag (> 60 days): forecast = seasonal_analogue_target if available,\n  else mean(last 3).\n\n- All forecasts clipped to nonnegative and checked for finiteness.\n\nDeviation from parent (n030): The parent used w_trend = clip(R², 0.1, 0.9),\nwhich over-allocates to trend when a single large recent jump inflates R²\n(e.g., last week 55 vs prior weeks 0-15 gives R²≈0.94, clipped to 0.9).\nThe fixed 0.5 weight provides a more stable blend, as validated by n014\n(MAE 283.30) outperforming n030 (MAE 329.88).",
+  "prompt_sha256": "8b4db971fb3c7a4f1e3b049da80a2fe393eaf3698a772c303e660108779f0838",
+  "response_sha256": "f35f969bca4f8b96caa329f303e53fbbaab595659ae90438fad93845f5eae8ab",
+  "code_sha256": "f203cad2255a098ff79e61adebfcf425d2cbdc9f160f3a34a0123a4642bcdea4",
+  "direction": {
+    "direction_id": "n030-d000",
+    "hypothesis": "The R²-adaptive weight over-allocates to trend when a single large recent jump inflates R² (e.g., last week 55 vs prior weeks 0-15). A fixed 0.5 weight, as in n014 (MAE 283.30), provides a more stable blend. Expected effect: ~46 MAE improvement over parent on the 28 short-lag origins.",
+    "implementation_instructions": "Read task.json and history.csv as in parent. Compute gap_days, seasonal analogues, and OLS trend exactly as parent. For the short-lag branch (gap<=21): replace w_trend = clip(R², 0.1, 0.9) with w_trend = 0.5. Keep the OLS fit (last 6 obs, extrapolate by week_offset = gap_days/7.0) and the seasonal ratio (last_obs * seasonal_analogue_target / seasonal_analogue_last) unchanged. Final = 0.5 * trend_extrapolation + 0.5 * seasonal_ratio_forecast. If fewer than 3 observations, use seasonal_ratio_forecast directly (w_trend=0). Medium and long lag branches remain identical to parent. Fallback: if seasonal_analogue_last is zero or None, seasonal_ratio_forecast = last_obs. Clip to nonnegative; if non-finite, set to 0.",
+    "rationale": "n014 (fixed 0.5/0.5 blend) achieved MAE 283.30 while n030 (parent, R²-adaptive) achieved 329.88, a 46.6 MAE regression. The adaptive weight is not a reliable proxy for trend quality when the recent window contains a single outlier point.",
+    "title": "Fixed 50/50 Trend-Seasonal Blend Weight",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2023-11-25",
+        "2023-11-11"
+      ],
+      "expected": "w_trend is exactly 0.5 (not the parent's R²≈0.57). With last_obs=55, seasonal ratio=178/88≈2.02 giving seasonal_forecast≈111.3, and trend≈51.7, forecast≈0.5*51.7+0.5*111.3≈81.5, not the parent's ≈77.2."
+    }
+  },
+  "direction_sha256": "6084cbd21f87249fa4b1e648c9b35e100f97feb1d15ef57853aea53ac5880c06",
+  "planning_parent_id": "n030",
+  "planning_sha256": "96bdbbe7066af6c03f63a353fafe8092e2755fa809a5a9e63317acb513c87e2a"
+}

@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 31.741543654000452,
+  "input_tokens": 3224,
+  "output_tokens": 4270,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n033",
+  "data_overview_sha256": "b9bbbfc2e41fda1a5d1911b70fa5a15b6389575ae9a314b15858f4b2ce0c89ab",
+  "plan": "Long-lag local prior-year linear season with short-lag OLS trend.\n\nMechanism:\n- Compute lag = (target_end_date - last_observed_date).days.\n- If lag <= 28 (short-lag origin): fit OLS linear regression on the last up-to-6\n  rows of history, using actual day offsets from the first selected row as x and\n  admissions as y. Extrapolate to the target date. Clip at 0.\n  If fewer than 3 rows available, fall back to the last observed value.\n- If lag > 28 (long-lag origin): use a local OLS trend around the annual\n  analogue date (target_end_date - 364 days):\n    1. Find all rows where |date - analogue_date| <= 21 days.\n    2. If count >= 2 and date variance > 0: fit OLS admissions ~ day_offset\n       (day_offset = (date - analogue_date).days). Prediction = intercept\n       (the fitted value at the analogue date itself, i.e. day_offset = 0).\n    3. If count == 1: prediction = that row's admissions.\n    4. If date variance is zero (all same date): use median of selected rows.\n    5. If count == 0: fall back to parent long-lag chain:\n       - median within ±35 days of analogue\n       - previous-year same month ±1 month median\n       - median of last 52 rows\n       - 0 for empty history\n    6. If the local OLS prediction is nonfinite or negative, use the median\n       of the selected local rows if available, otherwise use the fallback.\n\nRationale: For long-lag origins (lag > 28), the parent's broad seasonal median\ncan yield repeated long-lag forecasts for nearby target dates and ignores the\nprevious-year trend around the analogue. Fitting a local OLS trend to\nprevious-year rows within 21 days of target_end_date-364d and evaluating at\nthe exact analogue gives date-specific seasonal predictions, reducing repeated\npredictions and using the local prior-year seasonal shape at the long lead time.",
+  "prompt_sha256": "95e111775c500e01800c0a98c392845d9ac0484f8fcc9ab7c0ee0f1c872f7c2b",
+  "response_sha256": "53d8e73d1445da9d3fea424173a6561019e1d33f14432deec1b46015d773a328",
+  "code_sha256": "a88efcadd71323281e8ced68d30b8d73d1e2061d554c524889cff72c8c437b78",
+  "direction": {
+    "direction_id": "n015-d001",
+    "hypothesis": "For lag>28 origins, the parent's broad seasonal median can yield repeated long-lag forecasts for nearby target dates and ignores the previous-year trend around the analogue. Fitting a local OLS trend to previous-year rows within 21 days of target_end_date-364d and evaluating at the exact analogue gives date-specific seasonal predictions, reducing repeated predictions and using the local prior-year seasonal shape at the long lead time.",
+    "implementation_instructions": "Read inputs and sort. Compute lag. If lag>28: analogue=target_end_date-364d. Select rows with abs(date-analogue)<=21d. If count>=2 and date variance>0, fit OLS admissions~day_offset from analogue; these previous-year dates are the training features matching the target calendar season because current-season rows are absent at this long lead time, and prediction=intercept. If count==1, prediction=that row's admissions. If date variance is zero, use the median of the selected rows. If count==0, fall back to the parent long-lag chain: median within 35d, previous-year same month plus or minus one month median, median of last 52 rows, then 0 for empty history. If the local OLS prediction is nonfinite or negative, use the median of the selected local rows if available, otherwise use the same fallback. If lag<=28, keep the parent OLS recent trend unchanged. Deterministic and uses only history.csv rows.",
+    "rationale": "long_lag has no current-season data near target: last row 2024-04-27=2337, target 2024-11-16, while the exact 52-week analogue 2023-11-18=3422 is available in history.",
+    "title": "Long-lag local prior-year linear season",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2023-11-18"
+      ],
+      "expected": "Enters the long-lag local prior-year branch because 2024-04-27 to 2024-11-16 is 203 days; the local previous-year window contains 2023-11-18=3422, so the output is finite nonnegative and derived from that November 2023 window, not the short-lag branch."
+    }
+  },
+  "direction_sha256": "16f0c1d46b8c5a4b105f0d4eab3bdb500fc4185d815a2fba51cc098e757f97df",
+  "planning_parent_id": "n015",
+  "planning_sha256": "1b0fdf0dff29674f3705d37c919e106ea2056fbe42cd2a561bae3a1329adddfc"
+}

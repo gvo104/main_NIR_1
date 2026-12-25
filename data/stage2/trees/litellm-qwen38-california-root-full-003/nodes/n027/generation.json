@@ -1,0 +1,44 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 25.9211330979997,
+  "input_tokens": 3065,
+  "output_tokens": 3465,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n027",
+  "data_overview_sha256": "e505d4abe4bdef9e1cc6ac80e5b15a8e1c1953ece0eafcc320e8cd02b7061441",
+  "plan": "Seasonal Window Average for Long-Lag with Linear Trend for Short-Lag\n\nMechanism:\n- Short-lag (target_lag_days <= 28): OLS linear regression on last 6 observations\n  (minimum 3), extrapolated to the correct future position matching target_end_date.\n  Specifically, steps = max(1, target_lag_days // 7), predict at x = n + (steps - 1).\n- Long-lag (target_lag_days > 28): Compute anchor_date = target_end_date - 364 days.\n  Select all history rows where |date - anchor_date| <= 7 days and take their mean.\n  If no rows within ±7 days, expand to ±14 days and take the mean.\n  If still no rows, fall back to the parent's seasonal naive logic: nearest row,\n  mean of nearest rows on either side, or overall mean.\n  For history with fewer than 53 rows, use day-of-year matching with ±10 day wrap-around.\n\nApplicability:\n- The window average reduces variance in the seasonal anchor estimate compared to\n  using a single point 52 weeks prior, while preserving the seasonal signal.\n- This is particularly beneficial for the 7 long-lag origins where the parent\n  uses a single-point seasonal naive.\n\nDeviation from planner direction: None. The implementation follows the direction\nexactly: ±7 day window first, then ±14 day expansion, then fallback.",
+  "prompt_sha256": "5a310d8423f81eef0deb06f67e51b2a05c1c8b06b40322dc9cc4f4759e1df432",
+  "response_sha256": "aa67edbc3f50945f79ca52a3d554b91dd06bfd117fdc1b16c692730c0455256d",
+  "code_sha256": "59068833b2add4768f9b55d75fe030bc41a35e1fdc27888d5a53aee673429b41",
+  "direction": {
+    "direction_id": "n012-d001",
+    "hypothesis": "A single point 52 weeks before target is a noisy estimate of the seasonal level. Averaging all observations within ±7 days of that anchor date reduces variance while preserving the seasonal signal, expected to reduce MAE on the 7 long-lag origins where the parent uses a single-point seasonal naive.",
+    "implementation_instructions": "For long-lag origins (target_lag_days > 28): (1) Compute anchor_date = target_end_date - 364 days. (2) Select all rows in df where |date - anchor_date| <= 7 days. If at least 1 row is found, prediction = mean of their admissions values. (3) If no rows within ±7 days, expand to ±14 days and take the mean of those. (4) If still no rows (should not occur given history length ≥ 83), fall back to the parent's logic: nearest row, or mean of nearest rows on either side, or overall mean. Fallback for zero denominators: if the selected window is empty at every tolerance, use df['admissions'].mean(). Enforce nonnegative and finite.",
+    "rationale": "The long_lag case shows 2023-11-18 with 360 admissions as the seasonal anchor. The history spans 83 rows from 2022-10-01 to 2024-04-27, so multiple weekly observations exist around 2023-11-18 (e.g., 2023-11-11, 2023-11-25). Averaging these adjacent weeks smooths weekly noise without changing the core seasonal-naive mechanism.",
+    "title": "Seasonal window average for long-lag",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2023-11-18"
+      ],
+      "expected": "Prediction is the arithmetic mean of all history rows with dates within ±7 days of 2023-11-18; since 2023-11-18 (value 360) is in the history, the result is a positive finite number equal to that window mean."
+    }
+  },
+  "direction_sha256": "c9ccf5abf4a68fb329e2e5bc9a997d052283d060bdefaf2c3a5cb366b0bd3fc9",
+  "planning_parent_id": "n012",
+  "planning_sha256": "bd92dc5705df411b4d1cbf996e7b0e2423a5ba07c9dffdbbb42875a87dcc2ca6"
+}

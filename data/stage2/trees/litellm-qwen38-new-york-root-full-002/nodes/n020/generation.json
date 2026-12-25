@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 14.611963365999827,
+  "input_tokens": 2504,
+  "output_tokens": 1917,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n020",
+  "data_overview_sha256": "28e1883ca1d635b9b9d9e80786fdc61532f642a7c6e5d47b4c0420a9f2905e80",
+  "plan": "Lag-aware persistence-analogue switch for NY influenza hospital admissions.\n\nMechanism:\n1. Read task.json and history.csv.\n2. Compute gap_days = (target_end_date - last_observation_date).days.\n3. If gap_days <= 21: use persistence (last observed admissions value).\n4. Else: compute seasonal analogue (target_end_date - 364 days), find closest\n   observation within 28 days; if found, use its value; otherwise use median\n   of all admissions.\n5. Clip to nonnegative.\n\nRationale: 28 of 35 origins have short lags (<=21 days) where the last\nobservation is the strongest signal. 7 origins have long gaps (161-203 days)\nwhere a seasonal analogue is needed. Switching based on data freshness\nreduces MAE versus a uniform ratio-scaled analogue approach that degrades\nshort-lag performance.\n\nNo learned parameters; fully deterministic; runs in <1 second.",
+  "prompt_sha256": "44de67d226bd4777702af7e02e77bc23a48ea56c59b7e314ef7255395f32bd65",
+  "response_sha256": "6198f556c5e5c9a760c298cc088aeb28531ab84cc3245cb4403f6a6911241b84",
+  "code_sha256": "6ec1ed67a63be587d13167469b31b37fde5dbeac135dc4c234c361c0f9ee30c1",
+  "direction": {
+    "direction_id": "n009-d000",
+    "hypothesis": "28 of 35 origins have a 14-day gap where the last observation is the strongest signal; 7 origins have 161-203 day gaps where a seasonal analogue is needed. Switching the forecasting strategy based on data freshness should substantially reduce MAE versus the parent's uniform ratio-scaled analogue, which degrades short-lag performance.",
+    "implementation_instructions": "1. Read task.json and history.csv as in the parent. 2. Compute gap_days = (target_end_date - history['date'].iloc[-1]).days. 3. If gap_days <= 21: forecast = float(history['admissions'].iloc[-1]). 4. Else: compute analogue_date = target_end_date - 364 days; find the row in history with date closest to analogue_date; if the absolute date difference is <= 28 days, set A = that row's admissions; otherwise set A = median of all admissions. forecast = A. 5. Clip to max(0, forecast). 6. Write prediction.json. Fallback: if history is empty, output 0. No learned parameters; fully deterministic; runs in <1 second.",
+    "rationale": "The persistence baseline (n000) achieves MAE 370.46, well below the parent's 461.78, indicating the parent's seasonal mechanism actively hurts on the 28 short-lag origins where the last value is the best available predictor.",
+    "title": "Lag-aware persistence-analogue switch",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2024-11-02",
+        "2024-10-26"
+      ],
+      "expected": "gap = 14 days <= 21, so the method takes the persistence branch and outputs 55 (the admissions value on 2024-11-09, the last row)."
+    }
+  },
+  "direction_sha256": "ea884fc875cb40c91d3a0220348517ee4081c9fee9cc68f157affe376fee5fb9",
+  "planning_parent_id": "n009",
+  "planning_sha256": "7557d43bc1223a6963eb364a0363f4e781ffbb7792b1d669824b4634c2bf9755"
+}

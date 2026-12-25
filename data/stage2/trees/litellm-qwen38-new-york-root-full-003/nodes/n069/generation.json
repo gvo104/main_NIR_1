@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 35.732715294994705,
+  "input_tokens": 3501,
+  "output_tokens": 5277,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n069",
+  "data_overview_sha256": "28e1883ca1d635b9b9d9e80786fdc61532f642a7c6e5d47b4c0420a9f2905e80",
+  "plan": "Trend Extrapolation Short Lag for weekly NY influenza hospital admissions.\n\nMechanism:\n- Computes gap_days = (target_end_date - last_observed_date).days.\n- Short lag (gap <= 21 days): Fit linear regression y = intercept + slope*x on the\n  last min(4, n) observations with x = 0, 1, ..., k-1 (weeks). Extrapolate to\n  x_target = (target_end_date - date_of_first_fitted_obs).days / 7.\n  Forecast = intercept + slope * x_target, clipped to nonnegative.\n  Fallback: if fewer than 3 observations available or forecast is non-finite, use last_obs.\n- Medium lag (22-60 days): forecast = mean(last 3) * (seasonal_target / seasonal_last),\n  falling back to mean(last 3) if seasonal data is unavailable or denominator is zero.\n- Long lag (> 60 days): Peak-Ratio Scaled Seasonal Analogue (same as parent).\n  a. Define current season from most recent Oct 1 on or before last_date through last_date.\n  b. Define previous season from prior Oct 1 through prior May 31.\n  c. seasonal_target_date = target_end_date - 364 days, find nearest observation.\n  d. If last_season_peak > 0 and seasonal_target_value found:\n     forecast = seasonal_target_value * (this_season_peak / last_season_peak)\n  e. Fallback 1: multi-year mean at offsets [364, 728, 1092].\n  f. Fallback 2: mean of last 3 observations.\n\nApplicability: The trend extrapolation captures active growth/decline phases better\nthan seasonal ratio which assumes last year's phase repeats exactly. For medium and\nlong lags, the seasonal logic from the parent is preserved unchanged.\n\nDeviation from parent: The parent used seasonal ratio for short lag. This implementation\nreplaces it with linear trend extrapolation on the last 4 observations, which better\ncaptures the current trajectory during rapid growth or decline phases.",
+  "prompt_sha256": "f05577d60aa67a235696bcee3fc2b05ef151f2551e7bbdf63586de180f85ee0f",
+  "response_sha256": "0ed376f148f16e2a760dbc3c4972375c63902e2b044fc0133c8ab8d1a9179496",
+  "code_sha256": "5ddaad9399a0e55216f8930e487f53fc2b42827b24d4bf3fee6f9779401e52aa",
+  "direction": {
+    "direction_id": "n033-d001",
+    "hypothesis": "When the epidemic is in a clear growth or decline phase, a linear trend fitted to the last 4 observations and extrapolated to the target date captures the current trajectory more accurately than the seasonal ratio, which assumes last year's phase repeats exactly. Expected benefit: better calibration during rapid growth or decline phases.",
+    "implementation_instructions": "For short lag (gap <= 21 days): 1) Take the last min(4, n) observations. Assign x = 0, 1, ..., k-1 (weeks). Fit linear regression y = intercept + slope*x. 2) Compute x_target = (target_end_date - date_of_first_fitted_obs).days / 7. 3) forecast = intercept + slope * x_target. 4) Clip to nonnegative. Fallback: if fewer than 3 observations available or forecast is non-finite, use last_obs. Use the same medium-lag and long-lag logic as parent unchanged. Required inputs: history.csv (date, admissions), task.json (target_end_date).",
+    "rationale": "In the check case, the last 4 values [5, 7, 15, 55] show strong acceleration (slope ≈ 15.8/week). A trend extrapolation to the target (~76) reflects the active growth trajectory, whereas the parent's seasonal ratio forecast (~111) may over-predict if this year's peak is earlier or lower than last year's.",
+    "title": "Trend Extrapolation Short Lag",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2024-11-02",
+        "2024-10-26"
+      ],
+      "expected": "Positive slope (growth phase, slope≈15.8); forecast ≈ 76, positive and finite, greater than last_obs of 55; computed via trend path (not fallback)."
+    }
+  },
+  "direction_sha256": "142e1bb0a18827670d26606ff9222e0eb361d3a3801107220b55e00b5d5bce93",
+  "planning_parent_id": "n033",
+  "planning_sha256": "07bfb30fc1ac2cea17aa036d7c49c867fff3188c3ef96de2fba719c5583b11a5"
+}

@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 34.467547930000364,
+  "input_tokens": 2971,
+  "output_tokens": 4799,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n024",
+  "data_overview_sha256": "b9bbbfc2e41fda1a5d1911b70fa5a15b6389575ae9a314b15858f4b2ce0c89ab",
+  "plan": "Short-lag linear trend extrapolation with long-lag seasonal scaling.\n\nMechanism:\n- Short-lag (target_lag_days <= 105): Fit OLS y = a + b*x on the last min(6, len)\n  rows where x is the 0-indexed week offset from the first row in the window.\n  Extrapolate to x = (target_end_date - first_of_window_date).days / 7.\n  This captures the strong positive momentum during seasonal onset, which the\n  flat latest-observation baseline systematically underestimates.\n- Long-lag (target_lag_days > 105): Use the parent's seasonal scaling approach:\n  find the 52-week prior value for target_end_date, scale by a damped ratio\n  of latest observation to prior-year same-date value.\n\nSteps:\n1. Read task.json for target_end_date and issue_date.\n2. Read history.csv, parse dates, keep rows with date <= issue_date and finite admissions.\n3. If empty, prediction = 0.\n4. Compute target_lag_days = (target_end_date - latest_date).days.\n5. If target_lag_days <= 105:\n   a. Take last min(6, len(df)) rows sorted by date.\n   b. Fit OLS y = a + b*x where x is 0-indexed week offset.\n   c. Extrapolate to x = (target_end_date - first_of_window_date).days / 7.\n   d. prediction = a + b * x_extrap.\n   e. Fallback: if fewer than 2 rows, use latest_val.\n   f. Clip to >= 0.\n6. If target_lag_days > 105:\n   a. Compute seasonal_val (52-week anchor).\n   b. Compute prior_val at latest_date - 52 weeks.\n   c. ratio = latest_val / prior_val (or 1 if unavailable).\n   d. factor = 1 + 0.5 * clamp(ratio - 1, -1, 1).\n   e. prediction = seasonal_val * factor.\n7. Clip to >= 0 and write prediction.json.\n\nApplicability: All 35 rolling forecast origins. Minimum data: 1 row.\nDeviation: None; implements the planner direction exactly.",
+  "prompt_sha256": "bb293e451d4948d3d6c7a5fe3611a869fbe6329c249b8fcb64300e4063b90fa7",
+  "response_sha256": "9f22e7461d94c76539fadb92b6e1a569a95b343c8127acf0f03a9ec75b49eee0",
+  "code_sha256": "c159712e55a5cb2dbb2cbb460a7c8b26e7df406ba0a7fae6207bb8f9a830f9bc",
+  "direction": {
+    "direction_id": "n011-d000",
+    "hypothesis": "During seasonal onset the series has strong positive momentum. A linear OLS fit on the last 6 weeks extrapolated to target_end_date captures this trend and should reduce MAE on the 28 short-lag (14-day) origins compared to the flat latest-observation baseline.",
+    "implementation_instructions": "1. Read task.json and history.csv as in the parent. 2. Compute target_lag_days = (target_end_date - latest_date).days. 3. If target_lag_days <= 105: take the last min(6, len(df)) rows sorted by date. Fit OLS y = a + b*x where x is 0-indexed week offset from the first of these rows. Extrapolate to x = (target_end_date - first_of_window_date).days / 7. prediction = a + b * x_extrap. Fallback: if fewer than 2 rows, use latest_val. If prediction < 0, clip to 0. 4. If target_lag_days > 105: use the conservative blend (see direction 2). 5. Write prediction.json.",
+    "rationale": "The naive baseline (n001, MAE 6332.7) uses only the latest observation for all origins. The recent rows in the short_lag case (287, 261, 548, 1070, 1440, 2516) show a clear upward trend during onset, meaning the flat latest-value forecast systematically underestimates the target 14 days ahead.",
+    "title": "Short-lag linear trend extrapolation",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2024-11-02",
+        "2024-10-26"
+      ],
+      "expected": "prediction > 2516 (the latest observation) because the 6-week OLS slope is strongly positive and the target is 2 weeks beyond the last observation."
+    }
+  },
+  "direction_sha256": "d1ec4bf4fe7178409584984e916cb85d022bcc4f012f79a5102d69c7921e4f35",
+  "planning_parent_id": "n011",
+  "planning_sha256": "6da0fd1d7339e9a97162e895fd3804cfb435eb6738841d7d879859355a91eb51"
+}

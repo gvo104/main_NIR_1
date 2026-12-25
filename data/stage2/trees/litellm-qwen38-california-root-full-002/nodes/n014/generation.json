@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 29.28204034299779,
+  "input_tokens": 2730,
+  "output_tokens": 4160,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n014",
+  "data_overview_sha256": "e505d4abe4bdef9e1cc6ac80e5b15a8e1c1953ece0eafcc320e8cd02b7061441",
+  "plan": "Seasonal ratio scaling for short-lag forecasting of weekly California\ninfluenza hospital admissions.\n\nMechanism:\n- Short-lag (gap <= 28 days):\n  a) Compute last_year_target = target_end_date - 364 days\n     and last_year_current = last_date - 364 days.\n  b) Find the history row closest to last_year_target (within 21 days) → ly_target_val.\n  c) Find the history row closest to last_year_current (within 21 days) → ly_current_val.\n  d) If both found and ly_current_val > 0: ratio = ly_target_val / ly_current_val;\n     seasonal_fc = last_admissions * ratio.\n  e) trend_fc = last_admissions + 0.3*(last_admissions - prev_admissions)\n     (fallback to last_admissions if <2 rows).\n  f) forecast = 0.6 * seasonal_fc + 0.4 * trend_fc.\n  g) If either last-year row not found within 21 days or ly_current_val == 0:\n     forecast = trend_fc.\n- Long-lag (gap > 28 days): Use the annual analogue (target_end_date - 364 days)\n  as the forecast, finding the closest history row within 14 days.\n  Fallbacks: median of last 4 observations, then single last observation.\n\nApplicability: Works across all 35 rolling origins where the last observation\ncan be up to 203 days before the target date. The seasonal ratio captures the\nmultiplicative shape of the flu season's week-to-week progression, scaling the\ncurrent level by the ratio of last year's target-week to last year's current-week.\nThis captures seasonal acceleration that the fixed-beta trend misses.\n\nControl check: With last=142 (2024-11-09), prev=89 (2024-11-02),\ngap=14 days, ly_target=459 (2023-11-25), ly_current=231 (2023-11-11):\n  ratio = 459/231 ≈ 1.987\n  seasonal_fc = 142 * 1.987 ≈ 282.1\n  trend_fc = 142 + 0.3*(142-89) = 157.9\n  forecast = 0.6*282.1 + 0.4*157.9 ≈ 232.4",
+  "prompt_sha256": "f35058eed2ab50c18b25e6e29f213cf00ae9a1adbe9d0341608ee5cdb2df63be",
+  "response_sha256": "b74eea7b3202510143b3f72f17deef05e48ed509d166c60bb501db026998a44f",
+  "code_sha256": "301544b80dd46577ab9fee1494dc8ff552a333fc411e0152258264fe84d50030",
+  "direction": {
+    "direction_id": "n006-d000",
+    "hypothesis": "The flu season's week-to-week progression follows a similar multiplicative shape each year. Scaling the current level by the ratio of last year's target-week to last year's current-week captures seasonal acceleration that the fixed-beta trend misses. Expected to significantly reduce MAE on the 28 short-lag origins where the season is building rapidly in Nov-Dec.",
+    "implementation_instructions": "1. Read history.csv and task.json as in the parent. 2. Compute gap_days = (target_end_date - last_date).days. 3. If gap_days <= 28 (short-lag): a) Compute last_year_target = target_end_date - 364 days; last_year_current = last_date - 364 days. b) Find the history row closest to last_year_target (within 21 days) → ly_target_val. c) Find the history row closest to last_year_current (within 21 days) → ly_current_val. d) If both found and ly_current_val > 0: ratio = ly_target_val / ly_current_val; seasonal_fc = last_admissions * ratio. e) trend_fc = last_admissions + 0.3*(last_admissions - prev_admissions) (parent's formula, fallback to last_admissions if <2 rows). f) forecast = 0.6 * seasonal_fc + 0.4 * trend_fc. g) If either last-year row not found within 21 days or ly_current_val == 0: forecast = trend_fc. 4. If gap_days > 28: use parent's long-lag annual analogue logic unchanged. 5. Clip to max(0, forecast); if not finite, use last_admissions. 6. Write to ./working/prediction.json.",
+    "rationale": "In the short_lag case, last year's value at the target week (2023-11-25: 459) is nearly 2× the value at the current week (2023-11-11: 231), yet the parent's trend-adjusted forecast (157.9) only adds 10% above the last observation (142), ignoring the strong seasonal ramp-up evident in the calendar rows.",
+    "title": "Seasonal ratio scaling for short-lag",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2023-11-25",
+        "2023-11-11"
+      ],
+      "expected": "forecast > 200 (seasonal ratio 459/231≈1.99 scales 142 to ~282; 0.6-weighted blend with trend 157.9 gives ~232, well above parent's 157.9)"
+    }
+  },
+  "direction_sha256": "7a24e7c6c1610651099fd97c36488bc22917985336779cb3a917b999c597d4be",
+  "planning_parent_id": "n006",
+  "planning_sha256": "b6e05b2d25112ec4f9bbf7c4b422b58210970084c2067cc334ef20c553ed48f9"
+}

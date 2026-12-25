@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 10.782851634000053,
+  "input_tokens": 2758,
+  "output_tokens": 1449,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n061",
+  "data_overview_sha256": "b9bbbfc2e41fda1a5d1911b70fa5a15b6389575ae9a314b15858f4b2ce0c89ab",
+  "plan": "Direct level blend long-lag for weekly US influenza hospital admissions.\n\nMechanism:\n- For short-lag origins (gap_days <= 21): use naive prediction (last observed value).\n- For long-lag origins (gap_days > 21): compute a prior-year anchor at\n  target_end_date - 52 weeks using a robust lookup (exact match, nearest within\n  7 days, or median of +/-4 week window). The final prediction is a 50/50\n  average of the last observed value (last_y) and the prior-year anchor.\n- If anchor is None or <= 0, fall back to last_y.\n- Clamp prediction to >= 0.\n\nThis replaces the parent's ratio-based mechanism (last_y / base at last_date - 52\nweeks, clipped to [0.5, 2.0]) with a direct additive blend. The ratio mechanism\nintroduces multiplicative distortion and clipping bias in sparse spring data.\nThe direct blend captures both the current season's intensity (last_y) and the\nseasonal timing (anchor) without the indirect and noisy ratio step.\n\nApplicability: All 35 rolling forecast origins. Minimum data: 1 row.\nDeterministic O(n) per origin.",
+  "prompt_sha256": "fee568049132c48a9735ce5fb09808db4c8135d1dc2d36ecf9ee780b7bb45a8c",
+  "response_sha256": "fa62896561c836458f2fad1eb5ec28fd8ba3e1eee3ac68ce5488e3203feabd24",
+  "code_sha256": "0321f843264d984e8a84bffb726282167a11f2ff2f0bf563d95b56b50f6510a6",
+  "direction": {
+    "direction_id": "n029-d001",
+    "hypothesis": "Averaging the current observation level (last_y) with the prior-year anchor directly captures both the current season's intensity and the seasonal timing, without the indirect and noisy ratio mechanism. This should outperform both pure naive (which ignores seasonality) and the parent's ratio blend (which introduces clipping bias) for long-lag origins.",
+    "implementation_instructions": "Read history.csv and task.json. Compute gap_days = (target_end_date - last_date).days. If gap_days <= 21: prediction = last_y. If gap_days > 21: compute anchor_date = target_end_date - 52 weeks. Use lookup_value(df, anchor_date) (exact, nearest within 7 days, median of +/-4 week window). If anchor is None or <= 0, fall back to last_y. Otherwise prediction = 0.5 * last_y + 0.5 * anchor. Clamp to >= 0. Write to ./working/prediction.json. Required inputs: history.csv, task.json. No learned components. Deterministic O(n).",
+    "rationale": "The parent's ratio mechanism (last_y / base at last_date - 52 weeks) is an indirect proxy for seasonal adjustment that can be clipped and amplifies noise in sparse spring data. A direct 50/50 average of the two most relevant level estimates is more robust and avoids the multiplicative distortion. In the long_lag case, this gives 0.5*2337 + 0.5*3422 = 2879.5, between naive (2337) and seasonal naive (3422).",
+    "title": "Direct level blend long-lag",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2023-11-18"
+      ],
+      "expected": "Prediction equals 2879.5, computed as 0.5 * 2337 (last observation at 2024-04-27) + 0.5 * 3422 (anchor at 2023-11-18)."
+    }
+  },
+  "direction_sha256": "bc85cdb69fa1d7fae62e54a13b3ebf7ff40906611ab94b3c98aaf0b6a30136b3",
+  "planning_parent_id": "n029",
+  "planning_sha256": "0d58d9c36390643dbdb77ef5815ec9f18f487dc4cd606a11b83f4875cf7a8454"
+}

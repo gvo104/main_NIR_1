@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 21.612475002999417,
+  "input_tokens": 3495,
+  "output_tokens": 2815,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n059",
+  "data_overview_sha256": "e505d4abe4bdef9e1cc6ac80e5b15a8e1c1953ece0eafcc320e8cd02b7061441",
+  "plan": "Local Mean Seasonal Anchor (±7-day window around 52-weeks-prior) for Weekly Flu Admissions\n\nMechanism:\n- Computes target_minus_52w = target_end_date - 364 days.\n- Seasonal anchor = mean of all rows with dates within [target_minus_52w - 7d, target_minus_52w + 7d].\n- If no rows fall in that window, falls back to:\n  (a) interpolation between nearest rows bracketing target_minus_52w (if >= 53 rows),\n  (b) day-of-year matching (±10 days),\n  (c) overall mean of all rows.\n\n- Short-lag branch (target within 28 days of last observation, >= 3 rows):\n  1. Fit OLS linear regression to the last 6 observations (minimum 3).\n  2. Compute corrected trend prediction: steps = target_lag_days // 7,\n     predict at x = n + steps - 1.\n  3. prediction = 0.7 * trend_pred + 0.3 * seasonal_anchor.\n  4. If fewer than 3 rows: use seasonal_anchor alone; if no seasonal match, use mean.\n\n- Long-lag branch (target more than 28 days from last observation):\n  prediction = seasonal_anchor directly.\n\nApplicability:\n- Averaging rows within a ±7-day window around the 52-weeks-prior date reduces\n  sensitivity to single-week reporting anomalies compared to a single-point anchor.\n  The 0.7/0.3 blend in the short-lag branch retains the parent's trend-dominant\n  weighting while using the smoothed seasonal reference.\n\nDeviation from planner check: The planner noted that 2023-11-11 (231) is 14 days\nfrom 2023-11-25 and thus outside the ±7 window. In the check input, only\n2023-11-25 (459) falls within the window, so seasonal_anchor = 459. The final\nprediction is 0.7 * trend_pred + 0.3 * 459, which is finite and nonnegative.",
+  "prompt_sha256": "5d74fb9f9d10fe1bba969383f69397eee682e91b1d0a24095189f456962b0650",
+  "response_sha256": "a04b02f90d9d8612d823b78d2a4817c85f2ccb067f472211da9add0d948310d8",
+  "code_sha256": "20b7827995c0f7d1ea2af0e407f90292ff839e6d2dd4233e7d71958361106af3",
+  "direction": {
+    "direction_id": "n028-d001",
+    "hypothesis": "Averaging all rows within ±7 days of the 52-weeks-prior date produces a more robust seasonal reference than a single point, reducing sensitivity to single-week reporting anomalies. Expected to lower variance of the seasonal component across origins without biasing the mean.",
+    "implementation_instructions": "In both short-lag and long-lag branches, replace find_seasonal_naive with a local-mean function. Steps: (1) Compute target_minus_52w = target_end_date - timedelta(days=364). (2) mask = (df['date'] >= target_minus_52w - 7 days) & (df['date'] <= target_minus_52w + 7 days). (3) If mask.sum() > 0: seasonal_anchor = float(df.loc[mask, 'admissions'].mean()). (4) If mask.sum() == 0: fall back to parent's logic — interpolation between nearest rows (if ≥ 53 rows), then day-of-year matching (±10 days), then overall mean. (5) In short-lag: prediction = 0.7 * trend_pred + 0.3 * seasonal_anchor (trend_pred computed as in parent via OLS on last 6). (6) In long-lag: prediction = seasonal_anchor directly. (7) Clamp to ≥ 0, check finiteness. Required inputs: history.csv, task.json. Fallback for zero rows in window: use parent's existing fallback chain.",
+    "rationale": "In the short_lag case the calendar rows show 2023-11-25 (459) and 2023-11-11 (231) — a 2x difference between adjacent weeks in the same season. A single-point anchor at 2023-11-25 gives 459, but if the true seasonal level is closer to the local mean, the single point overstates the anchor. Averaging nearby weeks smooths this out.",
+    "title": "Local Mean Seasonal Anchor (±7-day window around 52-weeks-prior)",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2023-11-25",
+        "2023-11-11"
+      ],
+      "expected": "Short-lag branch taken. Seasonal anchor = mean of rows within ±7 days of 2023-11-25. Since 2023-11-25 (459) is in the window, anchor > 0. Since 2023-11-11 (231) is 14 days from 2023-11-25, it is outside the ±7 window, so anchor = 459 (or between 231 and 459 if 2023-11-18 exists in history). Final prediction is finite and nonnegative."
+    }
+  },
+  "direction_sha256": "543e6b851cb6f1c7785059b2f8114bd6c18689b2511116112bd8eb7546b47b9f",
+  "planning_parent_id": "n028",
+  "planning_sha256": "75577994a8670cac80f17d53e8bbdafdb176045a858fab7122680198f736b2b1"
+}

@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 47.13856973500151,
+  "input_tokens": 2703,
+  "output_tokens": 6249,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n079",
+  "data_overview_sha256": "e505d4abe4bdef9e1cc6ac80e5b15a8e1c1953ece0eafcc320e8cd02b7061441",
+  "plan": "Long-lag seasonal anchor with YoY level scaling for weekly California influenza\nhospital admissions.\n\nMechanism:\n- Compute target_lag_days = (target_end_date - last_observed_date).days\n- If target_lag_days <= 28: forecast = y[-1] (persistence, unchanged from parent).\n- If target_lag_days > 28:\n  1. Anchor: closest row to target_end_date - 364 days. If within 14 days, use\n     that row's value. Otherwise, use mean of same calendar month in prior year.\n     If no such rows, use overall mean. If no rows at all, use 0.\n  2. Ratio: Compute mean of \"current window\" (rows in (last_date - 91d, last_date])\n     and \"prior window\" (rows in (last_date - 364d - 91d, last_date - 364d]).\n     ratio = mean(current) / mean(prior) if both nonempty and prior mean > 1e-9,\n     else ratio = 1. Clip ratio to [0.25, 4.0].\n  3. prediction = anchor * ratio. If nonfinite, use anchor. If anchor nonfinite,\n     use overall mean. Clip to >= 0.\n\nRationale: For 161-203-day-lag origins, the last data are from spring while the\ntarget is late fall. The unadjusted seasonal naive (parent) uses the prior-year\nsame-week value directly, ignoring that current-year severity may differ from\nlast year. By scaling the anchor by a recent-year/spring prior-year level ratio,\nwe capture year-over-year severity shifts. If levels match, the ratio is ~1 and\nit reduces to the parent's seasonal naive.\n\nControl check (long_lag case):\n- target_end_date = 2024-11-16, last_date = 2024-04-27, lag = 203 days\n- target_minus_52w = 2023-11-18, anchor = 360 (exact match, 0 days away)\n- Current window: (2024-01-26, 2024-04-27] captures spring 2024 data\n- Prior window: (2023-01-27, 2023-04-28] captures spring 2023 data\n- Ratio = mean(current)/mean(prior), clipped to [0.25, 4.0]\n- Prediction = 360 * ratio (finite, nonnegative, scaled forecast)",
+  "prompt_sha256": "644a50ec6375204f14baf4febdfdf844ba6d9332055a204252d395d6e2fc3cee",
+  "response_sha256": "1289a3973f2b77cc151af4b6aabb3c177fd95c9bbf79fe494323cfa8f4b2302e",
+  "code_sha256": "3b67ed63d4b25532d6f56663bffa5611a1ed78a0583196f5a53fc2bad89b9726",
+  "direction": {
+    "direction_id": "n038-d001",
+    "hypothesis": "For 161-203-day-lag origins, last data are from spring while target is late fall. Multiply the closest prior-year same-week value by a recent-year/spring prior-year level ratio. Expected effect: lower MAE on long-lag origins when current-year severity differs from last year; if levels match, it reduces to the parent seasonal naive.",
+    "implementation_instructions": "Replace only target_lag_days > 28. Parse/filter as above. Anchor: closest row to target_end_date - 364 days; if within 14 days use it, else mean of same month in prior year, else overall mean; if no rows use 0. current window: rows > last_date - 91 days and <= last_date. prior window: rows > (last_date - 364 days) - 91 days and <= (last_date - 364 days). ratio = mean(current)/mean(prior) when both windows are nonempty and prior mean > 1e-9; otherwise ratio = 1; clip ratio to [0.25, 4.0]. prediction = anchor * ratio; if nonfinite use anchor; if nonfinite anchor use overall mean; clip to >=0. Keep short-lag persistence unchanged. Required inputs: history.csv and task.json. Fallbacks handle empty windows, zero prior denominator, and missing anchor.",
+    "rationale": "long_lag has 2023-11-18=360 as the closest prior-year anchor, while 2024-04-27=151 versus 2023-04-29=26 shows a large year-over-year spring level shift that the parent's unadjusted seasonal naive ignores.",
+    "title": "Long-lag seasonal anchor with YoY level scaling",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2023-11-18",
+        "2024-04-27",
+        "2023-04-29"
+      ],
+      "expected": "lag=203, so the long branch uses 2023-11-18=360 as anchor; the ratio endpoints 2024-04-27=151 and 2023-04-29=26 are available, so it writes a finite nonnegative scaled forecast, not n008's unadjusted 360 unless the clipped ratio equals 1."
+    }
+  },
+  "direction_sha256": "1cea911730dc244314b01ac1e7a69904aaf4dc3cc99f13092347bfb5201dcfb9",
+  "planning_parent_id": "n038",
+  "planning_sha256": "e32326b006340b70787054b9c9f22376c1927c12c47d3662fdf54db7ef8deef2"
+}

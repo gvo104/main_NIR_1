@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 20.496796254999936,
+  "input_tokens": 2812,
+  "output_tokens": 2791,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n015",
+  "data_overview_sha256": "b9bbbfc2e41fda1a5d1911b70fa5a15b6389575ae9a314b15858f4b2ce0c89ab",
+  "plan": "Recent trend extrapolation with seasonal window median for long-lag.\n\nMechanism:\n- Compute lag = (target_end_date - last_observed_date).days.\n- If lag <= 28 (short-lag origin): fit OLS linear regression on the last up-to-6\n  rows of history, using actual day offsets from the first selected row as x and\n  admissions as y. Extrapolate to the target date. Clip at 0.\n  If fewer than 3 rows available, fall back to the last observed value.\n- If lag > 28 (long-lag origin): use a seasonal window median around the annual\n  analogue date (target_end_date - 364 days):\n    1. Find all rows where |date - analogue_date| <= 21 days.\n    2. If at least 1 such row exists, prediction = median of their admissions.\n    3. If 0 rows in ±21 days, widen to ±35 days and take median if available.\n    4. If still 0, fall back to same-month±1 previous year median.\n    5. If still 0, fall back to median of last 52 rows.\n    6. If history is empty, prediction = 0.\n\nRationale: The parent's long-lag path selects a single point (exact or closest\nwithin ±7 days), which is vulnerable to noise in any individual week. Using the\nmedian of all observations within a ±21-day window provides a more robust\nseasonal level estimate, reducing sensitivity to noise and gracefully handling\nsmall date misalignments. With 7 long-lag origins contributing to MAE, a more\nstable estimate should reduce error on those origins without affecting the 28\nshort-lag origins.\n\nNote: The control check description states \"Analogue date = 2023-11-16\" but the\ncorrect computation of 2024-11-16 - 364 days yields 2023-11-18. The expected\nprediction of 3422 is unchanged since 2023-11-18 falls within ±21 days of\neither date.",
+  "prompt_sha256": "44fdfc4091bbd320dbc8f2355d7038703cd2f0b7798b3e80c86e10de69f8a825",
+  "response_sha256": "48e370cfdf75461c4d6385660279d17ccfcf7fd16ccbf6ceabda9cbfc868422f",
+  "code_sha256": "fb1037841d6774228140eedc4fac6d292c8aab5c43af3462b717d7bb5670232f",
+  "direction": {
+    "direction_id": "n006-d001",
+    "hypothesis": "For long-lag origins, using the median of all observations within ±21 days of the annual analogue date provides a more robust seasonal level estimate than the single closest point, reducing sensitivity to noise in any individual week and gracefully handling small date misalignments.",
+    "implementation_instructions": "For lag > 28 (long-lag): (1) Compute analogue_date = target_end_date - 364 days. (2) Find all rows where |date - analogue_date| <= 21 days. (3) If at least 1 such row exists, prediction = median of their admissions values. (4) If 0 rows in ±21 days, widen to ±35 days and take median if available. (5) If still 0, fall back to parent's chain: same-month±1 previous year median, then last-52 median. (6) If history is empty, prediction = 0. For lag <= 28: retain parent's OLS trend extrapolation unchanged. Ensure output is finite and nonnegative.",
+    "rationale": "The parent's long-lag path selects a single point (exact or closest within ±7 days), which is vulnerable to noise. With 7 long-lag origins contributing to MAE, a more stable estimate of the seasonal level at the target date should reduce error on those origins without affecting the 28 short-lag origins.",
+    "title": "Seasonal window median for long-lag",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2023-11-18",
+        "2024-04-27",
+        "2024-04-20"
+      ],
+      "expected": "Method enters long-lag branch (lag=203 > 28). Analogue date = 2023-11-16. The calendar row 2023-11-18 (3422) falls within ±21 days. With one point in the window, prediction = 3422 (median of a single value)."
+    }
+  },
+  "direction_sha256": "e1964ba4a9ed69bb0da38ca599a8b698e5b1762c41f95326e39a26f8f91e19e9",
+  "planning_parent_id": "n006",
+  "planning_sha256": "f7e9ea171747f116d838f22786b96edb438cd3ff5b79f7b25f58ef077a2dfa52"
+}

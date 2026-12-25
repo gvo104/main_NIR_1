@@ -1,0 +1,82 @@
+{
+  "parent_id": "n045",
+  "context_sha256": "8ec4de34e47b572935293cfd0356384e38daee1e612a1e5f43a45ab83d6e953e",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n045-d000",
+      "hypothesis": "Replacing single-week persistence with the mean of the last two observed values reduces sensitivity to single-week reporting noise while retaining responsiveness to seasonal onset. Expected to reduce MAE on the 28 short-lag origins where the final week may be an outlier relative to the true next-week level.",
+      "implementation_instructions": "In the gap_days <= 21 branch, replace forecast = history['admissions'].iloc[-1] with forecast = float(history['admissions'].iloc[-2:].mean()). Fallback: if history has only one row, use that single value (same as persistence). All other logic (long-lag branch, clipping, output) remains unchanged. Required inputs: history.csv (last two rows), task.json (for gap computation).",
+      "rationale": "In the short_lag fixed input, the last six values are 7, 0, 5, 7, 15, 55. The final value (55) is a sharp jump from 15, suggesting potential single-week noise or a rapid ramp. A two-week mean (35) provides a more stable estimate that is less vulnerable to one anomalous week while still reflecting the upward trend.",
+      "title": "Two-week average for short-lag branch",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-02",
+          "2024-11-09"
+        ],
+        "expected": "Forecast equals (15 + 55) / 2 = 35.0, the mean of the last two observed admissions values, rather than the persistence value 55."
+      }
+    },
+    {
+      "direction_id": "n045-d001",
+      "hypothesis": "Widening the seasonal position search from ±3 days to ±7 days captures adjacent weekly observations at the target's calendar position, yielding 2-3 data points per year instead of exactly 1. This reduces variance in the seasonal estimate and should improve accuracy on the 7 long-lag origins where a single point is noisy.",
+      "implementation_instructions": "In the long-lag branch (gap_days > 21), change the mask condition from diffs <= pd.Timedelta(days=3) to diffs <= pd.Timedelta(days=7). All other logic (recency weights for k=1,2,3, weighted average, fallback to median) remains unchanged. Required inputs: history.csv, task.json. Fallback: if no values are found within ±7 days for any k, use the overall median of all admissions (same as parent).",
+      "rationale": "In the long_lag fixed input, the k=1 candidate date is 2023-11-18 (value 123). With the parent's ±3-day window, only this single point is captured. The calendar shows neighboring weeks 2023-11-11 (88) and 2023-11-25 (178) are within 7 days, providing additional signal about the seasonal level at that position.",
+      "title": "Widen long-lag seasonal search window to ±7 days",
+      "check": {
+        "case_id": "long_lag",
+        "observation_dates": [
+          "2023-11-18"
+        ],
+        "expected": "The k=1 search centered on 2023-11-18 with the widened ±7-day window captures this date (value 123) plus adjacent weeks, contributing multiple data points at weight 1.0 to the weighted average instead of only the single point the parent captures."
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "8ec4de34e47b572935293cfd0356384e38daee1e612a1e5f43a45ab83d6e953e",
+      "response_sha256": "253ac739f19c8849ba04807f9dc0c349b691724ba2f8072983fbcff278a98235",
+      "result_sha256": "965e99ab38810983a5febc8f309bd5cf4761a81ae7e3f6364f3b42c4f67d4a92"
+    },
+    {
+      "directory": "attempts/0002",
+      "role": "primary",
+      "trigger": "primary_retry",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "diagnostic": {
+        "reason": "response_format"
+      },
+      "prompt_sha256": "8ec4de34e47b572935293cfd0356384e38daee1e612a1e5f43a45ab83d6e953e",
+      "response_sha256": "7513e7747327ff0f7ed49b23215a5281bf6247f6c89f8c177d8b53eb4cfdc0b7",
+      "result_sha256": "c2d7b771e9e9f5930d86d418a09223af65941b85ac7b1e737c7d8386ca0f3cdc"
+    }
+  ]
+}

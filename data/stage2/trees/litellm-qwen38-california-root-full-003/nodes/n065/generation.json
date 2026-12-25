@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 20.573308248000103,
+  "input_tokens": 3483,
+  "output_tokens": 2804,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n065",
+  "data_overview_sha256": "e505d4abe4bdef9e1cc6ac80e5b15a8e1c1953ece0eafcc320e8cd02b7061441",
+  "plan": "Short-lag blend of seasonal ratio and 3-point linear trend for weekly California influenza hospital admissions.\n\nMechanism:\n1. Determine the gap between the last observed date and target_end_date.\n2. If gap <= 21 days (short-lag branch):\n   a. Compute ratio-based forecast (seasonal_base * latest_valid_ratio).\n   b. Fit OLS to the last 3 observations (x=0,1,2, y=admissions) and extrapolate to\n      the target week index (x = 2 + gap/7). Clip trend prediction to >= 0.\n   c. Final prediction = 0.5 * ratio_forecast + 0.5 * trend_forecast.\n   d. Fallbacks: if fewer than 3 observations, use only the ratio forecast.\n      If no valid seasonal base, fall back to trend alone.\n3. If gap > 21 days (long-lag branch): prediction = last finite observation (persistence).\n\nDeviation from parent: The trend window is reduced from 6 points to 3 points.\nRationale: When early observations in the 6-point window come from a different seasonal\nregime (e.g., early-season low values of 30 mixed with peak-season values of 130-142),\nthe 6-point OLS trend over-extrapolates. A 3-point trend better captures the current\nlocal level and trajectory, reducing over-extrapolation and lowering MAE on short-lag origins.\n\nControl check (target_end_date=2024-11-23, last_date=2024-11-09, gap=14):\n- Ratio: seasonal_base=459 (2023-11-25), ratio=142/231≈0.615, ratio_forecast≈282\n- Trend: last 3 = [130, 89, 142], slope=6.0, intercept=114.33,\n  x_target=2+14/7=4, trend≈138.3\n- Blend: 0.5*282 + 0.5*138 ≈ 210",
+  "prompt_sha256": "bec5be86182ade17dbe3e9fc32d934d3bed6e6cdd818bee6e262bc1ca8074e8b",
+  "response_sha256": "58e21f8c2e078140cf19c077d2c22668d2ef86aa7e2ec8ce55d41a8243874a91",
+  "code_sha256": "b1704e66a456d5d3ef6c28f61f0334203435fd9bb9306803151d6c35c5b0660a",
+  "direction": {
+    "direction_id": "n031-d001",
+    "hypothesis": "The 6-point OLS trend is biased when early observations in the window come from a different seasonal regime (e.g., early-season low values of 30 mixed with peak-season values of 130-142). A 3-point trend better captures the current local level and trajectory, reducing the trend component's over-extrapolation and lowering MAE on the 28 short-lag origins.",
+    "implementation_instructions": "In the short-lag branch, change the trend computation from 6 points to 3 points:\n1. Use df['admissions'].tail(3).values.astype(float) instead of .tail(6).\n2. Set x = np.arange(3, dtype=float) (i.e., x = 0, 1, 2).\n3. Compute OLS slope and intercept as before (ss_xx, ss_xy).\n4. Set x_target = 2.0 + gap / 7.0 (since the last point is at index 2).\n5. trend_forecast = max(0.0, intercept + slope * x_target).\n6. Fallback: if n < 3, set trend_forecast = None (the existing fallback logic handles this by using ratio alone or last observation).\n7. Keep the 50/50 blend weight unchanged. Keep all other logic (ratio computation, seasonal base search, safety clips) identical to the parent.\n\nRequired inputs: same as parent (history.csv, task.json). No new packages needed.",
+    "rationale": "In the short_lag case, the last 6 values are [30, 30, 70, 130, 89, 142]. The 6-point OLS gives a trend forecast of ~184 at the target, while the last 3 values [130, 89, 142] give a 3-point trend of ~138. The recent level is clearly around 130-142, not 184, indicating the 6-point window is contaminated by early-season observations.",
+    "title": "3-point trend window for short-lag blend",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-10-26",
+        "2024-11-02",
+        "2024-11-09"
+      ],
+      "expected": "Trend component should be approximately 138 (3-point OLS on [130,89,142] extrapolated to x_target=4), not ~184 (6-point). The final blend should be approximately 0.5*282 + 0.5*138 = 210, lower than the parent's ~233."
+    }
+  },
+  "direction_sha256": "f15bb38ee2c32ce82a146e60eac2f7bd1c723dd15c601f3bd9e1fecdace55710",
+  "planning_parent_id": "n031",
+  "planning_sha256": "eb6ff82fa10e1469304e245035ef0039a616f75e6bc3b9eb66ddc3dafc99aac0"
+}

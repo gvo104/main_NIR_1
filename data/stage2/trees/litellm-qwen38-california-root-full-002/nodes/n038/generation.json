@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 31.672483146998275,
+  "input_tokens": 3207,
+  "output_tokens": 4428,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n038",
+  "data_overview_sha256": "e505d4abe4bdef9e1cc6ac80e5b15a8e1c1953ece0eafcc320e8cd02b7061441",
+  "plan": "Windowed Multi-Point Seasonal Analogue for Long-Lag Forecasts of Weekly\nCalifornia Influenza Hospital Admissions.\n\nMechanism:\n- Short-lag (gap <= 28 days, n >= 3): Blend 50/50 of damped linear trend\n  and seasonal ratio (inherited from parent).\n- Long-lag (gap > 28 days): Use a distance-weighted average of all\n  observations within 21 days of the target's annual analogue date\n  (target_end_date - 364 days). If observations are also available within\n  21 days of the two-year analogue (target_end_date - 728 days), blend\n  0.7 * recent_analogue + 0.3 * older_analogue.\n\nRationale: For the 7 long-lag origins (gaps 161-203 days), the single-point\nannual analogue is noisy. Using a distance-weighted average of all\nobservations within 21 days of the target's annual analogue date reduces\nvariance from week-to-week fluctuation, capturing the seasonal level more\nrobustly than a single point.\n\nFallback: If no observations exist in either analogue window, use the mean\nof the last min(4, n) observations.\n\nThe forecast is clipped to nonnegative and finite.",
+  "prompt_sha256": "a83dc2c04765a57b3616018ae07a6b9b9ec0f152e1813e7097f16a37208eb206",
+  "response_sha256": "65773cb0e567610716172b1827b29268a37d497ed1317c5dcedd0154a61ec498",
+  "code_sha256": "763c31ff9149451b205458a8a429ea542464d17ee70f5b4d13ea179506c374f1",
+  "direction": {
+    "direction_id": "n018-d000",
+    "hypothesis": "For the 7 long-lag origins (gaps 161-203 days), the single-point annual analogue is noisy. Using a distance-weighted average of all observations within 21 days of the target's annual analogue date reduces variance from week-to-week fluctuation. Expected to reduce MAE contribution from long-lag origins by 10-30% by smoothing the seasonal reference.",
+    "implementation_instructions": "When gap > 28 days: (1) Compute target_analogue = target_end_date - 364 days. (2) Find all rows in df where |date - target_analogue| <= 21 days. (3) If found, compute inverse-distance-weighted average: weight_i = 1/(1 + |date_i - target_analogue|.days), forecast_recent = sum(w_i * val_i) / sum(w_i). (4) Compute target_analogue2 = target_end_date - 728 days. Find all rows within 21 days of target_analogue2. If found, compute forecast_older similarly. (5) If both forecast_recent and forecast_older are available: forecast = 0.7 * forecast_recent + 0.3 * forecast_older. (6) If only one is available, use it. (7) Fallback if no observations in either window: mean of last min(4, n) observations. (8) Clip to nonnegative, ensure finite. Required inputs: history.csv (date, admissions), task.json (target_end_date). No additional data needed.",
+    "rationale": "In the long_lag case, the target analogue date is 2023-11-18 with value 360. The parent uses this single point. However, nearby weeks in the same season (e.g., 2023-11-11, 2023-11-25) likely have different values due to week-to-week noise around the seasonal peak. Averaging over a window captures the seasonal level more robustly than a single point.",
+    "title": "Windowed Multi-Point Seasonal Analogue for Long-Lag Forecasts",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2023-11-18",
+        "2024-04-27"
+      ],
+      "expected": "Forecast is a distance-weighted average of all observations within 21 days of 2023-11-18 (target_end_date minus 364 days), bounded between the min and max of those observations; specifically the forecast should be in [200, 500] rather than an extreme ratio-based value."
+    }
+  },
+  "direction_sha256": "8bc00ce0e972ccebe1babb0c30717c4e364e16637605728c8e2996a29e43902e",
+  "planning_parent_id": "n018",
+  "planning_sha256": "d6d2034a8f99c74ea532034c694a885ac7560b12e1d53476edf86f9b7f96cc85"
+}

@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 20.48286383300001,
+  "input_tokens": 3311,
+  "output_tokens": 2975,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n040",
+  "data_overview_sha256": "28e1883ca1d635b9b9d9e80786fdc61532f642a7c6e5d47b4c0420a9f2905e80",
+  "plan": "Horizon-corrected damped trend extrapolation for short lag, with seasonal analogue fallback for long lag.\n\nMechanism:\n1. Compute gap_days = (target_end_date - last_obs_date).days\n2. If gap_days <= 21 and n >= 3: take the last k = min(4, n) observations.\n   Fit OLS regression y = a + b*x where x = [0, 1, ..., k-1].\n   Compute gap_weeks = gap_days / 7.0.\n   Prediction = recent[-1] + 0.6 * gap_weeks * b.\n   The damping factor 0.6 prevents over-extrapolation while the horizon\n   correction (gap_weeks) ensures the trend is projected over the actual\n   forecast distance, not just one weekly step.\n3. If gap_days > 21: find the observation closest to (target_end_date - 365 days)\n   within ±21 days. If found, use that value. If not found, fall back to the\n   sinusoid model.\n4. If n < 3 (and gap_days <= 21), fall back to persistence (last observed value).\n5. If gap_weeks < 0.5, use persistence as a safety fallback.\n6. Clip prediction to max(0, pred).\n\nDeviation from parent: The parent used a fixed 0.6-week extrapolation regardless\nof the actual gap to target_end_date. This version scales the trend projection\nby the true number of weeks between the last observation and the target date,\nbetter tracking epidemic momentum over the actual forecast horizon.",
+  "prompt_sha256": "3386687cb773f0c563c9819bde18cc4bd3c1050e947a5b75b21af3517508d669",
+  "response_sha256": "4af406153cbbc1ec4ae9e434171a9999cf00348c6177519f5396861717d8923e",
+  "code_sha256": "145242f07477ff6446c13d5bfacb49d87a027bb37993a6b90a3b4c5e9dfa5940",
+  "direction": {
+    "direction_id": "n019-d000",
+    "hypothesis": "The parent extrapolates only 0.6 weekly steps from the last observation, but the actual gap to target_end_date is 14 days (2 weeks) for all 28 short-lag origins. Correcting the extrapolation distance to 0.6 * (gap_days/7) * b will better track epidemic momentum over the true forecast horizon, reducing systematic under-prediction during ramp-up and over-prediction during ramp-down.",
+    "implementation_instructions": "1. Read task.json and history.csv as before. 2. Compute gap_days = (target_end_date - last_obs_date).days. 3. If gap_days <= 21 and n >= 3: take last k=min(4,n) observations, fit OLS slope b as before. Compute gap_weeks = gap_days / 7.0. Prediction = recent[-1] + 0.6 * gap_weeks * b. 4. If gap_days > 21: use the same seasonal analogue logic as parent (closest obs to target-365d within ±21 days, else sinusoid fallback). 5. If n < 3 and gap_days <= 21: persistence fallback. 6. Clip to max(0, pred). Fallback: if gap_weeks < 0.5 (should not happen for valid inputs), use persistence.",
+    "rationale": "In the short_lag fixed input, the last observation is 2024-11-09 and target_end_date is 2024-11-23, a 14-day (2-week) gap. The parent's formula recent[-1] + 0.6*b moves only 0.6 of one weekly step forward, ignoring that the target is two full weeks ahead. With recent values [5,7,15,55], slope b=15.8, the parent predicts 64.48 but the horizon-corrected value is 55+1.2*15.8=73.96, better aligned with the steep upward trajectory.",
+    "title": "Horizon-corrected damped trend",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-10-26",
+        "2024-11-02",
+        "2024-11-09"
+      ],
+      "expected": "Prediction should be approximately 74 (55 + 1.2*15.8), exceeding the parent's 64.48, reflecting the 2-week extrapolation horizon rather than 1 step."
+    }
+  },
+  "direction_sha256": "01e59d1ea0b5cd56caca272b1db723807ef46c117b468dcc74a1eaefd7a862b2",
+  "planning_parent_id": "n019",
+  "planning_sha256": "fa9ed40f52783c799e366f45bd2a573ca23d11d2cad7b9595438da847e7c8b38"
+}

@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 47.55473287699988,
+  "input_tokens": 3556,
+  "output_tokens": 6744,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n062",
+  "data_overview_sha256": "28e1883ca1d635b9b9d9e80786fdc61532f642a7c6e5d47b4c0420a9f2905e80",
+  "plan": "Smoothed multiplicative ratio (median of 3-week ratios) blended with Holt's DEX.\n\nMechanism: For short lags (h <= 8), compute the interannual severity ratio as the\nmedian of the last min(3, available) weekly ratios (each week's observation divided\nby its same-period-last-year counterpart found within 21 days), rather than using a\nsingle-week ratio. This reduces noise from volatile weekly admissions. The smoothed\nratio is multiplied by the LY target value to produce the ratio forecast, which is\nthen blended with Holt's DEX trend extrapolation at 0.6/0.4 weights.\n\nFor long lags (h > 8), uses the annual analogue alone (same as parent).\n\nFallback: If fewer than 2 valid ratios exist (LY_val < 10 or date diff > 21d),\nfalls back to the parent's original single-week ratio logic. If even the single-week\nratio is not computable, uses 0.5 * holt_fc + 0.5 * analogue.\n\nApplicability: Best when lag is short (h <= 8), same-period-last-year observations\nexist within a reasonable distance, and LY values are sufficiently large (>= 10).\n\nDeviation: None from the assigned direction.",
+  "prompt_sha256": "8534e440b0d5c642a53bb419c039c973598de1c89b14eca6be09e930dfac0756",
+  "response_sha256": "bc1f7f147f246d1293b9bf5022c4c12041645789d7abd386c9a5998b86da36dd",
+  "code_sha256": "c26d3c2bf76aa765923a5fa2d616990359fa6e72bd4e7e93f7e99698249ef418",
+  "direction": {
+    "direction_id": "n030-d000",
+    "hypothesis": "Computing the interannual severity ratio as the median of the last 2-3 weekly ratios (instead of a single-week ratio) reduces noise from volatile weekly admissions, lowering MAE on short-lag origins where individual weeks fluctuate sharply (e.g., 0→5→7→15→55).",
+    "implementation_instructions": "1. Read history.csv and task.json as before. 2. For short lags (h≤8), compute the ratio for each of the last min(3, available) weeks: for week t (t=1..3 back from last obs), find the LY counterpart (date - 364d) within 21 days, and if LY_val≥10, compute ratio_t = obs_t / LY_val_t. 3. If at least 2 valid ratios exist, use the median as the smoothed ratio; otherwise fall back to the single-week ratio. 4. ratio_fc = smoothed_ratio * LY_target_val (as before). 5. Fit Holt's DEX via the same grid search. 6. Blend: prediction = 0.6 * ratio_fc + 0.4 * holt_fc. 7. Fallback: if fewer than 2 valid ratios, use the parent's original single-week ratio logic. If LY_current<10 or diff>21d, use the parent's 0.5/0.5 holt+analogue fallback. 8. For long lags (h>8), keep the parent's annual analogue unchanged. 9. Clip to ≥0, ensure finite.",
+    "rationale": "In the short_lag case, the last 5 observations are 7, 0, 5, 7, 15, 55. The single-week ratio 55/88≈0.625 may overstate the true interannual ratio if 55 is a transient spike. A median over 2-3 weekly ratios smooths this out while preserving the multiplicative seasonal signal.",
+    "title": "Smoothed multiplicative ratio (median of 3-week ratios)",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2024-11-02",
+        "2024-10-26"
+      ],
+      "expected": "Forecast is finite and nonnegative; the smoothed ratio (median of weekly ratios for these 3 dates vs their LY counterparts) is used in place of the single 55/88 ratio, and the final prediction equals 0.6*(smoothed_ratio*LY_target) + 0.4*holt_fc."
+    }
+  },
+  "direction_sha256": "3011d8380ce88ed320486bf1d178254a22a3634c56a31a95698500bc0a78513d",
+  "planning_parent_id": "n030",
+  "planning_sha256": "4d324392692e5eb0788ca26715da8fa9a0869bc32b57604670837f460d56b6bf"
+}

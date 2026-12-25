@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 27.79133330199693,
+  "input_tokens": 3785,
+  "output_tokens": 3988,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n074",
+  "data_overview_sha256": "28e1883ca1d635b9b9d9e80786fdc61532f642a7c6e5d47b4c0420a9f2905e80",
+  "plan": "Recent trend extrapolation for short lag in weekly NY influenza hospital admissions forecasting.\n\nMechanism:\n- Compute gap_days between last observation and target_end_date.\n- If gap_days <= 21 (short lag):\n  1. Take the last n = min(4, len(df)) rows.\n  2. Compute x = (row_date - first_row_date).days / 7.0 and y = admissions.\n  3. Fit a degree-1 polynomial via np.polyfit(x, y, 1) to get slope and intercept.\n  4. Compute x_target = (target_end_date - first_row_date).days / 7.0.\n  5. recent_trend = max(0.0, intercept + slope * x_target).\n  6. Compute adjusted_seasonal: find seasonal_analogue at target-364d within 21d,\n     find earlier_seasonal at target-378d within 21d,\n     adjusted = max(0, analogue + 0.5*(analogue - earlier)).\n  7. forecast = 0.5 * recent_trend + 0.5 * adjusted_seasonal.\n  Fallbacks: if n < 2, recent_trend = last_obs. If seasonal_analogue is None,\n  forecast = recent_trend. If earlier_seasonal is None, adjusted_seasonal = seasonal_analogue.\n  Clip final to >= 0.\n- If 21 < gap_days <= 60: parent logic (blend recent mean with seasonal analogue).\n- If 60 < gap_days <= 120: parent logic (0.7 seasonal + 0.3 recent mean).\n- If gap_days > 120: off-season reset (parent logic).\n\nRationale: When the recent epidemic is in a rising phase (as in early fall), the last\nobservation underestimates the target 1-2 weeks ahead. Extrapolating the recent linear\ntrend captures this momentum and should reduce MAE on the short-lag origins where the\nepidemic is typically ascending.\n\nControl check: gap=14, last 4 rows: (2024-10-19,5),(2024-10-26,7),(2024-11-02,15),(2024-11-09,55).\nx=[0,1,2,3], y=[5,7,15,55]. slope=15.8, intercept=-3.2. x_target=5.\nrecent_trend=max(0,-3.2+15.8*5)=75.8.\nseasonal_analogue=178 (2023-11-25), earlier_seasonal=88 (2023-11-11).\nadjusted_seasonal=max(0,178+0.5*90)=223.\nforecast=0.5*75.8+0.5*223=149.4.",
+  "prompt_sha256": "2db8fb4dc5e6cf5601844cf0fa03efbd70b3d4761c006c7f3218e7464210f384",
+  "response_sha256": "0c2d6323ecca33a78a735b05d733e102ad494d00bc8bf122ae7c951dbe5b7910",
+  "code_sha256": "e27fb4f227f897d6fa8ade655d96714b079da69dcd1985a0f95ea18445bdfe86",
+  "direction": {
+    "direction_id": "n036-d000",
+    "hypothesis": "When the recent epidemic is in a rising phase (as in early fall), the last observation underestimates the target 1-2 weeks ahead. Extrapolating the recent linear trend captures this momentum and should reduce MAE on the 28 short-lag origins where the epidemic is typically ascending.",
+    "implementation_instructions": "For gap_days <= 21: (1) Take the last n = min(4, len(df)) rows. (2) Compute x = (row_date - first_row_date).days / 7.0 and y = admissions. (3) Fit a degree-1 polynomial via np.polyfit(x, y, 1) to get slope and intercept. (4) Compute x_target = (target_end_date - first_row_date).days / 7.0. (5) recent_trend = max(0.0, intercept + slope * x_target). (6) Compute adjusted_seasonal exactly as the parent does (find seasonal_analogue at target-364d within 21d, find earlier_seasonal at target-378d within 21d, adjusted = max(0, analogue + 0.5*(analogue - earlier))). (7) forecast = 0.5 * recent_trend + 0.5 * adjusted_seasonal. Fallback: if n < 2, set recent_trend = last_obs. If seasonal_analogue is None, forecast = recent_trend. If earlier_seasonal is None, adjusted_seasonal = seasonal_analogue. Clip final to >= 0. All other gap branches unchanged from parent.",
+    "rationale": "In the short_lag case, recent values are 7, 0, 5, 7, 15, 55 showing clear acceleration. The parent's 0.5*last_obs = 27.5 component likely underweights the true target because the epidemic is still rising rapidly.",
+    "title": "Recent trend extrapolation for short lag",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-10-26",
+        "2024-11-02",
+        "2024-11-09"
+      ],
+      "expected": "Trend extrapolation from (7,15,55) over 3 weeks gives slope~24/wk; at target (2 wks beyond last obs) recent_trend~98. Forecast = 0.5*98 + 0.5*223 ≈ 160, which is greater than parent's 139."
+    }
+  },
+  "direction_sha256": "0282d53cfa3486044fe07fa83e941426379f8e9566822cc98465fd55e39f7a23",
+  "planning_parent_id": "n036",
+  "planning_sha256": "baec1ddba08473fe3f74769ae3db1ba96575ede3c04947b6694db1d46996bbbe"
+}

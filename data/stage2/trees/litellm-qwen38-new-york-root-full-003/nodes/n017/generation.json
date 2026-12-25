@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 38.54880256999604,
+  "input_tokens": 2766,
+  "output_tokens": 5353,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n017",
+  "data_overview_sha256": "28e1883ca1d635b9b9d9e80786fdc61532f642a7c6e5d47b4c0420a9f2905e80",
+  "plan": "Off-season reset for long lags in weekly NY influenza hospital admissions forecasting.\n\nMechanism:\n- Compute gap_days between last observation and target_end_date.\n- If gap_days <= 120: retain parent logic unchanged (short/medium/long branches).\n- If gap_days > 120: the latest observations are from a completed seasonal episode.\n  Instead of blending with the recent mean (which overstates mid-winter targets),\n  anchor the forecast to the prior-year value at the same week as the target.\n\n  For gap_days > 120:\n  - target_value: admissions at the row closest to (target_end_date - 364d) within 21 days,\n    ties broken by earlier date.\n  - base_value: admissions at the row closest to (last_date - 364d) within 21 days,\n    ties broken by earlier date.\n  - If both found: forecast = 0.85 * target_value + 0.15 * base_value\n  - If only target_value: forecast = 0.95 * target_value + 0.05 * last_obs\n  - If target_value not found: fallback to closest overall row to (target_end_date - 364d),\n    else mean of last up to 3 admissions.\n\nRationale: When the gap exceeds 120 days, the recent observations are from a completed\nseasonal episode (e.g., spring peak) and the target is in a different season (e.g., winter).\nThe seasonal reset between end-of-season and the target week means the recent level is\npoorly predictive. Anchoring to the prior-year target-week value captures the seasonal\npattern while the base_value provides a small adjustment for year-over-year changes.\n\nControl check: gap=203 > 120 triggers off-season reset.\n  target_value = 123 (2023-11-18), base_value = 37 (2023-04-29)\n  prediction = 0.85*123 + 0.15*37 = 110.1",
+  "prompt_sha256": "bab6f66a2f2ec5fad311029dc444563596535e99cbbb9bee1b990ec5fff5f1c4",
+  "response_sha256": "9882cd8dc68be543f38eb7c67ba1dea6f2933fa92b5760ef72dc19e40349ff61",
+  "code_sha256": "553aa2fb33650a88d9de6de591eefcdde26422bce1dcfd0037019b29c41eba0c",
+  "direction": {
+    "direction_id": "n007-d001",
+    "hypothesis": "When gap_days > 120, the latest observations are from a completed seasonal episode and the parent's 30% recent-mean component can overstate a mid-winter target. Replacing that recent mean with the prior-year value at the same last-observation week should reduce MAE on the 7 long-lag origins by anchoring the forecast to the seasonal reset between end-of-season and the target week.",
+    "implementation_instructions": "Read ./input/task.json and ./input/history.csv; sort by date. If history is empty, write 0. Compute last_date, gap_days=(target_end_date-last_date).days. If gap_days<=120, retain parent logic unchanged. If gap_days>120: target_value=admissions at row closest to target_end_date-364d within 21d, ties earlier; base_value=admissions at row closest to last_date-364d within 21d, ties earlier. If target_value is not None: if base_value is not None, forecast=0.85*target_value+0.15*base_value; else forecast=0.95*target_value+0.05*last. If target_value is None, use parent long fallback: forecast=admissions at closest overall row to target_end_date-364d if available, else mean of last up to 3 admissions. Force finite and nonnegative, using target_value if NaN then 0. Write ./working/prediction.json as JSON with key prediction and value forecast. No fitting is used, so execution is deterministic and linear in history length.",
+    "rationale": "In long_lag, the last recent rows are spring 2024 peak values ending 2024-04-27,163, but target_end_date is 203 days later (2024-11-16); calendar rows show 2023-11-18,123 for the prior-year target week and 2023-04-29,37 for the prior-year end-of-season week, a reset the parent's recent mean ignores.",
+    "title": "Off-season reset for long lags",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2023-11-18",
+        "2023-04-29"
+      ],
+      "expected": "gap=203 triggers off-season reset; target_value=123 on 2023-11-18, base_value=37 on 2023-04-29; prediction=0.85*123+0.15*37=110.1."
+    }
+  },
+  "direction_sha256": "3adaaf07c0557b0253200eb641e576006f9b9edce7f208faea45a14f4d694d36",
+  "planning_parent_id": "n007",
+  "planning_sha256": "d571f66e6d1ff00f628eac15e2be98b275abf22458110ca652823d6a5baeb9b3"
+}

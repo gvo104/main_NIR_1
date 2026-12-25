@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 16.068385926000246,
+  "input_tokens": 3363,
+  "output_tokens": 2231,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n082",
+  "data_overview_sha256": "b9bbbfc2e41fda1a5d1911b70fa5a15b6389575ae9a314b15858f4b2ce0c89ab",
+  "plan": "Raw annual analogue for long-lag origins in weekly US influenza hospital admissions.\n\nMechanism:\n- Compute w = (target_end_date - last_obs_date).days / 7.0.\n- If n >= 2 and w <= 4 (short-lag branch, unchanged from parent):\n  (a) Damped trend: OLS on last min(6, n) observations, phi=0.5,\n      damped_sum = phi*(1-phi**w)/(1-phi), prediction_dt = last_value + b*damped_sum.\n  (b) Seasonal ratio: find the row closest to (last_obs_date - 364 days) -> val_ref,\n      and the row closest to (target_end_date - 364 days) -> val_target.\n      If both exist and val_ref > 0: sr = (last_value / val_ref) * val_target.\n      Otherwise: sr = damped_trend (fallback).\n  (c) prediction = 0.5 * damped_trend + 0.5 * sr, clipped to >= 0.\n- If n >= 2 and w > 4 (long-lag branch, MODIFIED per direction n040-d000):\n  (a) Compute analogue_date = target_end_date - 364 days.\n  (b) Find the row in history closest to analogue_date.\n  (c) If the closest row is within 28 days of analogue_date:\n        prediction = that row's admissions value (raw annual analogue).\n  (d) Otherwise (fallback): damped trend on last min(6, n) observations,\n        phi=0.5, damped_sum = phi*(1-phi**w)/(1-phi),\n        prediction = last_value + b*damped_sum, clipped to >= 0.\n  (e) Clip prediction to >= 0.\n- If n == 1: use that single value.\n- If n == 0: prediction = 0.0.\n\nRationale: The intensity-scaled analogue over-predicts for long-lag origins because\nthe ratio of post-peak (April) values does not linearly transfer to onset-week\n(November) values. The raw annual analogue (last year's value at the target week)\nis a more stable and less biased estimate for the 7 long-lag origins.\n\nControl check:\n- target_end_date = 2024-11-16, last_obs_date = 2024-04-27\n- w = 203/7 ≈ 29 → long-lag branch\n- analogue_date = 2024-11-16 - 364 = 2023-11-18\n- Closest row to 2023-11-18: 2023-11-18 with admissions = 3422\n- |2023-11-18 - 2023-11-18| = 0 days <= 28 → use raw analogue\n- prediction = 3422 (matches expected)\n\nDeviation from plan: None. Implementation follows the planner direction exactly.",
+  "prompt_sha256": "4bf3b13959e73b169e2f10c9437a7351f3c940436cae44e1ae492b55c9732f8d",
+  "response_sha256": "8a56ce9357e7289a9f76014237f65737327626b7f6a56f3a2662c7c4f9da093e",
+  "code_sha256": "861091a297a84d3e4bbdbec0dd78d29a868d079f63e9a5e8d0014017c14163f0",
+  "direction": {
+    "direction_id": "n040-d000",
+    "hypothesis": "The intensity-scaled analogue over-predicts for long-lag origins because the ratio of post-peak (April) values does not linearly transfer to onset-week (November) values. The raw annual analogue (last year's value at the target week) is a more stable and less biased estimate for the 7 long-lag origins.",
+    "implementation_instructions": "Modify the long-lag branch (n>=2 and w>4) in the parent code. Replace the intensity-scaled analogue with the raw annual analogue: (1) Compute analogue_date = target_end_date - 364 days. (2) Find the row in history.csv with date closest to analogue_date; call its admissions value val_target. (3) Set prediction = val_target. (4) Clip to >= 0. Fallback: if no row exists within 28 days of analogue_date, fall back to the damped trend (OLS on last min(6,n) observations, phi=0.5, damped_sum = phi*(1-phi^w)/(1-phi), prediction = last_value + b*damped_sum, clipped to >=0). Keep the short-lag branch unchanged.",
+    "rationale": "In the long_lag case, the parent predicts 3422*(2337/909)≈8798, but the short_lag case shows 2024-11-09 had only 2516 admissions, making 8798 implausibly high. The raw analogue of 3422 is far more reasonable given the observed trajectory.",
+    "title": "Raw annual analogue for long-lag origins",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2023-11-18",
+        "2023-04-29"
+      ],
+      "expected": "prediction equals 3422 (the raw admissions value at 2023-11-18, the closest date to target_end_date minus 364 days)"
+    }
+  },
+  "direction_sha256": "f5dacd1bd2efd293e26d1787134615b895f8dbd90103e12894c9cda6640d3235",
+  "planning_parent_id": "n040",
+  "planning_sha256": "4ae2df8029bc15385bf57484c105069e5c1ba476d854feb75316f4aa1e303d4e"
+}

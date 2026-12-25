@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 36.151569220000056,
+  "input_tokens": 2744,
+  "output_tokens": 4852,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n005",
+  "data_overview_sha256": "b9bbbfc2e41fda1a5d1911b70fa5a15b6389575ae9a314b15858f4b2ce0c89ab",
+  "plan": "Recency-weighted multi-year seasonal average for weekly US influenza hospital admissions.\n\nMechanism: Instead of using a single year's analogue (as the parent does), this method\nfinds the observation closest to the same ISO week across up to 3 prior years and\ncomputes a weighted average with exponential recency decay (0.7 per year). The most\nrecent year gets weight 1.0, the next gets 0.7, and the oldest gets 0.49.\n\nThis reduces variance from atypical seasons while still favoring the most recent year.\nExpected improvement on long-lag origins where the target week falls in a different\nseasonal phase than the last observation, and where the single-year analogue may be\nunrepresentative.\n\nFallback: If no year's value is found within 21 days of the anchor, use persistence\n(last observed value).\n\nDeviation from plan: The plan specifies range(ty-1, ty-4, -1) which yields [ty-1, ty-2,\nty-3]. Implemented exactly as specified.",
+  "prompt_sha256": "ae7080430928d7f1ed8f10c88d296090293f42db5cac955d2bb726d73fba2a69",
+  "response_sha256": "196af6a881341854061a8a36603004edfaafa5462b4db0fc1e8072a6657efa0e",
+  "code_sha256": "dda09346e05084bb0787b4bf854edd485a8ebf9d9b33e31a98732055d7ad2915",
+  "direction": {
+    "direction_id": "n001-d001",
+    "hypothesis": "A single year's value at the target week is noisy; averaging the same calendar week across all available years with exponential recency weighting (decay 0.7 per year) reduces variance from atypical seasons while still favoring the most recent year. Expected effect: improved robustness especially on long-lag origins where the target week falls in a different seasonal phase than the last observation, and the single-year analogue may be unrepresentative.",
+    "implementation_instructions": "1. Read ./input/task.json for target_end_date; read ./input/history.csv, parse dates, sort ascending.\n2. Determine target ISO week: tw = target_end_date.isocalendar().week, ty = target_end_date.isocalendar().year.\n3. For each ISO year Y in range(ty-1, ty-4, -1) (i.e., ty-1, ty-2, ty-3):\n   a. Compute anchor_Y = the Saturday of ISO week tw in ISO year Y. Use pd.Timestamp(year=Y, month=1, day=1) + Timedelta(weeks=tw-1) as approximate, then find the closest Saturday in history to that date.\n   b. Find idx_Y = argmin |df['date'] - anchor_Y|; value_Y = float(df['admissions'].iloc[idx_Y]); record (Y, value_Y).\n   c. If no observation within 21 days of anchor_Y, skip that year.\n4. If no years found: fallback to persistence (last observed value).\n5. Compute recency weights: for the most recent year found (Y_max), weight = 1.0; for each year one step older, multiply by 0.7. So if years Y_max, Y_max-1, Y_max-2 are found: weights = [1.0, 0.7, 0.49].\n6. forecast = sum(weight_i * value_i) / sum(weight_i).\n7. forecast = max(0.0, forecast). Ensure finite.\n8. Write {'prediction': forecast} to ./working/prediction.json.\n\nRequired inputs: task.json (target_end_date), history.csv (date, admissions).\nFallback: if fewer than 1 year's value is found, use persistence. If history has fewer than 60 rows, still attempt the multi-year search but expect only 1 year; in that case the result equals the parent's annual analogue (graceful degradation).",
+    "rationale": "The parent uses exactly one observation (closest to target-364d) as the entire forecast, discarding all other years' information at the same calendar week. The history spans 83-138 rows (1.6-2.6 years), meaning at least one additional year's value at the target week is typically available. Averaging across years with recency weighting uses this discarded information at no additional computational cost.",
+    "title": "Recency-weighted multi-year seasonal average",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2024-04-20",
+        "2024-04-13"
+      ],
+      "expected": "Target 2024-11-16 is ISO week 46. The method finds the closest observation to 2023-11-18 (value 3422) and to the nearest Saturday in ISO week 46 of 2022 (within the 83-row history starting 2022-10-01). Forecast is the 0.7-decay weighted average of at least these two yearly values, so it lies strictly between their min and max (unless they are equal)."
+    }
+  },
+  "direction_sha256": "1099e8c9881352b0acc0dc6813487009d78c54dc09364dfc946529bdbc923b6c",
+  "planning_parent_id": "n001",
+  "planning_sha256": "75ce9d8927c59cd2c7db67ca1b4b81caa6880710f56bea3261623a455b8f7974"
+}

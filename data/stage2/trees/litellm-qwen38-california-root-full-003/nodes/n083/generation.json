@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 29.82365366400336,
+  "input_tokens": 2971,
+  "output_tokens": 3990,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n083",
+  "data_overview_sha256": "e505d4abe4bdef9e1cc6ac80e5b15a8e1c1953ece0eafcc320e8cd02b7061441",
+  "plan": "Long-lag nearest 52-week seasonal repeat for weekly California influenza\nhospital admissions.\n\nMechanism:\n- Compute target_lag_days = (target_end_date - last_observed_date).days\n- If target_lag_days <= 28: forecast = last observed admissions (persistence).\n- If target_lag_days > 28:\n  - Iterate k=1,2,3,4,5:\n    - anchor = target_end_date - 364*k days\n    - Stop iteration if anchor + 14 days < first observed date\n    - If a history date exactly equals anchor, use that value and stop\n    - Otherwise, among rows within 14 calendar days of anchor, choose the row\n      with minimum absolute distance (ties broken by earlier date); use its\n      value and stop\n  - If no row found for any k, fall back to multi-year seasonal average\n    (unweighted mean of all rows within 14 days of target_end_date - 364*k\n    for k=1..9), or mean(admissions) if empty, or 0.0 if history is empty.\n- Clip to nonnegative, ensure finite.\n\nDeviation from parent: Replaces the harmonic regression (n>=104) and the\nmulti-year seasonal average as the primary long-lag mechanism with a direct\nnearest-52-week seasonal repeat. This ties the forecast to the target date's\nexact prior-year week rather than a parametric extrapolation or a diluted\nmulti-year average, reducing trend-extrapolation error for stale origins.",
+  "prompt_sha256": "eb025de300ad0362a8109dfe772093a3ecb8dd7b43ad6cfc8652b1c6f7ef1751",
+  "response_sha256": "964574b100a27570bbaf081f4ae7110af83aed81709c3a0e8cdc98bfe67bce2b",
+  "code_sha256": "6c4caa1c9efa3d7be2d56e047671b829a0404b5eff095c718c3cd584fb0793f6",
+  "direction": {
+    "direction_id": "n040-d001",
+    "hypothesis": "For stale long-lag origins (161-203 days), the most directly available winter signal is the nearest observation to the same week in the most recent prior year. Replacing the parent's parametric/fallback long-lag estimate with a 52-week seasonal repeat should reduce trend-extrapolation error and avoid repeated averages by tying the forecast to the target date's exact prior-year week.",
+    "implementation_instructions": "Keep parent I/O and sorting. Compute target_lag_days. For target_lag_days > 28, iterate k=1,2,3,4,5 and set anchor=target_end_date-364*k days; stop if anchor+14 days is before the first observed date. For each k, if a history date exactly equals anchor, use that admissions value as prediction and stop. Otherwise, among rows within 14 calendar days of anchor, choose the row with minimum absolute distance; if tied, choose the earlier date; use its value and stop. If no row is found for any k, fall back to the parent multi-year seasonal average (unweighted mean of rows within 14 days of target-364*k), and if that set is empty use mean(admissions), or 0.0 if history is empty. For target_lag_days <= 28, leave the parent persistence branch unchanged. Clip the final prediction to nonnegative and replace nonfinite values with the fallback mean.",
+    "rationale": "The long_lag fixed input has target_lag_days=203, n=83, and an exact prior-year target week 2023-11-18=360, 364 days before 2024-11-16, showing a date-specific seasonal value is available that the parent's unweighted multi-year fallback can dilute.",
+    "title": "Long-lag nearest 52-week seasonal repeat",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2023-11-18"
+      ],
+      "expected": "target_lag_days=203 and n=83 select the long-lag branch; k=1 anchor 2023-11-18 is exact with value 360, so the seasonal-repeat branch returns 360, finite and nonnegative."
+    }
+  },
+  "direction_sha256": "df4f8c4752eef9cd17d60b245f048b351c31687f50ad30b5cafe946a2a69a84c",
+  "planning_parent_id": "n040",
+  "planning_sha256": "53e1e23575c7dfb3ddccec89db7133a0b4c08c06364a69e07d62df160369f022"
+}

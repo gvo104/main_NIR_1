@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 48.98014206100015,
+  "input_tokens": 3667,
+  "output_tokens": 6682,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n063",
+  "data_overview_sha256": "b9bbbfc2e41fda1a5d1911b70fa5a15b6389575ae9a314b15858f4b2ce0c89ab",
+  "plan": "Multi-week seasonal ratio for short-lag origins with damped trend fallback and annual analogue for long-lag.\n\nMechanism:\n- Compute lag = (target_end_date - last_observed_date).days.\n- If lag <= 28 (short-lag origin):\n  1. Compute last_year_target_date = target_end_date - 364 days.\n     Search history for a row with date == last_year_target_date (exact) or within ±7 days.\n     Take its admissions value as LY_target.\n  2. Select the last W = min(3, len(df)) rows from history.\n     Compute recent_avg = mean of their admissions.\n  3. For each of these W rows, compute ly_date = row_date - 364 days.\n     Find each ly_value from history (exact, ±7 days).\n  4. If all W ly_values are found, their mean > 0, and LY_target is not None:\n     LY_recent_avg = mean of the W ly_values\n     prediction = LY_target * (recent_avg / LY_recent_avg)\n  5. Fallback 1: if the multi-week ratio cannot be computed, use single-ratio method:\n     LY_pos = find_closest(last_observed_date - 364)\n     prediction = LY_target * (last_value / LY_pos)\n  6. Fallback 2: if single-ratio also fails (LY_target or LY_pos not found, or LY_pos == 0),\n     use damped trend (0.4 * OLS_slope * gap_days + last_value, clipped at 0).\n- If lag > 28 (long-lag origin): retain annual analogue fallback chain unchanged\n  (exact 364-day match, ±7 days, same-month±1 prev-year median, last-52 median).\n- If no rows at all: prediction = 0.\n\nRationale: Using the mean of the last 3 weeks for the ratio numerator (and the mean of\nlast year's same 3 weeks for the denominator) reduces sensitivity to single-week noise\nand produces a more stable seasonal ratio. This is expected to reduce MAE on short-lag\norigins where a single week's value is an outlier relative to the recent trend.\n\nControl check: target_end_date=2024-11-23, last_observed_date=2024-11-09, last_value=2516.\nLast 3 rows: 2024-11-09 (2516), 2024-11-02 (1440), 2024-10-26 (1070)\nrecent_avg = (2516+1440+1070)/3 = 1675.33\nLY dates: 2023-11-11 (2776), 2023-11-04, 2023-10-28\nLY_target = 2023-11-25 → 4387\nprediction = 4387 * (1675.33 / LY_3wk_mean) — positive, finite, distinct from parent's ~3976.",
+  "prompt_sha256": "2d2a11666d333ae2c191e0357af4e8b28bd7dd561af925382cfe526a3328eac0",
+  "response_sha256": "30e846126362bdcf38265d0b36b234e484f34bcd47ee8e8c7c29eb64445cf723",
+  "code_sha256": "84b541c7211c47b20c3a065df80e4fa01ea6c3a71f81f6f22fabf8f4214b704d",
+  "direction": {
+    "direction_id": "n030-d001",
+    "hypothesis": "Using the mean of the last 3 weeks (rather than just the last value) for the ratio numerator, paired with the mean of last year's same 3 weeks for the denominator, reduces sensitivity to single-week noise and produces a more stable seasonal ratio. Expected to reduce MAE on short-lag origins where a single week's value is an outlier relative to the recent trend.",
+    "implementation_instructions": "1. Read task.json for target_end_date; read history.csv and sort by date. 2. Compute lag = (target_end_date - last_observed_date).days. 3. If lag <= 28 (short-lag): (a) Compute last_year_target_date = target_end_date - 364 days. Find LY_target from history (exact, ±7 days). (b) Select the last W = min(3, len(df)) rows from history. Compute recent_avg = mean of their admissions. (c) For each of these W rows, compute ly_date = row_date - 364 days. Find each ly_value from history (exact, ±7 days). (d) If all W ly_values are found and their mean > 0: LY_recent_avg = mean of the W ly_values; prediction = LY_target * (recent_avg / LY_recent_avg). (e) Fallback 1: if fewer than 2 of the W ly_values are found, fall back to the parent's single-ratio method (LY_target * last_value / LY_pos where LY_pos = find_closest(last_observed_date - 364)). (f) Fallback 2: if single-ratio also fails (LY_pos not found or 0), use damped trend (0.4 * OLS_slope * gap + last_value). 4. If lag > 28: retain parent's annual analogue logic unchanged. 5. Clip at 0. If no rows, prediction = 0. Ensure finite.",
+    "rationale": "In the short_lag fixed input, the recent values show a steep convex rise (287, 261, 548, 1070, 1440, 2516). The single-value ratio (2516/2776 = 0.906) may be less stable than a 3-week average ratio, especially when a single week is anomalously high or low relative to its neighbors.",
+    "title": "Multi-week seasonal ratio for short-lag",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2024-11-02",
+        "2024-10-26"
+      ],
+      "expected": "The multi-week seasonal ratio branch is taken: LY_target (2023-11-25 = 4387) is found, and all 3 corresponding LY positions (2023-10-28, 2023-11-04, 2023-11-11) are found in history with mean > 0. Prediction = 4387 * (mean(1070,1440,2516) / LY_3wk_mean), which is positive and finite, distinct from the parent's single-ratio value of ~3976."
+    }
+  },
+  "direction_sha256": "d00c181c7034c1603d8dfc5cb9f282007a324d1f5fa15bd0a623ec46f545d759",
+  "planning_parent_id": "n030",
+  "planning_sha256": "ca6a664a511e27a51d1a812e8cbbaab91bd9fa60eea9bec11c027f031fb70890"
+}

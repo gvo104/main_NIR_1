@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 28.924217175001104,
+  "input_tokens": 3335,
+  "output_tokens": 3832,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n054",
+  "data_overview_sha256": "b9bbbfc2e41fda1a5d1911b70fa5a15b6389575ae9a314b15858f4b2ce0c89ab",
+  "plan": "Seasonal-anchored trend for fresh origins.\n\nMechanism:\n- If gap_days (target_end_date - last_obs_date) <= 28 days:\n  Fit a linear regression on the last min(6, n) observations using sequential\n  day_index (0, 1, 2, ...). Extrapolate to the day_index corresponding to\n  target_end_date. Compute R².\n  - If R² >= 0.5 and seasonal_val is available:\n      forecast = 0.75 * linear_forecast + 0.25 * seasonal_val\n  - If 0.3 <= R² < 0.5 and seasonal_val is available:\n      forecast = 0.5 * linear_forecast + 0.5 * seasonal_val\n  - If R² < 0.3:\n      forecast = last_val (persistence)\n  - If seasonal_val is None:\n      Use pure linear_forecast if R² >= 0.3 and valid, else persistence.\n- If gap_days is 29-91: blend 50/50 between persistence and prior-year\n  same-week seasonal value (closest observation within 28 days of\n  target_end_date - 364 days).\n- If gap_days > 91: blend 30/70 (persistence/seasonal) to weight the seasonal\n  signal more when the last observation is months old.\n\nSeasonal anchor: closest observation within 28 days of (target_end_date - 364 days).\n\nFallbacks:\n- Fewer than 3 observations in the trend window -> persistence\n- Nonfinite or negative forecast -> clip to 0 or fall back to persistence\n- No seasonal match found -> pure linear (fresh) or persistence (stale)\n- Empty history after filtering -> prediction 0\n\nThis direction targets the parent's weakness on fresh origins where the linear\ntrend underestimates magnitude during accelerating flu seasons. Blending with\nthe prior-year same-week value anchors the forecast to expected seasonal\nmagnitude while preserving the trend direction.",
+  "prompt_sha256": "911a3e42171ff9db19ee7cb746038f1729c1966e7b6e7adf0a82153e9acfd8a6",
+  "response_sha256": "b96aabc0fdb09da28d2db88c80538282ca52c53970b133750218a01462e2148b",
+  "code_sha256": "31eb6e0ececf9b91bfbf803293493f83dfe83e6d0d695654de2adcdb2710f67f",
+  "direction": {
+    "direction_id": "n026-d000",
+    "hypothesis": "The linear trend captures direction but underestimates magnitude when the flu season is accelerating toward peak. Blending with the prior-year same-week value anchors the forecast to the expected seasonal magnitude, reducing underestimation on rising-phase origins. Expected benefit: 50-150 MAE reduction on the 28 fresh origins where the trend is extrapolating into a peak season.",
+    "implementation_instructions": "1. Read task.json and history.csv as in the parent. 2. For gap_days <= 28: fit linear regression on last min(6,n) points as in the parent. Compute R². 3. Compute seasonal_val: find closest observation within 28 days of (target_end_date - 364 days). 4. If R² >= 0.5 and seasonal_val is not None: forecast = 0.75 * linear_forecast + 0.25 * seasonal_val. 5. If 0.3 <= R² < 0.5 and seasonal_val is not None: forecast = 0.5 * linear_forecast + 0.5 * seasonal_val. 6. If R² < 0.3: forecast = last_val (persistence, same as parent). 7. If seasonal_val is None: use pure linear_forecast (same as parent). 8. For gap 29-91 and >91: keep parent logic unchanged (50/50 and 30/70 blends). 9. Fallbacks: fewer than 3 points → persistence; nonfinite or negative → clip to 0 or persistence; empty history → 0.",
+    "rationale": "In the short_lag case, the last 6 values (287, 261, 548, 1070, 1440, 2516) show a strong rising trend with R²≈0.88, but the linear extrapolation to target (~2975) is well below the prior-year same-week value (4387 at 2023-11-25). The parent uses pure trend for fresh origins, discarding the seasonal magnitude signal that is available in the calendar_rows.",
+    "title": "Seasonal-anchored trend for fresh origins",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2024-11-02",
+        "2024-10-26"
+      ],
+      "expected": "Forecast should be between 3000 and 3600, specifically closer to the linear trend (~2975) than to the seasonal value (4387), reflecting the 0.75/0.25 blend with R²≈0.88."
+    }
+  },
+  "direction_sha256": "79283ec2db879b960b68a4517eaeb38e50431cff274ec910b3368429f49e3e1b",
+  "planning_parent_id": "n026",
+  "planning_sha256": "2aa385b0be908036d15d9e3b4bea91728cfed9b5731f87d7136dfd348fa35637"
+}

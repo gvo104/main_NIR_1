@@ -1,0 +1,44 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 14.339237063002656,
+  "input_tokens": 2492,
+  "output_tokens": 1966,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n060",
+  "data_overview_sha256": "28e1883ca1d635b9b9d9e80786fdc61532f642a7c6e5d47b4c0420a9f2905e80",
+  "plan": "Persistence for short-lag, same-week-last-year for long-lag.\n\nMechanism:\n  - If the gap between the last observed date and target_end_date is <= 28 days:\n      prediction = last observed admissions value (persistence).\n  - If the gap > 28 days (long-lag branch):\n      a. Compute target_last_year = target_end_date - 364 days.\n      b. Find the observation whose date is closest to target_last_year; call its value seasonal_val.\n      c. prediction = seasonal_val.\n      d. Fallback: if history is empty, prediction = 0.0; if no seasonal row can be found\n         but a last row exists, use the last admissions.\n  - Clamp to nonnegative and write prediction.json.\n\nRationale:\n  The parent (n029) used mean of last two for short-lag and achieved MAE 429.43.\n  The n001 ancestor used persistence (last value) for short-lag with the same long-lag\n  mechanism and achieved MAE 349.74. The ~80 MAE regression is attributable to the\n  short-lag change from last-value to two-week mean across the 28 short-lag origins.\n  Reverting to persistence should recover this improvement.\n\nControl check (sample n060):\n  - target_end_date = 2024-11-23, last_date = 2024-11-09, gap = 14 days <= 28\n  - prediction = 55.0 (last observed admissions value)",
+  "prompt_sha256": "6e9609fd7d300d0bd44b9890be6e9bdf5c6b0df4fcba16891a3c0229d7f1d599",
+  "response_sha256": "8ed8c9ecda23f0785ad6248b129a094b9ca9e9781ac3b9c63ee5a46fc2de6965",
+  "code_sha256": "3d24abd9bbbd8410463e75fe6195b4b31f171a15279636a880c423023c682f68",
+  "direction": {
+    "direction_id": "n029-d000",
+    "hypothesis": "The last observation is a better 2-week-ahead predictor than the mean of the last two for weekly NY flu admissions, because the series is highly volatile and the most recent value best captures the current trajectory. Expected effect: MAE should drop from 429.43 toward ~350, matching the n001 ancestor that used the same long-lag mechanism with persistence for short-lag.",
+    "implementation_instructions": "Read task.json for target_end_date and history.csv. Sort by date. Compute gap_days = (target_end_date - last_date).days. If gap_days <= 28: prediction = last observed admissions value (persistence). If gap_days > 28: compute target_last_year = target_end_date - 364 days; find the row whose date is closest to target_last_year; prediction = that row's admissions. Fallback: if history is empty, prediction = 0.0; if no row is found for the long-lag branch but a last row exists, use the last admissions. Clamp to nonnegative. Write {\"prediction\": value} to ./working/prediction.json.",
+    "rationale": "n001 (persistence short-lag + seasonal-naive long-lag) achieved MAE 349.74; n029 (two-week mean short-lag + same-week-last-year long-lag) achieved MAE 429.43. The long-lag mechanism is identical between the two, so the ~80 MAE regression is entirely attributable to the short-lag change from last-value to two-week mean across the 28 short-lag origins.",
+    "title": "Revert short-lag to persistence",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09"
+      ],
+      "expected": "prediction equals 55.0 (the last observed admissions value at 2024-11-09)"
+    }
+  },
+  "direction_sha256": "c53013d89dfb3b2748ca1001368caba458f2cbcb12e407f2dc038fdf3f305959",
+  "planning_parent_id": "n029",
+  "planning_sha256": "d88948fb10363577260670600ea42e3cf95bc9c2be90d2e169e5c74b729b246b"
+}

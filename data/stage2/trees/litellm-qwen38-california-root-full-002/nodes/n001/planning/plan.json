@@ -1,0 +1,107 @@
+{
+  "parent_id": "n001",
+  "context_sha256": "8c479465732209cc810f507044b3138cf04320b7016f7d45fc64209316ffb9eb",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n001-d000",
+      "hypothesis": "When the latest released observation is within 14 days of target_end_date, the last released week is a direct estimate of current level; using it for the 28 short-lag origins should reduce MAE relative to always using the 52-week analogue, while retaining the parent's seasonal analogue for stale origins.",
+      "implementation_instructions": "Read ./input/task.json and ./input/history.csv; parse dates, sort ascending, and keep rows on or before issue_date if present. If history is empty, write {\"prediction\": 0} and exit. Let latest be the last remaining date and gap=(target_end_date-latest).days. If gap<=14, forecast=float(latest admissions). Else use the parent's seasonal logic: analogue=target_end_date-364 days; if a row within 14 days of analogue exists, use its admissions; else use the median of rows with the analogue ISO week and ISO year; else use the median of rows from Nov 1 to Jan 31 in the analogue year; else use the overall median. If no usable rows, forecast=0. Clamp to finite nonnegative and write {\"prediction\": forecast} to ./working/prediction.json.",
+      "rationale": "The annual analogue parent has aggregate MAE 896.857, whereas the persistence ancestor has 525.771, and 28 of 35 validation origins have target_lag_days=14, so fresh recent data is available for most origins.",
+      "title": "Lag-aware persistence with 52-week seasonal fallback",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09",
+          "2023-11-25"
+        ],
+        "expected": "gap=14 selects the persistence branch, so prediction is 142 from the 2024-11-09 row, not the 2023-11-25 analogue value 459."
+      }
+    },
+    {
+      "direction_id": "n001-d001",
+      "hypothesis": "For long-lag origins where the latest observation is many months before the target, one 52-week analogue can overfit a single season; taking the median of all available prior-year rows near the target's corresponding calendar week preserves seasonal phase while damping one-season noise, potentially lowering MAE on the 7 stale origins.",
+      "implementation_instructions": "Read ./input/task.json and ./input/history.csv; parse dates, sort ascending, and keep rows on or before issue_date if present. If history is empty, write {\"prediction\": 0} and exit. Let gap=(target_end_date-latest_history_date).days. If gap>60, build a candidate set: for k=1,2,... while target_end_date-364*k is at least the first history date, collect admissions from rows within 7 days of that anchor date. If candidates are nonempty, forecast=median(candidates). If no candidates, fall back to the parent's one-year nearest 14-day analogue, then ISO-week median, then Nov 1-Jan 31 median in the prior year, then overall median. If gap<=60, use the parent's original 52-week logic unchanged. No division is used. Clamp to finite nonnegative and write {\"prediction\": forecast} to ./working/prediction.json.",
+      "rationale": "The parent uses only target_end_date minus 364 days (for long_lag, 2023-11-18=360) and discards other same-season rows available in the history, while 7 validation origins have target_lag_days from 161 to 203 days and no fresh autumn observations.",
+      "title": "Multi-year same-week seasonal median for stale targets",
+      "check": {
+        "case_id": "long_lag",
+        "observation_dates": [
+          "2024-04-27",
+          "2023-11-18"
+        ],
+        "expected": "gap=203 selects the stale seasonal branch; the supplied 2023-11-18 row (360) is included in the candidate set, and prediction is the median of available same-week candidates, or 360 if it is the only candidate."
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "8c479465732209cc810f507044b3138cf04320b7016f7d45fc64209316ffb9eb",
+      "response_sha256": "67b2c9c522b59744a0582603262c678fb9e7f8c71906a3608cffe4036524237e",
+      "result_sha256": "9d97b4d9ad06ccff36032c11ff4abe7755ba94dcc43f30b0c01cdc765cd556fa"
+    },
+    {
+      "directory": "attempts/0002",
+      "role": "primary",
+      "trigger": "primary_retry",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "diagnostic": {
+        "reason": "response_format"
+      },
+      "prompt_sha256": "8c479465732209cc810f507044b3138cf04320b7016f7d45fc64209316ffb9eb",
+      "response_sha256": "83a2056c172fd25d81ab43154375c58d6824671b464c4c4c18e244815d1006b6",
+      "result_sha256": "c78cf9550db696f19cf5bc01bfcfc038979dca5761e659b3f3589875e7601d0a"
+    },
+    {
+      "directory": "attempts/0003",
+      "role": "expert",
+      "trigger": "planning_failure",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 32768,
+        "temperature": 1.0,
+        "reasoning_effort": "xhigh",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "diagnostic": {
+        "reason": "response_format",
+        "message": "planner must return exactly 2 directions"
+      },
+      "prompt_sha256": "6aed2cc9253737d7a6f8c88837979951c154dcb1bfdca599eecbbb552f063d5f",
+      "response_sha256": "3c91dee1782908be4f8f3f9cc8b6fa3b589aefec9e71ea71e9154ec4ea43c63c",
+      "result_sha256": "4775997abd32e64a760a37ef41fcba7c58a3d85c2c5b2d61d517d4fa7fe81f91"
+    }
+  ]
+}

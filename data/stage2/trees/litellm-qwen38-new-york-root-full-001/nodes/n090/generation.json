@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 22.963331377999566,
+  "input_tokens": 2850,
+  "output_tokens": 3289,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n090",
+  "data_overview_sha256": "28e1883ca1d635b9b9d9e80786fdc61532f642a7c6e5d47b4c0420a9f2905e80",
+  "plan": "Zero-guarded capped short-lag ratio for weekly NY flu admissions.\n\nMechanism:\n- For short-lag origins (weeks_ahead <= 4): Scale last year's target-week value\n  by a guarded and capped ratio of this year's most recent week to last year's\n  same-week value.\n\n  prediction = S_target * (w * r + (1 - w))\n\n  where:\n    recent_level = float(df['admissions'].iloc[-1])  (single most recent week)\n    S_target     = admissions of row closest to (target_end_date - 364 days)\n    S_recent     = admissions of row closest to (last_date - 364 days)\n    r            = clip(recent_level / S_recent, 0.25, 3.0)\n    w            = 0.6 if S_recent < 10 else 1.0\n\n  Zero guards:\n    - If S_target <= 0: pred = recent_level if recent_level > 0 else 0\n    - If S_recent <= 0: pred = S_target\n    - If recent_level == 0: pred = 0.5 * S_target\n\n- For long-lag origins (weeks_ahead > 4): Use pure seasonal naive — the\n  observation closest to target_end_date - 364 days.\n\nFallbacks:\n- Empty history: prediction = 0.\n- Non-finite values replaced with 0.\n- Prediction clamped to >= 0.\n\nDeviation from parent (n009): The parent used an unguarded ratio which could\nreturn 0 when recent_level is 0, or overreact when S_recent is tiny. This\nimplementation adds zero guards, a ratio cap [0.25, 3.0], and a damping weight\nw=0.6 when S_recent < 10 to stabilize predictions on sparse recent weeks.",
+  "prompt_sha256": "de44e96a606d12ecfe9b3068dafbd0b9b9fc4898fe9aa7dea0ac512efd9180cf",
+  "response_sha256": "12831988282786b451ad3cad38e77359d6310264078e9e6c1d945fcaebccfe4e",
+  "code_sha256": "2381a93b9d8deaebcd042ebdb0d8ea43d106b43336fa88eae9d4edc8809c8341",
+  "direction": {
+    "direction_id": "n044-d000",
+    "hypothesis": "For short-lag origins, the single-week seasonal ratio captures year-over-year intensity and is supported by the ancestor scores, but it can return zero when the prior target week or the latest week is zero, and it can overreact when the prior same-week denominator is tiny. Guarding zero cases and capping the multiplier should reduce MAE on short-lag onset origins while leaving confident ratio cases unchanged, so this is not a no-op revert to n009.",
+    "implementation_instructions": "Read ./input/task.json and ./input/history.csv; parse dates, filter date <= issue_date, sort by date. If empty, write 0. Let last_date and recent_level be the last row; weeks_ahead=(target_end_date-last_date).days/7. If weeks_ahead>4, use the parent long-lag seasonal naive: closest admissions to target_end_date-Timedelta(days=364), fallback to mean admissions if none. If weeks_ahead<=4: S_target=closest admissions to target_end_date-Timedelta(days=364), fallback to mean admissions; S_recent=closest admissions to last_date-Timedelta(days=364), fallback 0. If S_target<=0: pred=recent_level if recent_level>0 else 0. Else if S_recent<=0: pred=S_target. Else if recent_level==0: pred=0.5*S_target. Else r=recent_level/S_recent; r=clip(r,0.25,3.0); w=0.6 if S_recent<10 else 1.0; pred=S_target*(w*r+(1-w)). Replace nonfinite values with 0, clamp >=0, and write finite JSON.",
+    "rationale": "Parent MAE 334.04 is lower than trend 392.84 and 2-week ratio 384.37, so the single-week ratio is the base; the fixed short_lag recent rows include 0, 5, and 55 against prior values 88 and 178, showing sparse recent weeks can make the ratio zero or unstable.",
+    "title": "Zero-guarded capped short-lag ratio",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2023-11-25",
+        "2023-11-11"
+      ],
+      "expected": "weeks_ahead=2 takes the short branch; 2024-11-09=55, S_target=2023-11-25=178, S_recent=2023-11-11=88; r=0.625, w=1, prediction=111.25."
+    }
+  },
+  "direction_sha256": "db90d437416d83cd4c75db3dc4a6d59991efecf9796acdef45330068e24e53a6",
+  "planning_parent_id": "n044",
+  "planning_sha256": "f3dc23943aa92ef672411c8b62cfc0312ba374ada07c6d507aa244162cd2bdf8"
+}

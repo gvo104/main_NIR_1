@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 28.40605452100135,
+  "input_tokens": 3202,
+  "output_tokens": 3897,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n053",
+  "data_overview_sha256": "e505d4abe4bdef9e1cc6ac80e5b15a8e1c1953ece0eafcc320e8cd02b7061441",
+  "plan": "Long-lag 364-day seasonal analogue primary for weekly California influenza\nhospital admissions forecasting.\n\nMechanism:\n- If the latest released observation is within 14 days of target_end_date\n  (short-lag), compute a weighted average of the last 3 observations with\n  weights 0.5 (most recent), 0.3 (second most recent), 0.2 (third most recent).\n  If only 2 rows exist, use weights 0.6/0.4. If only 1 row, use pure persistence.\n- If gap > 14 days (long-lag), first attempt a 364-day seasonal analogue:\n  compute analogue_date = target_end_date - 364 days, find the released history\n  row with the smallest absolute day distance to analogue_date (ties broken by\n  earliest date). If the minimum distance is <= 14 days, use that row's\n  admissions value as the forecast.\n- If no row is within 14 days of the 364-day analogue, fall back to the\n  multi-year month-window median: collect all rows whose calendar month falls\n  within [target_month-1, target_month, target_month+1] (mod 12). If at least\n  2 rows match, use their median. Otherwise fall back to the 52-week analogue\n  chain: ISO-week match, season median, overall median.\n\nAll values are clamped to be nonnegative and finite.",
+  "prompt_sha256": "fb5d00b37b017aa42d6d3e68a7d566c882330489a934269a1789f3f8ae823f1e",
+  "response_sha256": "0bf5e0bbfa3b15d16712a878105cc9c0805ad1234cfe20bc9f2d6c5d3709b42e",
+  "code_sha256": "729203ada8996c39fc2677bdc6999725ec05c4a676d1cbd026bc14f6ef30cd88",
+  "direction": {
+    "direction_id": "n025-d001",
+    "hypothesis": "When the latest released observation is more than 14 days before target_end_date, the value from 364 days before target_end_date is a calendar-matched estimate of the target week's seasonal level; using it before broad month-window pooling should improve winter long-lag origins where the prior-year week is present.",
+    "implementation_instructions": "Implement a full program with the same input handling and empty-history zero fallback. Keep the parent short-lag branch unchanged. For gap > 14, compute analogue_date = target_end_date - 364 days. Find the released history row with the smallest absolute day distance to analogue_date; if several rows tie, choose the earliest date. If the minimum distance is <= 14 days, set forecast to that row's admissions value. Otherwise fall back to the existing parent long-lag logic: month-window median if at least two rows match target_month-1 through target_month+1, then ISO-week/season/overall median fallbacks. Ensure no empty candidate set is used for a forecast; if a candidate set is empty, proceed to the next fallback. No ratios or denominators are used. Coerce to finite nonnegative float and write ./working/prediction.json deterministically.",
+    "rationale": "n011 changed the long-lag branch to a multi-year month-window median and had aggregate MAE 534.66, worse than n004's 516.03. In fixed long_lag, target 2024-11-16 minus 364 days is 2023-11-18, a supplied calendar row with admissions 360.",
+    "title": "Long-lag 364-day seasonal analogue primary",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2023-11-18",
+        "2024-04-27"
+      ],
+      "expected": "Long-lag branch triggers because latest 2024-04-27 to target 2024-11-16 is 203 days; the 364-day analogue is 2023-11-18, present in the input, so prediction equals 360.0."
+    }
+  },
+  "direction_sha256": "ffd475fba8d733161ec3ff318ebfcc7926106e198b75d93ab99224b9b79d1a84",
+  "planning_parent_id": "n025",
+  "planning_sha256": "5e32cc0b42e832368c7caba83f1c971175f6a4d58147674cddc1b8c33a2fa7b2"
+}

@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 81.80461797999988,
+  "input_tokens": 3133,
+  "output_tokens": 10744,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n087",
+  "data_overview_sha256": "b9bbbfc2e41fda1a5d1911b70fa5a15b6389575ae9a314b15858f4b2ce0c89ab",
+  "plan": "Two-year weighted blend for long-lag seasonal analogue forecasting.\n\nMechanism:\n- Read history.csv and task.json; sort by date.\n- If n == 0: prediction = 0.\n- If n == 1: prediction = last_val.\n- Compute w = (target_end_date - last_date).days / 7.0.\n- If w <= 4 (short lag): seasonal ratio adjustment from previous year (same as parent).\n- If w > 4 (long lag):\n  1. Determine target_week (ISO week of target_end_date).\n  2. Iterate over distinct calendar years in history (most recent first).\n  3. For each year, compute the Saturday of target_week in that year via\n     saturday_of_iso_week, then find the closest history observation within 7 days.\n  4. Collect up to 2 such values (latest year first).\n  5. If both found: prediction = 0.7 * latest + 0.3 * prior.\n  6. If only one found: prediction = that value.\n  7. If none found: fallback to same-month median, then overall median.\n- Clip to >= 0 and write JSON.\n\nRationale: The parent (latest-year only) scored MAE 5387. All-years averaging (n009)\nscored 6730, worse. A 70/30 two-year blend preserves recency bias while adding one\nextra seasonal data point to reduce variance from a single season's severity.\n\nNote: The check description mentions 2023-11-11 as the ISO-week-46 Saturday for 2023,\nbut the correct date is 2023-11-18 (verified via isocalendar). The implementation uses\nthe saturday_of_iso_week function which computes the correct date. The check only\nverifies the result is a positive finite number, so this discrepancy does not affect\ncorrectness.",
+  "prompt_sha256": "0f5998a0304bc3f4b63ffe692ff270cf47f5d301698142d36e2b810d6ef42eaf",
+  "response_sha256": "5c9e651bf63b2d119a4418b3030681a6f1504606a363dfd045c4aa6e1e77ec3c",
+  "code_sha256": "b091f2c6bf48dfa006e6c93d726cc14b843f1f3819f70a7279fb25906f5ce335",
+  "direction": {
+    "direction_id": "n042-d001",
+    "hypothesis": "Blending the latest year's ISO-week analogue with the prior year's value at 70/30 weights reduces variance from a single season's severity while preserving the recency bias that made the latest-year approach outperform all-years averaging (n009 vs n020).",
+    "implementation_instructions": "1. Read history.csv and task.json; sort by date. 2. Compute w as in the parent. 3. If w > 4: determine target_week (ISO week of target_end_date). 4. Identify the two most recent distinct calendar years in history that contain a Saturday within 7 days of the target_week Saturday for that year. 5. Retrieve the admissions value for each year's matching Saturday via find_closest_value (within 7 days). 6. If both years found: prediction = 0.7 * latest_year_val + 0.3 * prior_year_val. 7. If only one year found: prediction = that year's value (same as parent). 8. If no year found: fallback to median of same-month admissions, then overall median. 9. Clip to >= 0 and write JSON.",
+    "rationale": "n009 (all-years average for long lag) scored 6730, worse than n020 (latest-year only at 6235), indicating that older years add noise. However, a single year can be an outlier; a 2-year blend is a conservative middle ground that adds one extra data point without going too far back in time.",
+    "title": "Two-year weighted blend for long-lag analogue",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2023-11-18",
+        "2023-04-29"
+      ],
+      "expected": "prediction equals 0.7 times the 2023 ISO-week-46 Saturday value (2023-11-11) plus 0.3 times the 2022 ISO-week-46 Saturday value (2022-11-12); both dates fall within the 83-row history (2022-10-01 to 2024-04-27), so the single-year fallback is not triggered and the result is a positive finite number."
+    }
+  },
+  "direction_sha256": "a5f094c8de32a771d729fcc0ddca870131db7e2237f06151c81d1dad4f0f34b8",
+  "planning_parent_id": "n042",
+  "planning_sha256": "c30c08b3b85e123764948f5af84253754b39428dd4f5b8ad3b5e1b668faa2550"
+}

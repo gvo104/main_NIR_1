@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 32.84214770199833,
+  "input_tokens": 2861,
+  "output_tokens": 4328,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n053",
+  "data_overview_sha256": "e505d4abe4bdef9e1cc6ac80e5b15a8e1c1953ece0eafcc320e8cd02b7061441",
+  "plan": "Long-lag multi-year same-week average for weekly California influenza hospital admissions.\n\nMechanism:\n- Compute target_lag_days = (target_end_date - last_observation_date).days.\n- If target_lag_days <= 28 (short-lag): prediction = last observation value (persistence).\n- If target_lag_days > 28 (long-lag):\n  a. Compute target day-of-year.\n  b. For each row in history, compute calendar proximity using wrapped day-of-year difference:\n     min(|doy_diff|, 365 - |doy_diff|).\n  c. Select rows with proximity <= 7 days.\n  d. If count >= 2: prediction = mean of selected admissions.\n  e. If count == 1: prediction = that single value.\n  f. If count == 0: fallback to day-of-year ±14 matching (single closest); if still none, overall mean.\n- Fallback: empty history → 0.0.\n- Enforce nonnegative and finite.\n\nApplicability: For long-lag origins where the last observation is far from the target,\naveraging the same calendar week across all available years reduces variance from\nsingle-year outliers (e.g., an unusually mild or severe flu season). This provides a\nmore stable estimate when one year is atypical compared to the parent's single-point\nseasonal anchor.\n\nDeviation from parent: The long-lag branch now averages all observations within ±7 days\nof the target's calendar week across all available years, rather than using only the\nsingle closest observation to the 52-week-ago anchor. This smooths year-to-year noise\nwhile still capturing the seasonal pattern.",
+  "prompt_sha256": "b2b046fd5b272684b074eb5e1549dd32758016da206a85824f37b9373b4daef7",
+  "response_sha256": "1e1bc78139e4c63e878a94f5c005d3344342233a009c29690120057fa49d78f1",
+  "code_sha256": "252e3f084a96dd3ffb520be3b688cfea71dea5960e130009f3d5ed1f5f1a8846",
+  "direction": {
+    "direction_id": "n025-d001",
+    "hypothesis": "For long-lag origins, averaging the same calendar week across all available years reduces variance from single-year outliers (e.g., an unusually mild or severe flu season). Expected modest MAE reduction on the 7 long-lag origins by smoothing year-to-year noise.",
+    "implementation_instructions": "1. Read ./input/task.json for target_end_date; read ./input/history.csv, sort by date.\n2. If len(df)==0: prediction=0.0.\n3. Compute target_lag_days = (target_end_date - last_obs_date).days.\n4. If target_lag_days <= 28 (short-lag): prediction = float(last_obs) (persistence, same as parent).\n5. If target_lag_days > 28 (long-lag):\n   a. Compute target_month_day = (target_end_date.month, target_end_date.day).\n   b. For each row in df, compute calendar proximity: convert both to day-of-year, take min(|doy_diff|, 365-|doy_diff|). Select rows with proximity <= 7 days.\n   c. If count >= 2: prediction = mean of selected admissions.\n   d. If count == 1: prediction = that single value (same as parent).\n   e. If count == 0: fallback to day-of-year ±14 matching (parent's short-history fallback); if still none, use overall mean.\n6. Enforce prediction = max(0.0, prediction); if not finite set 0.0.\n7. Write {\"prediction\": prediction} to ./working/prediction.json.\nFallback: empty history → 0.0; no same-week match → day-of-year ±14 → overall mean.",
+    "rationale": "The long_lag fixed input has 83 rows spanning 2022-10-01 to 2024-04-27, covering roughly 1.6 years. The target 2024-11-16 maps to 2023-11-18 (360) and 2022-11-19 (in history, ~7 weeks from start). The parent uses only the single closest point (360). Averaging across both years provides a more stable estimate when one year is atypical.",
+    "title": "Long-lag multi-year same-week average",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2024-04-20",
+        "2024-04-13"
+      ],
+      "expected": "Enters long-lag branch (lag=203>28); finds 2023-11-18 (360) and a 2022 row near Nov 16 within ±7 days; prediction = mean of both values, which differs from the parent's single-point 360 unless the 2022 value also equals 360."
+    }
+  },
+  "direction_sha256": "575b4b77c9e2c6eeefc9f685c9e23f55261560fe364e14a213dc1e91d22d39c2",
+  "planning_parent_id": "n025",
+  "planning_sha256": "e4284059af23ebef0d1309ccbcbb8b6e746dc06b68a1f7d7cd7331741bbf2ff0"
+}

@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 25.25970309799959,
+  "input_tokens": 2920,
+  "output_tokens": 3407,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n088",
+  "data_overview_sha256": "b9bbbfc2e41fda1a5d1911b70fa5a15b6389575ae9a314b15858f4b2ce0c89ab",
+  "plan": "Momentum-adjusted persistence for short-lag origins with seasonal analog for long-lag.\n\nMechanism:\n  1. Read task.json and history.csv. Parse dates, sort by date.\n  2. Filter: keep only rows with date <= issue_date and date < target_end_date.\n  3. If no rows remain, write prediction 0.0.\n  4. Let last_date = max date, y_last = its admissions.\n  5. Compute gap_days = (target_end_date - last_date).days.\n  6. If gap_days > 21: use seasonal analog (anchor = target_end_date - 364 days,\n     find closest row within +/-7 days, fallback to y_last).\n  7. If gap_days <= 21 (short-lag):\n     a. ref_date = last_date - 21 days. Find closest row within +/-7 days.\n     b. If no such row, forecast = y_last.\n     c. Compute ratio = y_last / y_ref (guard: if y_ref == 0, use 1.0).\n     d. If ratio > 1.5 or ratio < 0.67:\n        avg_weekly_change = (y_last - y_ref) / 3.0\n        forecast = y_last + 0.5 * avg_weekly_change\n     e. Otherwise: forecast = y_last (pure persistence).\n  8. Clip to max(0, forecast), replace nonfinite with 0.0.\n  9. Write prediction.json.\n\nApplicability:\n  When the epidemic is in a clear growth or decline phase (last value differs\n  by >50% from value 3 weeks prior), the next week continues in that direction.\n  Adding a damped momentum term (half the average weekly change) to pure\n  persistence captures the trend in the short-lag origins.\n\nDeviation from parent:\n  The parent used pure persistence for all short-lag origins. This implementation\n  adds a damped momentum adjustment when the recent trend is strong (ratio > 1.5\n  or ratio < 0.67), which should reduce MAE on origins where the epidemic is\n  clearly growing or declining.",
+  "prompt_sha256": "e67264237c624328782a05e13c76bd376600d752cfdd2d2de408a8f4d7dd6e5c",
+  "response_sha256": "07512f80615fda64acc481c194e09dea1b92173d0a430b05b7a8e6c3793e77b7",
+  "code_sha256": "4d33fee1d0ccec29be1baeb34936706cf1de3d3751eef7060e9ecb813b614092",
+  "direction": {
+    "direction_id": "n043-d000",
+    "hypothesis": "When the epidemic is in a clear growth or decline phase (last value differs by >50% from value 3 weeks prior), the next week continues in that direction. Adding a damped momentum term (half the average weekly change) to pure persistence reduces MAE on the 28 short-lag origins where the parent currently uses unadjusted persistence.",
+    "implementation_instructions": "1. Read task.json and history.csv. Parse dates, sort by date. Filter: date <= issue_date and date < target_end_date. If no rows, write 0.0.\n2. Let last_date = max date, y_last = its admissions. Compute gap_days = (target_end_date - last_date).days.\n3. If gap_days > 21: use the parent's seasonal analog logic unchanged (anchor = target_end_date - 364 days, find closest row within +/-7 days, fallback to y_last).\n4. If gap_days <= 21 (short-lag):\n   a. Let ref_date = last_date - 21 days. Find the row in filtered history whose date is closest to ref_date (within +/-7 days). Call its admissions y_ref.\n   b. If no such row exists (e.g., history too short), forecast = y_last.\n   c. Otherwise compute ratio = y_last / y_ref (guard: if y_ref == 0, use y_ref = 1 to avoid division by zero; if y_ref is still 0 after guard, forecast = y_last).\n   d. If ratio > 1.5: avg_weekly_change = (y_last - y_ref) / 3.0; forecast = y_last + 0.5 * avg_weekly_change.\n   e. If ratio < 0.67: avg_weekly_change = (y_last - y_ref) / 3.0; forecast = y_last + 0.5 * avg_weekly_change.\n   f. Otherwise: forecast = y_last (pure persistence).\n5. Clip to max(0, forecast), replace nonfinite with 0.0. Write prediction.json.",
+    "rationale": "In the short_lag fixed input, recent values are 287, 261, 548, 1070, 1440, 2516 — a strong upward trend where the last value (2516) is 2.35x the value 3 weeks prior (1070). Pure persistence ignores this momentum, likely underestimating the target week during growth phases that dominate the 28 short-lag origins.",
+    "title": "Momentum-adjusted persistence for short-lag",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-10-26",
+        "2024-11-02",
+        "2024-11-09"
+      ],
+      "expected": "Momentum branch triggers: y_last=2516, y_ref (closest to 2024-10-19) = 548, ratio = 2516/548 = 4.59 > 1.5, so forecast = 2516 + 0.5*(2516-548)/3 = 2516 + 328 = 2844 > 2516"
+    }
+  },
+  "direction_sha256": "b7a41419a06f3c2b2eb33f435217214840355bbaa28e34b3895c78dd8bd708d1",
+  "planning_parent_id": "n043",
+  "planning_sha256": "5dd1e740ca52f77942bb68da331d71aca84af583c7407f4e83be609a5fc34b89"
+}

@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 27.238238253999953,
+  "input_tokens": 3842,
+  "output_tokens": 3746,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n034",
+  "data_overview_sha256": "28e1883ca1d635b9b9d9e80786fdc61532f642a7c6e5d47b4c0420a9f2905e80",
+  "plan": "Seasonal-anchor blend for short-lag Holt + YoY ratio scaling for long lag.\n\nMechanism:\n- For short lags (h <= 8):\n  1. Compute Holt's double exponential smoothing forecast (holt_fc) via grid search\n     on (alpha, beta) minimizing one-step-ahead MAE on the last 20% of history.\n  2. Compute a seasonal anchor: the observation(s) near target_end_date - 364 days\n     (within +/-7 days). seasonal_base = their mean (fallback: nearest date).\n  3. Compute a recent year-over-year ratio: for each of the last up-to-6 weeks,\n     find the observation 364 days earlier (within +/-3 days). If both current and\n     prior are > 0, record current/prior. If >= 3 valid ratios, use median capped\n     to [0.25, 4]; otherwise ratio = 1.\n  4. seasonal_fc = max(0, seasonal_base * ratio).\n  5. prediction = 0.5 * holt_fc + 0.5 * seasonal_fc.\n  Fallbacks: if seasonal_base <= 0 or missing, use holt_fc; if holt_fc unavailable,\n  use max(y[-1], 0).\n\n- For long lags (h > 8): unchanged from parent — annual analogue with YoY ratio\n  scaling using a ±14 day window and last-30-weeks ratio (median, min 4 ratios).\n\nApplicability: The 28 short-lag (14-day) origins benefit from blending the recent\ntrend (Holt) with the annual phase signal (target-364 anchor scaled by recent YoY\nratio), which captures seasonal intensity that Holt alone discards when recent\nweeks are low or noisy.\n\nDeviation: None from the assigned direction.",
+  "prompt_sha256": "1be3fcc5f841f29a912ac95ba0952110e8ac35de7cd9a1bd1be6fbcc228831a7",
+  "response_sha256": "8ce6d88bbd742ed82c1dbff9519a34382992cc9a8852992462625b81ee1c0ffb",
+  "code_sha256": "8a2900265138ee7866fb860d785a5eea28e873c293efcda4a39a7b9768671b9f",
+  "direction": {
+    "direction_id": "n016-d000",
+    "hypothesis": "Weekly NY flu admissions retain annual phase, but the short-lag Holt branch uses only recent trend and discards the value 364 days before target. For the 28 14-day origins, blending Holt with a target-364 anchor scaled by a recent 364-day ratio should reduce MAE when the latest weeks are low, noisy, or rapidly changing, while leaving long-lag logic unchanged.",
+    "implementation_instructions": "Read ./input/history.csv and ./input/task.json; sort by date; target_end_date from task. Let y be admissions and dates be the observed Saturday dates. Compute h=max(1, round((target_end_date-last_obs).days/7)). If len(y)<4, prediction=max(y[-1],0). For h<=8: (1) keep the parent Holt forecast holt_fc using the same alpha/beta grid and h steps, clamped nonnegative. (2) anchor=target_end_date-364 days; seasonal_base=mean of y for dates within +/-7 days of anchor; if none, use the nearest date; if no dates, use median of the last up-to-4 weeks. (3) ratio: for each of the last up-to-6 weeks, find an observation 364 days earlier within +/-3 days; if current>0 and prior>0, add current/prior. If at least 3 ratios are available, ratio=median(ratios) capped to [0.25,4]; otherwise ratio=1. Zero denominators are ignored. (4) seasonal_fc=max(0, seasonal_base*ratio). (5) prediction=0.5*holt_fc+0.5*seasonal_fc. If seasonal_base is missing or <=0, use holt_fc; if holt_fc is unavailable, use max(y[-1],0). Ensure the final value is finite and nonnegative. All ratio pairs use only released history and match the same calendar week as the target horizon.",
+    "rationale": "short_lag recent_rows show 2024-11-09=55 after 7,0,5,7,15, while calendar_rows provide 2023-11-25=178 and 2023-11-11=88; this annual phase signal is currently discarded in the h<=8 branch.",
+    "title": "Seasonal-anchor blend for short-lag Holt",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2023-11-25",
+        "2024-11-02"
+      ],
+      "expected": "h=(2024-11-23-2024-11-09)/7=2, so short-lag branch runs; target-364 anchor 2023-11-25=178 is within +/-7 days, so seasonal_fc uses 178*ratio and the output is a finite nonnegative Holt/seasonal blend."
+    }
+  },
+  "direction_sha256": "1b1416eb2261123f0cf5e6d85345eaad83886ca72afb197cd493093b15c8c421",
+  "planning_parent_id": "n016",
+  "planning_sha256": "fc5d843d7f452cdd4a6847f44ef4be9ecdde5fc115375203bec27af65330dce5"
+}

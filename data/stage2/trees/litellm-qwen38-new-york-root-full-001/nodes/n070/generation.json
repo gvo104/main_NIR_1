@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 11.36944591000065,
+  "input_tokens": 2807,
+  "output_tokens": 1465,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n070",
+  "data_overview_sha256": "28e1883ca1d635b9b9d9e80786fdc61532f642a7c6e5d47b4c0420a9f2905e80",
+  "plan": "Single-week ratio for short-lag weekly NY influenza hospital admissions.\n\nMechanism: When days_to_target <= 84 (short-lag branch), compute the ratio\nas last_value / base_prior, where base_prior is the nearest history value\nto (last_obs_date - 364 days) within a 7-day window. The prediction is\nratio * target_prior, where target_prior is the nearest history value to\n(target_end_date - 364 days) within a 7-day window. The ratio is clipped\nto [0.1, 10.0] to guard against extreme values.\n\nFor days_to_target > 84 (stale branch), use target_prior directly, or\nfall back to last_value if target_prior is unavailable.\n\nThis reverts the parent's 3-week smoothed ratio back to a single-week ratio,\nwhich was shown to be more responsive during flu season ramp-up/decline and\nachieved lower MAE (334 vs 394).\n\nApplicability: Requires at least one prior-year observation within 7 days\nof last_obs_date - 364d for the short-lag branch. Falls back to last_value\nif base_prior is None, zero, or target_prior is None.\n\nDeviation: None. Implements the direction exactly as specified.",
+  "prompt_sha256": "d9d9be886c4c1f1b5222d4b6331f4ec05800422a124fdfab28adafcb298c99f7",
+  "response_sha256": "f0abe68ae11a2272544e2242cab83a6874be1e457ae7ac5b06f26714fdaa1af1",
+  "code_sha256": "758991c919cef6e45bb39704654790f388f2c6d3fa1e53d49dac2573f6b9bb9c",
+  "direction": {
+    "direction_id": "n034-d000",
+    "hypothesis": "The 3-week equal-weight average lags a trending ratio during flu season ramp-up/decline, inflating MAE. Using only the most recent week's ratio (last_value / prior_year_at_last_obs) is more responsive and should restore MAE to ~334 (n016 level).",
+    "implementation_instructions": "In the short-lag branch (days_to_target <= 84): compute base_prior = nearest_value(history, last_obs_date - 364d, window=7d). If base_prior is None or 0, or target_prior is None, fall back to last_value. Otherwise ratio = last_value / base_prior, clip to [0.1, 10.0], prediction = ratio * target_prior. Stale branch (days_to_target > 84): unchanged from parent (target_prior or last_value fallback). Required inputs: history.csv, task.json. Fallback: if no prior-year value found within 7 days of last_obs_date - 364d, use last_value directly.",
+    "rationale": "n016 (single-week ratio + stale fallback) achieved MAE 334.04; the parent's 3-week smoothing regressed to 394.21, a 60-point increase. The smoothing assumption (ratio is noisy and benefits from averaging) is contradicted by the data.",
+    "title": "Single-week ratio (revert 3-week smoothing)",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2023-11-11",
+        "2023-11-25"
+      ],
+      "expected": "Short-lag branch taken (14 days <= 84); ratio = 55/88 = 0.625; prediction = 0.625 * 178 = 111.25"
+    }
+  },
+  "direction_sha256": "b4b922977441f782865dbb889e79107b4bfae61ee41a01e191bc9d5af75200db",
+  "planning_parent_id": "n034",
+  "planning_sha256": "ead71c06bfcf5c0676de4920a1b0b73284c393bbe0b203491578d69a7a4acd42"
+}

@@ -1,0 +1,61 @@
+{
+  "parent_id": "n016",
+  "context_sha256": "09779c7c35f815ba79fe6c1a7ba2a962128779fee114da8ab058cf7c5f01e712",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n016-d000",
+      "hypothesis": "Averaging the ratio over the last 3 weeks reduces variance from single-week noise in the ratio estimate, lowering MAE on the 28 short-lag origins where one noisy week can skew the ratio.",
+      "implementation_instructions": "In the ratio branch (days_to_target <= 84): (1) Take the last 3 rows of history. (2) For each, find the nearest prior-year value (date - 364 days) within 7 days. (3) Compute the ratio as mean(current_3) / mean(prior_3), where prior_3 excludes any missing values (if fewer than 2 prior-year values are found, fall back to single-week ratio). (4) Clip ratio to [0.1, 10.0]. (5) prediction = ratio * target_prior. Fallback: if target_prior is None or fewer than 2 valid prior-year values, use the parent's single-week ratio logic; if that also fails, use last_value.",
+      "rationale": "The parent uses only the last observed value for the ratio numerator; a single week's spike or dip (e.g., 55 vs 15 in the short_lag case) can produce a ratio far from the season's true inter-year intensity shift.",
+      "title": "Multi-week smoothed ratio for short-lag",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09",
+          "2024-11-02",
+          "2023-11-25"
+        ],
+        "expected": "Ratio branch taken (days_to_target=14); prediction is positive, computed as mean of last-3-weeks admissions divided by mean of their prior-year counterparts, times 178 (the 2023-11-25 value)."
+      }
+    },
+    {
+      "direction_id": "n016-d001",
+      "hypothesis": "Averaging prior-year values over a ±2-week window around the target prior-year date reduces sensitivity to a single week's value, giving a more stable seasonal level for the 7 long-lag origins.",
+      "implementation_instructions": "In the stale branch (days_to_target > 84): (1) Compute target_prior_date = target_end_date - 364 days. (2) Collect all history rows whose dates fall within [target_prior_date - 14 days, target_prior_date + 14 days]. (3) If at least one such row exists, prediction = mean of those admissions values. (4) If no rows in the window, fall back to the parent's nearest_value with 7-day window; if still None, use last_value. Clamp to nonnegative.",
+      "rationale": "The parent uses a single nearest prior-year point for stale-lag origins; flu-season values change rapidly week-to-week near peak, so a ±2-week average better represents the seasonal level at that calendar position.",
+      "title": "Window-averaged prior-year analogue for long-lag",
+      "check": {
+        "case_id": "long_lag",
+        "observation_dates": [
+          "2024-04-27",
+          "2023-11-18"
+        ],
+        "expected": "Stale branch taken (days_to_target=203); prediction is the mean of all history values with dates in [2023-11-04, 2023-12-02], which includes the calendar value 123 at 2023-11-18 and any other rows in that window."
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "09779c7c35f815ba79fe6c1a7ba2a962128779fee114da8ab058cf7c5f01e712",
+      "response_sha256": "97ba862336b189ee93aa31dacc817ad77e90828dabf4d93f176ca023687eae9d",
+      "result_sha256": "b5b1dbd9a8eae40097dff659537dbcfad6e8b8067a99244bf595ba0f7125369d"
+    }
+  ]
+}

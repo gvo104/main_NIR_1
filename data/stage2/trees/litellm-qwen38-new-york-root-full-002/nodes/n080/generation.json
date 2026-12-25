@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 24.161679943999843,
+  "input_tokens": 3444,
+  "output_tokens": 3315,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n080",
+  "data_overview_sha256": "28e1883ca1d635b9b9d9e80786fdc61532f642a7c6e5d47b4c0420a9f2905e80",
+  "plan": "Windowed ratio for short-lag origins.\n\nMechanism:\n- Compute h = max(1, round((target_end_date - last_obs_date).days / 7)).\n- If h <= 4 (short-lag):\n  a) Compute windowed ratio_forecast:\n     - window_vals = last 4 admissions (or all if fewer than 4)\n     - For each date in the window, find the closest observation within 28 days to (date - 364d)\n     - window_ratio = mean(window_vals) / mean(window_base_vals)\n     - ratio_forecast = window_ratio * target_analogue_val\n     - Fallback to single-point ratio if any window base value is unavailable or mean <= 0\n  b) Fit OLS linear regression on the last min(6, len(history)) observations (unchanged from parent)\n  c) If n >= 3: forecast = 0.5 * trend_forecast + 0.5 * ratio_forecast\n  d) If n < 3: forecast = ratio_forecast (fallback)\n- If h > 4 (long-lag): use parent's annual analogue logic unchanged.\n- Clip to max(0, forecast). Write to ./working/prediction.json.\n\nRationale: The single-point ratio (last_obs/base_val) is high-variance when the\nlast observation deviates from the recent trend. A 4-week mean ratio reduces\nthis variance, lowering MAE on origins where the last week is atypical relative\nto the preceding weeks.",
+  "prompt_sha256": "8149fdcf4b2537bfd8b2eee967120353c8f67fcd3498ef9f96f789f453712ad9",
+  "response_sha256": "89b5c9417c71fff39527c0d0e08e32e68358dca044aecb7142f579bcfaf08bcf",
+  "code_sha256": "18201449a34cf926b569c3445157c95d6cc806049d0fdd33d5ef1bb975b4ab32",
+  "direction": {
+    "direction_id": "n039-d000",
+    "hypothesis": "The single-point ratio (last_obs/base_val) is high-variance when the last observation deviates from the recent trend. A 4-week mean ratio reduces this variance, lowering MAE on origins where the last week is atypical relative to the preceding weeks.",
+    "implementation_instructions": "For short-lag (h≤4):\n1. Compute the 4-week window ending at last_obs_date: window_vals = admissions[-4:]. If len(history)<4, use all available.\n2. Compute the same 4 dates shifted back 364 days: window_base_dates = [d - 364d for d in window_dates].\n3. For each window_base_date, find the closest observation within 28 days (same find_closest_obs logic). If any is missing, fall back to the parent's single-point ratio.\n4. window_ratio = mean(window_vals) / mean(window_base_vals). If mean(window_base_vals) <= 0, fall back to single-point ratio.\n5. ratio_forecast = window_ratio * target_analogue_val (target_analogue_val found as in parent: closest obs to target_end_date - 364d within 28 days).\n6. Keep the OLS trend component (Part B) and the 50/50 blend (Part C) unchanged from parent.\nFor long-lag (h>4): unchanged from parent.\nFallback: if window base values are unavailable or zero, use parent's single-point ratio. Clip to max(0, forecast).",
+    "rationale": "In the short_lag case, the last observation (55 on 2024-11-09) is 3.7× the mean of the three preceding weeks (5, 7, 15 → mean 9). The single-point ratio 55/88=0.625 over-weights this spike; a 4-week window mean (20.5) would give a more stable intensity estimate.",
+    "title": "Windowed ratio for short-lag",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2023-11-11",
+        "2023-11-25"
+      ],
+      "expected": "The 4-week window mean (2024-10-19:5, 2024-10-26:7, 2024-11-02:15, 2024-11-09:55) is 20.5, which is less than the single-point value 55. Therefore the windowed ratio forecast component is less than the parent's single-point ratio forecast of 55/88*178=111.25, and the final blended forecast is correspondingly lower than the parent's output on this case."
+    }
+  },
+  "direction_sha256": "abb73c4fb9f7cc593178d651088e0bc46e47db53f7894bb3d2ea9cbd54c04392",
+  "planning_parent_id": "n039",
+  "planning_sha256": "b7c6474d814ad73091f0487558ef930fbb49fec379ce0847d0ab790fd63421aa"
+}

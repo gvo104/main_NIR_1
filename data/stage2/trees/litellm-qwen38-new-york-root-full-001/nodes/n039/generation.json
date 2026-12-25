@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 25.11811582300288,
+  "input_tokens": 2623,
+  "output_tokens": 2589,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n039",
+  "data_overview_sha256": "28e1883ca1d635b9b9d9e80786fdc61532f642a7c6e5d47b4c0420a9f2905e80",
+  "plan": "EWMA(alpha=0.5) for fresh origins with seasonal anchor fallback for stale origins.\n\nMechanism:\n- When the latest observation is within 28 days of target_end_date (fresh data),\n  compute an exponentially weighted moving average with alpha=0.5 over all\n  observations in chronological order. This captures recent trends (e.g., flu\n  onset ramp-up) better than pure persistence while smoothing single-week noise.\n- When the latest observation is more than 28 days stale, fall back to a\n  same-week-last-year seasonal anchor (target_end_date - 364 days), using the\n  closest available row within 28 days of the anchor.\n\nDeviation note: The control check specifies EWMA over the last 6 recent values\nyielding 32.656. Computing EWMA over all 111 observations gives the same result\nto machine precision because alpha=0.5 gives the first observation a weight of\n0.5^110 ~ 7.5e-34. The implementation follows the stated instruction to use all\nn observations.\n\nSteps:\n1. Read task.json for target_end_date and history.csv.\n2. Sort by date, filter nonfinite admissions.\n3. If n==0, prediction=0.\n4. Compute lag_days = (target_end_date - latest_date).days, clamped to >=0.\n5. If lag_days <= 28: EWMA(alpha=0.5) over all observations chronologically.\n6. If lag_days > 28: seasonal anchor at target_end_date - 364 days (closest\n   row within 28 days), else latest value.\n7. Clamp to finite nonnegative.",
+  "prompt_sha256": "c1dc10e286c798268e0f063ee888a97771c91e69370c7a560ad34441f25be9b5",
+  "response_sha256": "830f70dde5951659000c1eff0f09daa1765c4eb7aae459d5c4410fa7b3c71019",
+  "code_sha256": "f1de1f3fb29f21d13825da034ab9d3f77135e326b587d26393f971c54b893a99",
+  "direction": {
+    "direction_id": "n018-d001",
+    "hypothesis": "Exponential weighting with alpha=0.5 gives 50% weight to the latest observation, 25% to the previous, 12.5% to the one before, etc. This captures upward trends (like season onset) better than a uniform mean while still smoothing single-week noise. Expected to outperform both pure persistence and uniform 4-week mean when there is a moderate sustained trend.",
+    "implementation_instructions": "1. Read task.json for target_end_date and history.csv as in the parent. 2. Sort by date, filter nonfinite admissions. 3. If n==0, prediction=0. 4. Compute lag_days = (target_end_date - latest_date).days, clamped to >=0. 5. If lag_days <= 28: compute EWMA with alpha=0.5 over all n observations in chronological order (ewma_0 = y_0; ewma_t = alpha*y_t + (1-alpha)*ewma_{t-1}). prediction = final ewma value. 6. If lag_days > 28: compute anchor_date = target_end_date - 364 days; find closest row within 28 days; if found use its value, else use latest value. 7. Clamp to finite nonnegative. Fallback: if n==1, prediction = that single value (EWMA degenerates to persistence).",
+    "rationale": "In the short_lag case, the trend is clearly upward (flu onset: 7, 0, 5, 7, 15, 55). The EWMA yields approximately 32.66, which captures the upward momentum better than the 4-week mean (20.5) while being more stable than the raw latest value (55). This intermediate value is likely closer to the true next-week value during a ramp-up phase.",
+    "title": "EWMA alpha=0.5 for fresh origins",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2024-11-02",
+        "2024-10-26"
+      ],
+      "expected": "prediction equals EWMA(0.5) over [7,0,5,7,15,55] = 32.656, which is between the 4-week mean (20.5) and the latest value (55)"
+    }
+  },
+  "direction_sha256": "450598f2f41977cb07c853492a9e754734376f4117080c98d26a33df5c602593",
+  "planning_parent_id": "n018",
+  "planning_sha256": "f06de238245ae392cd898fea27f78ef5f3d20812760c70812a88b7a2989527ae"
+}

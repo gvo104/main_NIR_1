@@ -1,0 +1,85 @@
+{
+  "parent_id": "n010",
+  "context_sha256": "86e1705892b3c42231357f95f7d211d47fc4eeef8ebd281db2ace683e54e3de8",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n010-d000",
+      "hypothesis": "Allowing negative slopes with a 0.8 damping factor reduces overestimation on post-peak (declining) short-lag origins and slightly reduces overshoot on rising origins. The parent's persistence fallback on declining series overestimates by the amount of decline over 2 weeks.",
+      "implementation_instructions": "1. Read history.csv and task.json as in the parent. 2. If gap <= 14 (short-lag branch): take last min(6, len) rows. If < 3 rows, use last value. 3. Fit OLS: x = 0..n-1, y = admissions. Compute slope, intercept, R². 4. If R² >= 0.2 (any slope sign): forecast = intercept + 0.8 * slope * (n + gap//7 - 1). Clamp to >= 0. 5. If R² < 0.2: forecast = last value (persistence). 6. If gap > 14: use the parent's 52-week seasonal analogue logic unchanged. 7. Fallback: if history is empty, write 0. If any computation yields NaN/Inf, write 0.",
+      "rationale": "The parent only extrapolates when slope > 0 and R² >= 0.2, falling back to the last value otherwise. For declining flu series (common in Feb-Mar), persistence overestimates the 2-week-ahead target. The short_lag case (30,30,70,130,89,142) shows non-monotonic data where a damped trend is more conservative than undamped OLS.",
+      "title": "Damped bidirectional OLS trend",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-10-26",
+          "2024-11-02",
+          "2024-11-09"
+        ],
+        "expected": "Slope is positive and R² >= 0.2, so the damped trend branch is taken. The forecast equals intercept + 0.8*slope*target_x, which is strictly less than the parent's undamped forecast (intercept + slope*target_x) because slope > 0 and damping factor 0.8 < 1."
+      }
+    },
+    {
+      "direction_id": "n010-d001",
+      "hypothesis": "Holt's double exponential smoothing (α=0.5, β=0.3) produces a more responsive and naturally damped forecast than OLS on 6 points, adapting to recent acceleration while avoiding overshoot. It captures both level and trend adaptively, handling non-monotonic patterns better than a single linear fit.",
+      "implementation_instructions": "1. Read history.csv and task.json as in the parent. 2. If gap <= 14 (short-lag branch): take last min(6, len) rows. If < 2 rows, use last value. 3. Initialize Holt's: L = y[0], T = 0. For t=1..n-1: L = 0.5*y[t] + 0.5*(L+T); T = 0.3*(L_new - L_old) + 0.7*T. 4. h = gap // 7 (weeks ahead, = 2 for gap=14). forecast = L + h*T. Clamp to >= 0. 5. If gap > 14: use the parent's 52-week seasonal analogue logic unchanged. 6. Fallback: if history is empty, write 0. If any value is NaN/Inf, write 0. All parameters are fixed (no fitting) so execution is deterministic and fast.",
+      "rationale": "The short_lag case shows non-monotonic recent data (30,30,70,130,89,142) where a single OLS line is a poor fit. Holt's method tracks the level and trend separately, giving more weight to recent observations and naturally damping the trend projection, which should reduce MAE on noisy short-lag origins.",
+      "title": "Holt's exponential smoothing for short-lag",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-10-19",
+          "2024-11-02",
+          "2024-11-09"
+        ],
+        "expected": "Holt's method is taken (gap=14 <= 14, n=6 >= 2). The resulting forecast is in the range [100, 200], lower than the parent's OLS extrapolation (~184) because Holt's damps the trend component, reflecting the non-monotonic recent pattern (89 dip before 142 spike)."
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "86e1705892b3c42231357f95f7d211d47fc4eeef8ebd281db2ace683e54e3de8",
+      "response_sha256": "78c0c1bd350920a53427d93d3d77e3287829befde9bc913f9c07218cf7ca1122",
+      "result_sha256": "d782a92e8fe45263438f504c118f71fe294a23593f894ae6cef9f53a1c72b9f7"
+    },
+    {
+      "directory": "attempts/0002",
+      "role": "primary",
+      "trigger": "primary_retry",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "diagnostic": {
+        "reason": "response_format"
+      },
+      "prompt_sha256": "86e1705892b3c42231357f95f7d211d47fc4eeef8ebd281db2ace683e54e3de8",
+      "response_sha256": "72b317adb71d46653ce005c2edc236aad89baf27259a926fae044fc2128d24d1",
+      "result_sha256": "29766a89a69599de1c75d082d28893a87c3ca315d46de8bf09b97c22f46ec896"
+    }
+  ]
+}

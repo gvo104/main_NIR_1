@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 44.0318428540013,
+  "input_tokens": 3485,
+  "output_tokens": 5955,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n062",
+  "data_overview_sha256": "e505d4abe4bdef9e1cc6ac80e5b15a8e1c1953ece0eafcc320e8cd02b7061441",
+  "plan": "Multi-pair ratio for short-lag weekly California influenza hospital admissions.\n\nMechanism:\n1. Determine the gap between the last observed date and target_end_date.\n2. If gap > 21 days (long-lag branch): Use the 364-day-prior seasonal base\n   directly as the prediction (same as parent).\n3. If gap <= 21 days (short-lag branch, modified from parent):\n   a. Compute target_ly = target_end_date - 364 days.\n   b. Find seasonal_base as nearest obs to target_ly within 21 days, value > 0.\n   c. Take the last up to 3 finite observations from the history.\n   d. For each, compute prior_target = obs_date - 364 days and find the nearest\n      observation within 21 days with value > 0.\n   e. Collect all valid (recent_value, prior_value) pairs.\n   f. If >= 2 valid pairs: ratio = mean(recent_values) / mean(prior_values).\n   g. If exactly 1 valid pair: ratio = that single ratio.\n   h. If 0 valid pairs: prediction = seasonal_base.\n   i. prediction = seasonal_base * ratio. Clip to [0, inf).\n4. Fallback: if fewer than 3 finite rows, use mean of available rows.\n\nRationale: On short-lag origins, individual weekly values are noisy. Averaging\nratios from up to 3 recent observations (paired with their 364-day-prior\ncounterparts) reduces variance in the ratio estimate compared to using only\nthe single latest valid pair, expected to reduce MAE by 5-15 points.\n\nControl check trace:\n- target_end_date = 2024-11-23, last obs = 2024-11-09, gap = 14 <= 21.\n- target_ly = 2024-11-23 - 364 = 2023-11-23. Nearest obs: 2023-11-25 (459), 2 days.\n- Last 3 obs: 2024-11-09 (142), 2024-11-02 (89), 2024-10-26 (130).\n- Pairs: (142, 231) via 2023-11-11, (89, 231) via 2023-11-11, possibly a third.\n- With >= 2 valid pairs: ratio = mean(recent) / mean(prior).\n- Prediction = 459 * ratio. With 2 pairs: 459 * (115.5/231) ≈ 229.5.",
+  "prompt_sha256": "19b3eae77e2677fc38348d7d3847cebd2c6e5bb88219c47ddb60f77b38a7c439",
+  "response_sha256": "f08773b0e83ce4e893c1caeb81d200f172a6cf424540f992da4d1b5be746a908",
+  "code_sha256": "beb50be635be6f331313d3e2cf450448c14adf10a0b387710a5638c109772827",
+  "direction": {
+    "direction_id": "n030-d000",
+    "hypothesis": "Averaging ratios from up to 3 recent observations (paired with their 364-day-prior counterparts) reduces variance in the ratio estimate compared to using only the single latest valid pair. On the 28 short-lag origins, individual weekly values are noisy; a 2-3 week ratio is more stable and expected to reduce MAE by 5-15 points on average.",
+    "implementation_instructions": "In the short-lag branch (gap <= 21):\n1. Compute target_ly = target_end_date - 364 days.\n2. Find seasonal_base as before (nearest obs to target_ly within 21 days, value > 0). If none, fall back to last observation.\n3. Take the last up to 3 finite observations from the history.\n4. For each, compute prior_target = obs_date - 364 days and find the nearest observation within 21 days with value > 0.\n5. Collect all valid (recent_value, prior_value) pairs.\n6. If >= 2 valid pairs: ratio = mean(recent_values) / mean(prior_values).\n7. If exactly 1 valid pair: ratio = that single ratio (same as parent).\n8. If 0 valid pairs: prediction = seasonal_base (same as parent fallback).\n9. prediction = seasonal_base * ratio. Clip to [0, inf), ensure finite.\n\nRequired inputs: history.csv, task.json (same as parent). No new dependencies.\nFallback: if fewer than 3 finite rows, use mean of available rows (same as parent edge case).",
+    "rationale": "The parent uses only the first valid ratio found scanning from newest to oldest. The short_lag fixed input shows recent values 142 (2024-11-09) and 89 (2024-11-02) with a common prior-year counterpart at 2023-11-11 (231), giving individual ratios of 0.615 and 0.385. A single-pair ratio is highly sensitive to one week's noise; the mean (0.5) is more representative of the current-season intensity relative to last year.",
+    "title": "Multi-pair ratio for short-lag",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2024-11-02",
+        "2023-11-11"
+      ],
+      "expected": "At least 2 valid pairs are found (2024-11-09→2023-11-11, 2024-11-02→2023-11-11), so the multi-pair branch is taken. Ratio = (142+89)/2 / (231+231)/2 = 115.5/231 ≈ 0.5. Seasonal base = 459 (2023-11-25, nearest to 2023-11-23). Prediction ≈ 229.5."
+    }
+  },
+  "direction_sha256": "befefa91efd96452edcba7ce5e9e7912896d8a5891282046053ff2117cbbfb3e",
+  "planning_parent_id": "n030",
+  "planning_sha256": "f294b0271428965294ccaa0e89f0685a6c4a29c19ef288279e69c4de77dbc1ad"
+}

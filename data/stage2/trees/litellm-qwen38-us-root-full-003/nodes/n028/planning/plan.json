@@ -1,0 +1,62 @@
+{
+  "parent_id": "n028",
+  "context_sha256": "a0469e8a8c8fc40a3d0d8a5a137dad5fca1ca0ab2c527cf6bb05f83c6d5330d2",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n028-d000",
+      "hypothesis": "Using ratios from the last 3 observations (recency-weighted, decay 0.7) instead of only the last one reduces noise from individual weekly fluctuations while preserving the ratio mechanism's capture of relative seasonal intensity. Expected to reduce MAE on origins where the single last observation is atypically high or low relative to its neighbors, particularly during the rapid rise phase (Oct-Nov) where week-to-week variation is large.",
+      "implementation_instructions": "1. Read history.csv and task.json as in parent. Filter to date <= issue_date and date < target_end_date. 2. If gap_days > 28 or len(df) < 2, use seasonal_fallback (same as parent). 3. Otherwise (short-lag branch): take the last up-to-3 observations. For each observation i (i=0 is most recent), compute anchor_i = date_i - 364 days. Find the closest observation in history to anchor_i within 21 days; call its value py_i. Also find py_target = closest observation to (target_end_date - 364 days) within 21 days. 4. For each observation where py_i is found and py_i > 0, compute ratio_i = obs_i / py_i. 5. Assign recency weights: w_i = 0.7^i for i=0,1,2 (most recent gets 1.0). 6. If at least 1 valid ratio exists: forecast = (sum(w_i * ratio_i) / sum(w_i)) * py_target. 7. If py_target is not found or is zero/missing, fall back to damped_trend (same as parent). 8. If no valid ratios at all, fall back to seasonal_fallback. 9. Clamp to [0, inf). Fallback for missing prerequisites: if fewer than 2 prior-year matches are found among the 3 anchors, use only the available ones (the parent's single-point ratio is the i=0 case). Zero denominator (py_i = 0) excludes that point from the weighted average.",
+      "rationale": "The parent uses only the last observation's ratio. In the short_lag case, the recent rows show 1070, 1440, 2516 over 3 weeks—a steep and noisy rise. A single-point ratio at 2516/2776=0.906 is sensitive to that one week's value; averaging ratios across the last 3 weeks smooths this noise while still tracking the seasonal intensity trend.",
+      "title": "Multi-point recency-weighted ratio scaling",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09",
+          "2024-11-02",
+          "2024-10-26"
+        ],
+        "expected": "Method takes the 3-ratio branch (all 3 prior-year anchors 2023-11-11, 2023-11-04, 2023-10-28 found within 21 days in the 111-row history). Forecast = (1.0*(2516/2776) + 0.7*(1440/py_04) + 0.49*(1070/py_28)) / 2.19 * 4387, which differs from the parent's single-ratio forecast of ~3976."
+      }
+    },
+    {
+      "direction_id": "n028-d001",
+      "hypothesis": "Blending the ratio forecast (weight 0.7) with a damped linear trend forecast (weight 0.3) captures both the prior-year seasonal shape (via ratio) and the current momentum (via trend). During the rising phase of flu season (Oct-Nov, covering most of the 28 short-lag origins), the damped trend adds a momentum component that corrects for cases where the current season's pace differs from the prior year. Expected to reduce MAE when the ratio is biased due to pace mismatch.",
+      "implementation_instructions": "1. Read history.csv and task.json as in parent. Filter to date <= issue_date and date < target_end_date. 2. If gap_days > 28 or len(df) < 2, use seasonal_fallback (same as parent). 3. Otherwise compute ratio_forecast: find py_last (closest obs to last_date - 364d within 21d) and py_target (closest obs to target_end_date - 364d within 21d). If both found and py_last > 0: ratio_forecast = (last_val / py_last) * py_target. 4. Compute trend_forecast: take last 3 observations, compute slope = (last_val - first_val) / weeks_span, then trend_forecast = last_val + 0.5 * slope * horizon_weeks where horizon_weeks = gap_days / 7. If len(df) < 3, trend_forecast = last_val. If slope is non-finite, trend_forecast = last_val. 5. If ratio_forecast is valid (finite, nonnegative): forecast = 0.7 * ratio_forecast + 0.3 * trend_forecast. 6. If ratio_forecast is invalid (missing py values, zero denominator): forecast = trend_forecast. 7. If trend_forecast is also invalid: forecast = seasonal_fallback. 8. Clamp to [0, inf). Fallback: zero denominator in ratio triggers step 6. Missing prior-year matches trigger step 6. The damped trend itself falls back to last_val if fewer than 3 points or non-finite slope.",
+      "rationale": "The parent's damped trend fallback (n013 mechanism) achieved MAE 5419 standalone, within 220 of the ratio's 5199. The short_lag recent rows show rapid acceleration (1070→1440→2516 in 2 weeks), giving a damped trend of 3239 vs. the ratio's ~3976. The blend (~3755) hedges between the two signals: if the prior year's peak shape is reliable, the ratio dominates; if the current season is peaking earlier or later, the trend provides a correction.",
+      "title": "Ratio-trend convex blend",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09",
+          "2024-11-02",
+          "2024-10-26"
+        ],
+        "expected": "Forecast = 0.7*(2516/2776*4387) + 0.3*(2516 + 0.5*((2516-1070)/2)*2) = 0.7*3976 + 0.3*3239 ≈ 3755, which is below the parent's ~3976 because the damped trend (3239) is lower than the ratio (3976) given the 2-week horizon and 0.5 damping."
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "a0469e8a8c8fc40a3d0d8a5a137dad5fca1ca0ab2c527cf6bb05f83c6d5330d2",
+      "response_sha256": "2a1ecf8a6c94a414ba17c2ea9133e787459f60e297391fbe67567925a03798a7",
+      "result_sha256": "9a1cd83877e882b00357dbddd87e75f049a474fe944e9547bd080c6250078203"
+    }
+  ]
+}

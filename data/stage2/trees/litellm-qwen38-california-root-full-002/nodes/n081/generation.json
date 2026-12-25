@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 26.401288835997548,
+  "input_tokens": 3279,
+  "output_tokens": 3514,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n081",
+  "data_overview_sha256": "e505d4abe4bdef9e1cc6ac80e5b15a8e1c1953ece0eafcc320e8cd02b7061441",
+  "plan": "Exponential Trend for Rising-Phase Acceleration in Weekly California\nInfluenza Hospital Admissions Forecasting.\n\nMechanism: When the gap between the last observation and target_end_date is\n<= 28 days and at least 3 observations are available, compute two estimates\nand blend them with weights 0.3 (exponential/damped trend) and 0.7 (seasonal ratio):\n\n(a) Exponential (log-linear) trend: Take the last k=min(6,n) weeks.\n    Compute log_y = ln(max(y,1)) to avoid log(0). Fit log_y = a + b*x via\n    OLS (x=0..k-1). If b > 0 (rising phase), extrapolate:\n    trend_est = exp(a + b*(k-1 + h)) where h = gap_days/7.\n    If b <= 0, fall back to the damped linear trend (OLS slope on original\n    scale, damping factor phi=0.7).\n\n(b) Seasonal ratio: target_analogue_date = target_end_date - 364 days;\n    last_obs_analogue_date = last_date - 364 days. Find the observation\n    closest to each analogue date within 14 days. If both are found and\n    last_obs_analogue > 0, then seasonal_forecast = last_obs *\n    (target_analogue / last_obs_analogue). Otherwise fall back to\n    the trend estimate alone.\n\nThe blend is: forecast = 0.3 * trend_est + 0.7 * seasonal_forecast.\n\nRationale: During the rising phase of flu season, admissions grow\napproximately exponentially. A log-linear fit captures this convex\nacceleration better than a damped linear trend, reducing systematic\nunder-prediction on short-lag origins where the season is building\ntoward peak.\n\nFallback: When gap > 28 days or fewer than 3 observations, use an annual\nanalogue (observation closest to target_end_date - 364 days, within 14 days).\nIf no row is within 14 days, fall back to the mean of the last 4 observations.\n\nThe forecast is clipped to be nonnegative and finite.\n\nDeviation from parent: The damped linear trend in the short-lag branch is\nreplaced by a log-linear (exponential) trend when the log-space slope is\npositive. The damped linear trend is retained as a fallback when the\nlog-space slope is non-positive.",
+  "prompt_sha256": "69ea02ca1fe651212e6938025259e8ff6c9822e07f368687119b19875ec65602",
+  "response_sha256": "74bac1b54954f4e05fd334b27280d9896619774a980508162f133c574fd7ff61",
+  "code_sha256": "819dc18a76662fea1b502bb3ff510fa6a822174d93b714a16deec72db9d3f9d2",
+  "direction": {
+    "direction_id": "n039-d001",
+    "hypothesis": "During the rising phase of flu season, admissions grow approximately exponentially. A log-linear fit captures this convex acceleration better than a damped linear trend, reducing systematic under-prediction on short-lag origins where the season is building toward peak.",
+    "implementation_instructions": "Read history.csv and task.json as before. In the short-lag branch (gap≤28, n≥3): (1) Exponential trend: take last k=min(6,n) weeks. Compute log_y = ln(max(y,1)) to avoid log(0). Fit log_y = a + b*x via OLS (x=0..k-1). If b > 0 (rising phase), trend_est = exp(a + b*(k-1 + h)) where h=gap/7. If b ≤ 0, fall back to damped linear trend (same as parent: OLS slope, phi=0.7). (2) Seasonal ratio: same as parent (single-point ratio: last_obs × target_analogue / last_obs_analogue, with fallback to damped trend if not found). (3) Blend: forecast = 0.3 × trend_est + 0.7 × forecast_seasonal. Fallback for long-lag: same as parent. Clip to ≥0, ensure finite. Write to ./working/prediction.json.",
+    "rationale": "The short-lag recent observations (30, 30, 70, 130, 89, 142) show accelerating growth. The parent's damped linear trend (slope≈22.8/week, damped to ≈169) underestimates the convex shape. A log-linear fit on these 6 points yields a positive slope (≈0.33/week in log-space), and extrapolating 2 weeks ahead gives ≈306, better matching the seasonal ratio's ≈282 than the linear trend's ≈169.",
+    "title": "Exponential trend for rising-phase acceleration",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-10-19",
+        "2024-10-26",
+        "2024-11-09"
+      ],
+      "expected": "Short-lag branch taken. Log-linear fit on last 6 weeks (including 70, 130, 142) yields positive slope b>0, so exponential branch is used. Extrapolation 2 weeks ahead produces a positive finite forecast greater than the damped linear trend estimate."
+    }
+  },
+  "direction_sha256": "80743aae74324326feccbf58d469360cfc8a2262f2be66b31b8b3f084d0f7812",
+  "planning_parent_id": "n039",
+  "planning_sha256": "ba530419b7a59b5172de997cc886af57f73c68f57f4dd13fa5eb1e3537d329af"
+}

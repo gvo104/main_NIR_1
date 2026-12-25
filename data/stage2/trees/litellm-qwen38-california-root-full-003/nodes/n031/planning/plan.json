@@ -1,0 +1,61 @@
+{
+  "parent_id": "n031",
+  "context_sha256": "1231b912487d4b60acd803bbd893de4bc53c0bb46e0b5489694caa742bb07e81",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n031-d000",
+      "hypothesis": "For long-lag origins (gap > 21 days), the last observation is from a completely different season (spring) while the target falls in the winter flu season. The same-week-last-year observation directly captures the seasonal level and should dramatically reduce error on the 7 long-lag origins where persistence (a spring value ~150) is far from the winter target.",
+      "implementation_instructions": "In the long-lag branch (gap > 21 days), replace persistence with a same-week-last-year seasonal forecast:\n1. Compute target_ly = target_end_date - 364 days.\n2. Find the row in history.csv whose date is closest to target_ly.\n3. If the absolute date difference is <= 21 days and the value is finite and nonnegative, use that value as the forecast.\n4. Fallback: if no valid seasonal base is found (no observation within 21 days of target_ly, or value is 0/NaN), fall back to the last finite observation (persistence).\n5. Clip to >= 0 and ensure finite before writing.\n\nRequired inputs: history.csv (date, admissions), task.json (target_end_date). No additional packages needed beyond pandas/numpy already imported.",
+      "rationale": "The long_lag fixed input shows the last observation is 2024-04-27 (151 admissions, spring) while the target is 2024-11-16 (winter). The calendar row 2023-11-18 has 360 admissions. The parent's persistence forecast of 151 would have an error of ~209 if the actual is near 360, whereas using the seasonal base directly would have near-zero error.",
+      "title": "Same-week-last-year seasonal forecast for long-lag origins",
+      "check": {
+        "case_id": "long_lag",
+        "observation_dates": [
+          "2024-04-27",
+          "2023-11-18"
+        ],
+        "expected": "Forecast should equal 360 (the same-week-last-year value from 2023-11-18), not 151 (persistence from 2024-04-27)."
+      }
+    },
+    {
+      "direction_id": "n031-d001",
+      "hypothesis": "The 6-point OLS trend is biased when early observations in the window come from a different seasonal regime (e.g., early-season low values of 30 mixed with peak-season values of 130-142). A 3-point trend better captures the current local level and trajectory, reducing the trend component's over-extrapolation and lowering MAE on the 28 short-lag origins.",
+      "implementation_instructions": "In the short-lag branch, change the trend computation from 6 points to 3 points:\n1. Use df['admissions'].tail(3).values.astype(float) instead of .tail(6).\n2. Set x = np.arange(3, dtype=float) (i.e., x = 0, 1, 2).\n3. Compute OLS slope and intercept as before (ss_xx, ss_xy).\n4. Set x_target = 2.0 + gap / 7.0 (since the last point is at index 2).\n5. trend_forecast = max(0.0, intercept + slope * x_target).\n6. Fallback: if n < 3, set trend_forecast = None (the existing fallback logic handles this by using ratio alone or last observation).\n7. Keep the 50/50 blend weight unchanged. Keep all other logic (ratio computation, seasonal base search, safety clips) identical to the parent.\n\nRequired inputs: same as parent (history.csv, task.json). No new packages needed.",
+      "rationale": "In the short_lag case, the last 6 values are [30, 30, 70, 130, 89, 142]. The 6-point OLS gives a trend forecast of ~184 at the target, while the last 3 values [130, 89, 142] give a 3-point trend of ~138. The recent level is clearly around 130-142, not 184, indicating the 6-point window is contaminated by early-season observations.",
+      "title": "3-point trend window for short-lag blend",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-10-26",
+          "2024-11-02",
+          "2024-11-09"
+        ],
+        "expected": "Trend component should be approximately 138 (3-point OLS on [130,89,142] extrapolated to x_target=4), not ~184 (6-point). The final blend should be approximately 0.5*282 + 0.5*138 = 210, lower than the parent's ~233."
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "1231b912487d4b60acd803bbd893de4bc53c0bb46e0b5489694caa742bb07e81",
+      "response_sha256": "7c55b201e0ded63ae7db5c99631f96d2361b101182702b5166c3b278973c4d24",
+      "result_sha256": "b3fb5faa8c94883d2f3f1174aa00b30b0bf2b3919012911030a57a964bd0ef76"
+    }
+  ]
+}

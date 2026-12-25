@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 29.571152396994876,
+  "input_tokens": 2930,
+  "output_tokens": 4042,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n054",
+  "data_overview_sha256": "28e1883ca1d635b9b9d9e80786fdc61532f642a7c6e5d47b4c0420a9f2905e80",
+  "plan": "Momentum-adjusted seasonal ratio for short-lag origins with multi-year seasonal average for long-lag origins.\n\nMechanism:\n- Read task.json and history.csv.\n- Compute lag_days = (target_end_date - last_observed_date).days.\n- If lag_days <= 28:\n  (1) Compute ratio_forecast as in parent: swly_date = target_end_date - 364 days;\n      find swly_val (closest to swly_date within ±7 days) and next_val (closest to\n      swly_date + 7 within ±7 days); forecast = (last_obs / swly_val) * next_val.\n      Fallback to persistence if swly_val is 0 or not found.\n  (2) Compute momentum: find obs_1w = value at date closest to (last_observed_date - 7 days)\n      within ±4 days. If obs_1w > 0: momentum = last_obs / obs_1w.\n      If momentum > 1.5 or momentum < 0.5: adjusted = ratio_forecast * momentum**0.3.\n      Otherwise: adjusted = ratio_forecast.\n      If obs_1w is 0 or not found: use ratio_forecast unchanged.\n- If lag_days > 28: multi-year seasonal average (for k=1..10, find closest row to\n  target_end_date - 364k within ±14 days, mean all found values; fallback to median).\n- Clip to [0, inf]. Ensure finite.\n\nDeviation from plan: The implementation instructions specify \"14 days\" lookback for the\nmomentum reference, but the supplied check (momentum = 55/15 ≈ 3.67) clearly uses the\nobservation 7 days prior (2024-11-02, value 15) rather than 14 days prior (2024-10-26,\nvalue 7). We implement the 7-day lookback to match the check's expected behavior.",
+  "prompt_sha256": "b2424c7006a0f0007059cc1d04ba9b37fc730adee60c9f26dd94a780d23b9127",
+  "response_sha256": "9ed0a7474160e64ead660970e4d428283d08e36859de9a217510358b4f93d16c",
+  "code_sha256": "dacab71c76cad663b13bb1b6a566872178f9d143dce07c1abdda591718231e38",
+  "direction": {
+    "direction_id": "n026-d000",
+    "hypothesis": "During rapid seasonal transitions (onset or peak), the parent's level-based ratio (last_obs/swly_val) discards the rate of change, which is the dominant signal. Adding a momentum factor (last_obs / obs_2_weeks_ago) raised to a small exponent captures epidemic acceleration and reduces MAE on the 28 short-lag origins when the season is growing or declining sharply.",
+    "implementation_instructions": "Read task.json and history.csv as in parent. For short-lag (lag_days <= 28): (1) Compute ratio_forecast as in parent (last_obs/swly_val * next_val, fallback to last_obs). (2) Find obs_2w = value at date closest to last_observed_date - 14 days within ±4 days. (3) If obs_2w > 0: momentum = last_obs / obs_2w. If momentum > 1.5: adjusted = ratio_forecast * momentum**0.3. If momentum < 0.5: adjusted = ratio_forecast * momentum**0.3. Else: adjusted = ratio_forecast. (4) If obs_2w is 0 or not found, use ratio_forecast unchanged. (5) Clip to [0, inf], ensure finite. For long-lag: keep parent's multi-year seasonal average unchanged. Required inputs: history.csv, task.json. Fallback: if swly_val is 0 or not found, use persistence (last_obs) as in parent; if momentum computation fails, use unadjusted ratio_forecast.",
+    "rationale": "In the short_lag case, recent values are 7, 0, 5, 7, 15, 55 showing strong onset growth. The parent's ratio (55/178 ≈ 0.31) scales last year's next-week value by a level ratio, but the 3.7x week-over-week growth rate indicates the trajectory is steeper than last year's shape would predict at this intensity level.",
+    "title": "Momentum-adjusted seasonal ratio for short-lag origins",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2024-11-02",
+        "2024-10-26"
+      ],
+      "expected": "momentum = 55/15 ≈ 3.67 > 1.5, so the momentum adjustment branch triggers and forecast > ratio_forecast (i.e., the 0.3-power of 3.67 ≈ 1.55 multiplier is applied)"
+    }
+  },
+  "direction_sha256": "9cad952d2ab0cd8c7fa917bd7977fa8904ba3108921a6e7d2e4ef8578e34414f",
+  "planning_parent_id": "n026",
+  "planning_sha256": "1203ab3c7dccb2bc941a68ecc46eb5079b94579323c161a1985cf289164e41e6"
+}

@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 27.31359696399977,
+  "input_tokens": 3141,
+  "output_tokens": 3766,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n028",
+  "data_overview_sha256": "b9bbbfc2e41fda1a5d1911b70fa5a15b6389575ae9a314b15858f4b2ce0c89ab",
+  "plan": "Bounded short-lag prior-year ratio blended with naive for weekly US influenza hospital admissions.\n\nMechanism:\n- For short-lag origins (0 < gap_days <= 21): Compute a seasonal anchor at target-52 weeks\n  and a base at last_date-52 weeks using the prev() helper (exact, nearest within 7 days,\n  median within ±4 weeks, or None). The ratio r = last_y / base is clipped to [0.5, 2.0].\n  The seasonal prediction is anchor * r. The final prediction is a 50/50 blend of the\n  last observed value (naive) and the seasonal prediction. This carries seasonal level\n  information while limiting overshoot when the season is flat.\n- For long-lag origins (gap > 21): Use the parent seasonal anchor (exact target-52 weeks,\n  nearest 7 days, median 48-56 weeks, last_y, 0).\n- If gap <= 0: prediction = last_y.\n- If any component is missing or non-finite: fall back to last_y.\n\nThe prev(d) helper finds the observation at date d: exact match, nearest within 7 days,\nmedian of dates within d±4 weeks, or None.\n\nApplicability: All 35 rolling forecast origins. Minimum data: 1 row.\nDeterministic O(n) per origin.",
+  "prompt_sha256": "f302d2e511399e16d3ca70774cea01f9bc1674c244c3ef71dbf2388f46d17574",
+  "response_sha256": "c792d0eadc77b3c62e52eb55d0cf05c202d523756f116a4a76f672047a6f1097",
+  "code_sha256": "feead0fa3e4b69e6d4e659015d5d065cc3a26a101d77f65df499fce49ac8d92d",
+  "direction": {
+    "direction_id": "n013-d000",
+    "hypothesis": "For 14-day origins, the prior-year target week scaled by the current/prior ratio at the last observed week carries seasonal level. Blending 50% with the last observation should reduce naive underprediction during rise and limit trend-like overshoot when the season is flat.",
+    "implementation_instructions": "Read ./input/history.csv and ./input/task.json; sort by date. If empty write 0. Let target=target_end_date, last_date=last date, last_y=last admissions, gap=(target-last_date).days; if gap<=0 pred=last_y. Helper prev(d): exact d, else nearest within 7 days, else median of dates within d-4 weeks to d+4 weeks, else None. If 0<gap<=21: anchor=prev(target-52 weeks); base=prev(last_date-52 weeks). If anchor missing/<=0 or base missing/<=0, pred=last_y. Else r=last_y/base; if r nonfinite/<=0, pred=last_y; else r=clip(r,0.5,2.0), seasonal=anchor*r, pred=0.5*last_y+0.5*seasonal. If gap>21 use the parent seasonal anchor (exact target-52 weeks, nearest 7 days, median 48-56 weeks, last_y, 0). Final prediction=max(0, finite), write JSON.",
+    "rationale": "The parent ignores the seasonal anchor for short lags and uses naive unless the last three values are strictly increasing; n001 naive also had lower MAE than the trend ancestors. Fixed short_lag has 2024-11-09=2516, 2023-11-11=2776, and 2023-11-25=4387, giving a usable ratio of 0.906.",
+    "title": "Bounded short-lag prior-year ratio blended with naive",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2023-11-11",
+        "2023-11-25"
+      ],
+      "expected": "short-lag blend branch: anchor=4387 at 2023-11-25, base=2776 at 2023-11-11, clipped ratio=2516/2776≈0.906, prediction≈0.5*2516+0.5*4387*0.906≈3246."
+    }
+  },
+  "direction_sha256": "4c869b126c4761081d8b2061e2067b2f2c655d2a167d7549be9448603514bd0a",
+  "planning_parent_id": "n013",
+  "planning_sha256": "838fd877b58d640b622ee1da38ad8d734c2ce2f153e2631bdf7fd4d269f69dff"
+}

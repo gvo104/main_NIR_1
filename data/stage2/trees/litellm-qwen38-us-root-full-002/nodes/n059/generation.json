@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 22.870150275000015,
+  "input_tokens": 3186,
+  "output_tokens": 3152,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n059",
+  "data_overview_sha256": "b9bbbfc2e41fda1a5d1911b70fa5a15b6389575ae9a314b15858f4b2ce0c89ab",
+  "plan": "Median multi-week year-over-year ratio for seasonal component in weekly US influenza hospital admissions.\n\nMechanism:\n- For short-lag origins (0 < gap_days <= 21): Compute a seasonal anchor at target-52 weeks\n  using the prev_value helper (exact, nearest within 7 days, median within ±4 weeks, or None).\n  Instead of a single-week ratio (parent approach), compute the median of YoY ratios over\n  the last min(4, len(df)) rows. For each row (d_i, y_i), compute base_i = prev_value(df, d_i - 52w).\n  If base_i is valid (> 0), record ratio_i = y_i / base_i. The median of these ratios is\n  clipped to [0.5, 2.0]. The seasonal prediction is anchor * median_r. The final prediction\n  is a 50/50 blend of last_y (naive) and the seasonal prediction.\n- For long-lag origins (gap > 21): Use the seasonal anchor (exact target-52 weeks,\n  nearest 7 days, median 48-56 weeks, last_y, 0) unchanged from parent.\n- If gap <= 0: prediction = last_y.\n- Fallbacks: if anchor is None or <= 0, or no valid ratios, prediction = last_y.\n  If df empty, prediction = 0. Clip to >= 0, replace non-finite with 0.\n\nRationale: A single weekly ratio is sensitive to noise (e.g., a reporting anomaly in one week).\nUsing the median over 3-4 weeks provides a more stable estimate of the year-over-year level shift,\nreducing variance in the seasonal component and improving MAE.\n\nApplicability: All 35 rolling forecast origins. Minimum data: 1 row.\nDeterministic O(n) per origin.",
+  "prompt_sha256": "ea196b1f439d46743742ceca8506bc70775f56a67e3ea19f101856baea6a7ab7",
+  "response_sha256": "e38d30db04bb915ab79b6dd008ce0737ba766d45650b2a1de67eb4e9104f349b",
+  "code_sha256": "da232c5a25a07982ff3d951873eb0801c91e3a344e050aad497f7c202e284570",
+  "direction": {
+    "direction_id": "n028-d001",
+    "hypothesis": "The parent computes a single ratio r = last_y / base from one week pair. This is sensitive to weekly noise (e.g., a single anomalous week). Using the median of ratios over the last 3-4 weeks where both current and prior-year values exist produces a more stable estimate of the year-over-year level shift, reducing variance in the seasonal component and improving MAE especially when individual weeks have reporting anomalies.",
+    "implementation_instructions": "1. Read history.csv and task.json as in the parent. Compute gap_days. 2. For gap_days <= 21 (short-lag): (a) Compute anchor = prev_value(df, target - 52w) as in parent. (b) Compute the median ratio: for each of the last min(4, len(df)) rows with date d_i and value y_i, compute base_i = prev_value(df, d_i - 52w). If base_i is not None and base_i > 0, record ratio_i = y_i / base_i. If at least 2 valid ratios exist, median_r = median(ratios). If only 1 valid ratio, median_r = that ratio. If 0 valid ratios, fall back to last_y (naive). Clip median_r to [0.5, 2.0]. (c) seasonal = anchor * median_r. (d) prediction = 0.5 * last_y + 0.5 * seasonal. 3. For gap_days > 21: use parent's compute_seasonal_anchor unchanged. 4. Fallbacks: if anchor is None or <= 0, prediction = last_y. If df empty, prediction = 0. Clip to >= 0, replace non-finite with 0.",
+    "rationale": "In the short_lag case, the single ratio is 2516/2776 ≈ 0.906. If the prior year had a mild week at 2023-11-11 (2776) but the current year is tracking consistently at ~90% of prior year across multiple weeks, the median of 3-4 such ratios would be more representative than any single pair. The calendar_rows confirm 2023-11-11=2776 and 2023-11-25=4387 are available for ratio computation.",
+    "title": "Median multi-week year-over-year ratio for seasonal component",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2023-11-11"
+      ],
+      "expected": "At least 2 valid YoY ratios are computed from the last 3-4 weeks (e.g., 2516/2776≈0.91 and ratios for prior weeks); the median of these ratios is used in the seasonal component rather than a single-week ratio"
+    }
+  },
+  "direction_sha256": "00bcbbeb86e1b9cd69b0cc98933642ca83cb917f1aa734c5c3036d4c2f5af949",
+  "planning_parent_id": "n028",
+  "planning_sha256": "8cbe16bd3e1b77dfb387ad5b3f563cae5a76a327cb39666a9988fe10f319f0a8"
+}

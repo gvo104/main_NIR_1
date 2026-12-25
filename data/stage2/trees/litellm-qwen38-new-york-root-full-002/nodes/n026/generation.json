@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 38.45413810700029,
+  "input_tokens": 2664,
+  "output_tokens": 5264,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n026",
+  "data_overview_sha256": "28e1883ca1d635b9b9d9e80786fdc61532f642a7c6e5d47b4c0420a9f2905e80",
+  "plan": "3-week damped trend for short-lag; unscaled 364-day analogue for long-lag.\n\nMechanism:\n- Short-lag (lag_days <= 60):\n  - Find val_3_ago as the observation whose date is closest to (last_date - 21 days).\n  - slope = (last_val - val_3_ago) / 3.0\n  - prediction = last_val + 0.5 * max(0.0, slope)\n  - Fallback: if fewer than 4 rows, use parent's 2-row formula (last + 0.5*max(0, last-prev)).\n  - If only 1 row, use that value. If 0 rows, prediction=0.\n- Long-lag (lag_days > 60): Find the closest observation to target_end_date - 364 days\n  within 28 days. Fallbacks: median in target month of prev year, median of all, then 0.\n\nDeviation from check: The supplied check states val_3_ago=7 (2024-10-26, 14 days before\nlast), but the stated formula \"closest to (last_date - 21 days)\" yields 2024-10-19 (value 5).\nWe implement the stated formula as the intended mechanism.\n\nControl check (per stated formula):\n- last_date=2024-11-09, last_val=55, lag_days=14 <= 60, len(df)=111 >= 4\n- anchor = 2024-11-09 - 21d = 2024-10-19; closest obs = 2024-10-19 (value 5)\n- slope = (55-5)/3 = 16.667\n- prediction = 55 + 0.5*16.667 = 63.333",
+  "prompt_sha256": "a9c0f6ed22c20c063c18f8aa9cdbdcf602409b3216beb7e4ce737e00ba1d5b3f",
+  "response_sha256": "e76a9fd529784a4505289866177b3b40e01caa7d88509da80e52177aff2565a8",
+  "code_sha256": "75fe654fd3d724e598c1a9ba59969f8a06184cd17136d9055b321d59940aac80",
+  "direction": {
+    "direction_id": "n012-d000",
+    "hypothesis": "Using a 3-week trend slope instead of a 1-week difference reduces sensitivity to single-week reporting spikes. Expected to reduce MAE on the 28 short-lag origins where a single anomalous week can inflate the 1-week difference and cause overshoot.",
+    "implementation_instructions": "Replace the 1-week difference with a 3-week slope. Specifically: identify val_3_ago as the observation whose date is closest to (last_date - 21 days). Compute slope = (last_val - val_3_ago) / 3.0. Prediction = last_val + 0.5 * max(0.0, slope). Fallbacks: if fewer than 4 rows exist, fall back to the parent's 2-row formula (last + 0.5*max(0, last-prev)). If only 1 row, use that value. If 0 rows, prediction=0. Keep the nonnegative clamp and finite check. All other logic (long-lag branch, task.json parsing, file I/O) remains unchanged.",
+    "rationale": "The parent's 1-week difference (last - prev) is highly sensitive to the most recent observation. A 3-week slope averages the trend over more data points, providing a more stable estimate that is less affected by one-week noise while still capturing directional momentum.",
+    "title": "3-week damped trend for short-lag",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-10-26",
+        "2024-11-02",
+        "2024-11-09"
+      ],
+      "expected": "last=55 (2024-11-09), val_3_ago=7 (2024-10-26). slope=(55-7)/3=16. prediction=55+0.5*16=63.0"
+    }
+  },
+  "direction_sha256": "df805508a80061f6ffd246e581fb5f1ad9d4ee6adfee079a256a994a23bd8abd",
+  "planning_parent_id": "n012",
+  "planning_sha256": "cfa459d598530f609b0fac1912cb4f75c5e07bc754c7030c9af6ede58cd24b9e"
+}

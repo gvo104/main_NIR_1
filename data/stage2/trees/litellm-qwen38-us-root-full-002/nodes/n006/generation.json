@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 32.190963887999715,
+  "input_tokens": 2546,
+  "output_tokens": 4297,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n006",
+  "data_overview_sha256": "b9bbbfc2e41fda1a5d1911b70fa5a15b6389575ae9a314b15858f4b2ce0c89ab",
+  "plan": "Recent trend extrapolation with seasonal fallback.\n\nMechanism:\n- Compute lag = (target_end_date - last_observed_date).days.\n- If lag <= 28 (short-lag origin): fit OLS linear regression on the last up-to-6\n  rows of history, using actual day offsets from the first selected row as x and\n  admissions as y. Extrapolate to the target date. Clip at 0.\n  If fewer than 3 rows available, fall back to the last observed value.\n- If lag > 28 (long-lag origin): use the annual analogue (target_end_date - 364\n  days) with a fallback chain: exact match, ±7 days, same-month±1 previous year\n  median, last-52 median.\n\nRationale: The parent (annual analogue, MAE 9213.83) underperforms the simple\npersistence baseline (MAE 6332.71) because on 28 of 35 origins the last\nobservation is only ~14 days before the target, and a linear trend on recent\ndata captures the current trajectory far better than a 52-week-prior analogue.",
+  "prompt_sha256": "780122411d2c7589f64461fc93d7cc036c65b2baf9df35cde8c7b8f339ecbbe6",
+  "response_sha256": "71e380d2703457dd143e3b308f9e31013d21ada8b354f2dcb43b068d8af6651a",
+  "code_sha256": "b484006252adfe8aebb9d48eeddad0d1fe1ad17a8a5f73eca6819a7a04cb69ac",
+  "direction": {
+    "direction_id": "n002-d000",
+    "hypothesis": "For short-lag origins (28 of 35), the last observation is only 14 days before the target, so a linear trend extrapolation on the most recent 6 weeks captures the current trajectory far better than a 52-week-prior seasonal analogue. For long-lag origins (>28 days), the annual analogue remains the best available signal since no recent data is near the target.",
+    "implementation_instructions": "1. Read history.csv and task.json. Parse target_end_date. 2. Compute lag = (target_end_date - last_observed_date).days. 3. If lag <= 28: take the last 6 rows of history. Fit OLS linear regression with x = day offset from first of the 6 (0,7,14,21,28,35) and y = admissions. Extrapolate to x = lag (days from last obs to target). prediction = intercept + slope * (35 + lag). Clip at 0. If fewer than 3 rows available, fall back to the last observed value. 4. If lag > 28: use the annual analogue (target_end_date - 364 days) with the same fallback chain as the parent (exact match, ±7 days, same-month median, last-52 median). 5. Write prediction to ./working/prediction.json.",
+    "rationale": "The parent (annual analogue, MAE 9213.83) performs worse than the simple persistence baseline (MAE 6332.71), indicating that discarding the most recent observations on the 28 short-lag origins is the primary source of error.",
+    "title": "Recent trend extrapolation with seasonal fallback",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2024-10-05",
+        "2023-11-25"
+      ],
+      "expected": "Prediction is strictly greater than 2516 (the last observed value on 2024-11-09) because the 6-week trend is strongly upward (287→2516), so the linear extrapolation 2 weeks ahead exceeds the last point."
+    }
+  },
+  "direction_sha256": "ef90883330abc891a24a3fe4cd9133eaef6745af8502bed4fa91c3f6dbf49567",
+  "planning_parent_id": "n002",
+  "planning_sha256": "64e29ee6ebeb51590ef85d593f7c423c6a3a7e513cea5ccc2b6361cf1f1372f7"
+}

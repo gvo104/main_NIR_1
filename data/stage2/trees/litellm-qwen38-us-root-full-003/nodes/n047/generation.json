@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 48.4737318189982,
+  "input_tokens": 4238,
+  "output_tokens": 6059,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n047",
+  "data_overview_sha256": "b9bbbfc2e41fda1a5d1911b70fa5a15b6389575ae9a314b15858f4b2ce0c89ab",
+  "plan": "Exponentially weighted linear trend on full history for weekly US influenza hospital admissions forecasting.\n\nMechanism:\n  - For short-lag origins (lag_days <= 28), fit a weighted linear regression to ALL\n    observations using exponential decay weights (half-life = 4 weeks from the end).\n    The slope captures current momentum while the full history stabilizes the intercept\n    with seasonal context. Extrapolate the fitted line to target_end_date.\n    Blend: forecast = 0.8 * trend_forecast + 0.2 * annual_analogue.\n\n  - For long-lag origins (lag_days > 28), use the parent's interpolated\n    persistence-analogue blend:\n    forecast = w_p * persistence + (1 - w_p) * annual_analogue\n    where w_p decays linearly from 1.0 at lag=28 to 0.2 at lag=178+.\n\n  Short-lag branch details:\n    1. x[i] = (date[i] - first_date).days for all observations.\n    2. y[i] = admissions[i].\n    3. w[i] = exp(-0.6931 * (n-1-i) / 4.0) — exponential decay with 4-week half-life.\n    4. Weighted least squares: minimize sum(w_i * (y_i - (a*x_i + b))^2).\n       slope = (sum_w * sum_xyw - sum_xw * sum_yw) / (sum_w * sum_xw2 - sum_xw^2)\n       intercept = (sum_yw - slope * sum_xw) / sum_w\n    5. trend_forecast = slope * target_x + intercept.\n    6. Guard: if slope < 0 and trend_forecast < weighted_mean, use weighted_mean.\n    7. Clip to max(0, trend_forecast).\n\n  Annual analogue:\n    Primary: observation closest to (target_end_date - 364 days).\n    Fallback: ISO week match in a different year.\n    Last resort: closest date to anchor.\n\nFallbacks:\n  - If len(df) < 2: use persistence (or 0 if empty).\n  - If len(df) < 4: unweighted linear on available rows.\n  - If denominator < 1e-10: fall back to unweighted polyfit.\n  - If annual not finite: use persistence.\n  - Ensure output is finite and nonnegative.\n\nDeviation note: None. Implements the direction exactly as specified.",
+  "prompt_sha256": "4ed2dce811cd8b85c8b05f59c2e9b8a15fbe8d4a3a9b9dc2d49e2c7ff891831f",
+  "response_sha256": "6ad2daebc68a99afbd5404ce488a39f15b699625a387d5c70cfac769340195cf",
+  "code_sha256": "d35319ce57549479a87da08a00c51ee1efe588aa6adcb1cc49d52b9f639a9452",
+  "direction": {
+    "direction_id": "n022-d001",
+    "hypothesis": "A linear trend fit to all observations with exponential decay weights (half-life 4 weeks) captures current momentum using the full season trajectory for context while remaining stable for 14-day extrapolation. Unlike the parent's 5-point quadratic, the linear form avoids extrapolation blowup; unlike n010's 4-point unweighted fit, the exponential weighting makes the slope adaptive to the current phase. Expected effect: match or beat n010's MAE of 6139.4 by leveraging more data with recency sensitivity.",
+    "implementation_instructions": "1. Read task.json for target_end_date; read history.csv, sort by date.\n2. Compute lag_days = (target_end_date - last_obs_date).days.\n3. Compute annual_analogue: find observation closest to (target_end_date - 364 days). Fallback: ISO week match; last resort: closest date. If not finite, set to persistence.\n4. If lag_days <= 28 (short-lag branch):\n   a. n = len(df). Compute x = (date - first_date).days as float array. y = admissions as float array.\n   b. Compute exponential weights: w[i] = exp(-0.6931 * (n-1-i) / 4.0) for i in 0..n-1 (half-life 4 weeks from the end).\n   c. Fit weighted least squares linear regression: minimize sum(w[i]*(y[i] - (a*x[i]+b))^2). Use numpy: xw = x*w, yw = y*w, xw2 = x*x*w, xyw = x*y*w; denom = sum(w)*sum(xw2) - sum(xw)^2. If denom < 1e-10, use unweighted polyfit(x,y,1). Else: slope = (sum(w)*sum(xyw) - sum(xw)*sum(yw))/denom; intercept = (sum(yw) - slope*sum(xw))/sum(w).\n   d. target_x = (target_end_date - first_date).days. trend_forecast = slope * target_x + intercept.\n   e. If slope < 0 and trend_forecast < weighted_mean: trend_forecast = weighted_mean. Clip to max(0, trend_forecast).\n   f. Blend: forecast = 0.8 * trend_forecast + 0.2 * annual_analogue.\n5. If lag_days > 28 (long-lag branch): retain parent logic. w_p = max(0.2, 1.0 - (lag-28)/150*0.8). forecast = w_p * persistence + (1-w_p) * annual.\n6. Fallbacks: if len(df) < 4, use unweighted linear on available (or mean if < 2). If non-finite, use persistence. Ensure output finite and >= 0.\n7. Write {\"prediction\": forecast} to ./working/prediction.json.",
+    "rationale": "n010 (4-point linear, MAE 6139.4) outperformed the parent's quadratic (5-point, MAE 6543.8), showing that linearity is more stable for 14-day extrapolation. However, n010 discards all observations beyond the last 4. With 111 rows available at the short_lag origin, the full history provides seasonal context (e.g., the prior season's shape) that can stabilize the intercept while the exponential weights ensure the slope reflects current momentum.",
+    "title": "Exponentially weighted linear trend on full history",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-10-19",
+        "2024-10-26",
+        "2024-11-09"
+      ],
+      "expected": "forecast > 2516 (last observed) and weighted slope > 50 admissions/week, since recent values (548, 1070, 2516) dominate the exponential weights and produce a strongly positive slope"
+    }
+  },
+  "direction_sha256": "7982391c8819d7443271bb63c1e95fc28fcd49731dcd22c41634f7f36ab90fae",
+  "planning_parent_id": "n022",
+  "planning_sha256": "409c1fb9ca691e5509151f1e7ba23a877692dd7b5c9ed36cbbb0c3afefeb0c20"
+}

@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 18.093165861999296,
+  "input_tokens": 2847,
+  "output_tokens": 2367,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n072",
+  "data_overview_sha256": "e505d4abe4bdef9e1cc6ac80e5b15a8e1c1953ece0eafcc320e8cd02b7061441",
+  "plan": "Short-lag seasonally scaled persistence for weekly California influenza\nhospital admissions.\n\nMechanism:\n- Short-lag (gap_days <= 28): Compute the prior-year seasonal ratio by\n  finding the nearest history row to (target_end_date - 364 days) and\n  (last_date - 364 days), each within a +/-14 day window. The ratio\n  r = prior_target / prior_last captures the seasonal ramp from the\n  last-observed week to the target week in the prior year. The forecast\n  is last_val * (0.5 + 0.5 * r), which damps the seasonal adjustment\n  toward the current level. If prior_last is zero/missing but\n  prior_target exists, use a blend 0.75*last_val + 0.25*prior_target.\n  If no prior-year rows exist, fall back to last_val.\n- Long-lag (gap_days > 28): Nearest prior-year analogue (target_end_date\n  - 364 days) within +/-14 days, ties to earlier date. Fallback to\n  median of last 4 observations, then last observation, then 0.\n\nThis addresses the parent's weakness of repeating the last observation\nunchanged during seasonal ramps (e.g., fall/winter flu onset) by\nincorporating the prior year's week-over-week change at the same\nseasonal position.\n\nCheck trace (short_lag case):\n  last_date=2024-11-09, last_val=142, target_end_date=2024-11-23\n  gap=14 -> short branch\n  target_analogue=2023-11-25 -> nearest row: 2023-11-25, admissions=459\n  last_analogue=2023-11-11 -> nearest row: 2023-11-11, admissions=231\n  r = 459/231 = 1.9870, clipped to [0.5, 2.0] -> 1.9870\n  forecast = 142 * (0.5 + 0.5*1.9870) = 142 * 1.4935 = 212.08",
+  "prompt_sha256": "79bb10c7dadd0c91db63942dcb8192d2885936f3032178cb8f391a88c7fba091",
+  "response_sha256": "3f6817128ff44cbf55d4e3a0093d053ae959756bf3ced19dc88f88326307a75b",
+  "code_sha256": "5742a0f5b80d551b033ddf3481c549214934baadc166afd03d21bd4c83cb6a04",
+  "direction": {
+    "direction_id": "n035-d000",
+    "hypothesis": "For the 28 origins with a 14-day lag, the parent repeats the latest admission count whenever the latest release is unchanged. The prior flu season's week-over-week change from the same prior-year week to the target week encodes the seasonal ramp. Applying a damped version of that prior-year ratio to the current last observation should improve forecasts when the season is growing or declining and make predictions depend on target_end_date, especially in fall/winter ramps.",
+    "implementation_instructions": "Read history.csv and task.json; parse dates; keep finite admissions and date <= issue_date. Let last_date/last_val be the final row and gap = (target_end_date - last_date).days. If gap <= 28, compute target_analogue = target_end_date - 364 days and last_analogue = last_date - 364 days. For each analogue, select rows within +/-14 days and take the nearest date, ties to earlier date, as prior_target and prior_last. If prior_last is finite and > 1e-9 and prior_target is finite, set r = prior_target / prior_last, clip r to [0.5, 2.0], and forecast = last_val * (0.5 + 0.5 * r). If prior_last is missing or zero but prior_target is available, use forecast = 0.75 * last_val + 0.25 * prior_target. If no prior-year row is available, use last_val. If gap > 28, leave the parent long-lag branch unchanged. Finally clip to 0, replace nonfinite values with last_val or 0, and write prediction.json.",
+    "rationale": "The supplied short_lag case has last row 2024-11-09=142, prior-year same-week 2023-11-11=231, and prior-year target week 2023-11-25=459. The parent outputs 142 and discards the large prior-year seasonal increase, while the planning diagnostic flags repeated predictions from n002. A target-date-dependent seasonal adjustment addresses that weakness without averaging noisy recent weeks, which n016 showed harmful.",
+    "title": "Short-lag seasonally scaled persistence",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2023-11-11",
+        "2023-11-25"
+      ],
+      "expected": "gap=14 enters the short branch; prior_last=231 and prior_target=459, so prediction = 142 * (0.5 + 0.5 * 459 / 231) = 212.08 approximately."
+    }
+  },
+  "direction_sha256": "4e8b2b468bd019e2386b23756283b467dd8f52e4bddf7f17f1fa557b5b696635",
+  "planning_parent_id": "n035",
+  "planning_sha256": "a3b85177664db4173c319e85c1d51cac62a36a8a6c6c33261a0e41195e8cd57f"
+}
