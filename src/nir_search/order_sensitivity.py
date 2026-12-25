@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import csv
 import gzip
 import hashlib
 import json
@@ -111,10 +112,38 @@ def write_sensitivity_report(
     order_count: int,
     policy_seeds: int,
 ) -> None:
+    labels = {
+        "random": "Random",
+        "epsilon_greedy": "ε-greedy",
+        "exts": "ExTS",
+        "ab_mcts": "AB-MCTS-A",
+        "futs": "FUTS",
+        "greedy": "Greedy",
+        "bg_mcts": "BG-MCTS",
+    }
+    active = {row["policy"] for row in rows}
+    stochastic = [labels[p] for p in labels if p in active - DETERMINISTIC_POLICIES]
+    deterministic = [
+        labels[p]
+        for p in labels
+        if p in active & DETERMINISTIC_POLICIES and p != "bg_mcts"
+    ]
+    details = []
+    if stochastic:
+        details.append(
+            f"Для каждой из политик {', '.join(stochastic)} использованы {policy_seeds} seeds на порядок."
+        )
+    if deterministic:
+        details.append(
+            f"Для {', '.join(deterministic)} выполнено по одной траектории на порядок."
+        )
+    if "bg_mcts" in active:
+        details.append("Для BG-MCTS каждый бюджет задаёт отдельную траекторию.")
     lines = [
         "# Чувствительность сравнения к порядку раскрытия детей",
         "",
-        f"Исходный и обратный порядок плюс {order_count} случайных порядков. Для каждой перестановки Random и ε-greedy используют {policy_seeds} seeds; Greedy и FUTS выполняются один раз.",
+        f"Исходный и обратный порядок плюс {order_count} случайных порядков. "
+        + " ".join(details),
         "",
         "Перестановки общие для всех политик, сформированы без оценок узлов. Policy seeds одинаковы между вариантами порядка. Замороженные файлы и параметры политик не изменяются.",
         "",
@@ -155,6 +184,65 @@ def write_sensitivity_report(
     path.write_text("\n".join(lines), encoding="utf-8")
 
 
+def _saved_orders(directory, config, policy_seeds):
+    """Read only complete orders from an interrupted run, including truncated gzip."""
+    expected = [
+        (name, "" if seed is None else str(seed), str(budget))
+        for name in config.policies
+        for seed in (
+            (None,) if name in DETERMINISTIC_POLICIES else config.seeds[:policy_seeds]
+        )
+        for budget in config.budgets
+    ]
+    trajectories = [
+        k for k in expected if k[0] == "bg_mcts" or k[2] == str(max(config.budgets))
+    ]
+    with (
+        (directory / "runs.csv").open(newline="") as file,
+        gzip.open(directory / "trajectories.jsonl.gz", "rb") as stream,
+    ):
+        reader = csv.DictReader(file)
+        while True:
+            rows = [next(reader, None) for _ in expected]
+            if not rows[-1] or None in rows[-1].values():
+                return
+            order_id = rows[0]["order_id"]
+            if any(
+                row["order_id"] != order_id
+                or row["tree_id"] != config.trees[0].name
+                or (row["policy"], row["seed"], row["budget"]) != key
+                for row, key in zip(rows, expected, strict=True)
+            ):
+                raise ValueError(f"{directory}: unexpected saved run")
+            try:
+                lines = [stream.readline() for _ in trajectories]
+            except EOFError:
+                return
+            if not lines[-1].endswith(b"\n"):
+                return
+            for line, (policy, seed, budget) in zip(lines, trajectories, strict=True):
+                header = json.loads(line.split(b',"events":', 1)[0] + b"}")
+                if (
+                    header["tree_id"] != config.trees[0].name
+                    or header["order_id"] != order_id
+                    or header["policy"] != policy
+                    or str(header["seed"] if header["seed"] is not None else "") != seed
+                    or str(header.get("planned_budget", max(config.budgets))) != budget
+                ):
+                    raise ValueError(f"{directory}: unexpected trajectory")
+            for row in rows:
+                for key, value in row.items():
+                    if key not in {
+                        "tree_id",
+                        "order_id",
+                        "mode",
+                        "policy",
+                        "best_node_id",
+                    }:
+                        row[key] = json.loads(value.lower()) if value else None
+            yield order_id, rows, lines
+
+
 def run_sensitivity(
     config: ComparisonConfig,
     *,
@@ -163,6 +251,7 @@ def run_sensitivity(
     policy_seeds: int = 100,
     artifact_root: Path = ROOT / "artifacts/search",
     progress=print,
+    resume_from: Path | None = None,
 ) -> Path:
     if not re.fullmatch(r"[a-z0-9][a-z0-9-]*", experiment_id):
         raise ValueError("unsafe experiment ID")
@@ -209,6 +298,21 @@ def run_sensitivity(
             "child_order_only": True,
         },
     }
+    saved = iter(())
+    if resume_from is not None:
+        from nir_stage2.tree import read_json
+
+        previous = read_json(resume_from / "manifest.json")
+        if (
+            len(trees) != 1
+            or previous["status"] != "RUNNING"
+            or previous["settings"] != settings
+            or previous["trees"] != manifest["trees"]
+            or previous["protocol"] != manifest["protocol"]
+        ):
+            raise ValueError("Incompatible interrupted run")
+        manifest["resumed_from"] = previous["experiment_id"]
+        saved = _saved_orders(resume_from, config, policy_seeds)
     destination.mkdir(parents=True, exist_ok=False)
     write_json(destination / "manifest.json", manifest)
     all_summaries, all_orders = [], []
@@ -223,12 +327,11 @@ def run_sensitivity(
                 "w", encoding="utf-8", newline=""
             ) as runs_file,
         ):
-            import csv
-
             writer = None
             for mode, order_seed in variants:
                 order_id = mode if order_seed is None else f"shuffled-{order_seed:04d}"
                 rows = []
+                restored = next(saved, None)
                 for tree in trees:
                     source = reorder_children(tree, mode=mode, seed=order_seed)
                     children = {
@@ -247,6 +350,20 @@ def run_sensitivity(
                             "sha256": hashlib.sha256(encoded).hexdigest(),
                         }
                     )
+                    if restored is not None:
+                        saved_id, rows, lines = restored
+                        if saved_id != order_id:
+                            raise ValueError("Interrupted run has a missing order")
+                        if writer is None:
+                            writer = csv.DictWriter(runs_file, fieldnames=list(rows[0]))
+                            writer.writeheader()
+                        writer.writerows(rows)
+                        trajectories.writelines(lines)
+                        count += len(lines)
+                        manifest["restored_orders"] = (
+                            manifest.get("restored_orders", 0) + 1
+                        )
+                        continue
                     for name in config.policies:
                         seeds = (
                             (None,)

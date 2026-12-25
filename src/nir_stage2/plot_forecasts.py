@@ -25,6 +25,7 @@ from .tree import (
 OUTPUT = ROOT / "artifacts/stage2/forecasts"
 EXECUTOR_IMAGE = "nir-stage0-executor:latest"
 PREDICTION_COLUMNS = ("baseline", "manual_ridge", "candidate")
+REGION_NAMES = {"US": "США", "06": "Калифорния", "36": "Нью-Йорк"}
 
 
 def _aligned_predictions(
@@ -92,11 +93,13 @@ def _aligned_predictions(
     return values
 
 
-def _candidate_forecast(tree_dir, node_id, dataset, folds, *, evaluator):
+def _candidate_forecast(
+    tree_dir, node_id, dataset, folds, *, evaluator, report_dir=None
+):
     program = tree_dir / "nodes" / node_id / "candidate.py"
     validation = read_json(program.with_name("validation.json"))
     code_sha256 = sha256_file(program)
-    reports = sorted((tree_dir / "raw" / node_id).glob("*/report.json"))
+    reports = sorted(((report_dir or tree_dir) / "raw" / node_id).glob("*/report.json"))
 
     if reports:
         for path in reports:
@@ -155,7 +158,7 @@ def _write_csv(path: Path, folds, truth, predictions) -> None:
 
 
 def _write_chart(
-    output: Path, tree_id, node_id, dates, truth, predictions, maes
+    output: Path, tree_id, node_id, dates, truth, predictions, maes, location
 ) -> None:
     from matplotlib import dates as mdates
     from matplotlib.backends.backend_agg import FigureCanvasAgg
@@ -182,7 +185,9 @@ def _write_chart(
         )
 
     figure.suptitle(
-        "Недельные госпитализации с гриппом в США", fontsize=17, fontweight="bold"
+        f"Недельные госпитализации с гриппом · {REGION_NAMES[location]}",
+        fontsize=17,
+        fontweight="bold",
     )
     period = f"{dates[0]:%d.%m.%Y} – {dates[-1]:%d.%m.%Y}"
     axes.set_title(f"Validation · {tree_id} · {node_id} · {period}", fontsize=10)
@@ -245,7 +250,9 @@ def plot_forecasts(
     with TemporaryDirectory(prefix=".forecast-", dir=output) as directory:
         staging = Path(directory)
         dates = [fold.target_end_date for fold in folds]
-        _write_chart(staging, tree_id, node_id, dates, truth, predictions, maes)
+        _write_chart(
+            staging, tree_id, node_id, dates, truth, predictions, maes, location
+        )
         _write_csv(staging / "forecast.csv", folds, truth, predictions)
         for path in staging.iterdir():
             path.replace(output / path.name)

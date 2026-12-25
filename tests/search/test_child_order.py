@@ -153,6 +153,33 @@ def test_sensitivity_runner_reproduces_results_and_records_shared_permutations(
         )
 
 
+def test_resume_preserves_complete_orders_and_recalculates_truncated_tail(
+    tmp_path, monkeypatch, small_tree
+):
+    from nir_search import order_sensitivity
+
+    monkeypatch.setattr(order_sensitivity, "load_tree", lambda path: small_tree)
+    config = ComparisonConfig(
+        (Path("fixture"),), ("random", "greedy", "bg_mcts"), (2, 6), (0, 1)
+    )
+    kwargs = dict(
+        random_orders=3, policy_seeds=2, artifact_root=tmp_path, progress=lambda s: None
+    )
+    original = run_sensitivity(config, experiment_id="original", **kwargs)
+    manifest_path = original / "manifest.json"
+    manifest = json.loads(manifest_path.read_text())
+    manifest["status"] = "RUNNING"
+    manifest_path.write_text(json.dumps(manifest))
+    archive = original / "trajectories.jsonl.gz"
+    archive.write_bytes(archive.read_bytes()[:-80])
+    result = run_sensitivity(
+        config, experiment_id="resumed", resume_from=original, **kwargs
+    )
+    recovered = json.loads((result / "manifest.json").read_text())
+    assert 0 < recovered["restored_orders"] < 5
+    assert recovered["outputs"] == manifest["outputs"]
+
+
 def test_order_aggregation_and_paired_counts():
     rows = []
     for order, futs, greedy in ((0, 5, 6), (1, 7, 7), (2, 9, 8)):
