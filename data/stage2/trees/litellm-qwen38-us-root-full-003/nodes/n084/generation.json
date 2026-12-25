@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 21.087375049999537,
+  "input_tokens": 3683,
+  "output_tokens": 2746,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n084",
+  "data_overview_sha256": "b9bbbfc2e41fda1a5d1911b70fa5a15b6389575ae9a314b15858f4b2ce0c89ab",
+  "plan": "Long-lag seasonal ratio scaling for weekly US influenza hospital admissions.\n\nMechanism:\n  1. Compute target_lag_days = (target_end_date - last_obs_date).days.\n  2. Short-lag branch (target_lag_days <= 21):\n     - Ratio trend extrapolation over the last up to 4 weeks, same as parent.\n     - Fit linear regression on ratios (obs / seasonal_mean) for available weeks,\n       extrapolate one step forward, multiply by target seasonal mean.\n     - Fallback: single-ratio method, then last_obs.\n  3. Long-lag branch (target_lag_days > 21):\n     a. Compute seasonal_mean_target = compute_seasonal_mean(df, target_end_date, first_date).\n     b. Compute seasonal_mean_last = compute_seasonal_mean(df, last_obs_date, first_date).\n     c. If both are not None and > 0:\n          ratio = last_obs / seasonal_mean_last\n          forecast = ratio * seasonal_mean_target\n     d. If seasonal_mean_last is None or <= 0:\n          forecast = seasonal_mean_target (raw seasonal mean, parent behavior)\n     e. If seasonal_mean_target is None or <= 0:\n          forecast = median of df['admissions']\n     f. Clip to max(0, forecast), ensure finite.\n\nRationale:\n  In long-lag scenarios (e.g., 161-203 day lag), the last observation may be\n  from a very different epidemic phase than the target week. The ratio of the\n  last observation to its own seasonal mean captures the year-specific epidemic\n  intensity. Applying this ratio to the target week's seasonal mean scales the\n  long-lag forecast to reflect whether the current season is running above or\n  below historical norms.\n\nControl trace (target_lag_days=203, long-lag branch):\n  last_obs_date=2024-04-27, last_obs=2337, target_end_date=2024-11-16\n  seasonal_mean_target: anchor 2023-11-18 -> 3422 (one match) => 3422\n  seasonal_mean_last: anchor 2023-04-29 -> 909 (one match) => 909\n  ratio = 2337/909 ≈ 2.571\n  forecast = 2.571 * 3422 ≈ 8798",
+  "prompt_sha256": "c3c7473143b4c9d31c22cd96118c8369d65ec2c3e3ca7e4a28c4b253dadd7b9b",
+  "response_sha256": "587363e070c9410fa3861e0fcf5183389265e8668a79a0aa89367f5e7feaa130",
+  "code_sha256": "912f320926db67757193f140fa5b501d218ba755f63e793d0e14742531506537",
+  "direction": {
+    "direction_id": "n041-d000",
+    "hypothesis": "The ratio of the last observation to its own seasonal mean captures the year-specific epidemic intensity. Applying this ratio to the target week's seasonal mean scales the long-lag forecast to reflect whether the current season is running above or below historical norms. Expected effect: reduces MAE on the 7 long-lag origins (161-203 day lag) where the raw multi-year seasonal mean ignores the current season's elevated or suppressed level.",
+    "implementation_instructions": "Modify the long-lag branch (target_lag_days > 21) in the parent's main() function. Steps: (1) Compute seasonal_mean_target using the existing compute_seasonal_mean(df, target_end_date, first_date). (2) Compute seasonal_mean_last using compute_seasonal_mean(df, last_obs_date, first_date). (3) If both are not None and > 0: ratio = last_obs / seasonal_mean_last; forecast = ratio * seasonal_mean_target. (4) If seasonal_mean_last is None or <= 0: fall back to seasonal_mean_target (the parent's current behavior). (5) If seasonal_mean_target is None or <= 0: fall back to median of df['admissions']. (6) Clip forecast to max(0, forecast) and ensure finite. Required inputs: history.csv (for all seasonal mean computations), task.json (for target_end_date and last_obs_date from the last row). No new external dependencies needed. Fallback chain: ratio-scaled -> raw seasonal mean -> history median -> 0.0.",
+    "rationale": "In the long_lag fixed input, the last observation (2024-04-27, 2337) is 2.57x its seasonal reference (2023-04-29, 909), indicating a much stronger 2024 season. The parent's long-lag branch ignores this and forecasts the raw seasonal mean (3422 from 2023-11-18), which likely underestimates the true November 2024 value.",
+    "title": "Long-lag seasonal ratio scaling",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2023-04-29",
+        "2023-11-18"
+      ],
+      "expected": "Enters long-lag branch (lag=203>21); ratio=2337/909≈2.57; forecast≈2.57*3422≈8795, which is substantially higher than the parent's 3422"
+    }
+  },
+  "direction_sha256": "f412dfd6ac3c0b8b0255226d24fc7926e3cfe0e0c5e80ea135b1f70842763723",
+  "planning_parent_id": "n041",
+  "planning_sha256": "76120646c39ca4c9e0a5979b11b0e7f6d446c82d3491301960fffb83f4e88629"
+}

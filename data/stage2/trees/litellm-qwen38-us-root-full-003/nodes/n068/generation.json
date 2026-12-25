@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 39.161081994003325,
+  "input_tokens": 2725,
+  "output_tokens": 5262,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n068",
+  "data_overview_sha256": "b9bbbfc2e41fda1a5d1911b70fa5a15b6389575ae9a314b15858f4b2ce0c89ab",
+  "plan": "Trend-Weighted Short-Lag Forecast for weekly US influenza hospital admissions.\n\nMechanism:\n- Compute gap_days = (target_end_date - last_obs_date).days\n- Compute target_last_year = target_end_date - 364 days\n- Find all rows with |date - target_last_year| <= 14 days for seasonal analogue\n- Short-lag (gap_days <= 28):\n  1. Take last min(6, n) rows and fit OLS linear regression of admissions on week-index (0-based from oldest)\n  2. Compute gap_weeks = gap_days / 7\n  3. trend_forecast = last_obs + slope * gap_weeks\n  4. If has_analogue: prediction = 0.5 * max(trend_forecast, 0) + 0.5 * seasonal_analogue\n  5. Else: prediction = max(trend_forecast, 0)\n  6. Clip to [0, infinity)\n- Long-lag (gap > 28): keep parent logic (seasonal_analogue or 0.0)\n- Fallback: if n < 2, use last_obs directly. If slope is non-finite, fall back to last_obs for trend component.\n\nApplicability: In the short-lag regime, a strong directional trend (e.g., rapid seasonal rise)\nmakes the last observation a poor proxy for the target-week value. Replacing the last-observation\ncomponent with a linear trend extrapolation to the target date captures momentum and should reduce\nMAE on origins where the seasonal trajectory is steep.\n\nDeviation from parent: The parent's short-lag branch uses 0.5 * last_obs + 0.5 * seasonal_analogue.\nThis version replaces last_obs with a linear trend extrapolation (last_obs + slope * gap_weeks)\nfitted on the last up-to-6 weeks, capturing the direction and speed of the recent trend.",
+  "prompt_sha256": "d08427e79ead27a8d9c0d25d4be9dc5e6c07f6ab1823b5528981e7bc079adccd",
+  "response_sha256": "d2cc25930081b95ade62a5c7717b7caa780761bfabe6b75286c1a67af96ead1c",
+  "code_sha256": "c57fefcd1e84f3e0a6eaa9c37653f3dddc097bd9b63fc1691c0d7975e66d9eee",
+  "direction": {
+    "direction_id": "n033-d000",
+    "hypothesis": "In the short-lag regime, a strong directional trend (e.g., rapid seasonal rise) makes the last observation a poor proxy for the target-week value. Replacing the last-observation component with a linear trend extrapolation to the target date captures momentum and should reduce MAE on the 28 short-lag origins where the seasonal trajectory is steep.",
+    "implementation_instructions": "For short-lag (gap_days ≤ 28): (1) Take the last min(6, n) rows and fit OLS linear regression of admissions on week-index (0-based from oldest). (2) Compute gap_weeks = gap_days / 7. (3) trend_forecast = last_obs + slope × gap_weeks. (4) Compute seasonal_analogue as in parent (mean of rows within 14 days of target_end_date − 364). (5) If has_analogue: prediction = 0.5 × max(trend_forecast, 0) + 0.5 × seasonal_analogue. Else: prediction = max(trend_forecast, 0). (6) Clip to [0, ∞). For long-lag (gap > 28): keep parent logic unchanged (seasonal_analogue or 0.0). Fallback: if n < 2, use last_obs directly. If slope is non-finite, fall back to last_obs for the trend component.",
+    "rationale": "The short_lag fixed input shows a clear accelerating rise (287→261→548→1070→1440→2516 over 6 weeks). The parent's 0.5×2516+0.5×4387=3451.5 ignores the positive slope of ~434/week, underestimating the target-week value relative to what the trend implies.",
+    "title": "Trend-Weighted Short-Lag Forecast",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2024-11-02",
+        "2024-10-26"
+      ],
+      "expected": "prediction > 3451 (parent value 0.5×2516+0.5×4387) because the positive OLS slope (~434/wk) extrapolated 2 weeks ahead yields trend_forecast ≈ 3385, so the blend 0.5×3385+0.5×4387 ≈ 3886 > 3451"
+    }
+  },
+  "direction_sha256": "b0e29a256390d4c761295b8a43719ef6b38a1adbeb2b027e60945d691eb5ef5e",
+  "planning_parent_id": "n033",
+  "planning_sha256": "36630c19479072bcf85ebcab72c12b0364f98f3ec60c1d0645b9363ee4a97165"
+}

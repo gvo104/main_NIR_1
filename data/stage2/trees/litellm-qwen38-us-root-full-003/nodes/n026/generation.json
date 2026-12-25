@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 31.60682231499959,
+  "input_tokens": 2976,
+  "output_tokens": 4202,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n026",
+  "data_overview_sha256": "b9bbbfc2e41fda1a5d1911b70fa5a15b6389575ae9a314b15858f4b2ce0c89ab",
+  "plan": "Linear trend extrapolation for fresh origins with seasonal blend for stale origins.\n\nMechanism:\n- If gap_days (target_end_date - last_obs_date) <= 28 days:\n  Fit a linear regression on the last min(6, n) observations using sequential\n  day_index (0, 1, 2, ...). Extrapolate to the day_index corresponding to\n  target_end_date (last_index + gap_days/7). If R² >= 0.3 and the forecast is\n  finite and nonnegative, use the linear extrapolation. Otherwise fall back to\n  pure persistence (last observed value).\n- If gap_days is 29-91: blend 50/50 between persistence and prior-year\n  same-week seasonal value (closest observation within 28 days of\n  target_end_date - 364 days).\n- If gap_days > 91: blend 30/70 (persistence/seasonal) to weight the seasonal\n  signal more when the last observation is months old.\n\nFallbacks:\n- Fewer than 3 observations in the trend window -> persistence\n- R² < 0.3 -> persistence\n- Nonfinite or negative forecast -> clip to 0 or fall back to persistence\n- No seasonal match found -> pure persistence\n- Empty history after filtering -> prediction 0\n\nThis direction targets the parent's weakness on fresh origins: pure persistence\ndiscards momentum. When the flu season is rising or falling sharply, a linear\nfit to the last 4-6 weeks captures directional movement that persistence misses.",
+  "prompt_sha256": "94e49fffd1b9a8060a49dc759f321208335980cc3b26a82830a87e0ce162074a",
+  "response_sha256": "1b40d7f519e43d90f10097ccacc81637aaa4a5987dc178cdf54ab73f40850a92",
+  "code_sha256": "1de917772e1d8a5847e33d824a6225be8f808318caa9d61f901b92f5c649c9aa",
+  "direction": {
+    "direction_id": "n012-d000",
+    "hypothesis": "When the target is within 28 days of the last observation, the series is often in a strong trend (rising or falling flu season). A linear fit to the last 4-6 observations extrapolated to target_end_date captures momentum that pure persistence discards. Expected benefit: lower MAE on the 28 fresh origins where recent values show consistent directional movement.",
+    "implementation_instructions": "1. Read history.csv and task.json as in the parent. Filter to dates ≤ issue_date and < target_end_date.\n2. Compute gap_days = (target_end_date - last_date).days.\n3. If gap_days ≤ 28: take the last min(6, n) observations. Fit a linear regression of admissions ~ day_index (where day_index is 0,1,2,...). Extrapolate to the day_index corresponding to target_end_date. If R² ≥ 0.3 and the extrapolated value is finite and nonnegative, use it. Otherwise fall back to pure persistence (last_val).\n4. If gap_days > 28: use the parent's existing logic (50/50 blend for 29-91, 30/70 for >91).\n5. Fallbacks: fewer than 3 points → persistence; nonfinite forecast → persistence; negative forecast → clip to 0.\nRequired inputs: history.csv, task.json (same as parent). No new packages needed (numpy.polyfit or np.linalg.lstsq suffice).",
+    "rationale": "In the short_lag fixed input, the last 6 values are 287, 261, 548, 1070, 1440, 2516—a clear accelerating upward trend. Pure persistence (2516) underestimates the next week's value when momentum is strong. The parent uses pure persistence for all gap≤28 origins, discarding the slope information entirely.",
+    "title": "Linear trend extrapolation for fresh origins",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-10-26",
+        "2024-11-02",
+        "2024-11-09"
+      ],
+      "expected": "The linear fit on the last 6 points (287,261,548,1070,1440,2516) has a positive slope (~446/week). Extrapolated to 2024-11-23 (one week after last obs), the forecast should exceed 2516 (the persistence value). Branch taken: gap=14≤28, R²>0.3, so linear extrapolation is used and forecast > 2516."
+    }
+  },
+  "direction_sha256": "643b5f594237734d7002ddef2ccde6f4129bdf4316ad25dd89934944925e704b",
+  "planning_parent_id": "n012",
+  "planning_sha256": "ce98dd0f79e3be5905fb69398f967cde4d0a899b03a5329d13680b7f87863395"
+}

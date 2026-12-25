@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 35.0223454199986,
+  "input_tokens": 3086,
+  "output_tokens": 4761,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n092",
+  "data_overview_sha256": "b9bbbfc2e41fda1a5d1911b70fa5a15b6389575ae9a314b15858f4b2ce0c89ab",
+  "plan": "Short-lag prior-year growth-ratio analog for weekly US influenza hospital admissions.\n\nMechanism:\n  1. Read task.json and history.csv. Parse dates, sort by date.\n  2. Filter: keep rows with date <= issue_date and date < target_end_date.\n  3. If no rows remain, forecast = 0.0.\n  4. Let last_date, y_last = latest row in filtered history.\n  5. Compute gap_days = (target_end_date - last_date).days.\n  6. If gap_days > 28 (long-lag): use previous-year same-week (target_end_date - 364 days),\n     with nearest-row search within 7 days, fallback to y_last.\n  7. If gap_days <= 28 (short-lag):\n     a. Find prev_last: nearest row to (last_date - 364d) within 7 days.\n     b. Find prev_target: nearest row to (target_end_date - 364d) within 7 days.\n     c. If prev_last exists and prev_last > 0 and prev_target exists:\n        ratio = prev_target / prev_last, clipped to [0.25, 4.0]\n        forecast = y_last * ratio\n     d. If prev_last is missing or zero (or prev_target missing):\n        fallback = 0.6 * y_last + 0.4 * prev_target (if prev_target exists), else y_last\n  8. Clip to max(0, forecast). Replace non-finite with 0.0.\n  9. Write prediction.json.\n\nApplicability:\n  The growth-ratio approach scales the current season's latest level by the prior year's\n  one-week growth shape (prev_target / prev_last). This captures the seasonal acceleration\n  or deceleration that a simple blend of current level and prior-year target misses,\n  particularly in rising early-season weeks where the current season is already established.\n\nControl check:\n  issue_date=2024-11-13, target_end_date=2024-11-23, last obs=2024-11-09 (2516).\n  gap_days=14 <= 28.\n  prev_last candidate: 2024-11-09 - 364d = 2023-11-11, found 2776.\n  prev_target candidate: 2024-11-23 - 364d = 2023-11-25, found 4387.\n  ratio = 4387/2776 ≈ 1.5803, within [0.25, 4.0].\n  forecast = 2516 * (4387/2776) ≈ 3976.1.\n  This exceeds the parent's 3264.4 (which used 0.6*2516 + 0.4*4387).",
+  "prompt_sha256": "010e34697bb592f91ea720265eb03cde0d33e371732e5f002be24cd2fe7e5fc7",
+  "response_sha256": "038deff42a5930e0535b971a3e9f96c4ec93f5ef1daa8d8e186f992622fdf6b9",
+  "code_sha256": "01efdc50177a27b4b50ca6f752ff061164e8a5a33312d706a1bc3295b0df75f4",
+  "direction": {
+    "direction_id": "n045-d000",
+    "hypothesis": "For gap <= 28 days, the current season's latest level relative to the same prior-year week and the prior year's one-week growth shape are signals discarded by the parent's fixed 0.6/0.4 blend. Scaling the prior-year target anchor by the latest current/prior-year ratio should improve the 28 short-lag origins when the current season is already established, especially in rising early-season weeks.",
+    "implementation_instructions": "Read task.json and history.csv, parse dates, sort, keep date <= issue_date and date < target_end_date. If empty, predict 0. Let y_last be the last row and gap=(target_end_date-last_date).days. If gap <= 28: find prev_last near last_date-364d within 7 days (exact first, then min |days|, earlier date on ties); find prev_target near target_end_date-364d within 7 days. If prev_last exists and prev_last > 0, set ratio=prev_target/prev_last, clip ratio to [0.25, 4.0], and forecast=y_last*ratio. If prev_last is missing or zero, use the parent short-lag fallback: 0.6*y_last+0.4*prev_target if prev_target exists, else y_last. If gap > 28, preserve the parent long-lag branch: use the nearest row within 7 days of target_end_date-364d, else y_last. Replace nonfinite or negative values with 0 and write prediction.json.",
+    "rationale": "The short_lag case shows 2024-11-09=2516, 2023-11-11=2776, and 2023-11-25=4387, giving a usable current/prior ratio and prior-year growth factor.",
+    "title": "Short-lag prior-year growth-ratio analog",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2023-11-11",
+        "2023-11-25"
+      ],
+      "expected": "short-lag branch; forecast = 2516 * 4387 / 2776, approx 3976.1, finite and greater than the parent's 3264.4."
+    }
+  },
+  "direction_sha256": "1951dbc143c74ffccf8ba0d067841d468a4d953def5eb2eaad32a2776258565a",
+  "planning_parent_id": "n045",
+  "planning_sha256": "7a4faaca78a606172997b3ab838b65cf65370010399ea24bff566dd7b9140061"
+}

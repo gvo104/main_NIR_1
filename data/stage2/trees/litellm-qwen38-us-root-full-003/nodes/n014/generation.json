@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 23.56079006499931,
+  "input_tokens": 2620,
+  "output_tokens": 3312,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n014",
+  "data_overview_sha256": "b9bbbfc2e41fda1a5d1911b70fa5a15b6389575ae9a314b15858f4b2ce0c89ab",
+  "plan": "Seasonal Ratio Adjustment for weekly US influenza hospital admissions.\n\nMechanism:\n- Short-lag regime (gap_days <= 28): Compute the ratio of last year's\n  target-week value to last year's same-lag-week value. Specifically:\n    obs_a = observation closest to (target_end_date - 364 days)\n    obs_b = observation closest to (last_obs_date - 364 days)\n    prediction = last_obs_admissions * (obs_a_admissions / obs_b_admissions)\n  If obs_b_admissions == 0, fallback to last_obs_admissions.\n- Long-lag regime (gap_days > 28): Use the annual analogue directly.\n    obs_c = observation closest to (target_end_date - 364 days)\n    prediction = obs_c_admissions\n  If no row within 28 days of the target analogue date, fallback to 0.0.\n\nApplicability: The seasonal ratio directly encodes the week-over-week seasonal\nchange from last year without parametric trend assumptions. This avoids the\nconfounding of trend and seasonality that plagues Holt's method over a full\nseasonal cycle, where the seasonal decline is misinterpreted as a negative\ntrend, leading to under-forecasting in the rising phase.\n\nDeviation from parent: Replaces Holt's double exponential smoothing with the\nseasonal ratio approach for the short-lag branch. The long-lag annual-analogue\nbranch is preserved from the parent.",
+  "prompt_sha256": "79dd6957dc1abe4d0fab940905ae827f90874a45ddd01431ae2451c8015c5789",
+  "response_sha256": "9144c795b221f4b65eb3c68ff66d09a6d255613a3a6d25acfd8484634f72bbf9",
+  "code_sha256": "b8e5e6f9e24a8133c640935fb018c6e98eaa45cf772a4399d6b52cfa0d4131b2",
+  "direction": {
+    "direction_id": "n006-d000",
+    "hypothesis": "The ratio of last year's target-week value to last year's same-lag-week value captures the seasonal acceleration or deceleration. Multiplying the current observation by this ratio yields a forecast that respects both the current level and the seasonal shape. Expected to outperform Holt's because it avoids fitting a parametric trend over a full seasonal cycle, which confounds trend with seasonality. Should improve MAE on the 28 short-lag origins where Holt's trend is most misleading.",
+    "implementation_instructions": "Read history.csv and task.json. Compute gap_days = (target_end_date - last_obs_date).days. If gap_days <= 28 (short-lag): find obs_a = row closest to (target_end_date - 364 days) in history; find obs_b = row closest to (last_obs_date - 364 days) in history. If obs_b admissions > 0: prediction = last_obs_admissions * (obs_a_admissions / obs_b_admissions). Else fallback to last_obs_admissions. If gap_days > 28 (long-lag): find obs_c = row closest to (target_end_date - 364 days) in history. prediction = obs_c_admissions. If no row within 28 days of the target analogue date, fallback to 0.0. Clip to nonnegative. Write prediction.json.",
+    "rationale": "The persistence baseline (MAE 6332) outperforms Holt's (MAE 10488) because Holt's trend over 83+ weeks spanning a full flu season captures the seasonal decline as a negative trend, leading to under-forecasting in the rising phase. The seasonal ratio directly encodes the week-over-week seasonal change from last year without parametric assumptions.",
+    "title": "Seasonal Ratio Adjustment",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2023-11-25",
+        "2023-11-11"
+      ],
+      "expected": "Short-lag branch (gap=14). Forecast = 2516 * (4387/2776) ≈ 3976. Uses 2023-11-25 as target analogue and 2023-11-11 as last-obs analogue."
+    }
+  },
+  "direction_sha256": "500494b1084d1f8c16d656cb00f5062f528eff56bd97b6fab81d437f83099bea",
+  "planning_parent_id": "n006",
+  "planning_sha256": "b6d43e764c0630f446e0efec2bd651c1a7f46faa0a47bf2956ff25dbe93915da"
+}

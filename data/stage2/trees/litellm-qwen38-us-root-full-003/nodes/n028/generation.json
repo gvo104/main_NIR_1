@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 19.49707728499925,
+  "input_tokens": 3046,
+  "output_tokens": 2761,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n028",
+  "data_overview_sha256": "b9bbbfc2e41fda1a5d1911b70fa5a15b6389575ae9a314b15858f4b2ce0c89ab",
+  "plan": "Seasonal ratio scaling for weekly US influenza hospital admissions.\n\nMechanism:\n- When the last observation is within 28 days of target_end_date (short-lag branch),\n  compute the ratio of the current last observation to the prior-year value at the\n  same calendar position (last_date - 364d), then multiply by the prior-year value\n  at the target week (target_end_date - 364d). This captures relative seasonal\n  intensity and respects the expected seasonal shape, outperforming linear trend\n  when the curve is non-linear (accelerating rise).\n- When the last observation is more than 28 days before target_end_date (stale data),\n  or when the ratio mechanism fails (missing prior-year matches, zero denominator,\n  non-finite/negative result), fall back to a damped linear trend (last 3 points,\n  0.5 damping) or a recency-weighted multi-year seasonal average.\n- Final safety: clamp to [0, inf).\n\nDeviation from plan: The direction specifies falling back to damped linear trend when\nthe ratio mechanism fails. We implement this exactly. Additionally, when gap_days > 28\nor len(df) < 2, we use the parent's seasonal_fallback (recency-weighted multi-year\naverage) as specified in the direction's step 2.",
+  "prompt_sha256": "d339a9e56103825e84e45e36965458b226459e06f4a4f3794dcb8712f80c15ff",
+  "response_sha256": "63518fa920e6f1f7d9fd5ee87caafadf795497c0ce7a952e710a49187571ab0d",
+  "code_sha256": "804863677d41e04a0280b6197a3fd6ab219e1c30e45b4e0479d7ef27d46d0154",
+  "direction": {
+    "direction_id": "n013-d000",
+    "hypothesis": "The ratio of current admissions to the prior-year value at the same calendar position captures relative seasonal intensity. Multiplying this ratio by the prior-year value at the target week respects both current level and expected seasonal shape, outperforming linear trend when the curve is non-linear (accelerating rise).",
+    "implementation_instructions": "1. Read history.csv and task.json as in the parent. Filter to date <= issue_date and date < target_end_date. 2. If gap_days > 28 or len(df) < 2: use the parent's seasonal_fallback (recency-weighted multi-year average). 3. Otherwise (short-lag branch): a) Find the observation in history closest to (last_date - 364 days) within 21 days. Call its value py_last. b) Find the observation in history closest to (target_end_date - 364 days) within 21 days. Call its value py_target. c) If both found and py_last > 0: ratio = last_val / py_last; forecast = ratio * py_target. d) If forecast is non-finite or negative, or if either prior-year match is missing: fall back to the parent's damped linear trend (last 3 points, 0.5 damping). 4. Final safety: clamp to [0, inf). Fallback for zero denominators: if py_last == 0, skip the ratio and use the damped linear trend.",
+    "rationale": "The short_lag recent values 548→1070→1440→2516 show accelerating growth inconsistent with a constant linear slope. The prior-year shape (2776→4387) also accelerates, so a ratio-scaled seasonal forecast captures the curvature that a linear trend misses.",
+    "title": "Seasonal ratio scaling",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2023-11-11",
+        "2023-11-25"
+      ],
+      "expected": "Method takes the seasonal-ratio branch: ratio = 2516/2776, forecast = ratio * 4387, yielding a value in [3900, 4100]."
+    }
+  },
+  "direction_sha256": "2b4aaff2c2446d488df53394e005686eaeb4d8d3fc76eb34dfc6383bf8b19e9c",
+  "planning_parent_id": "n013",
+  "planning_sha256": "e3c966764aabfcce3c735b3e2afd93728c197767bae8a97ba98e7e6bc655b8a4"
+}

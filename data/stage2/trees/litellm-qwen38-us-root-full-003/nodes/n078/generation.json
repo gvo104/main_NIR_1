@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 23.632076564997988,
+  "input_tokens": 3376,
+  "output_tokens": 3156,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n078",
+  "data_overview_sha256": "b9bbbfc2e41fda1a5d1911b70fa5a15b6389575ae9a314b15858f4b2ce0c89ab",
+  "plan": "Trend-persistence-seasonal three-way blend for short-lag, seasonal mean for long-lag.\n\nMechanism:\n  1. Compute target_lag_days = (target_end_date - last_obs_date).days.\n  2. Short-lag branch (target_lag_days <= 21):\n     - Take the last min(6, len(df)) observations.\n     - Assign x = week offset from last observation: x[i] = i - (n-1),\n       so the last observation has x=0 and the oldest of the window has x=-(n-1).\n     - Fit y = a + b*x via numpy.polyfit(x, y, 1).\n     - Extrapolate to x_future = target_lag_days / 7.0 to get trend_pred.\n     - Find seasonal_anchor: anchor_ts = target_end_date - 364 days;\n       find the observation in history closest to anchor_ts; if within 7 days,\n       use its admissions value as seasonal_anchor; if no observation within 7 days,\n       set seasonal_anchor = None.\n     - If seasonal_anchor is not None:\n         forecast = (trend_pred + last_obs + seasonal_anchor) / 3.0\n     - If seasonal_anchor is None (fallback):\n         forecast = 0.5 * trend_pred + 0.5 * last_obs\n     - Clip to max(0, forecast).\n     - Fallback: if fewer than 3 observations, use last_obs directly.\n  3. Long-lag branch (target_lag_days > 21):\n     - Multi-year seasonal mean: anchor at target_end_date - 364*k for k=1,2,...\n       collect matches within 4 days, average them.\n     - Fallback: 1 match use it; 0 matches use median of history.\n  4. Ensure forecast is finite and nonnegative.\n\nApplicability:\n  The parent's R²-adaptive blend of trend and persistence can under-predict\n  during rapid seasonal onset (e.g., fall acceleration) because the 6-week\n  linear trend captures an accelerating arc that extrapolates below the\n  seasonal level. Adding the same-week-last-year value as a third equal-weight\n  component anchors the forecast to the seasonal level, preventing\n  under-prediction. Expected to reduce MAE on short-lag origins where the\n  seasonal anchor is available and the trend alone would under-shoot.\n\nDeviation note:\n  The parent used an R²-adaptive two-way blend (trend + persistence). This\n  implementation replaces that with a three-way equal-weight blend\n  (trend + persistence + seasonal anchor) when the seasonal anchor is\n  available, and falls back to a 0.5/0.5 blend when it is not. All other\n  logic (long-lag seasonal mean, x-axis convention, clipping) is preserved.",
+  "prompt_sha256": "6cd772274c14d796e0635c68e20a0b93fac5b939bbd2dc473adb7e0632051d9f",
+  "response_sha256": "348f7d546e3139cff20a90292163113e78907f9c67c1d22df065d412dbce30d9",
+  "code_sha256": "86bb7da34f8f4443d285d6333f1e9e11fc048829109108dc47f996a2eeca09e4",
+  "direction": {
+    "direction_id": "n038-d000",
+    "hypothesis": "Adding the same-week-last-year value as a third equal-weight component anchors the forecast to the seasonal level, preventing under-prediction during rapid seasonal onset (e.g., fall acceleration). Expected to reduce MAE on short-lag origins where the 6-week trend captures an accelerating arc that the seasonal anchor corrects.",
+    "implementation_instructions": "1. Read task.json and history.csv as in parent. 2. Compute target_lag_days = (target_end_date - last_obs_date).days. 3. Short-lag branch (target_lag_days <= 21): (a) Fit 6-week linear trend as in parent, compute trend_pred by extrapolating to x_future = target_lag_days/7. (b) Find seasonal_anchor: anchor_ts = target_end_date - 364 days; find the observation in history closest to anchor_ts; if within 7 days, use its admissions value as seasonal_anchor; if no observation within 7 days, set seasonal_anchor = None. (c) If seasonal_anchor is not None: forecast = (trend_pred + last_obs + seasonal_anchor) / 3.0. (d) If seasonal_anchor is None (fallback): forecast = 0.5 * trend_pred + 0.5 * last_obs. (e) Clip to max(0, forecast). 4. Long-lag branch: unchanged from parent (multi-year seasonal mean). 5. Fallback for < 3 observations: use last_obs. 6. Ensure finite and nonnegative, write to prediction.json.",
+    "rationale": "The short_lag case shows admissions accelerating from 287 to 2516 over five weeks, while the same-week-last-year value (2023-11-25, admissions=4387) is available in history but entirely discarded by the parent. The parent's R²-adaptive blend yields ~2815, well below the seasonal anchor, suggesting systematic under-prediction during fall onset.",
+    "title": "Trend-persistence-seasonal three-way blend",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2023-11-25",
+        "2024-11-09"
+      ],
+      "expected": "Forecast exceeds 3000 because the seasonal anchor (4387 at 2023-11-25) pulls the three-way blend above the parent's ~2815 trend-persistence value"
+    }
+  },
+  "direction_sha256": "4b51ed1534e85ca6b1012f4d5366a691a22fe560f3406b37c161ee5da28fd83a",
+  "planning_parent_id": "n038",
+  "planning_sha256": "c18935a903a5cff009a61eb4d39a860f5a28484fd2f81e28b12e53a2e1b828ae"
+}

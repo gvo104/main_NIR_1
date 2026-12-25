@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 76.38420122999923,
+  "input_tokens": 3474,
+  "output_tokens": 10679,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n022",
+  "data_overview_sha256": "b9bbbfc2e41fda1a5d1911b70fa5a15b6389575ae9a314b15858f4b2ce0c89ab",
+  "plan": "Quadratic trend extrapolation for short-lag origins in weekly US influenza hospital admissions forecasting.\n\nMechanism:\n  - For short-lag origins (lag_days <= 28), fit a quadratic (degree 2) polynomial\n    to the last min(5, len(df)) observations and extrapolate to target_end_date.\n    This captures curvature (acceleration/deceleration) during the influenza season.\n    The quadratic extrapolation is blended with the annual analogue (0.75/0.25).\n  - For long-lag origins (lag_days > 28), retain the parent's interpolated\n    persistence-analogue blend.\n\n  Short-lag branch:\n    1. Take last min(5, len(df)) rows.\n    2. Fit np.polyfit(x, y, 2) where x is days from first observation in window.\n    3. Extrapolate to target_x = (target_end_date - first_date).days.\n    4. If leading coefficient > 0 (accelerating): use quadratic value directly (clip to 0).\n       If leading coefficient <= 0 (decelerating): use quadratic value, but if it is\n       below 0 or below window mean, use window mean instead.\n    5. Blend: forecast = 0.75 * quad_extrap + 0.25 * annual_analogue.\n\n  Long-lag branch (parent logic):\n    forecast = w_p * persistence + (1 - w_p) * annual_analogue\n    where w_p interpolates linearly from 1.0 (at lag=28) to 0.2 (at lag=178+).\n\nFallbacks:\n  - If history has 0 rows, prediction is 0.0.\n  - If fewer than 4 rows available, use linear fit on available rows (parent's approach).\n  - If quadratic extrapolation is non-finite or negative, clip to 0.\n  - If condition number of Vandermonde matrix exceeds 1e6, fall back to linear fit.\n  - If annual analogue cannot be computed, set equal to persistence.\n  - Ensure output is finite and nonnegative.\n\nDeviation note: The direction specifies using the last 5 observations with a quadratic\nfit, which is a direct upgrade from the parent's 4-point linear fit. The blend weight\nis adjusted to 0.75/0.25 to give more weight to the local quadratic model.",
+  "prompt_sha256": "d81886e3991624436f867edc66c186d31fc9965e7af41411f2e0886956909fd3",
+  "response_sha256": "f183cfb4a85db504a3c31018ec98561011c8667b8b760210f3b2231b8c909f99",
+  "code_sha256": "78e50d014277364656622eafd1d8017893e25a2468e3cfb904a6dbfff259c6b4",
+  "direction": {
+    "direction_id": "n010-d000",
+    "hypothesis": "During the influenza season's rising phase, weekly admissions exhibit positive curvature (accelerating growth). A quadratic fit to the last 5 observations captures this curvature and produces a higher short-term forecast than the parent's linear trend, reducing under-prediction MAE on origins during the steep rise. During the declining phase, negative curvature naturally damps the extrapolation, reducing over-prediction. Expected benefit: 5-15% MAE reduction on the 28 short-lag origins where the parent's linear trend misses the seasonal acceleration or deceleration.",
+    "implementation_instructions": "1. Read history.csv and task.json as in parent. 2. Compute lag_days as in parent. 3. If lag_days <= 28: take last min(5, len(df)) rows. Fit np.polyfit(x, y, 2) where x is days from first observation in window. Extrapolate to target_x = (target_end_date - first_date).days. If the quadratic's leading coefficient is positive (accelerating), use the quadratic value directly. If the leading coefficient is negative (decelerating), compute the quadratic value; if it is below 0 or below the window mean, use the window mean instead. Blend: forecast = 0.75 * quad_extrap + 0.25 * annual_analogue (slightly higher trend weight than parent's 0.7 since the quadratic is a better local model). 4. If lag_days > 28: retain parent's long-lag logic unchanged. 5. Fallbacks: if fewer than 4 rows, use parent's linear on available rows. If quadratic extrapolation is non-finite or negative, clip to 0. If the quadratic's condition number exceeds 1e6 (ill-conditioned), fall back to linear fit on same window. Ensure output is finite and nonnegative.",
+    "rationale": "The parent's linear trend on 4 points (MAE 6139) assumes constant rate of change, but the short_lag case shows clearly accelerating values (287→261→548→1070→1440→2516 over 6 weeks) where a linear fit undershoots the true trajectory. The quadratic's second derivative captures this acceleration directly.",
+    "title": "Quadratic trend extrapolation for short-lag origins",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-10-19",
+        "2024-10-26",
+        "2024-11-02"
+      ],
+      "expected": "The last 5 values (261,548,1070,1440,2516) have positive quadratic curvature, so the quadratic extrapolation to 2024-11-23 exceeds the parent's linear extrapolation (~3590). The final forecast (0.75*quad + 0.25*4387) should be greater than 3900, confirming the branch takes the accelerating path."
+    }
+  },
+  "direction_sha256": "b7b40bfbdee1990a6f446a39716d631709b3ce8e20d1a8149761ce4c53fe772f",
+  "planning_parent_id": "n010",
+  "planning_sha256": "28f2cfce306275166a88c7fb0fedc997b797455bdb0311f5a32105a22356e664"
+}

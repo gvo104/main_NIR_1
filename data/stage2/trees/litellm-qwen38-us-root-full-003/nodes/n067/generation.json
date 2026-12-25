@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 17.959165230000508,
+  "input_tokens": 2842,
+  "output_tokens": 2344,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n067",
+  "data_overview_sha256": "b9bbbfc2e41fda1a5d1911b70fa5a15b6389575ae9a314b15858f4b2ce0c89ab",
+  "plan": "Short-Trend Extrapolation with Seasonal Anchor for weekly US influenza hospital admissions.\n\nMechanism:\n- Compute gap_days = (target_end_date - last_obs_date).days\n- Find the annual analogue: the row in history closest to (target_end_date - 364 days) within 28-day tolerance.\n- Short-lag (gap_days <= 28):\n    Take the last min(3, n) observations. Fit OLS with x = [0, 1, ..., k-1] and y = admissions.\n    Compute x_target = (target_end_date - first_of_k_date).days / 7.0.\n    trend_pred = intercept + slope * x_target.\n    If slope < 0, use last_obs instead of trend_pred (fallback for declining phase).\n    If has_analogue: w_persist = 0.5 + 0.01*(28 - gap_days);\n        prediction = w_persist * trend_pred + (1 - w_persist) * analogue_admissions.\n    Else: prediction = trend_pred (or last_obs if slope < 0).\n- Long-lag (gap_days > 28): prediction = analogue (unchanged from parent).\n- Fallback: if n < 3, use last_obs as the persistence component (reduces to parent behavior).\n- Clip to nonnegative finite.\n\nApplicability: The parent's recency-weighted persistence (MAE 5087) uses only the last\nobservation level. When the season is accelerating (strong positive slope over recent weeks),\na 3-week OLS trend extrapolation better captures the trajectory. Blending with the annual\nanalogue at the same 0.64/0.36 weight (for gap=14) anchors the forecast to seasonal norm,\npreventing over-extrapolation. When the slope is negative (declining phase), the method\nfalls back to the last observation, preserving the parent's behavior in that regime.\n\nDeviation from parent: Replaces the pure last_obs persistence component in the short-lag\nbranch with a 3-week OLS trend extrapolation. The seasonal blending weights and long-lag\nbranch remain unchanged.",
+  "prompt_sha256": "f3ffcb218e7ea4b218643f3883e462422470207553299a1d80d46ba3accb0015",
+  "response_sha256": "ae394ca1bf9e15d9f2a3166fb354334bfb8cfe3b37c8e680e9daff6e61705f2c",
+  "code_sha256": "d991e075ac4047cf821bb0269fdeee732174f37e55128e01cfe2c3bfa63caad8",
+  "direction": {
+    "direction_id": "n032-d001",
+    "hypothesis": "Fitting a linear trend on the last 3 weeks and extrapolating to the target date captures the current season's momentum. Blending this trend-adjusted level with the annual analogue at the same 0.64/0.36 weight captures both trajectory and seasonal norm, reducing error when the season is accelerating or decelerating. The seasonal anchor prevents the over-extrapolation that hurt n002 (which used 6-8 weeks without seasonal blending).",
+    "implementation_instructions": "1. Read history.csv and task.json as in the parent. 2. Compute gap_days and find annual analogue as in the parent. 3. Short-lag branch (gap_days <= 28): take the last min(3, n) observations. Fit OLS with x = [0, 1, ..., k-1] (k = number of points used) and y = admissions. Compute slope and intercept. Compute x_target = (target_end_date - first_of_3_date).days / 7.0. trend_pred = intercept + slope * x_target. If slope < 0, use last_obs instead of trend_pred (fallback for declining phase). If has_analogue: w_persist = 0.5 + 0.01*(28 - gap_days); prediction = w_persist * trend_pred + (1 - w_persist) * analogue_admissions. Else: prediction = trend_pred. 4. Long-lag branch: unchanged from parent. 5. Clip to nonnegative finite. Required inputs: history.csv, task.json. Fallback: if n < 3, use last_obs as the persistence component (reduces to parent behavior). If slope is negative, use last_obs instead of trend extrapolation.",
+    "rationale": "The short_lag case shows a strong upward trend (1070→1440→2516, slope ≈723/week). The parent's use of only the last level (2516) ignores this acceleration. A 3-week OLS slope extrapolated 2 weeks to the target gives ≈3844, which better reflects the trajectory while the 0.36 seasonal weight anchors it to the seasonal norm.",
+    "title": "Short-Trend Extrapolation with Seasonal Anchor",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-10-26",
+        "2024-11-02",
+        "2024-11-09"
+      ],
+      "expected": "OLS slope ≈723/week on (1070,1440,2516); extrapolated 2 weeks to target ≈3844; prediction = 0.64*3844 + 0.36*4387 ≈ 4040"
+    }
+  },
+  "direction_sha256": "a6068fae4ba4945639402952d232dc0b47b2be63f1c07840d805bd6887a77237",
+  "planning_parent_id": "n032",
+  "planning_sha256": "34789735c9fde4f8fe6a08538dc5ac0656e618e6e27e5b9982d861e66a299b38"
+}

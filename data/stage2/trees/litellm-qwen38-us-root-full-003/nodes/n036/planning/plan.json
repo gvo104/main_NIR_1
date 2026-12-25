@@ -1,0 +1,62 @@
+{
+  "parent_id": "n036",
+  "context_sha256": "d556d8f140d47e5a804c5b2cc9db64bd8ffd067f00af142c9334b445bec78687",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n036-d000",
+      "hypothesis": "Removing the bounded seasonal ratio on long-lag origins and using the last observation value for all 35 origins should reduce MAE from 6621.54 toward 6332.71, because the seasonal ratio scaling on the 7 long-lag origins is net negative compared to simple persistence.",
+      "implementation_instructions": "Replace the entire prediction logic with: read history.csv, sort by date. If no rows, predict 0.0. Otherwise, prediction = float(last row admissions value). Clamp to max(0, prediction). No branching on gap_days. No seasonal ratio. Required inputs: ./input/history.csv (date, admissions), ./input/task.json (only for target_end_date which is unused in the forecast but must be read to confirm the file exists). Fallback: if history is empty, predict 0.0. If the last value is not finite, predict 0.0.",
+      "rationale": "n000 (persistence for all origins) achieved MAE 6332.71, which is 289 points lower than the parent n036 (6621.54). The only structural difference is the long-lag branch (7 origins), so the bounded seasonal ratio scaling is increasing error on those origins.",
+      "title": "Pure Persistence for All Origins",
+      "check": {
+        "case_id": "long_lag",
+        "observation_dates": [
+          "2024-04-27",
+          "2023-11-18",
+          "2023-04-29"
+        ],
+        "expected": "prediction equals 2337 (the last observation value from 2024-04-27), not the seasonal-ratio-scaled value that the parent would produce"
+      }
+    },
+    {
+      "direction_id": "n036-d001",
+      "hypothesis": "For short-lag origins (gap ≤ 28 days), multiplying the last observation by the ratio of last year's target-week value (A) to last year's equivalent-of-last-obs value (B) captures the 1-4 week seasonal drift (ramp-up or ramp-down) that pure persistence ignores. This should reduce MAE on the 28 short-lag origins during seasonal transition periods (Oct-Apr).",
+      "implementation_instructions": "Read history.csv sorted by date, and task.json for target_end_date. Let last_obs_date and last_obs_value be the last row. Compute gap_days = (target_end_date - last_obs_date).days. If gap_days <= 28: compute target_last_year = target_end_date - 364 days; find A = admissions of the row whose date is closest to target_last_year. Compute ref_last_year = last_obs_date - 364 days; find B = admissions of the row whose date is closest to ref_last_year. If B > 0 and finite: prediction = last_obs_value * (A / B). Else: prediction = last_obs_value (fallback to persistence). If gap_days > 28: prediction = last_obs_value (persistence for long-lag). Clamp prediction to max(0, prediction). If not finite, set to 0.0. Required inputs: ./input/history.csv, ./input/task.json. Fallback for missing prior-year data (B <= 0 or not found): use persistence (last_obs_value).",
+      "rationale": "In the short_lag case, the last observation (2024-11-09, 2516) is mid-ramp-up. Last year's target-week analogue (2023-11-25, 4387) was 1.58x the last-year equivalent of the last obs (2023-11-11, 2776). Pure persistence would underpredict by ~1450 admissions; the ratio-adjusted forecast (~3975) tracks the seasonal trajectory.",
+      "title": "Seasonal Ratio Adjustment for Short-Lag",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09",
+          "2023-11-25",
+          "2023-11-11"
+        ],
+        "expected": "prediction > 2516 (the persistence value), because A (obs closest to 2023-11-24, which is 2023-11-25 with 4387) divided by B (obs closest to 2023-11-09, which is 2023-11-11 with 2776) gives ratio > 1, so prediction = 2516 * 4387/2776 ≈ 3975"
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "d556d8f140d47e5a804c5b2cc9db64bd8ffd067f00af142c9334b445bec78687",
+      "response_sha256": "74aea68f63f5c71d1530e6f3cd9329c8383a194e0691a064dc4e57c14e15d7ff",
+      "result_sha256": "d0098b755365c9db4c438bc13c71ac40bcb9f5fcff08a0e3c5e2d7176086c4c0"
+    }
+  ]
+}

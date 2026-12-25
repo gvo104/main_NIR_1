@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 21.947264124999492,
+  "input_tokens": 2748,
+  "output_tokens": 3022,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n012",
+  "data_overview_sha256": "b9bbbfc2e41fda1a5d1911b70fa5a15b6389575ae9a314b15858f4b2ce0c89ab",
+  "plan": "Lag-aware persistence with long-gap seasonal blend for weekly US influenza hospital admissions.\n\nMechanism:\n- If the gap between the last observation and target_end_date is <= 28 days, use pure\n  persistence (last observed value).\n- If the gap is 29-91 days, blend 50/50 between persistence and the prior-year\n  same-week seasonal value.\n- If the gap is > 91 days, blend 30/70 (persistence/seasonal) to give more weight\n  to the seasonal signal when the last observation is months old.\n\nThe seasonal anchor is target_end_date minus 364 days (one full year in weeks).\nThe seasonal value is the admissions count from the closest observation within\n28 days of that anchor (ties broken by earlier date).\n\nFallbacks:\n- Empty history after filtering -> prediction 0\n- Missing issue_date in task.json -> use target_end_date as the release cutoff\n- No seasonal match found -> pure persistence\n- Zero or missing last_val -> use seasonal value when available\n\nThis direction targets the parent's weakness: the parent (recency-weighted multi-year\nseasonal average) ignores the last released value entirely, which hurts on the ~28\nfresh origins where the last observation is only ~14 days before the target. By\nswitching to persistence on fresh origins and blending on stale origins, we capture\nboth regimes.",
+  "prompt_sha256": "b4440b9c79b25a5ddc4e42a4b4944187595fc3b6478cc218388e20f81ac8ff24",
+  "response_sha256": "900402ed6448d5da33d713e0afb9176d2edc956a75f93d4a71464f14ff140278",
+  "code_sha256": "21a3965637de52bcbf36205f7e8f2a575e8977857748270b012f55163bcf516d",
+  "direction": {
+    "direction_id": "n005-d000",
+    "hypothesis": "The latest released value is the strongest signal when the target is within about 28 days, while a 364-day prior same-week value is more reliable when the latest value is months old. Using persistence on fresh origins and a seasonal blend on long-gap origins should reduce the parent's overreliance on seasonal averages on the 28 fresh origins while still using seasonality on the 7 stale origins.",
+    "implementation_instructions": "Read ./input/task.json and ./input/history.csv; parse dates, sort by date, and keep only date <= issue_date and date < target_end_date. If no rows remain, write 0. Let last_date be the maximum date and last_val its admissions (0 if empty). Set seasonal_anchor = target_end_date - Timedelta(days=364) and seasonal_val = admissions of the closest remaining date within 28 days of seasonal_anchor, ties by earlier date; if none, seasonal_val = last_val and seasonal_weight = 0. Compute gap_days = (target_end_date - last_date).days. If gap_days <= 28, forecast = last_val. Else if gap_days <= 91, persistence_weight = 0.5 and seasonal_weight = 0.5. Else persistence_weight = 0.3 and seasonal_weight = 0.7, except if seasonal_val was unavailable then forecast = last_val. For blended cases forecast = persistence_weight*last_val + seasonal_weight*seasonal_val. Replace nonfinite values with last_val, clip to 0, and write {\"prediction\": forecast} to ./working/prediction.json. Fallbacks: empty history -> 0; missing issue_date -> use target_end_date as the release cutoff; no seasonal match -> pure persistence; zero/missing last_val -> use seasonal when available.",
+    "rationale": "The parent uses only prior-year same-week observations except when none are found, ignoring the last released value; baseline persistence n000 has MAE 6332.71 versus parent 11569.77, and the released validation lags show 28 origins at 14 days from last observation to target.",
+    "title": "Lag-aware persistence with long-gap seasonal blend",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2023-11-18"
+      ],
+      "expected": "gap_days=203, so stale blend with persistence_weight=0.3; last 2024-04-27=2337 and nearest 364-day-prior 2023-11-18=3422, forecast=0.3*2337+0.7*3422=3096.5."
+    }
+  },
+  "direction_sha256": "e05940925b568249e7f1f1f138fda49ddddcda66f5e2ac900b91b68b149c0425",
+  "planning_parent_id": "n005",
+  "planning_sha256": "a7742833c258cd23c749d7a9e77e27e7894dfbc134181e2556fb080fbe9b7c44"
+}

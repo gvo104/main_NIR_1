@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 22.176512668000214,
+  "input_tokens": 3153,
+  "output_tokens": 3127,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n039",
+  "data_overview_sha256": "b9bbbfc2e41fda1a5d1911b70fa5a15b6389575ae9a314b15858f4b2ce0c89ab",
+  "plan": "Seasonal anchor blend for short-lag origins.\n\nMechanism:\n  1. Compute target_lag_days = (target_end_date - last_obs_date).days.\n  2. Short-lag branch (target_lag_days <= 21):\n     a. Compute the parent's trend-persistence blend:\n        - Take the last min(6, len(df)) observations.\n        - Fit y = a + b*x via numpy.polyfit where x[i] = i - (n-1)\n          (last obs has x=0, oldest in window has x=-(n-1)).\n        - Extrapolate to x_future = target_lag_days / 7.0 for trend_pred.\n        - parent_blend = 0.5 * trend_pred + 0.5 * last_obs.\n     b. Compute seasonal anchor: anchor = target_end_date - 364 days.\n        Search history for the row with date closest to anchor within 4 days.\n     c. If found and its admissions > 0:\n        forecast = 0.4 * parent_blend + 0.6 * seasonal_val.\n        Otherwise: forecast = parent_blend (unchanged).\n     d. Clip to max(0, forecast).\n     Fallback: if fewer than 3 observations, use last_obs directly.\n  3. Long-lag branch (target_lag_days > 21):\n     - Multi-year seasonal mean: anchor at target_end_date - 364*k for k=1,2,...\n       collect matches within 4 days, average them.\n     - Fallback: 1 match use it; 0 matches use median of history.\n  4. Ensure forecast is finite and nonnegative.\n\nApplicability:\n  During flu season, the same calendar week from the prior year provides a\n  level anchor for where the season typically is at this point. The parent's\n  short-lag trend-persistence blend can under-extrapolate a convex\n  acceleration phase (early flu season). Blending with the prior-year\n  same-week value (weight 0.4 parent / 0.6 seasonal) anchors the forecast\n  to the seasonal magnitude, reducing MAE when the season is in a\n  growth/acceleration phase.\n\n  For long-lag origins (>21 days), recent observations are too stale, so the\n  multi-year seasonal mean is retained as a robust fallback.\n\nDeviation note:\n  The seasonal anchor uses exactly 364 days (52 weeks) rather than 365 to\n  align to the same day-of-week in the prior year, which is important for\n  weekly data. The search tolerance is 4 days to handle minor date\n  misalignments.",
+  "prompt_sha256": "9bc4e904d55f10d2b32dba38bd4e0cbf3f5f6d0444fb2a4a14369d77e9081801",
+  "response_sha256": "5d1caa036f230ebe0c8821e586d5360f5dd8c97c5bbbbe44840802c2d1b00968",
+  "code_sha256": "b310a8ebdc46b7a3b714e3184d7630ec93320a852ffb2f70fe84cccfa88f1ab2",
+  "direction": {
+    "direction_id": "n018-d001",
+    "hypothesis": "During flu season the same calendar week from the prior year provides a level anchor for where the season typically is at this point. The parent's short-lag branch discards this signal entirely. Blending the parent's trend-persistence forecast with the prior-year same-week value (weight 0.4 parent / 0.6 seasonal) should reduce MAE by anchoring the forecast to the seasonal magnitude, particularly when the 6-point trend under-extrapolates a convex acceleration phase.",
+    "implementation_instructions": "In the short-lag branch, after computing the parent's blend (0.5*trend_pred + 0.5*last_obs): (1) Compute anchor = target_end_date - 364 days. (2) Search history for the row with date closest to anchor within 4 days. (3) If found and its admissions > 0: set seasonal_val to that value and compute forecast = 0.4 * parent_blend + 0.6 * seasonal_val. (4) If not found or seasonal_val == 0: use parent_blend unchanged. (5) Clip to max(0, forecast). Fallback for missing prerequisites: if no row within 4 days of the anchor exists, fall back to the parent's 50/50 blend. Required inputs: same as parent (history.csv, task.json). The seasonal value must come from rows already in history.csv (published by issue_date).",
+    "rationale": "On the short_lag case, target_end_date 2024-11-23 minus 364 days lands exactly on 2023-11-25 (4387 admissions, confirmed in calendar_rows). The parent's blend gives ~2746, but the seasonal anchor of 4387 reflects the typical peak magnitude at this calendar position. A 0.4/0.6 blend yields ~3731, better centered on the likely true value given the season's trajectory.",
+    "title": "Seasonal anchor blend for short-lag origins",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2023-11-25"
+      ],
+      "expected": "The anchor 2023-11-25 is exactly 364 days before target_end_date 2024-11-23 and has admissions 4387 in the history, so the seasonal branch is taken and the forecast exceeds the parent's ~2746 blend."
+    }
+  },
+  "direction_sha256": "a6aeded223910a5c15b2cc05a7d7b83f17af44b9f13fe3c5718e7f6b6cbc9a75",
+  "planning_parent_id": "n018",
+  "planning_sha256": "1af3e1e9eb5f50734f0f95492980e86ceaf26cec9062f65ef2a8d66b404db91c"
+}

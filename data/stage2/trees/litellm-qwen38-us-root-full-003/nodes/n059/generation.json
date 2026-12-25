@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 21.802629936999438,
+  "input_tokens": 3812,
+  "output_tokens": 2905,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n059",
+  "data_overview_sha256": "b9bbbfc2e41fda1a5d1911b70fa5a15b6389575ae9a314b15858f4b2ce0c89ab",
+  "plan": "Ratio-trend convex blend for weekly US influenza hospital admissions.\n\nMechanism:\n- When the last observation is within 28 days of target_end_date (short-lag branch),\n  compute two component forecasts and blend them:\n    1. Ratio forecast (weight 0.7): (last_val / py_last) * py_target, where\n       py_last is the observation closest to (last_date - 364d) within 21 days,\n       and py_target is the observation closest to (target_end_date - 364d)\n       within 21 days. This captures prior-year seasonal shape.\n    2. Damped linear trend (weight 0.3): last_val + 0.5 * slope * horizon_weeks,\n       where slope is computed from the last 3 observations over their calendar\n       span, and horizon_weeks = gap_days / 7. This captures current momentum.\n  The blend is: 0.7 * ratio_forecast + 0.3 * trend_forecast.\n- If the ratio is invalid (missing prior-year matches, zero denominator), use\n  the trend forecast alone.\n- If the trend is also invalid (fewer than 3 points, non-finite slope), fall\n  back to a recency-weighted multi-year seasonal average.\n- When gap_days > 28 or len(df) < 2, use the seasonal fallback directly.\n- Final safety: clamp to [0, inf).\n\nThis improves on the parent (ratio-only with trend fallback) by always\nincorporating the momentum signal via the trend component, hedging against\ncases where the current season's pace differs from the prior year.",
+  "prompt_sha256": "56f36bebad61cf3af50261f8377dcd83198b8f511ea471ed3c118c3f14adeaef",
+  "response_sha256": "fe5c073edb97a337b67ce4e6e0af24546ab03a23d010812142ed5ac076d52fbc",
+  "code_sha256": "ca2579a488c82e573521bdcbc2049ddb0fd50a840bf3fb09d4e94dc84036f140",
+  "direction": {
+    "direction_id": "n028-d001",
+    "hypothesis": "Blending the ratio forecast (weight 0.7) with a damped linear trend forecast (weight 0.3) captures both the prior-year seasonal shape (via ratio) and the current momentum (via trend). During the rising phase of flu season (Oct-Nov, covering most of the 28 short-lag origins), the damped trend adds a momentum component that corrects for cases where the current season's pace differs from the prior year. Expected to reduce MAE when the ratio is biased due to pace mismatch.",
+    "implementation_instructions": "1. Read history.csv and task.json as in parent. Filter to date <= issue_date and date < target_end_date. 2. If gap_days > 28 or len(df) < 2, use seasonal_fallback (same as parent). 3. Otherwise compute ratio_forecast: find py_last (closest obs to last_date - 364d within 21d) and py_target (closest obs to target_end_date - 364d within 21d). If both found and py_last > 0: ratio_forecast = (last_val / py_last) * py_target. 4. Compute trend_forecast: take last 3 observations, compute slope = (last_val - first_val) / weeks_span, then trend_forecast = last_val + 0.5 * slope * horizon_weeks where horizon_weeks = gap_days / 7. If len(df) < 3, trend_forecast = last_val. If slope is non-finite, trend_forecast = last_val. 5. If ratio_forecast is valid (finite, nonnegative): forecast = 0.7 * ratio_forecast + 0.3 * trend_forecast. 6. If ratio_forecast is invalid (missing py values, zero denominator): forecast = trend_forecast. 7. If trend_forecast is also invalid: forecast = seasonal_fallback. 8. Clamp to [0, inf). Fallback: zero denominator in ratio triggers step 6. Missing prior-year matches trigger step 6. The damped trend itself falls back to last_val if fewer than 3 points or non-finite slope.",
+    "rationale": "The parent's damped trend fallback (n013 mechanism) achieved MAE 5419 standalone, within 220 of the ratio's 5199. The short_lag recent rows show rapid acceleration (1070→1440→2516 in 2 weeks), giving a damped trend of 3239 vs. the ratio's ~3976. The blend (~3755) hedges between the two signals: if the prior year's peak shape is reliable, the ratio dominates; if the current season is peaking earlier or later, the trend provides a correction.",
+    "title": "Ratio-trend convex blend",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2024-11-02",
+        "2024-10-26"
+      ],
+      "expected": "Forecast = 0.7*(2516/2776*4387) + 0.3*(2516 + 0.5*((2516-1070)/2)*2) = 0.7*3976 + 0.3*3239 ≈ 3755, which is below the parent's ~3976 because the damped trend (3239) is lower than the ratio (3976) given the 2-week horizon and 0.5 damping."
+    }
+  },
+  "direction_sha256": "4041332d019634f67abb58c934f88718c3c73d270522b83f2ed38ad149988021",
+  "planning_parent_id": "n028",
+  "planning_sha256": "7ac551cec2f55c0fd9adca91c5f07f88d85f260c7a4711c1ccbcef8b4cf0de52"
+}

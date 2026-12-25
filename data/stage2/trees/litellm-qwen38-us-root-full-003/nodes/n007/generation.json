@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 25.341203933000543,
+  "input_tokens": 2609,
+  "output_tokens": 3504,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n007",
+  "data_overview_sha256": "b9bbbfc2e41fda1a5d1911b70fa5a15b6389575ae9a314b15858f4b2ce0c89ab",
+  "plan": "Seasonal Ratio Scaling for Long-Lag weekly US influenza hospital admissions.\n\nMechanism:\n- Short-lag regime (target within 28 days of last observation): Fit OLS linear\n  trend on the last min(8, len) observations, extrapolate to target date.\n- Long-lag regime (target > 28 days from last observation): Seasonal ratio scaling:\n  (1) Find annual analogue: observation closest to target_end_date - 364 days -> A\n  (2) Find comparable prior-year point: observation closest to (last_obs_date - 364 days) -> B\n  (3) If B > 0: prediction = A * (last_obs_value / B)\n  (4) If B == 0: prediction = A (fallback to raw annual analogue)\n  (5) Clamp to max(0, prediction)\n\nThe ratio scaling captures the relative intensity of the current flu season\ncompared to the prior year at the same calendar phase, improving predictions\non long-lag origins where the season intensity may differ significantly from\nthe prior year.\n\nApplicability: Best when the current season's trajectory (as captured by the\nlast observation relative to the same week last year) is indicative of the\nseason's overall intensity relative to the prior year.\n\nDeviation: None from the selected planner direction. The short-lag branch is\npreserved unchanged from the parent implementation.",
+  "prompt_sha256": "a166509501c18d4ae021734e3acf025145f3a0017fd1b2cf9ecf0417a0fa44a5",
+  "response_sha256": "747a8ee8d89170b841d910af8ab890bfb0b953dd1b92f1c02df4998e732387ca",
+  "code_sha256": "2f4640178beda21bde056940cc60df01fb598580a3df60fa366920ae8c1cb1ec",
+  "direction": {
+    "direction_id": "n002-d001",
+    "hypothesis": "Scaling the annual analogue by the ratio of the current season's last-observed value to the same calendar week last year will improve accuracy on the 7 long-lag origins by capturing the relative intensity of the current flu season, which the parent's single-point analogue discards.",
+    "implementation_instructions": "For the long-lag regime (gap_days > 28): (1) Find the annual analogue: the observation in history closest to target_end_date - 364 days; call its value A and its date d_a. (2) Find the comparable prior-year point: the observation in history closest to (last_obs_date - 364 days); call its value B and its date d_b. (3) If B > 0: ratio = last_obs_value / B; prediction = A * ratio. (4) If B == 0 or not found: prediction = A (fallback to raw annual analogue, same as parent). (5) Clamp to max(0, prediction). The short-lag branch remains unchanged from the parent (OLS on last min(8,n) weeks). Required inputs: history.csv (all rows), task.json for target_end_date. No additional data needed.",
+    "rationale": "In the long_lag fixed input, the last observation (2024-04-27) is 2337 while the same calendar week last year (2023-04-29) is only 909, indicating the 2024 season is roughly 2.6x more intense in its comparable phase. The parent's annual analogue would predict ~3422 (the 2023-11-18 value) without adjusting for this intensity difference, likely under-predicting the November target.",
+    "title": "Seasonal Ratio Scaling for Long-Lag",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2023-04-29",
+        "2023-11-18"
+      ],
+      "expected": "Prediction > 3422 (the raw annual analogue from 2023-11-18), because the seasonal ratio 2337/909 ≈ 2.57 scales the analogue upward to approximately 8795, reflecting the more intense 2024 season."
+    }
+  },
+  "direction_sha256": "65553e46164048e9338245f3df10273c769541ab62d9146f35ebadf11bbfd4d9",
+  "planning_parent_id": "n002",
+  "planning_sha256": "afb3a9835dda3452a289a5e98641d4ff395263804e79f0bda630526149c294dd"
+}

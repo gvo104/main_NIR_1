@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 13.905530558999999,
+  "input_tokens": 2627,
+  "output_tokens": 1850,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n004",
+  "data_overview_sha256": "b9bbbfc2e41fda1a5d1911b70fa5a15b6389575ae9a314b15858f4b2ce0c89ab",
+  "plan": "Lag-adaptive persistence-analogue blend for weekly US influenza hospital admissions.\n\nMechanism:\n  - For short-lag origins (lag_days <= 28), the last observed value (persistence)\n    is the strongest 1-week-ahead predictor, so we use it exclusively.\n  - For long-lag origins (lag_days > 178), the annual analogue (value at\n    target_end_date - 364 days) is more informative than a stale observation,\n    so we weight it heavily (w_p = 0.2).\n  - In between (28 < lag_days <= 178), we linearly interpolate the persistence\n    weight from 1.0 down to 0.2.\n\n  forecast = w_p * persistence + (1 - w_p) * annual_analogue\n\nThis addresses the parent's weakness: the parent used a pure annual analogue\nfor all origins, which underperforms persistence on the 28 short-lag origins\nwhere the last observation is only 14 days stale.\n\nFallbacks:\n  - If history has 0 rows, prediction is 0.0.\n  - If annual analogue cannot be computed (insufficient history), set\n    annual = persistence so the forecast equals persistence regardless of weight.",
+  "prompt_sha256": "52614c7d1d3cb60fb4f5a29e0ba579e5a36dc9397cbfc1228e27d75f1219c6b9",
+  "response_sha256": "8df49e16a2a36bc9a900edceaa8e5ccca630c0e8effbc4c48eaa979fb59a5eb8",
+  "code_sha256": "e0bc7d8a544e33ae4d5dd01cbe9b0bbcac3230f6cdaace9bd0cd6da0962dc7c1",
+  "direction": {
+    "direction_id": "n001-d000",
+    "hypothesis": "For short-lag origins (14 days), the current level (last observed value) is a stronger 1-week-ahead predictor than last year's same-week value; for long-lag origins (>100 days), the seasonal pattern from last year is more informative than a stale peak-season value. A lag-dependent convex blend of persistence and annual analogue should reduce MAE by leveraging the best signal at each staleness level. Expected effect: large improvement on the 28 short-lag origins (where parent's pure analogue underperforms persistence) while retaining seasonal signal for the 7 long-lag origins.",
+    "implementation_instructions": "1. Read ./input/task.json for target_end_date; read ./input/history.csv, parse dates, sort ascending.\n2. Compute last_obs_date = df['date'].iloc[-1]; lag_days = (target_end_date - last_obs_date).days.\n3. persistence = float(df['admissions'].iloc[-1]).\n4. Compute anchor = target_end_date - Timedelta(days=364). Find idx of row with date closest to anchor; annual = float(df['admissions'].iloc[idx]). Fallback: if len(df) < 53, match by ISO week-of-year in a different year (as in parent); if no match, set annual = persistence.\n5. Compute weight w_p: if lag_days <= 28: w_p = 1.0; elif lag_days <= 178: w_p = 1.0 - (lag_days - 28) / 150.0 * 0.8; else: w_p = 0.2.\n6. forecast = w_p * persistence + (1.0 - w_p) * annual.\n7. forecast = max(0.0, forecast). Ensure finite.\n8. Write {'prediction': forecast} to ./working/prediction.json.\n\nRequired inputs: task.json (target_end_date), history.csv (date, admissions).\nFallback: if history has 0 rows, write prediction 0.0. If annual analogue cannot be computed (no prior-year data), set annual = persistence so forecast = persistence regardless of weight.",
+    "rationale": "The persistence baseline (MAE 6332) outperforms the annual analogue parent (MAE 9213) overall, despite persistence being clearly worse for long-lag origins. Since 28 of 35 origins have only 14-day lag, the parent's uniform use of the annual analogue sacrifices the strong short-lag signal (current level) for a weaker one (last year's same week), inflating MAE on the majority of origins.",
+    "title": "Lag-adaptive persistence-analogue blend",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2024-11-02",
+        "2024-10-26"
+      ],
+      "expected": "Lag is 14 days (2024-11-09 to 2024-11-23), triggering w_p=1.0, so forecast equals the last observed value 2516 exactly."
+    }
+  },
+  "direction_sha256": "1ca62021fbb662857d1fd2da49811f4746c18f34af7a852ecda5e0ac7830d5ff",
+  "planning_parent_id": "n001",
+  "planning_sha256": "75ce9d8927c59cd2c7db67ca1b4b81caa6880710f56bea3261623a455b8f7974"
+}

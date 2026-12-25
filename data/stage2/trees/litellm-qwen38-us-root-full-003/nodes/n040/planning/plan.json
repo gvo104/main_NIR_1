@@ -1,0 +1,62 @@
+{
+  "parent_id": "n040",
+  "context_sha256": "d96578989bcd6e1ab7157d3db6be31ba6b7cb7e15e0c931181b33aabb106b937",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n040-d000",
+      "hypothesis": "Epidemic admissions grow approximately exponentially, so a log-linear trend fitted to the last 6 weeks captures the acceleration that the parent's constant-ratio assumption discards. Expected to improve MAE on origins where the epidemic is in a rapid growth or decay phase, which characterizes most short-lag origins during seasonal transitions.",
+      "implementation_instructions": "1. Read task.json and history.csv as in the parent. 2. Compute target_lag_days = (target_end_date - last_obs_date).days. 3. Short-lag branch (target_lag_days <= 21): a) Take the last min(6, n) observations. b) Compute x_i = (date_i - first_of_window).days / 7 for each observation (time in weeks). c) Compute y_i = log(1 + admissions_i). d) Fit OLS: y = a + b*x. e) Compute x_target = (target_end_date - first_of_window).days / 7. f) forecast = exp(a + b * x_target) - 1. g) Fallback: if n < 3, use last_obs directly. h) Clip to max(0, forecast). 4. Long-lag branch (target_lag_days > 21): unchanged from parent (multi-year seasonal mean). 5. Ensure finite and nonnegative. Write to ./working/prediction.json.",
+      "rationale": "The short_lag case shows 6 weeks of data rising from 287 to 2516 (8.8x), a clearly exponential trajectory. The parent's ratio approach (assuming constant intensity multiplier over 2 weeks) yields ~3296, while the log-linear extrapolation yields ~6259. The true value likely lies between these, but the log-linear trend directly models the observed growth dynamics rather than assuming they are fully explained by the seasonal shape.",
+      "title": "Log-linear trend extrapolation for short-lag",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-10-05",
+          "2024-10-26",
+          "2024-11-09"
+        ],
+        "expected": "Log-linear extrapolation of the 6 recent observations (287,261,548,1070,1440,2516) to 2024-11-23 yields approximately 6259, which is well above 4000 and above the last observation of 2516, reflecting the rapid exponential growth."
+      }
+    },
+    {
+      "direction_id": "n040-d001",
+      "hypothesis": "The parent's 0.6/0.4 weighted average of the last two observations in the ratio numerator introduces lag that degrades accuracy for a 2-week-ahead forecast. Reverting to the single last observation as the intensity estimate recovers the performance of n019 (MAE 6450.6) from the parent's n040 (MAE 7230.4), a gain of approximately 780 MAE points.",
+      "implementation_instructions": "1. Read task.json and history.csv as in the parent. 2. Compute target_lag_days = (target_end_date - last_obs_date).days. 3. Short-lag branch (target_lag_days <= 21): a) Set ratio_num = last_obs (the single last observation, no smoothing). b) Compute seasonal_mean_last: for k=1,2,..., anchor = last_obs_date - 364*k days; collect admissions within 4 days of each anchor; average them. c) Compute seasonal_mean_target: same procedure anchored at target_end_date. d) If both seasonal means are valid (>0): ratio = ratio_num / seasonal_mean_last; forecast = ratio * seasonal_mean_target. e) Fallback: if seasonal_mean_last is None or 0, or seasonal_mean_target is None or 0, use ratio_num as the forecast. f) Clip to max(0, forecast). 4. Long-lag branch (target_lag_days > 21): unchanged from parent (multi-year seasonal mean with 1-match and 0-match fallbacks). 5. Ensure finite and nonnegative. Write to ./working/prediction.json.",
+      "rationale": "Ancestor n019 (single-observation ratio, MAE 6450.6) outperformed n040 (smoothed ratio, MAE 7230.4) by 780 points across all 35 origins. The smoothing was intended to reduce single-week noise but instead reduced responsiveness to the current epidemic state, which is the dominant signal for a 2-week-ahead forecast.",
+      "title": "Revert to single-observation ratio numerator (undo smoothing)",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09",
+          "2023-11-11",
+          "2023-11-25"
+        ],
+        "expected": "With last_obs=2516, seasonal_mean_last=2776 (from 2023-11-11), seasonal_mean_target=4387 (from 2023-11-25): forecast = (2516/2776)*4387 ≈ 3976, which is above the parent's smoothed forecast of ~3296."
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "d96578989bcd6e1ab7157d3db6be31ba6b7cb7e15e0c931181b33aabb106b937",
+      "response_sha256": "0cde5a3df3a1707ed204022aab1c24523884fd5262eff27108fc9d7ad0470d3f",
+      "result_sha256": "c4e38dc6fbb36fa1a928b887188b21883f18d65cd6bdad1d27a88d93d1d1c67d"
+    }
+  ]
+}

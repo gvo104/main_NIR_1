@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 40.86854371700247,
+  "input_tokens": 3429,
+  "output_tokens": 5468,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n065",
+  "data_overview_sha256": "b9bbbfc2e41fda1a5d1911b70fa5a15b6389575ae9a314b15858f4b2ce0c89ab",
+  "plan": "Long-lag multi-week geometric-damped YoY scale for weekly US influenza hospital admissions.\n\nMechanism:\n- Short-lag regime (gap_days <= 28): Seasonal ratio adjustment (preserved from parent).\n  prediction = last_obs_admissions * (obs_a_admissions / obs_b_admissions)\n  where obs_a = closest to (target_end_date - 364 days),\n        obs_b = closest to (last_obs_date - 364 days).\n  If obs_b_admissions == 0, fallback to last_obs_admissions.\n\n- Long-lag regime (gap_days > 28): Annual analogue with multi-week geometric-damped YoY scale.\n  base = observation closest to (target_end_date - 364 days), if within 28 days.\n\n  Multi-week YoY ratio:\n  - Take the last k = min(6, n) rows.\n  - For each row i, find the row closest to (date_i - 364d) within 28 days.\n  - Collect pairs where the prior-year match exists and has admissions > 0.\n  - If count >= 3: ratio = mean(current_values) / mean(prior_values).\n  - If count < 3: fall back to single-week ratio = last_obs_admissions / prior_admissions\n    (where prior is closest to last_obs_date - 364d within 28d); if prior not found or == 0,\n    ratio = 1.0.\n\n  scale = ratio ** 0.5, clamped to [0.5, 2.0]. If ratio not finite or <= 0, scale = 1.0.\n  prediction = base * scale.\n  If base not found (no row within 28 days), prediction = 0.0.\n\nApplicability: The multi-week geometric-damped YoY scale captures level changes between\nseasons more robustly than a single-week ratio. Geometric damping (ratio^0.5) provides\na natural compression that is less aggressive than linear damping for large ratios while\nstill allowing substantial scaling when seasons differ markedly. The wider [0.5, 2.0]\nclamp accommodates both milder and more severe seasons.\n\nDeviation from parent: The long-lag branch now uses a multi-week average YoY ratio with\ngeometric damping (ratio^0.5) and a wider [0.5, 2.0] clamp instead of a single-week ratio\nwith 0.25 linear damping and a tight [0.80, 1.25] clamp. This produces a more accurate\nscale when the current season is markedly more (or less) severe than last year.",
+  "prompt_sha256": "57010da7bbd1a4808dcce3d3e9291a40effb10b3840c8745720e2e74f73175fc",
+  "response_sha256": "53e00138ff209757e6635aad0567f89d3893f8298bf07f66552af80eb711f0b8",
+  "code_sha256": "433333f8f5281e38d577f21c816e8f68ce9afc9cce7f1cc7e48d0f3d6c5ab5dd",
+  "direction": {
+    "direction_id": "n031-d001",
+    "hypothesis": "The parent's long-lag branch uses a single-week YoY ratio with 0.25 damping and a tight [0.80,1.25] clamp, which is too conservative when the current season is markedly more severe than last year. A multi-week average ratio (mean of last 4-6 weeks / mean of corresponding prior-year weeks) with geometric damping (ratio^0.5) and a wider [0.5, 2.0] clamp produces a more accurate scale when seasonal levels differ substantially. Expected effect: reduces MAE on the 7 long-lag origins where the current season's level diverges from the prior year.",
+    "implementation_instructions": "1. Read ./input/task.json and ./input/history.csv as before. 2. SHORT-LAG BRANCH (gap_days <= 28): unchanged from parent (seasonal ratio: last_obs * obs_a/obs_b, fallback to last_obs if obs_b==0). 3. LONG-LAG BRANCH (gap_days > 28): (a) Find base = admissions of row closest to (target_end_date - 364d) within 28 days. If no such row, prediction = 0.0. (b) Compute multi-week YoY ratio: take the last k = min(6, n) rows. For each row i, find the row closest to (date_i - 364d) within 28 days. Collect pairs where the prior-year match exists and has admissions > 0. If count >= 3: ratio = mean(current_values) / mean(prior_values). If count < 3: fall back to single-week ratio = last_obs_admissions / prior_admissions (where prior is closest to last_obs_date - 364d within 28d); if prior not found or == 0, ratio = 1.0. (c) If ratio is finite and > 0: scale = ratio ** 0.5, clamped to [0.5, 2.0]. Otherwise scale = 1.0. (d) prediction = base * scale. 4. Ensure prediction is finite and nonnegative; if not, set to 0.0. 5. Write to ./working/prediction.json.",
+    "rationale": "In the long_lag case, 2024 spring values (2337-5911) are 3-6x higher than the 2023 counterpart (2023-04-29 = 909). The parent's single-week ratio (2337/909=2.57) with 0.25 damping gives scale=1.39, clamped to 1.25, yielding 3422*1.25=4277. A multi-week ratio (~4243/~1200≈3.5) with geometric damping gives scale≈1.87, yielding 3422*1.87≈6400, better reflecting the much more severe 2024 season.",
+    "title": "Long-lag multi-week geometric-damped YoY scale",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2024-04-20",
+        "2024-04-13"
+      ],
+      "expected": "Prediction > 4277.5 (the parent's value 3422*1.25), because the multi-week 2024-spring-to-2023-spring ratio exceeds 2.5 (2024 values 2337-5911 vs 2023-04-29=909), so geometric damping (ratio^0.5) yields a scale > 1.25, the parent's maximum clamp."
+    }
+  },
+  "direction_sha256": "c286ca18c51520d69f31abadc0809603557ef0c9bd51d9ef01dca434c7a9a96f",
+  "planning_parent_id": "n031",
+  "planning_sha256": "c064a674fdd6b53748597eb17bf74cbdacf53e00e461610af0efb7b63e7fac99"
+}

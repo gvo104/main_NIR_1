@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 16.089687857998797,
+  "input_tokens": 3084,
+  "output_tokens": 2222,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n037",
+  "data_overview_sha256": "b9bbbfc2e41fda1a5d1911b70fa5a15b6389575ae9a314b15858f4b2ce0c89ab",
+  "plan": "Median Analogue for Long-Lag Seasonal Ratio for weekly US influenza hospital admissions.\n\nMechanism:\n- Short-lag regime (target within 28 days of last observation): Fit OLS linear\n  trend on the last min(8, len) observations, extrapolate to target date.\n  (Unchanged from parent.)\n- Long-lag regime (target > 28 days from last observation): Bounded seasonal ratio scaling:\n  (1) Find annual analogue: the MEDIAN of the 3 observations with dates closest to\n      target_end_date - 364 days -> A. (Modified from parent which used a single\n      nearest observation.)\n  (2) Find comparable prior-year point: observation closest to (last_obs_date - 364 days) -> B\n  (3) If B > 0 and finite: raw_ratio = last_obs_value / B,\n      adjusted_ratio = clip(raw_ratio, 0.5, 2.0), prediction = A * adjusted_ratio\n  (4) If B is zero or not finite: prediction = A (fallback to raw annual analogue)\n  (5) Clamp to max(0, prediction)\n\nThe key deviation from the parent is in Step 1 of the long-lag branch: instead of\nusing a single nearest observation as the prior-year analogue, we take the median\nof the 3 observations with dates closest to target_end_date - 364 days. This reduces\nsensitivity to a single noisy week while preserving the seasonal level.\n\nFallback: if fewer than 3 observations exist in the history, use the median of\nhowever many are available (minimum 1, which is guaranteed by the n >= 3 guard).\n\nApplicability: Best for long-lag origins where the prior-year analogue exists and\nthe current season's relative intensity is captured by the last observation relative\nto the same week last year. The median-of-3 reduces variance from week-to-week\nvariability (~30% in the control case) while the ratio bound prevents extreme\nmultipliers from noisy or low-baseline denominators.",
+  "prompt_sha256": "c9821282ba863a174e44a68d44712cd6d599f6ca9fdbb7046303ba49f8c452eb",
+  "response_sha256": "a8bd05f93a600412a5358653dc16c2c5a86ccd5d2af62b64ba51962cfe589788",
+  "code_sha256": "648102158444efd04604925dea21e1e7811db6da1be8b57febad9e38d14b2858",
+  "direction": {
+    "direction_id": "n017-d001",
+    "hypothesis": "Using a single nearest observation as the prior-year analogue (A) makes the long-lag forecast sensitive to one noisy week. Taking the median of the 3 observations with dates closest to target_end_date - 364 days reduces variance while preserving the seasonal level. This should improve accuracy on the 7 long-lag origins where a single anomalous week can shift the forecast by hundreds of admissions.",
+    "implementation_instructions": "In the long-lag branch (gap_days > 28), modify Step 1: instead of finding the single observation closest to target_end_date - 364 days, find the 3 observations with dates closest to that target date and take the median of their admissions values as A. Keep Steps 2-5 unchanged (B from last_obs_date - 364 days, ratio = clip(last_obs/B, 0.5, 2.0), prediction = A * ratio, clamp to non-negative). Fallback: if fewer than 3 observations exist, use the median of however many are available (minimum 1). Required inputs: same as parent.",
+    "rationale": "In the long_lag fixed input, A=3422 comes from a single observation (2023-11-18). The neighboring weeks (2023-11-11: 2776, 2023-11-25: 4387) bracket it, showing week-to-week variability of ~30%. A median of 3 is more robust to such noise while still capturing the seasonal level.",
+    "title": "Median Analogue for Long-Lag",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2024-04-20",
+        "2024-04-13"
+      ],
+      "expected": "Gap is 203 days (>28), long-lag branch fires. Top-3 nearest to 2023-11-18 are {2023-11-11:2776, 2023-11-18:3422, 2023-11-25:4387}; median=3422. Ratio=2337/909≈2.57 clipped to 2.0. Prediction=3422*2.0=6844.0."
+    }
+  },
+  "direction_sha256": "486ca5863a62603baf0b9e34ab6310fe74e6c0df39aef84dc4627191d748241b",
+  "planning_parent_id": "n017",
+  "planning_sha256": "fabb3630ee8ce61788ce1df0e67691a8a05b8c5afa1717cf622215817ea06bc3"
+}

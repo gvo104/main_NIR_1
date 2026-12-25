@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 40.24403108799925,
+  "input_tokens": 3530,
+  "output_tokens": 5766,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n023",
+  "data_overview_sha256": "b9bbbfc2e41fda1a5d1911b70fa5a15b6389575ae9a314b15858f4b2ce0c89ab",
+  "plan": "Seasonal ratio scaling for short-lag origins in weekly US influenza hospital admissions forecasting.\n\nMechanism:\n  - For short-lag origins (lag_days <= 28):\n    1. Compute annual_analogue: the observation closest to (target_end_date - 364 days).\n    2. Compute seasonal_ratio: for each of the last 3 observations, find the prior-year\n       observation closest to (obs_date - 364 days). Compute ratio_i = admissions_i /\n       prior_year_admissions_i. Average valid ratios (where prior_year > 0 and the\n       date gap is within [357, 371] days to confirm it is truly a prior-year match).\n    3. seasonal_forecast = seasonal_ratio * annual_analogue.\n    4. Compute trend_forecast: linear extrapolation on last 4 points.\n    5. Blend: forecast = 0.5 * seasonal_forecast + 0.5 * trend_forecast.\n\n  - For long-lag origins (lag_days > 28):\n    Retain parent's interpolated persistence-analogue blend.\n\n  The seasonal ratio captures how the current season compares to last year at the same\n  calendar position, providing a data-driven scaling factor that adjusts the annual\n  analogue for seasonal intensity differences. This is fundamentally different from\n  trend extrapolation: it anchors to the known seasonal shape rather than projecting\n  the current trajectory.\n\nFallbacks:\n  - If fewer than 2 valid ratio pairs, seasonal_ratio = 1.0 (neutral).\n  - If annual_analogue cannot be computed, seasonal_forecast = persistence.\n  - If history has 0 rows, prediction is 0.0.\n  - Ensure output is finite and nonnegative.",
+  "prompt_sha256": "346cbac84d8ce3eda21f96ed6ca2443649297712bf713e01af4b07b2493c1937",
+  "response_sha256": "706eeec4da3f8ce2ea4aa03121cc90188659f64b0eebe24e0191d1e0ce03394d",
+  "code_sha256": "8b6d915114332048911f2a66d1a1cf8af52b719d63b70690838ce99027616f06",
+  "direction": {
+    "direction_id": "n010-d001",
+    "hypothesis": "The ratio of current-week admissions to prior-year admissions at the same calendar position (the 'seasonal strength ratio') captures how the current season compares to last year. Applying this ratio to the prior year's target-week value produces a forecast that automatically scales with seasonal intensity, reducing MAE when the current season is stronger or weaker than last year. This mechanism is fundamentally different from trend extrapolation: it anchors to the known seasonal shape rather than projecting the current trajectory. Expected benefit: more stable forecasts during the mid-season when trend extrapolation is sensitive to single-week noise.",
+    "implementation_instructions": "1. Read history.csv and task.json. 2. Compute lag_days. 3. If lag_days <= 28: (a) Compute annual_analogue as in parent (closest observation to target_end_date - 364 days). (b) Compute seasonal ratio: for each of the last 3 observations, find the prior-year observation closest to (obs_date - 364 days). Compute ratio_i = admissions_i / prior_year_admissions_i. Average the valid ratios (where prior_year_admissions_i > 0) to get seasonal_ratio. (c) seasonal_forecast = seasonal_ratio * annual_analogue. (d) Also compute the parent's trend extrapolation (linear on last 4 points) as trend_forecast. (e) Blend: forecast = 0.5 * seasonal_forecast + 0.5 * trend_forecast. 4. If lag_days > 28: retain parent's long-lag logic. 5. Fallbacks: if fewer than 2 valid ratio pairs are available (prior-year value missing or zero), set seasonal_ratio = 1.0 (neutral, equivalent to using raw annual). If annual_analogue cannot be computed, set seasonal_forecast = persistence. Ensure output is finite and nonnegative.",
+    "rationale": "The short_lag case provides calendar_rows with 2023-11-11=2776 and 2023-11-25=4387. The current value 2516 (2024-11-09) vs. prior-year 2776 (2023-11-11) gives a ratio of ~0.91, indicating a slightly milder season. The parent uses the raw annual value 4387 directly, which may over-predict if the current season is consistently ~9-10% below last year throughout.",
+    "title": "Seasonal ratio scaling for short-lag origins",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2024-11-02"
+      ],
+      "expected": "The seasonal ratio for 2024-11-09 is 2516/2776≈0.906 (matching 2023-11-11). The seasonal_forecast = 0.906*4387≈3975. Since the ratio is below 1.0, the seasonal-ratio component is lower than the raw annual (4387), confirming the branch correctly identifies a milder current season and the blended forecast is between the trend (~3590) and seasonal (~3975) values."
+    }
+  },
+  "direction_sha256": "cecefd1a16eed42807ca89b1765370e4fc840521ec91d9754847df5cb6cfc12a",
+  "planning_parent_id": "n010",
+  "planning_sha256": "28f2cfce306275166a88c7fb0fedc997b797455bdb0311f5a32105a22356e664"
+}

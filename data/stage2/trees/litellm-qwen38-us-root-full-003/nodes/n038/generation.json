@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 25.585585484999683,
+  "input_tokens": 3189,
+  "output_tokens": 3661,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n038",
+  "data_overview_sha256": "b9bbbfc2e41fda1a5d1911b70fa5a15b6389575ae9a314b15858f4b2ce0c89ab",
+  "plan": "R²-adaptive trend-persistence blend for short-lag, seasonal mean for long-lag.\n\nMechanism:\n  1. Compute target_lag_days = (target_end_date - last_obs_date).days.\n  2. Short-lag branch (target_lag_days <= 21):\n     - Take the last min(6, len(df)) observations.\n     - Assign x = week offset from last observation: x[i] = i - (n-1),\n       so the last observation has x=0 and the oldest of the window has x=-(n-1).\n     - Fit y = a + b*x via numpy.polyfit(x, y, 1).\n     - Extrapolate to x_future = target_lag_days / 7.0 to get trend_pred.\n     - Compute R² = 1 - SS_res/SS_tot of the fit (R²=0 if SS_tot==0).\n     - Set w_trend = clip(0.3 + 0.4 * R², 0.3, 0.7), w_persist = 1 - w_trend.\n     - forecast = w_trend * trend_pred + w_persist * last_obs.\n     - Clip to max(0, forecast).\n     - Fallback: if fewer than 3 observations, use last_obs directly.\n  3. Long-lag branch (target_lag_days > 21):\n     - Multi-year seasonal mean: anchor at target_end_date - 364*k for k=1,2,...\n       collect matches within 4 days, average them.\n     - Fallback: 1 match use it; 0 matches use median of history.\n  4. Ensure forecast is finite and nonnegative.\n\nApplicability:\n  The fixed 0.5/0.5 blend over-weights the linear trend when it is noisy\n  (low R²) and under-weights it when the trend is strong and consistent.\n  Adapting the trend weight as w_trend = 0.3 + 0.4 * R² (clamped to [0.3, 0.7])\n  reduces MAE by trusting the trend more when the fit is good and falling back\n  toward persistence when it is not. Expected benefit is concentrated on\n  short-lag origins where the 6-point window sometimes captures a turning\n  point or noisy segment.\n\nDeviation note:\n  The parent used a fixed 0.5/0.5 blend. This implementation replaces that\n  with an R²-adaptive weight. All other logic (long-lag seasonal mean,\n  x-axis convention, clipping) is preserved from the parent.",
+  "prompt_sha256": "7f57f282fe178459cefb137692aed23af242329e44ab0ff81d6cfe45d1446001",
+  "response_sha256": "13a09381c45c8c16c0047b334fb2827784c6c3e65d2bcbf9be8c17a1320d0e76",
+  "code_sha256": "f50bef62e86f6bba6e6d72aa3f08b56111e9c7ead689983178ef0afbb3ca50b6",
+  "direction": {
+    "direction_id": "n018-d000",
+    "hypothesis": "The fixed 0.5/0.5 blend over-weights the linear trend when it is noisy (low R²) and under-weights it when the trend is strong and consistent. Adapting the trend weight as w_trend = 0.3 + 0.4 * R² (clamped to [0.3, 0.7]) should reduce MAE by trusting the trend more when the fit is good and falling back toward persistence when it is not. Expected benefit is concentrated on short-lag origins where the 6-point window sometimes captures a turning point or noisy segment.",
+    "implementation_instructions": "In the short-lag branch (target_lag_days <= 21), after fitting the linear trend on the last min(6, len) points: (1) Compute R² = 1 - SS_res/SS_tot where SS_tot = sum((y - y_mean)²) and SS_res = sum((y - y_hat)²). (2) If SS_tot == 0 (all values identical), set R² = 0. (3) Set w_trend = clip(0.3 + 0.4 * R², 0.3, 0.7) and w_persist = 1 - w_trend. (4) forecast = w_trend * trend_pred + w_persist * last_obs. (5) Clip to max(0, forecast). Fallback: if fewer than 3 observations, use last_obs directly (same as parent). Required inputs: same as parent (history.csv, task.json). No new external data needed.",
+    "rationale": "On the short_lag case the six recent values (287, 261, 548, 1070, 1440, 2516) produce R² ≈ 0.88, yielding w_trend ≈ 0.65 and a forecast ≈ 2815 versus the parent's 2746. On origins where the trend is flat or noisy (R² < 0.5), the weight drops toward 0.3, keeping the forecast closer to persistence and avoiding over-extrapolation.",
+    "title": "R²-adaptive trend-persistence blend weight",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-10-19",
+        "2024-10-26",
+        "2024-11-09"
+      ],
+      "expected": "R² of the 6-point fit exceeds 0.85, so w_trend > 0.5 and the forecast exceeds the parent's 50/50 blend value (~2746)."
+    }
+  },
+  "direction_sha256": "4699710971cc399c583748cc08d0f37e421cf356672ffbdf95a3061ee1c9e4d9",
+  "planning_parent_id": "n018",
+  "planning_sha256": "1af3e1e9eb5f50734f0f95492980e86ceaf26cec9062f65ef2a8d66b404db91c"
+}

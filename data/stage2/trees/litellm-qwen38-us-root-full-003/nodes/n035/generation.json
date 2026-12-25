@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 33.04324910200012,
+  "input_tokens": 3240,
+  "output_tokens": 4618,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n035",
+  "data_overview_sha256": "b9bbbfc2e41fda1a5d1911b70fa5a15b6389575ae9a314b15858f4b2ce0c89ab",
+  "plan": "Multi-week median ratio for long-lag forecasting of weekly US influenza hospital admissions.\n\nMechanism:\n- Short-lag regime (target within 28 days of last observation): Seasonal anchor\n  using calendar-aligned prior-year values (unchanged from parent).\n\n- Long-lag regime (target > 28 days from last observation): Multi-week median ratio\n  (1) target_analogue_date = target_end_date - 364 days\n  (2) A = admissions at history date closest to target_analogue_date\n  (3) If A <= 0 or not finite: prediction = last_value\n  (4) W = min(8, n). For each of the last W rows (index n-W through n-1):\n      a. d_i = history.date.iloc[i], v_i = history.admissions.iloc[i]\n      b. Find the history row whose date is closest to d_i - 364 days.\n         Let its value be p_i and distance dist_i (in days).\n      c. If p_i > 0 and dist_i <= 21: record ratio_i = v_i / p_i\n  (5) If >= 3 valid ratios: prediction = A * median(ratios)\n  (6) If 1-2 valid ratios: prediction = A * mean(ratios)\n  (7) If 0 valid ratios: prediction = A (if A > 0 and finite), else last_value\n  (8) Clamp prediction to >= 0\n\nRationale: At 161-203 day lead times, the single-point ratio (last_value / B) is\nhigh-variance because one week's admissions can be an outlier within the seasonal\ntail. Replacing it with the median of weekly ratios over the last min(8, n) weeks\n(each compared to its 364-day-prior counterpart) reduces ratio variance and\nstabilizes the long-lag forecast.\n\nNo new dependencies beyond the parent. All calendar alignment uses actual dates.",
+  "prompt_sha256": "efe1493e51e61e7beddb58b9338c65078100726ec2cd02c0cadf43a5beb8b8f1",
+  "response_sha256": "2556fa65a9fca6a3f8a20715562cba1926691b8bc0236b66b505f778d092511e",
+  "code_sha256": "b7476200e72f32d049d74a1a80c85889bd69854af4dc194b76401c7f83d6bc38",
+  "direction": {
+    "direction_id": "n016-d001",
+    "hypothesis": "At 161–203 day lead times the single-point ratio (last_value / B) is high-variance because one week's admissions can be an outlier within the seasonal tail. Replacing it with the median of weekly ratios over the last min(8, n) weeks (each compared to its 364-day-prior counterpart) reduces ratio variance and stabilizes the long-lag forecast.",
+    "implementation_instructions": "Modify only the long-lag branch (gap_days > 28). Keep the short-lag branch unchanged from the parent.\n\nLong-lag logic:\n1. Compute target_analogue_date = target_end_date - 364 days.\n2. Find A = admissions at history date closest to target_analogue_date. If A <= 0 or not finite: prediction = last_value.\n3. Determine the window: W = min(8, n). For each of the last W rows (index n-W through n-1):\n   a. Let d_i = history.date.iloc[i], v_i = history.admissions.iloc[i].\n   b. Find the history row whose date is closest to d_i - 364 days. Let its value be p_i and distance dist_i.\n   c. If p_i > 0 and dist_i <= 21: record ratio_i = v_i / p_i.\n4. If at least 3 valid ratios exist: median_ratio = median of collected ratios. prediction = A * median_ratio.\n5. Else if exactly 1 or 2 valid ratios exist: use their mean as the ratio. prediction = A * mean_ratio.\n6. Else (0 valid ratios): prediction = A (if A > 0 and finite), else last_value.\n7. Clamp prediction to >= 0.\n\nRequired inputs: history.csv, task.json. No new dependencies.\nFallback: if n == 0, prediction = 0.0. If n < 3, prediction = last_value.",
+    "rationale": "The long-lag branch (7 origins) uses a single B value to form the ratio. In the fixed long_lag input the last observation (2024-04-27, 2337) sits at the tail of a declining season (5911→2337 over 6 weeks), so a single-week ratio of 2337/909 ≈ 2.57 may overstate the season-to-season intensity shift. A median over multiple weeks smooths this.",
+    "title": "Multi-week median ratio for long-lag",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2024-04-20",
+        "2024-04-13"
+      ],
+      "expected": "At least 3 valid weekly ratios are computed (each recent week matched to its 364-day-prior counterpart within 21 days). The median ratio is used, and prediction = 3422 * median_ratio. Since the recent weeks show a consistent declining tail with a single-point ratio of 2337/909 ≈ 2.57, the median should be in the range [1.5, 3.5], yielding a prediction in [5133, 12000]."
+    }
+  },
+  "direction_sha256": "c2208bf42d14db17760ff6ede7c4d1330d18ad6bd40ecfca99a215dd60a103dd",
+  "planning_parent_id": "n016",
+  "planning_sha256": "4e40b017953a499ffa48b4b24109ed47cdb94779f3b549a0b6a72dd1327b2d48"
+}

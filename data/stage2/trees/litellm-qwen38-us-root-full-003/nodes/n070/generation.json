@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 32.63817964400005,
+  "input_tokens": 3214,
+  "output_tokens": 4426,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n070",
+  "data_overview_sha256": "b9bbbfc2e41fda1a5d1911b70fa5a15b6389575ae9a314b15858f4b2ce0c89ab",
+  "plan": "Damped trend extrapolation for short-lag origins with seasonal ratio for long-lag.\n\nMechanism:\n- Short-lag regime (gap_days <= 28): Damped linear trend extrapolation.\n  (1) Take the last min(6, n) rows of history.\n  (2) Assign x = 0, 1, ..., k-1 (week index).\n  (3) Fit OLS: y = a + b*x.\n  (4) gap_weeks = gap_days / 7.\n  (5) prediction = last_value + 0.7 * b * gap_weeks.\n  (6) If prediction < 0, clamp to 0.\n  (7) If n < 3, fall back to last_value.\n  (8) If OLS fails or produces non-finite values, use last_value.\n\n- Long-lag regime (gap_days > 28): Seasonal ratio scaling (unchanged from parent).\n  (1) A = admission closest to target_end_date - 364 days\n  (2) B = admission closest to last_obs_date - 364 days\n  (3) If B > 0: prediction = A * (last_value / B)\n  (4) If B == 0: prediction = A\n  (5) Clamp to non-negative\n\nKey deviation from parent: The short-lag branch now uses a damped linear trend\non the last 6 weeks instead of the ratio-confidence gated seasonal anchor.\nThis captures the current seasonal trajectory (momentum) without over-extrapolating,\nwhich is expected to reduce MAE during steep upturns or declines in active flu seasons.",
+  "prompt_sha256": "e83c17c6482d4be14bd68068ecafd4dabde41b244d766d539cc04ed8a36c47d5",
+  "response_sha256": "2a705a90cef23a68fbabde96b0b94a9db007a80a9c19e0d9f96136e7aa2d4306",
+  "code_sha256": "cddc7a5a954a56d5bc46e27f06910f203ef46cfd2887106753ca7d38117b75b7",
+  "direction": {
+    "direction_id": "n034-d000",
+    "hypothesis": "During active flu seasons (short-lag origins), the recent trajectory has strong momentum. A damped linear trend on the last 4-6 weeks captures this momentum better than pure persistence or the noisy seasonal anchor, especially during steep upturns or declines. Expected effect: reduces MAE on the 28 short-lag origins by tracking the current seasonal trajectory without over-extrapolating.",
+    "implementation_instructions": "For gap_days <= 28: (1) Take the last min(6, n) rows of history. (2) Assign x = 0, 1, ..., k-1 (week index). (3) Fit OLS: y = a + b*x. (4) gap_weeks = gap_days / 7. (5) raw_extrapolation = last_value + b * gap_weeks. (6) Apply damping factor 0.7: prediction = last_value + 0.7 * b * gap_weeks. (7) If b is negative and prediction < 0, clamp to 0. (8) If n < 3, fall back to last_value. For gap_days > 28 (long-lag): keep the parent's seasonal ratio scaling unchanged. Required inputs: history.csv (date, admissions), task.json (target_end_date). Fallback: if OLS fails or produces non-finite values, use last_value.",
+    "rationale": "In the short_lag fixed case, the last 6 weeks show a steep rise (287→2516). The parent's gated seasonal anchor predicts 3975 (using prior-year peak scaled by ratio 0.906), while pure persistence gives 2516. A damped trend (~3100) sits between these, capturing momentum without the noise amplification of the seasonal ratio that made n034 slightly worse than baseline n000.",
+    "title": "Damped trend extrapolation for short-lag",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2024-11-02",
+        "2024-10-26"
+      ],
+      "expected": "Prediction is strictly greater than 2516 (last value, capturing upward trend) and less than 3975 (parent's seasonal anchor), approximately in range [2800, 3400]."
+    }
+  },
+  "direction_sha256": "03c8ee25fe3bcbd8ff43cdc33409417e22beef97b95c12c166284c6922cba86f",
+  "planning_parent_id": "n034",
+  "planning_sha256": "768509546f2d89c84ff78e3a38e3ad896309fbaa4f14c9be822a60ad89516422"
+}

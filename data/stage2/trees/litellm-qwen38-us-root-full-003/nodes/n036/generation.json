@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 9.634122006000325,
+  "input_tokens": 2954,
+  "output_tokens": 1347,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n036",
+  "data_overview_sha256": "b9bbbfc2e41fda1a5d1911b70fa5a15b6389575ae9a314b15858f4b2ce0c89ab",
+  "plan": "Short-Lag Persistence for weekly US influenza hospital admissions.\n\nMechanism:\n- Short-lag regime (target within 28 days of last observation): Use the last\n  observation value directly as the prediction (persistence baseline).\n  This replaces the parent's OLS linear trend extrapolation, which was shown\n  to add noise and increase MAE on 28 of 35 origins.\n- Long-lag regime (target > 28 days from last observation): Bounded seasonal\n  ratio scaling (unchanged from parent):\n  (1) Find annual analogue: observation closest to target_end_date - 364 days -> A\n  (2) Find comparable prior-year point: observation closest to (last_obs_date - 364 days) -> B\n  (3) If B > 0 and finite: raw_ratio = last_obs_value / B,\n      adjusted_ratio = clip(raw_ratio, 0.5, 2.0), prediction = A * adjusted_ratio\n  (4) If B is zero or not finite: prediction = A (fallback to raw annual analogue)\n  (5) Clamp to max(0, prediction)\n\nThe key deviation from the parent is replacing the OLS linear trend in the\nshort-lag branch with simple persistence (last observation value). The parent\nachieved MAE 7475.63; the persistence baseline (n000) achieved MAE 6332.71.\nSince the only difference in the short-lag regime is trend vs. persistence,\nand 28/35 origins use that branch, eliminating trend extrapolation error\nshould reduce overall MAE.\n\nApplicability: Best for short-lag origins where the most recent observation\nis a reasonable proxy for the target week (low seasonal drift over 1-4 weeks).\nThe long-lag branch handles seasonal extrapolation for origins where the last\nobservation is far from the target date.",
+  "prompt_sha256": "03fbb83746ed4404de4074fab8df231a2319dafaa193f112b016555788f2cbd7",
+  "response_sha256": "d75676ed4f4f1bdc2309e5b14508b974c525d0e28318238a6fce8d413e2084f0",
+  "code_sha256": "de47dca35b21aed0d63299e5d445648e552b6bed3681d18c38abfd88d586a15a",
+  "direction": {
+    "direction_id": "n017-d000",
+    "hypothesis": "The OLS linear trend extrapolated 2 weeks ahead adds noise that increases MAE. The persistence baseline (n000, MAE 6332.71) outperforms the parent (MAE 7475.63) by ~1143 points, and 28 of 35 origins are short-lag, making the trend the dominant error source. Using the last observation directly eliminates trend extrapolation error and should reduce overall MAE.",
+    "implementation_instructions": "In the short-lag branch (gap_days <= 28), replace the OLS linear trend fit with prediction = last_obs_value (the admissions value from the last row of history.csv). Keep all other logic unchanged: the long-lag bounded seasonal ratio branch, the n<3 fallback, the non-negative clamp, and the output format. Required inputs: ./input/history.csv (date, admissions) and ./input/task.json (target_end_date). Fallback: if history is empty, prediction=0; if n<3, prediction=last value (unchanged).",
+    "rationale": "n000 (persistence baseline) achieved MAE 6332.71, substantially better than the parent's 7475.63. Since the only difference in the short-lag regime is the linear trend vs. persistence, and 28/35 origins use that branch, the trend is the primary source of excess error.",
+    "title": "Short-Lag Persistence",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2024-11-02",
+        "2024-10-26"
+      ],
+      "expected": "Gap is 14 days (<=28), so the persistence branch fires. Prediction equals the last observation value: 2516.0."
+    }
+  },
+  "direction_sha256": "f87eb95d6fac2153d55eb33f1e7a970e128b1da50af95124ee033602fdd23bad",
+  "planning_parent_id": "n017",
+  "planning_sha256": "fabb3630ee8ce61788ce1df0e67691a8a05b8c5afa1717cf622215817ea06bc3"
+}

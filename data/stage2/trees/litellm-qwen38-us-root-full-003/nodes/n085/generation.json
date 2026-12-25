@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 42.29235726399929,
+  "input_tokens": 3770,
+  "output_tokens": 5645,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n085",
+  "data_overview_sha256": "b9bbbfc2e41fda1a5d1911b70fa5a15b6389575ae9a314b15858f4b2ce0c89ab",
+  "plan": "Short-lag quadratic ratio trend extrapolation for weekly US influenza hospital admissions.\n\nMechanism:\n  1. Compute target_lag_days = (target_end_date - last_obs_date).days.\n  2. Short-lag branch (target_lag_days <= 21):\n     a. Compute seasonal_mean_target using compute_seasonal_mean (multi-year\n        same-calendar-week mean anchored at target_end_date).\n     b. Compute ratios for the last up to 4 weeks: ratio_t = obs_t / seasonal_mean_t,\n        collecting only weeks where the observation exists (within 4 days) and\n        seasonal_mean_t is not None and > 0.\n     c. Reverse to oldest-to-newest order. Let n = len(ratios).\n     d. If n >= 3: fit degree-2 polynomial (quadratic) via np.polyfit to capture\n        acceleration/deceleration in the epidemic trajectory. If coefficients are\n        not all finite, fall back to degree-1.\n     e. If n == 2: fit degree-1 (linear) polynomial.\n     f. If n == 1: single-ratio fallback (last_obs / seasonal_mean_last * seasonal_mean_target).\n     g. If n == 0 or seasonal_mean_target is None/0: fall back to last_obs.\n     h. forecast = extrapolated_ratio * seasonal_mean_target; clip to max(0, forecast).\n  3. Long-lag branch (target_lag_days > 21):\n     - Multi-year seasonal mean anchored at target_end_date.\n     - Fallback: 1 match use it; 0 matches use median of history.\n  4. Ensure forecast is finite and nonnegative.\n\nApplicability:\n  During rapid epidemic growth or decay, the ratio of observations to their\n  same-calendar-week historical means follows a non-linear trajectory. A quadratic\n  fit captures acceleration that a linear trend misses, producing higher (or lower)\n  extrapolated ratios that better match the true next-week value during non-linear\n  epidemic phases.\n\nDeviation from parent:\n  The parent uses a linear (degree-1) polynomial for all n >= 2. This version\n  uses a quadratic (degree-2) polynomial when n >= 3, with fallback to degree-1\n  if the quadratic fit produces non-finite coefficients. This captures the\n  accelerating trajectory visible in short-lag origins (e.g., admissions roughly\n  doubling over 4 weeks).\n\nControl trace (target_lag_days=14, short-lag branch):\n  last_obs_date=2024-11-09, last_obs=2516, target_end_date=2024-11-23\n  Ratios computed for weeks 2024-10-19, 2024-10-26, 2024-11-02, 2024-11-09.\n  With n=4 (>=3), quadratic fitted and extrapolated one step forward to x=4.\n  The quadratic captures the accelerating ratio trend (0.906 at last week).\n  forecast = extrapolated_ratio * seasonal_mean_target (≈ 4387 from 2023-11-25).",
+  "prompt_sha256": "02d73dd73d068095e0f2f6f0548a43ae281b96851b6d3d6693ab8ae457ca0e4e",
+  "response_sha256": "7305014dfa0164452ff235f10d4449e0a7e66e517a07b724991ab85d50aadb53",
+  "code_sha256": "b001ff7b047090f09ebd667f121c2e7194fdfd42fccde2bf933ef32ce105569f",
+  "direction": {
+    "direction_id": "n041-d001",
+    "hypothesis": "Fitting a quadratic (degree-2) polynomial to the ratio series captures acceleration or deceleration in the epidemic trajectory that a linear trend misses. During rapid growth phases (e.g., the short_lag case where weekly admissions roughly double over 4 weeks), the ratio itself is accelerating, and a quadratic extrapolation will project a higher next-week ratio than a linear one. Expected effect: reduces MAE on the 28 short-lag origins during periods of non-linear epidemic growth or decay.",
+    "implementation_instructions": "Modify the short-lag branch (target_lag_days <= 21) in the parent's main() function. Steps: (1) Compute seasonal_mean_target using compute_seasonal_mean(df, target_end_date, first_date) as in the parent. (2) Compute ratios for the last up to 4 weeks exactly as the parent does (obs_t / seasonal_mean_t for t=0..3, collecting only valid ones). (3) Reverse ratios to oldest-to-newest order. Let n = len(ratios). (4) If n >= 3: fit np.polyfit(x, ratios, 2) where x = np.arange(n, dtype=float); extrapolated_ratio = np.polyval(coeffs, n). (5) If n == 2: fit degree-1 (same as parent). (6) If n == 1: use single-ratio fallback (same as parent). (7) If n == 0 or seasonal_mean_target is None/0: fall back to last_obs. (8) forecast = extrapolated_ratio * seasonal_mean_target; clip to max(0, forecast). Required inputs: same as parent (history.csv, task.json). Fallback: quadratic (n>=3) -> linear (n==2) -> single ratio (n==1) -> last_obs. Ensure np.polyfit does not produce NaN (check np.all(np.isfinite(coeffs)); if not, fall back to degree-1).",
+    "rationale": "In the short_lag fixed input, the last 6 observations (287, 261, 548, 1070, 1440, 2516) show clear acceleration. The parent fits a linear trend to the last 4 ratios, which assumes a constant rate of change in the ratio. A quadratic can capture the increasing rate, producing a higher extrapolated ratio and thus a higher forecast that better matches the accelerating trajectory.",
+    "title": "Short-lag quadratic ratio trend",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2024-11-02",
+        "2023-11-11"
+      ],
+      "expected": "Enters short-lag branch (lag=14≤21); with ≥3 valid ratios (including 2516/2776≈0.906 at 2024-11-09), fits degree-2 polynomial; extrapolated ratio > linear extrapolation; forecast = extrapolated_ratio * 4387"
+    }
+  },
+  "direction_sha256": "35750a4c931f215d848c46cb0459bbf5e5b79f118083d7db7f4c44b6054cddb9",
+  "planning_parent_id": "n041",
+  "planning_sha256": "76120646c39ca4c9e0a5979b11b0e7f6d446c82d3491301960fffb83f4e88629"
+}

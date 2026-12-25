@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 30.24966556599975,
+  "input_tokens": 2968,
+  "output_tokens": 3795,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n075",
+  "data_overview_sha256": "b9bbbfc2e41fda1a5d1911b70fa5a15b6389575ae9a314b15858f4b2ce0c89ab",
+  "plan": "Seasonal Ratio Adjustment for Short-Lag Origins.\n\nMechanism:\n- Short-lag regime (gap <= 28 days): Multiply the last observation by the ratio\n  of last year's target-week value (A) to last year's equivalent-of-last-obs value (B).\n  This captures the 1-4 week seasonal drift (ramp-up or ramp-down) that pure\n  persistence ignores.\n  - A = admissions of the row whose date is closest to (target_end_date - 364 days)\n  - B = admissions of the row whose date is closest to (last_obs_date - 364 days)\n  - If B > 0 and finite: prediction = last_obs_value * (A / B)\n  - Else: prediction = last_obs_value (persistence fallback)\n- Long-lag regime (gap > 28 days): Persistence (last observation value).\n\nThe key difference from the parent (n075, MAE 6621.54) is that the short-lag\nbranch now uses seasonal ratio adjustment instead of pure persistence. The\nparent's long-lag branch used bounded seasonal ratio scaling; this direction\nsimplifies long-lag to persistence and focuses the seasonal adjustment on the\nshort-lag case where it is most impactful (28 of 35 origins).\n\nApplicability: Best for short-lag origins during seasonal transition periods\n(Oct-Apr) where weekly admissions are changing significantly week-over-week.\nThe ratio A/B represents last year's week-over-week change between the\nreference week and target week, applied to the current observation.\n\nControl check (n075):\n  target_end_date=2024-11-23, last_obs=2024-11-09 (2516), gap=14d (short-lag)\n  A: closest to 2023-11-24 -> 2023-11-25 (4387)\n  B: closest to 2023-11-09 -> 2023-11-11 (2776)\n  prediction = 2516 * 4387/2776 ≈ 3976 > 2516 (persistence)",
+  "prompt_sha256": "56594ebdbda0483aeeff60a4e061b737c36d213a75550237401955ca28bbca2e",
+  "response_sha256": "3778167d9f280359e0cb9e63186bea08ed4160c64121c3667da858dcc7f5d984",
+  "code_sha256": "f51d7d0336c8695dbc0694faec9d5a01fab764a0a1a78a8a6d2f8c892b9bfa12",
+  "direction": {
+    "direction_id": "n036-d001",
+    "hypothesis": "For short-lag origins (gap ≤ 28 days), multiplying the last observation by the ratio of last year's target-week value (A) to last year's equivalent-of-last-obs value (B) captures the 1-4 week seasonal drift (ramp-up or ramp-down) that pure persistence ignores. This should reduce MAE on the 28 short-lag origins during seasonal transition periods (Oct-Apr).",
+    "implementation_instructions": "Read history.csv sorted by date, and task.json for target_end_date. Let last_obs_date and last_obs_value be the last row. Compute gap_days = (target_end_date - last_obs_date).days. If gap_days <= 28: compute target_last_year = target_end_date - 364 days; find A = admissions of the row whose date is closest to target_last_year. Compute ref_last_year = last_obs_date - 364 days; find B = admissions of the row whose date is closest to ref_last_year. If B > 0 and finite: prediction = last_obs_value * (A / B). Else: prediction = last_obs_value (fallback to persistence). If gap_days > 28: prediction = last_obs_value (persistence for long-lag). Clamp prediction to max(0, prediction). If not finite, set to 0.0. Required inputs: ./input/history.csv, ./input/task.json. Fallback for missing prior-year data (B <= 0 or not found): use persistence (last_obs_value).",
+    "rationale": "In the short_lag case, the last observation (2024-11-09, 2516) is mid-ramp-up. Last year's target-week analogue (2023-11-25, 4387) was 1.58x the last-year equivalent of the last obs (2023-11-11, 2776). Pure persistence would underpredict by ~1450 admissions; the ratio-adjusted forecast (~3975) tracks the seasonal trajectory.",
+    "title": "Seasonal Ratio Adjustment for Short-Lag",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2023-11-25",
+        "2023-11-11"
+      ],
+      "expected": "prediction > 2516 (the persistence value), because A (obs closest to 2023-11-24, which is 2023-11-25 with 4387) divided by B (obs closest to 2023-11-09, which is 2023-11-11 with 2776) gives ratio > 1, so prediction = 2516 * 4387/2776 ≈ 3975"
+    }
+  },
+  "direction_sha256": "b3f5b86374a6428283d9ec9b21148c467e004d747717a7b3450f3b077452a7a8",
+  "planning_parent_id": "n036",
+  "planning_sha256": "8d68b3cc34308ac5e1d8797296e2d7431648c84607b1e11b3e6a606aa830e7d8"
+}

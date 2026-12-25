@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 29.354406955997547,
+  "input_tokens": 3197,
+  "output_tokens": 3906,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n091",
+  "data_overview_sha256": "b9bbbfc2e41fda1a5d1911b70fa5a15b6389575ae9a314b15858f4b2ce0c89ab",
+  "plan": "Multi-year seasonal average for long-lag, linear trend for short-lag.\n\nMechanism:\n  1. Read task.json and history.csv. Parse dates, sort by date.\n  2. Filter: keep rows with date <= issue_date and date < target_end_date.\n  3. If no rows remain, forecast = 0.0.\n  4. Compute gap_days = (target_end_date - last_date).days.\n  5. If gap_days <= 28 (short-lag): linear trend extrapolation on last min(6, len) observations.\n     Fallback to y_last if N < 3 or non-finite/negative result.\n  6. If gap_days > 28 (long-lag): multi-year seasonal average.\n     For k = 1, 2, 3, 4: anchor = target_end_date - 364*k days.\n     Find all rows within ±7 days of anchor. Collect their admissions values.\n     Forecast = mean of all collected values.\n     Fallback: y_last if no rows found for any k.\n  7. Clip to max(0, forecast). Replace non-finite with 0.0.\n  8. Write prediction.json.\n\nApplicability:\n  The long-lag case (gap > 28 days) occurs when the last observation is far from\n  the target date, typically during the off-season. In these cases, the same\n  calendar week in previous years provides the best seasonal signal. Averaging\n  across multiple years (up to 4) reduces sensitivity to a single atypical season,\n  providing a more robust estimate than the parent's single-year lookup.\n\n  The short-lag case (gap <= 28 days) uses linear trend extrapolation on the\n  most recent observations, which captures the direction and magnitude of\n  seasonal change.\n\nControl check:\n  issue_date=2024-11-06, target_end_date=2024-11-16, last obs=2024-04-27 (2337).\n  gap_days=203 > 28, enters long-lag branch.\n  k=1: anchor=2023-11-18, finds 3422.\n  k=2: anchor=2022-11-19, should find a value from history (history starts 2022-10-01).\n  k=3: anchor=2021-11-20, before history, no rows.\n  k=4: anchor=2020-11-21, before history, no rows.\n  Forecast = mean of found values (at least 3422 and the 2022 value),\n  differing from the parent's single-year value of 3422.",
+  "prompt_sha256": "11b163b7998687cc99e6e95ece974371d2957c0342777aa9da74c852bcdfb3a2",
+  "response_sha256": "c690bc538c4b70e0b018f58b6b1f5b5f73b26823ed53bff84eda8e93b7753691",
+  "code_sha256": "63d11a2b5c7c77e51e3798b83f62ab1ddead32127681a19bdd0e04b5247c23c3",
+  "direction": {
+    "direction_id": "n044-d001",
+    "hypothesis": "Averaging the same calendar week across all available years reduces sensitivity to a single atypical season, providing a more robust estimate for the 7 long-lag origins where no recent trend information is available and the last observation is 161-203 days before the target.",
+    "implementation_instructions": "1. Read task.json and history.csv. Parse dates, sort by date.\n2. Filter: keep rows with date <= issue_date and date < target_end_date.\n3. If no rows remain, forecast = 0.0.\n4. Compute gap_days = (target_end_date - last_date).days.\n5. If gap_days <= 28: use parent's short-lag logic (linear trend on last min(6,len) observations, fallback y_last).\n6. If gap_days > 28 (long-lag):\n   a. collected = empty list.\n   b. For k = 1, 2, 3, 4: anchor = target_end_date - 364*k days. Find all rows in df within ±7 days of anchor. Append their admissions values to collected.\n   c. If collected is non-empty: forecast = mean(collected).\n   d. Fallback: if collected is empty (no rows found for any k), use y_last.\n7. Clip to max(0, forecast). Replace non-finite with 0.0.\n8. Write prediction.json.",
+    "rationale": "The long_lag case targets 2024-11-16 with last observation at 2024-04-27 (2337). The parent uses only the 2023-11-18 value (3422). The history spans from 2022-10-01, so 2022-11-19 should also be available, enabling a 2-year average that smooths year-to-year variation in peak timing and magnitude.",
+    "title": "Multi-year seasonal average for long-lag",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2023-11-18",
+        "2023-04-29"
+      ],
+      "expected": "Method enters long-lag branch (gap=203>28); for k=1 finds 2023-11-18 (3422) within ±7 days; for k=2 searches near 2022-11-19 (history starts 2022-10-01 so it should exist); forecast is the mean of all found values, finite and positive, differing from the parent's single-year value of 3422."
+    }
+  },
+  "direction_sha256": "3506df4b03b0fb8dc6d96b7368f174ac116d0166299a92fbfa2a617e02fff958",
+  "planning_parent_id": "n044",
+  "planning_sha256": "b8ab35cb4ee3a0bae56af31f540d04d5c45fa8508331cfcdeecbea30b3344e2e"
+}

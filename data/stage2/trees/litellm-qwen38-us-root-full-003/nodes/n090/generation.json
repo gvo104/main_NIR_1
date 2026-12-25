@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 35.28375549100019,
+  "input_tokens": 3263,
+  "output_tokens": 4808,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n090",
+  "data_overview_sha256": "b9bbbfc2e41fda1a5d1911b70fa5a15b6389575ae9a314b15858f4b2ce0c89ab",
+  "plan": "Seasonal-ratio projection for short-lag, previous-year same-week for long-lag.\n\nMechanism:\n  1. Read task.json and history.csv. Parse dates, sort by date.\n  2. Filter: keep rows with date <= issue_date and date < target_end_date.\n  3. If no rows remain, forecast = 0.0.\n  4. Compute gap_days = (target_end_date - last_date).days.\n  5. If gap_days > 28: use long-lag logic (prev-year same-week within ±7 days, fallback y_last).\n  6. If gap_days <= 28 (short-lag):\n     a. target_anchor = target_end_date - 364 days. Find closest row within ±7 days → target_seasonal.\n     b. ref_anchor = last_date - 364 days. Find closest row within ±7 days → ref_seasonal.\n     c. If both found and ref_seasonal > 0: forecast = y_last * (target_seasonal / ref_seasonal).\n     d. Fallback: linear trend (polyfit degree-1 on last min(6,len) observations, extrapolate to target_end_date).\n        If N<3 or non-finite or negative, use y_last.\n  7. Clip to max(0, forecast). Replace non-finite with 0.0.\n  8. Write prediction.json.\n\nApplicability:\n  When the flu season is in a rapid growth or decay phase, the ratio of last year's\n  target-week value to last year's reference-week value captures the seasonal shape\n  that a linear trend misses. This encodes the known seasonal acceleration pattern,\n  reducing MAE on short-lag origins.\n\nControl check:\n  issue_date=2024-11-13, target_end_date=2024-11-23, last obs=2024-11-09 (2516).\n  gap_days=14 <= 28 → short-lag branch.\n  target_anchor = 2024-11-23 - 364 = 2023-11-24. Closest within ±7: 2023-11-25 (4387).\n  ref_anchor = 2024-11-09 - 364 = 2023-11-08. Closest within ±7: 2023-11-11 (2776).\n  forecast = 2516 * (4387/2776) ≈ 3976.",
+  "prompt_sha256": "3cc19cd2eead21c190de9f8eb959451926155e9077fd0800b2eb0857c9e91783",
+  "response_sha256": "3668c501ee2c3eedd0c7dc6d0a18b3fd8df6dce675ed19141dbb8856fbc3bc15",
+  "code_sha256": "cfb05a2db4684ec09c4d85620e91615a8ca270f4c2b187aaeb8ef998c054768d",
+  "direction": {
+    "direction_id": "n044-d000",
+    "hypothesis": "The ratio of last year's target-week value to last year's reference-week value captures the seasonal growth/decay shape that a linear trend misses. When the flu season is in a rapid growth or decay phase, this ratio provides a more accurate 2-week projection by encoding the known seasonal acceleration pattern, reducing MAE on the 28 short-lag origins.",
+    "implementation_instructions": "1. Read task.json and history.csv. Parse dates, sort by date.\n2. Filter: keep rows with date <= issue_date and date < target_end_date.\n3. If no rows remain, forecast = 0.0.\n4. Compute gap_days = (target_end_date - last_date).days.\n5. If gap_days > 28: use parent's long-lag logic (previous-year same-week within ±7 days, fallback y_last).\n6. If gap_days <= 28 (short-lag):\n   a. target_anchor = target_end_date - 364 days. Find the row in df closest to target_anchor within ±7 days. Call its value target_seasonal.\n   b. ref_anchor = last_date - 364 days. Find the row in df closest to ref_anchor within ±7 days. Call its value ref_seasonal.\n   c. If both found and ref_seasonal > 0: forecast = y_last * (target_seasonal / ref_seasonal).\n   d. Fallback: if either anchor row is not found within ±7 days, or ref_seasonal <= 0, use the parent's linear trend method (polyfit degree-1 on last min(6,len) observations, extrapolate to target_end_date; if N<3 or non-finite or negative, use y_last).\n7. Clip to max(0, forecast). Replace non-finite with 0.0.\n8. Write prediction.json.",
+    "rationale": "In the short_lag case, admissions grew from 287 to 2516 over 5 weeks (Oct 5 to Nov 9). The previous year showed a ratio of 4387/2776 ≈ 1.58 between the same calendar positions (Nov 25 vs Nov 11). The parent's linear trend extrapolates to ~2975, while the ratio method yields ~3976, leveraging the seasonal shape that the linear fit discards.",
+    "title": "Seasonal-ratio projection for short-lag",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2023-11-25",
+        "2023-11-11"
+      ],
+      "expected": "Method enters short-lag branch; finds target_seasonal=4387 at 2023-11-25 and ref_seasonal=2776 at 2023-11-11; forecast = 2516*(4387/2776) ≈ 3976, a finite positive value distinct from the parent's ~2975."
+    }
+  },
+  "direction_sha256": "83215b61ec1bfb577c528b2aa0c79d071c951d3aba092d514272e09404bcc81a",
+  "planning_parent_id": "n044",
+  "planning_sha256": "b8ab35cb4ee3a0bae56af31f540d04d5c45fa8508331cfcdeecbea30b3344e2e"
+}

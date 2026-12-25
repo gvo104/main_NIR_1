@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 20.428492227998504,
+  "input_tokens": 2395,
+  "output_tokens": 2705,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n086",
+  "data_overview_sha256": "b9bbbfc2e41fda1a5d1911b70fa5a15b6389575ae9a314b15858f4b2ce0c89ab",
+  "plan": "Long-lag latest prior-year same-week analog for weekly US influenza hospital admissions.\n\nMechanism:\n  1. Read task.json and history.csv. Parse dates, sort by date.\n  2. Filter: keep only rows with date <= issue_date and date < target_end_date.\n  3. If no rows remain, write prediction 0.0.\n  4. Let y_last = admissions of the last row, gap = (target_end_date - last_date).days.\n  5. If gap >= 56: for k=1,2,3,4,5 compute anchor = target_end_date - 364*k days;\n     find the first kept row with date == anchor. If found, forecast = that row's\n     admissions and stop. If no anchor is found across all k, fallback forecast = y_last.\n  6. If gap < 56, forecast = y_last (pure persistence).\n  7. Clip to max(0, forecast), replace nonfinite with 0.0.\n  8. Write prediction.json.\n\nApplicability:\n  When the latest observation lags target_end_date by more than 56 days, pure\n  persistence uses a stale spring level. A latest prior-year same-Saturday-week\n  analog supplies the relevant fall/winter seasonal magnitude and should reduce\n  MAE on the 7 long-lag origins while leaving the 28 short-lag origins as\n  persistence.\n\nDeviation from parent:\n  The parent used pure persistence for all origins. This version adds a targeted\n  seasonal branch for long-lag origins (gap >= 56 days) that looks up the\n  same-week-last-year value (364-day lag = 52 weeks), which is more representative\n  of the target period's seasonal level than a stale spring observation.",
+  "prompt_sha256": "1bdada9b92c84746221c47c5a7c60636edd4aa1b1dd09b6249e9ffeaa3283938",
+  "response_sha256": "0f15de1528bcb59b022378bdcaf77f338f6dc7f1ff886847557faf67f01d5f2e",
+  "code_sha256": "935c6ff229fb6b6c267817f123e8c91606108565fed26bf988efbbdfc90faf84",
+  "direction": {
+    "direction_id": "n042-d000",
+    "hypothesis": "When the latest observation lags target_end_date by more than 56 days, pure persistence uses a stale spring level. A latest prior-year same-Saturday-week analog supplies the relevant fall/winter seasonal magnitude and should reduce MAE on the 7 long-lag origins while leaving the 28 short-lag origins as persistence. This also avoids repeating n000's predictions on long-lag origins.",
+    "implementation_instructions": "Read task.json and history.csv; parse and sort date; keep date <= issue_date and date < target_end_date. If empty, write 0. Let y_last be admissions of the last row and gap = (target_end_date - last_date).days. If gap >= 56: for k=1,2,3,4,5 compute anchor = target_end_date - 364*k days; find the first kept row with date == anchor. If found, forecast = that row's admissions and stop. If no anchor is found, fallback forecast = y_last. If gap < 56, forecast = y_last. Replace nonfinite with 0, clip to >=0, write prediction.json. No learned model; deterministic O(rows).",
+    "rationale": "The supplied long_lag case has last observation 2024-04-27=2337, target 2024-11-16 with gap 203, and calendar row 2023-11-18=3422. The parent discards this same-week seasonal row. Ancestor n003 shows seasonal estimates are not a universal replacement, but a targeted long-lag branch can use them where the current level is far from the target date.",
+    "title": "Long-lag latest prior-year same-week analog",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2023-11-18",
+        "2024-04-27"
+      ],
+      "expected": "gap=203 triggers the seasonal branch; anchor 2024-11-16-364=2023-11-18 is present with admissions 3422, so prediction is 3422, not persistence 2337."
+    }
+  },
+  "direction_sha256": "f10f48a1b39107bf446217997178abc168b25ba623bc490e30fdb594ed1c3765",
+  "planning_parent_id": "n042",
+  "planning_sha256": "998a14e153d5bd0df2180ddbb17e008f7655499cbd2517b57bb67f393f24fe62"
+}

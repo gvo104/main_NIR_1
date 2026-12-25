@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 46.067170411002735,
+  "input_tokens": 3829,
+  "output_tokens": 6077,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n060",
+  "data_overview_sha256": "b9bbbfc2e41fda1a5d1911b70fa5a15b6389575ae9a314b15858f4b2ce0c89ab",
+  "plan": "Ratio-to-seasonal multiplicative adjustment for weekly US influenza hospital admissions.\n\nMechanism:\n- Short-lag branch (gap_days <= 28):\n  (a) Find the observation in history closest to the prior year's Saturday of the target\n      ISO week (within 21 days). Call its value v_target_ly.\n  (b) Find the observation in history closest to the prior year's Saturday of the last\n      observation's ISO week (within 21 days). Call its value v_same_ly.\n  (c) If both found and v_same_ly > 0: forecast = v_target_ly * (last_val / v_same_ly).\n      This scales the prior year's target-week level by the recent year-over-year ratio,\n      capturing both seasonal position and current-season intensity shift.\n  (d) Fallback if either not found or v_same_ly == 0: damped linear trend from last 3\n      observations (slope = (last - first)/weeks_span, forecast = last + 0.5*slope*horizon_weeks).\n\n- Long-lag branch (gap_days > 28):\n  Recency-weighted multi-year seasonal average (up to 3 prior years, weight 0.7^i,\n  21-day tolerance for week matching). Fallback to last observation if no years found.\n\n- Final safety: clamp to [0, inf).\n\nDeviation from plan: None. The implementation follows the direction exactly.",
+  "prompt_sha256": "c0941e7df392af5a2d81d390387451ca2d80237d4daad3b085ae423c10eefce7",
+  "response_sha256": "1dcc862637cc01b8efe92d7ef96890c8a4d57651193f2533c1aba38029690181",
+  "code_sha256": "84b15f6db406587d8a94fd9ab882ed1afa140e06b2fc36fd73b8eb609bd1305d",
+  "direction": {
+    "direction_id": "n029-d000",
+    "hypothesis": "The year-to-year ratio of flu admissions at the same calendar week is stable over a 1-2 week horizon. Scaling the prior year's target-week value by the recent year-over-year ratio captures both seasonal level and current-season intensity shift. Expected to outperform the parent's log-linear trend when the season is near peak or declining, where exponential growth assumptions introduce upward bias.",
+    "implementation_instructions": "1. Read history.csv and task.json; filter to date <= issue_date and date < target_end_date. 2. Compute gap_days = (target_end_date - last_obs_date).days. 3. If gap_days <= 28 (short-lag branch): (a) Find the observation in history closest to the prior year's Saturday of the target ISO week (within 21 days). Call its value v_target_ly. (b) Find the observation in history closest to the prior year's Saturday of the last observation's ISO week (within 21 days). Call its value v_same_ly. (c) If both found and v_same_ly > 0: forecast = v_target_ly * (last_val / v_same_ly). (d) Fallback if either not found or v_same_ly == 0: use damped linear trend from last 3 observations (slope = (last - first)/weeks_span, forecast = last + 0.5*slope*horizon_weeks). 4. If gap_days > 28 (long-lag branch): use recency-weighted multi-year seasonal average (up to 3 prior years, weight 0.7^i, 21-day tolerance for week matching). Fallback to last observation if no years found. 5. Clamp to [0, inf).",
+    "rationale": "The parent's log-linear trend (MAE 6358) underperformed the simpler damped linear trend (n013, MAE 5419), indicating that assuming exponential growth over the last 4 points is too aggressive. The ratio method uses a fundamentally different signal: the multiplicative year-to-year change, which is more stable than the short-term log-growth rate estimated from 4 noisy points.",
+    "title": "Ratio-to-seasonal multiplicative adjustment",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2023-11-25",
+        "2023-11-11"
+      ],
+      "expected": "forecast = 4387 × (2516/2776) ≈ 3976"
+    }
+  },
+  "direction_sha256": "d5cfba45221c51b88074cf0c2094b52be63c6e55da8ba0c6310838065bf73f75",
+  "planning_parent_id": "n029",
+  "planning_sha256": "b457e2d37f31b257f399b55f92271fc9428cb47080a9f2fc0a8e92242e149c2a"
+}

@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 11.353182705999643,
+  "input_tokens": 2991,
+  "output_tokens": 1570,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n027",
+  "data_overview_sha256": "b9bbbfc2e41fda1a5d1911b70fa5a15b6389575ae9a314b15858f4b2ce0c89ab",
+  "plan": "Lag-aware persistence with pure seasonal for long-gap origins.\n\nMechanism:\n- If the gap between the last observation and target_end_date is <= 28 days, use pure\n  persistence (last observed value).\n- If the gap is 29-91 days, blend 50/50 between persistence and the prior-year\n  same-week seasonal value.\n- If the gap is > 91 days, use the prior-year same-week seasonal value ALONE.\n  Rationale: when the gap exceeds 91 days, the last observation is from a completely\n  different seasonal phase (e.g., April tail-end vs November rising phase). Including\n  it in a blend biases the forecast toward the off-season level. Using only the\n  prior-year same-week value removes this irrelevant signal.\n\nThe seasonal anchor is target_end_date minus 364 days (one full year in weeks).\nThe seasonal value is the admissions count from the closest observation within\n28 days of that anchor (ties broken by earlier date).\n\nFallbacks:\n- Empty history after filtering -> prediction 0\n- Missing issue_date in task.json -> use target_end_date as the release cutoff\n- No seasonal match found (gap > 91) -> fall back to pure persistence\n- Zero or missing last_val -> use seasonal value when available\n\nThis is a modification of the parent (n012) where the gap>91 branch previously\nused a 30/70 blend of persistence and seasonal. The change eliminates the downward\nbias from stale off-season observations on the 7 long-gap origins.",
+  "prompt_sha256": "113b6f9f36245790e67d71f0a580290c30cf90e2eaee99dc79fe2f2086bcd4e0",
+  "response_sha256": "e0fe0af0288fd8a43a503ca6ae18923708ba6a77e6f283febe03b1e675d93d52",
+  "code_sha256": "835776148c505cc0b73aa0b193172621b43adbd77a85e0ecb85df11eb8fe7b45",
+  "direction": {
+    "direction_id": "n012-d001",
+    "hypothesis": "When the gap exceeds 91 days, the last observation is from a completely different seasonal phase (e.g., April tail-end vs November rising phase). Including it in a 30/70 blend biases the forecast toward the off-season level. Using only the prior-year same-week value removes this irrelevant signal. Expected benefit: lower MAE on the 7 long-gap origins by eliminating the downward bias from the stale April value.",
+    "implementation_instructions": "1. Read history.csv and task.json as in the parent. Filter to dates ≤ issue_date and < target_end_date.\n2. Compute gap_days = (target_end_date - last_date).days.\n3. If gap_days ≤ 28: use pure persistence (last_val), same as parent.\n4. If gap_days 29-91: use 50/50 blend of last_val and seasonal_val, same as parent.\n5. If gap_days > 91: use seasonal_val alone (prior-year same-week, closest observation within 28 days of target_end_date - 364 days). Do NOT blend with last_val.\n6. Fallbacks: if seasonal_val is None (no observation within 28 days of the anchor), fall back to pure persistence. If history is empty, output 0.\nRequired inputs: history.csv, task.json (same as parent). The only code change is in the gap>91 branch: replace 0.3*last_val + 0.7*seasonal_val with seasonal_val.",
+    "rationale": "In the long_lag fixed input, the last observation is 2337 (2024-04-27, end of flu season, declining). The prior-year target-week value is 3422 (2023-11-18, rising phase). The parent blends them 30/70 to get ~3097, pulling the forecast 325 units below the seasonal anchor. The April value represents a different seasonal regime and provides no useful information about November levels.",
+    "title": "Pure prior-year seasonal for long-gap origins",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2023-11-18"
+      ],
+      "expected": "Gap is 203 days (>91), so the long-gap branch is taken. Seasonal anchor = 2024-11-16 - 364d = 2023-11-18, which matches calendar_rows exactly (admissions=3422). The forecast should equal 3422 (pure seasonal), not the parent's blend of ~3097. Branch: gap>91, seasonal_val=3422, forecast=3422."
+    }
+  },
+  "direction_sha256": "82cec1fbe68583a1d4e843e13b6e940aa64a40bfa9e899acc30e52133192eec4",
+  "planning_parent_id": "n012",
+  "planning_sha256": "ce98dd0f79e3be5905fb69398f967cde4d0a899b03a5329d13680b7f87863395"
+}

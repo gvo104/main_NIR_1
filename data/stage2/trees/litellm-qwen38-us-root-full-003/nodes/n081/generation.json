@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 31.927905837001163,
+  "input_tokens": 3407,
+  "output_tokens": 4277,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n081",
+  "data_overview_sha256": "b9bbbfc2e41fda1a5d1911b70fa5a15b6389575ae9a314b15858f4b2ce0c89ab",
+  "plan": "Seasonal ratio projection for short-lag origins.\n\nMechanism:\n  1. Compute target_lag_days = (target_end_date - last_obs_date).days.\n  2. Short-lag branch (target_lag_days <= 21):\n     a. Compute trend_persistence:\n        - Take the last min(6, len(df)) observations.\n        - Fit y = a + b*x via numpy.polyfit where x[i] = i - (n-1)\n          (last obs has x=0, oldest in window has x=-(n-1)).\n        - Extrapolate to x_future = target_lag_days / 7.0 for trend_pred.\n        - trend_persistence = 0.5 * trend_pred + 0.5 * last_obs.\n     b. Compute seasonal ratio projection:\n        - Find observation closest to (last_obs_date - 364 days) within 4 days; call it prev_current.\n        - Find observation closest to (target_end_date - 364 days) within 4 days; call it prev_target.\n        - If both found and prev_current > 0:\n            ratio = prev_target / prev_current\n            ratio_pred = last_obs * ratio\n        - Otherwise: ratio_pred is not available.\n     c. If ratio_pred is available:\n        forecast = 0.5 * ratio_pred + 0.5 * trend_persistence\n        Otherwise (fallback):\n        forecast = trend_persistence\n     d. Clip to max(0, forecast).\n     Fallback: if fewer than 3 observations, use last_obs directly.\n  3. Long-lag branch (target_lag_days > 21):\n     - Multi-year seasonal mean: anchor at target_end_date - 364*k for k=1,2,...\n       collect matches within 4 days, average them.\n     - Fallback: 1 match use it; 0 matches use median of history.\n  4. Ensure forecast is finite and nonnegative.\n\nApplicability:\n  The ratio of last year's target-week value to last year's current-week value\n  captures the typical seasonal evolution shape (convex acceleration or concave\n  deceleration). Scaling the current observation by this ratio projects forward\n  using the actual seasonal curvature rather than assuming constant linear\n  velocity, which should improve accuracy during non-linear seasonal phases.\n\n  For example, if last year went from 2776 to 4387 over 2 weeks (ratio ~1.58),\n  and this year's current value is 2516, the ratio projection gives 2516*1.58\n  ~ 3975, which better captures the convex growth than a linear extrapolation.\n\nDeviation note:\n  Uses exactly 364 days (52 weeks) to align to the same day-of-week in the\n  prior year. Search tolerance is 4 days to handle minor date misalignments.\n  The long-lag branch is unchanged from the parent.",
+  "prompt_sha256": "583532fbf43f476458ed862da66cd02d988701bc8fe267e65811441e1ebc1814",
+  "response_sha256": "1c8c90a13ce4a540ebde20a9f25a5495c51ccae5158902f32dcae538a0242c4b",
+  "code_sha256": "562b07cf894a8d003219f014d0ebf9ef6f32a42e4a987284ba446d9835f55bd7",
+  "direction": {
+    "direction_id": "n039-d001",
+    "hypothesis": "The ratio of last year's target-week value to last year's current-week value captures the typical seasonal evolution shape (convex acceleration or concave deceleration). Scaling the current observation by this ratio projects forward using the actual seasonal curvature rather than assuming constant linear velocity, which should improve accuracy during non-linear seasonal phases.",
+    "implementation_instructions": "In the short-lag branch: (1) Compute last_obs_date and target_lag_days as before. (2) Find the observation closest to (last_obs_date - 364 days) within 4 days; call it prev_current. (3) Find the observation closest to (target_end_date - 364 days) within 4 days; call it prev_target. (4) If both found and prev_current > 0: ratio = prev_target / prev_current; ratio_pred = last_obs * ratio. (5) Compute trend_persistence = 0.5*trend_pred + 0.5*last_obs (same 6-point linear fit as parent). (6) forecast = 0.5*ratio_pred + 0.5*trend_persistence. (7) Fallback: if either prior-year observation is missing (no row within 4 days) or prev_current == 0, set forecast = trend_persistence (no ratio blending). (8) Clip to max(0, forecast). Keep long-lag branch unchanged.",
+    "rationale": "The parent's linear trend assumes constant weekly change, but flu admissions follow a convex-then-concave trajectory. The calendar_rows for short_lag show 2776 (2023-11-11) evolving to 4387 (2023-11-25) over 2 weeks—a 58% increase that a linear fit on raw values cannot replicate without knowing the shape.",
+    "title": "Seasonal ratio projection",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2023-11-11",
+        "2023-11-25"
+      ],
+      "expected": "ratio = 4387/2776 ≈ 1.580; ratio_pred = 2516*1.580 ≈ 3975; final forecast ≈ 0.5*3975 + 0.5*trend_persistence_blend, which is a verifiable numeric value distinct from the parent's 0.4*blend+0.6*4387."
+    }
+  },
+  "direction_sha256": "fca976b58dcc4576c3a77a6052c1de5ab2c55c1e791450fb8a235475292cc837",
+  "planning_parent_id": "n039",
+  "planning_sha256": "0fdbdd6054aa9c8dccb4122f60543c915dc04c7ba0d9e6e8eabe38d3e53d66e9"
+}

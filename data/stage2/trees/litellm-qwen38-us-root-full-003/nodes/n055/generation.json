@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 28.22033304299839,
+  "input_tokens": 3312,
+  "output_tokens": 3881,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n055",
+  "data_overview_sha256": "b9bbbfc2e41fda1a5d1911b70fa5a15b6389575ae9a314b15858f4b2ce0c89ab",
+  "plan": "Aggressive seasonal weighting for very stale origins.\n\nMechanism:\n- If gap_days (target_end_date - last_obs_date) <= 28 days:\n  Fit a linear regression on the last min(6, n) observations using sequential\n  day_index (0, 1, 2, ...). Extrapolate to the day_index corresponding to\n  target_end_date (last_index + gap_days/7). If R² >= 0.3 and the forecast is\n  finite and nonnegative, use the linear extrapolation. Otherwise fall back to\n  pure persistence (last observed value).\n- If gap_days is 29-91: blend 50/50 between persistence and prior-year\n  same-week seasonal value (closest observation within 28 days of\n  target_end_date - 364 days).\n- If 91 < gap_days <= 140: blend 30/70 (persistence/seasonal).\n- If gap_days > 140: blend 10/90 (persistence/seasonal). When the last\n  observation is 140+ days before the target, it comes from a completely\n  different season (e.g., April end-of-season vs November peak). The\n  persistence value carries almost no information about the target magnitude,\n  so we reduce its weight from 0.3 to 0.1 and increase seasonal weight from\n  0.7 to 0.9.\n\nFallbacks:\n- Fewer than 3 observations in the trend window -> persistence\n- R² < 0.3 -> persistence\n- Nonfinite or negative forecast -> clip to 0 or fall back to persistence\n- No seasonal match found -> pure persistence\n- Empty history after filtering -> prediction 0",
+  "prompt_sha256": "b2005ebda4a3dd5eba13acd367580793a7ce3780c6c5863e2ca1a6b508740ae5",
+  "response_sha256": "e4f826566e01d9e594ffaa03440e6b1aef33402be1f0b69d2edbc9650a334487",
+  "code_sha256": "82cb6a4ae707b5336456feab55400470593e1726f32800844ba6c7d14eadba48",
+  "direction": {
+    "direction_id": "n026-d001",
+    "hypothesis": "When the last observation is 140+ days before the target, it comes from a completely different season (e.g., April end-of-season vs November peak). The persistence value carries almost no information about the target magnitude. Reducing its weight from 0.3 to 0.1 and increasing seasonal weight from 0.7 to 0.9 should reduce bias on the 7 stale origins.",
+    "implementation_instructions": "1. Read task.json and history.csv as in the parent. 2. Compute gap_days = (target_end_date - last_date).days. 3. Compute seasonal_val as in the parent (closest observation within 28 days of target_end_date - 364 days). 4. For gap_days > 140: if seasonal_val is not None, forecast = 0.1 * last_val + 0.9 * seasonal_val; else forecast = last_val. 5. For 91 < gap_days <= 140: keep parent logic (0.3 * last_val + 0.7 * seasonal_val). 6. For 29 <= gap_days <= 91: keep parent logic (0.5/0.5 blend). 7. For gap_days <= 28: keep parent logic (linear trend with R² threshold). 8. Fallbacks: no seasonal match → pure persistence; empty history → 0; nonfinite → clip to 0 or persistence.",
+    "rationale": "In the long_lag case (gap=203 days), the last observation (2337, 2024-04-27) is from the tail of the April season while the target (2024-11-16) is in peak November season. The parent's 30/70 blend gives 3096, but the seasonal anchor (3422, 2023-11-18) is a much more direct estimate of the target-week magnitude. The April value is essentially uncorrelated with November admissions.",
+    "title": "Aggressive seasonal weighting for very stale origins",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2024-04-20",
+        "2024-04-13"
+      ],
+      "expected": "Forecast should be greater than 3200 and less than 3422, specifically around 3314 (0.1*2337 + 0.9*3422), which is closer to the seasonal value than the parent's 30/70 blend of 3096."
+    }
+  },
+  "direction_sha256": "b94d4062b90a0537f7a65eb134960783336c6a4755f990312ea8fe80ec279034",
+  "planning_parent_id": "n026",
+  "planning_sha256": "2aa385b0be908036d15d9e3b4bea91728cfed9b5731f87d7136dfd348fa35637"
+}

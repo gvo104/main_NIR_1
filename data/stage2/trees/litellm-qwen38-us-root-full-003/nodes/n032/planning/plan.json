@@ -1,0 +1,85 @@
+{
+  "parent_id": "n032",
+  "context_sha256": "09dec26a66d230a4e4f0609cdedbe09526442d31b269786271ac7c41ecf3906e",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n032-d000",
+      "hypothesis": "Replacing the single last observation with the mean of the last 3 weeks as the persistence component reduces variance from single-week noise. On the 28 short-lag origins where the seasonal trajectory is relatively smooth, a 3-week average is a more stable estimate of the current level, lowering MAE.",
+      "implementation_instructions": "1. Read history.csv and task.json as in the parent. 2. Compute gap_days = (target_end_date - last_obs_date).days. 3. Find the annual analogue as in the parent (closest row to target_end_date - 364 days, within 28-day tolerance). 4. Short-lag branch (gap_days <= 28): compute recent_level = mean of the last min(3, n) observations from history. If has_analogue: w_persist = 0.5 + 0.01*(28 - gap_days); prediction = w_persist * recent_level + (1 - w_persist) * analogue_admissions. Else: prediction = recent_level. 5. Long-lag branch (gap_days > 28): unchanged from parent (pure analogue or 0.0 fallback). 6. Clip to nonnegative finite. Required inputs: history.csv, task.json. Fallback: if n < 3, use mean of all available observations as recent_level.",
+      "rationale": "In the short_lag case, the last 3 weeks (1070, 1440, 2516) show a rising trajectory but the single last value (2516) may overstate the level if the rate of increase is decelerating. The 3-week mean (1675) is more robust to single-week volatility while still reflecting the recent regime.",
+      "title": "Three-Week Average Level Blend",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-10-26",
+          "2024-11-02",
+          "2024-11-09"
+        ],
+        "expected": "prediction = 0.64 * mean(1070, 1440, 2516) + 0.36 * 4387 = 0.64*1675.3 + 0.36*4387 ≈ 2651"
+      }
+    },
+    {
+      "direction_id": "n032-d001",
+      "hypothesis": "Fitting a linear trend on the last 3 weeks and extrapolating to the target date captures the current season's momentum. Blending this trend-adjusted level with the annual analogue at the same 0.64/0.36 weight captures both trajectory and seasonal norm, reducing error when the season is accelerating or decelerating. The seasonal anchor prevents the over-extrapolation that hurt n002 (which used 6-8 weeks without seasonal blending).",
+      "implementation_instructions": "1. Read history.csv and task.json as in the parent. 2. Compute gap_days and find annual analogue as in the parent. 3. Short-lag branch (gap_days <= 28): take the last min(3, n) observations. Fit OLS with x = [0, 1, ..., k-1] (k = number of points used) and y = admissions. Compute slope and intercept. Compute x_target = (target_end_date - first_of_3_date).days / 7.0. trend_pred = intercept + slope * x_target. If slope < 0, use last_obs instead of trend_pred (fallback for declining phase). If has_analogue: w_persist = 0.5 + 0.01*(28 - gap_days); prediction = w_persist * trend_pred + (1 - w_persist) * analogue_admissions. Else: prediction = trend_pred. 4. Long-lag branch: unchanged from parent. 5. Clip to nonnegative finite. Required inputs: history.csv, task.json. Fallback: if n < 3, use last_obs as the persistence component (reduces to parent behavior). If slope is negative, use last_obs instead of trend extrapolation.",
+      "rationale": "The short_lag case shows a strong upward trend (1070→1440→2516, slope ≈723/week). The parent's use of only the last level (2516) ignores this acceleration. A 3-week OLS slope extrapolated 2 weeks to the target gives ≈3844, which better reflects the trajectory while the 0.36 seasonal weight anchors it to the seasonal norm.",
+      "title": "Short-Trend Extrapolation with Seasonal Anchor",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-10-26",
+          "2024-11-02",
+          "2024-11-09"
+        ],
+        "expected": "OLS slope ≈723/week on (1070,1440,2516); extrapolated 2 weeks to target ≈3844; prediction = 0.64*3844 + 0.36*4387 ≈ 4040"
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "09dec26a66d230a4e4f0609cdedbe09526442d31b269786271ac7c41ecf3906e",
+      "response_sha256": "fc7bd9f388dc2ffafc3b416180a2fd5b3d8ac2b8afe2ed4592d0dca6b7e54be5",
+      "result_sha256": "d1de8bc727261e3bdc2937059882fecc824d744e2ec12b92e95d5f22327869fe"
+    },
+    {
+      "directory": "attempts/0002",
+      "role": "primary",
+      "trigger": "primary_retry",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "diagnostic": {
+        "reason": "response_format"
+      },
+      "prompt_sha256": "09dec26a66d230a4e4f0609cdedbe09526442d31b269786271ac7c41ecf3906e",
+      "response_sha256": "396b82eab8b74b58cdf342483be5574fb8253d7ac6ea2de0bc7847b4020e5b58",
+      "result_sha256": "bee375b7764a20770f8983c97ffd090cc59be4730290569b8147782ea5b169f8"
+    }
+  ]
+}

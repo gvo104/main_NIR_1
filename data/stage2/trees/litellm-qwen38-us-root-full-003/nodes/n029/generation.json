@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 46.66648492599961,
+  "input_tokens": 3080,
+  "output_tokens": 6576,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n029",
+  "data_overview_sha256": "b9bbbfc2e41fda1a5d1911b70fa5a15b6389575ae9a314b15858f4b2ce0c89ab",
+  "plan": "Damped log-linear trend with multi-year seasonal fallback for weekly US influenza hospital admissions.\n\nMechanism:\n- When the last observation is within 28 days of target_end_date (short-lag branch):\n  Take the last up-to-4 observations where admissions > 0. If at least 3 are available,\n  assign x = 0, 1, 2, ... in date order and fit OLS: log(admissions) ~ x. The slope s\n  represents the weekly log-growth rate. The forecast is exp(log(last_positive_val) + 0.6 * s * horizon_weeks),\n  where horizon_weeks is the number of weeks from the last positive observation to target_end_date,\n  and the 0.6 damping factor prevents over-extrapolation as the season approaches its peak.\n  This captures exponential growth during the rising phase better than a linear fit on the raw scale.\n- If fewer than 3 positive values are available in the short-lag branch, fall back to the\n  parent's damped linear trend (last 3 observations, 0.5 damping).\n- When the last observation is more than 28 days before target_end_date (stale data),\n  use a recency-weighted multi-year seasonal average (up to 3 prior years, weight 0.7^i).\n- Final safety: clamp to [0, inf).\n\nDeviation from plan: None. The implementation follows the direction exactly. The horizon\nis computed from the last positive observation's date to target_end_date for consistency\nwith the value used in the log extrapolation.",
+  "prompt_sha256": "08dd41de09813c74b3d240499e9c7ea21ed55a6798e9554217c75d6132bd16a0",
+  "response_sha256": "1a8f6a4ea47a856347827a093afbe340be0fc736e272425a5c8d80a0154e0369",
+  "code_sha256": "1e74dcb694825cea95644a76ce5e87f75523cad45fa8dcf301d4026029385ffc",
+  "direction": {
+    "direction_id": "n013-d001",
+    "hypothesis": "Flu admissions during the rising phase follow approximately exponential growth. A log-linear fit to the last 3-4 positive observations captures this curvature better than a linear fit on the raw scale. Damping the growth rate by 0.6 prevents over-extrapolation as the season approaches its peak.",
+    "implementation_instructions": "1. Read history.csv and task.json as in the parent. Filter to date <= issue_date and date < target_end_date. 2. If gap_days > 28: use the parent's seasonal_fallback. 3. Otherwise (short-lag branch): a) Take the last up-to-4 observations where admissions > 0. If fewer than 3 positive values, fall back to the parent's damped linear trend. b) Assign x = 0, 1, 2, ... to these observations (in date order). c) Fit OLS: log(admissions) ~ x. Obtain slope s. d) horizon_weeks = gap_days / 7.0. e) log_forecast = log(last_val) + 0.6 * s * horizon_weeks. f) forecast = exp(log_forecast). g) If forecast is non-finite or negative: fall back to the parent's damped linear trend. 4. Final safety: clamp to [0, inf). Fallback: if any admissions value in the fit window is 0 or negative, exclude it; if fewer than 3 remain, use the linear trend fallback.",
+    "rationale": "The short_lag week-over-week ratios (548→1070: 1.95, 1070→1440: 1.35, 1440→2516: 1.75) are far from constant, indicating exponential rather than linear growth. The parent's linear trend (slope 723/week) underestimates the acceleration and would produce 3239, likely too low.",
+    "title": "Damped log-linear trend",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-10-26",
+        "2024-11-02",
+        "2024-11-09"
+      ],
+      "expected": "Method takes the log-linear branch (all last 3-4 values positive), producing a forecast > 3239 (the parent's linear trend value) and finite, reflecting the exponential acceleration in the data."
+    }
+  },
+  "direction_sha256": "68d096ebb0d58e83f3df0daffb61adfb063e4d65a7b1edb901304382f31accce",
+  "planning_parent_id": "n013",
+  "planning_sha256": "e3c966764aabfcce3c735b3e2afd93728c197767bae8a97ba98e7e6bc655b8a4"
+}

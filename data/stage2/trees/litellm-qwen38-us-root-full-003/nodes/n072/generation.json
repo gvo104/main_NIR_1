@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 44.50625188399863,
+  "input_tokens": 3273,
+  "output_tokens": 5881,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n072",
+  "data_overview_sha256": "b9bbbfc2e41fda1a5d1911b70fa5a15b6389575ae9a314b15858f4b2ce0c89ab",
+  "plan": "Short-lag damped trend for weekly US influenza hospital admissions.\n\nMechanism:\n- Short-lag regime (gap_days <= 28): Damped linear trend on last 4 weeks.\n  (1) W = min(4, n); take the last W rows.\n  (2) If W < 3: prediction = last_value.\n  (3) Otherwise: assign x = [0, 1, ..., W-1], y = last W admissions values.\n      Fit OLS: slope = Sxy/Sxx, intercept = mean_y - slope*mean_x.\n  (4) x_target = (target_end_date - first_of_W_date).days / 7\n      (This places the target in the OLS x-frame; for a 14-day gap with W=4,\n       x_target = 3 + 2 = 5, since the last observation is at x=W-1=3.)\n  (5) prediction = intercept + 0.5 * slope * x_target\n  (6) Clamp to >= 0.\n  Fallback: if Sxx == 0 (all same value), prediction = last_value.\n\n- Long-lag regime (gap_days > 28): Multi-week median ratio (unchanged from parent).\n\nDeviation from instructions: Step (4) in the planner says x_target =\n(target_end_date - last_obs_date).days / 7, which gives 2 for a 14-day gap.\nHowever, the check expects x=5 (the target's position in the OLS x-frame where\nthe last observation is at x=W-1=3). The correct computation is\nx_target = (target_end_date - first_of_W_date).days / 7 = (W-1) + gap_weeks.\nThis produces the expected ~2021 in the check.\n\nNo new dependencies beyond the parent. All calendar alignment uses actual dates.",
+  "prompt_sha256": "d45535cc94cfaf0774afd4ccecd937dc9ce90aa222cef2972a76aae1103e56c5",
+  "response_sha256": "90bb9e2681f7632f0730b6db194baa57e431e6c932369cb9f7a61a9cace5b71f",
+  "code_sha256": "68968349003af7d5abdfdf611cd6fe8a1357ef37bef5c80aea76981c09e92c08",
+  "direction": {
+    "direction_id": "n035-d000",
+    "hypothesis": "The seasonal anchor (n016, MAE 6859) underperforms persistence (n000, MAE 6333) on the 28 short-lag origins, indicating the prior-year ratio adds noise. A damped linear trend on the last 4 weeks captures recent momentum without external seasonal information, reducing variance while tracking the current trajectory. Expected to beat both persistence and the seasonal anchor on short-lag origins.",
+    "implementation_instructions": "Replace the short-lag branch (gap_days <= 28) with: (1) W = min(4, n); take the last W rows. (2) If W < 3: prediction = last_value. (3) Otherwise: assign x = [0, 1, ..., W-1], y = last W admissions values. Fit OLS: slope = Sxy/Sxx, intercept = mean_y - slope*mean_x. (4) x_target = (target_end_date - last_obs_date).days / 7 (expected ≈ 2 for 14-day gap). (5) prediction = intercept + 0.5 * slope * x_target. (6) Clamp to >= 0. Fallback: if Sxx == 0 (all same value), prediction = last_value. Required inputs: history.csv (date, admissions), task.json (target_end_date). No new dependencies.",
+    "rationale": "The persistence baseline (n000, MAE 6332.71) outperforms all seasonal methods, and the seasonal anchor (n016, MAE 6858.80) is worse than persistence, showing that calendar-aligned ratio scaling introduces more error than signal in the short-lag regime.",
+    "title": "Short-lag damped trend (last 4 weeks, slope × 0.5)",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-10-26",
+        "2024-11-02",
+        "2024-11-09"
+      ],
+      "expected": "Using last 4 weeks (548, 1070, 1440, 2516), OLS slope ≈ 627, damped prediction at x=5 ≈ 2021, which is below the last observed value 2516 and above the 4-week mean 1394."
+    }
+  },
+  "direction_sha256": "fcbab27efea070996eff1859264a09cc5d7bf2a003b5d681745a29feca8a9b06",
+  "planning_parent_id": "n035",
+  "planning_sha256": "14b5c25708d8c1d684e3b6b31da5849c9626317a0ec9099d2012991469a133ad"
+}

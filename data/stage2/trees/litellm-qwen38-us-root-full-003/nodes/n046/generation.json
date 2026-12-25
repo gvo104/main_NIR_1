@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 46.887143497999205,
+  "input_tokens": 4072,
+  "output_tokens": 6191,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n046",
+  "data_overview_sha256": "b9bbbfc2e41fda1a5d1911b70fa5a15b6389575ae9a314b15858f4b2ce0c89ab",
+  "plan": "Holt's linear exponential smoothing for short-lag origins in weekly US influenza hospital admissions forecasting.\n\nMechanism:\n  - For short-lag origins (lag_days <= 28), apply Holt's linear exponential smoothing\n    (alpha=0.5, beta=0.3) over the entire history to estimate the current level and trend.\n    The forecast is level + trend * h where h = lag_days / 7.0 (weeks ahead).\n    This is blended 0.8/0.2 with the annual analogue.\n  - For long-lag origins (lag_days > 28), retain the parent's interpolated\n    persistence-analogue blend.\n\n  Short-lag branch:\n    1. Initialize: level = y[0], trend = (y[1] - y[0]) / 7.0 (per-week).\n    2. For i = 1 to n-1:\n       prev_level = level\n       level = alpha * y[i] + (1 - alpha) * (level + trend)\n       trend = beta * (level - prev_level) + (1 - beta) * trend\n    3. h = lag_days / 7.0\n    4. forecast_raw = max(0, level + trend * h)\n    5. Blend: forecast = 0.8 * forecast_raw + 0.2 * annual_analogue\n\n  Long-lag branch (parent logic):\n    forecast = w_p * persistence + (1 - w_p) * annual_analogue\n    where w_p = max(0.2, 1.0 - (lag_days - 28) / 150.0 * 0.8)\n\nFallbacks:\n  - If history has 0 rows, prediction is 0.0.\n  - If fewer than 3 rows available, use mean of admissions.\n  - If any value non-finite, use persistence (last finite value).\n  - If annual analogue cannot be computed, set equal to persistence.\n  - Ensure output is finite and nonnegative.\n\nDeviation note: The direction specifies initializing trend as (y[1] - y[0]) / 7.0,\nwhich assumes the first two observations are one week apart. Since the data is weekly\n(Saturdays), this is valid. The recursion starts at i=1 as specified, meaning y[1]\nis used in both the initialization and the first update step.",
+  "prompt_sha256": "95cd9f96f9347da200386a87d73309f43ee490ade7c05844536301840ee09d3f",
+  "response_sha256": "08750d4079bc24efb0de44581dd94abfa71b72c3ec25bc98c8c7e41b333b68a0",
+  "code_sha256": "43a81ac4131daea578c18650bfe2218207a3be640e42b3e9b0e323dc06049a1c",
+  "direction": {
+    "direction_id": "n022-d000",
+    "hypothesis": "Holt's recursive level-trend method uses all available history through adaptive updates, avoiding the polynomial extrapolation instability that caused the quadratic (n022, MAE 6543.8) to regress from linear (n010, MAE 6139.4). For the 28 short-lag origins where the flu season is in a consistent trend phase, the adaptive trend estimate should track momentum with lower variance than a 5-point polynomial fit, reducing MAE.",
+    "implementation_instructions": "1. Read task.json for target_end_date; read history.csv, sort by date.\n2. Compute lag_days = (target_end_date - last_obs_date).days.\n3. Compute annual_analogue: find observation closest to (target_end_date - 364 days). Fallback: ISO week match; last resort: closest date. If not finite, set to persistence.\n4. If lag_days <= 28 (short-lag branch):\n   a. Initialize: level = y[0], trend = (y[1] - y[0]) / 7.0 (per-week).\n   b. For i = 1 to n-1: level = alpha*y[i] + (1-alpha)*(level + trend); trend = beta*(level - prev_level) + (1-beta)*trend. Use alpha=0.5, beta=0.3.\n   c. h = lag_days / 7.0 (weeks ahead). forecast_raw = level + trend * h.\n   d. Clip forecast_raw to max(0, forecast_raw).\n   e. Blend: forecast = 0.8 * forecast_raw + 0.2 * annual_analogue.\n5. If lag_days > 28 (long-lag branch): retain parent logic. w_p = 1.0 if lag<=28, else max(0.2, 1.0 - (lag-28)/150*0.8). forecast = w_p * persistence + (1-w_p) * annual.\n6. Fallbacks: if len(df) < 3, forecast = mean(admissions). If any value non-finite, forecast = persistence. Ensure output finite and >= 0.\n7. Write {\"prediction\": forecast} to ./working/prediction.json.",
+    "rationale": "The parent's quadratic on 5 points extrapolated 14 days ahead is highly sensitive to the last observation (2516 vs 1440 prior week = 1076 jump), producing an unstable extrapolation. n010's 4-point linear fit achieved 6139.4, showing that a stable trend capture outperforms the quadratic. Holt's method uses all 111 observations with recursive updates, giving a more robust trend estimate that naturally adapts to the current phase without polynomial instability.",
+    "title": "Holt's linear exponential smoothing for short-lag",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-10-26",
+        "2024-11-02",
+        "2024-11-09"
+      ],
+      "expected": "forecast > 2516 (last observed value) since Holt's trend component is strongly positive given the accelerating admissions (1070 -> 1440 -> 2516)"
+    }
+  },
+  "direction_sha256": "8f95e74bfb57b0d830488d0c7f1f80b1c6abdc3c9e3d7d0004692ef71e30bafe",
+  "planning_parent_id": "n022",
+  "planning_sha256": "409c1fb9ca691e5509151f1e7ba23a877692dd7b5c9ed36cbbb0c3afefeb0c20"
+}

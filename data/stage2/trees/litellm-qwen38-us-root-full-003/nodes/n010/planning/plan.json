@@ -1,0 +1,61 @@
+{
+  "parent_id": "n010",
+  "context_sha256": "ea8d6f482a2786f0e672ba42ccbdf2c1dbc9598bf77ecbe7e79f8ce025381105",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n010-d000",
+      "hypothesis": "During the influenza season's rising phase, weekly admissions exhibit positive curvature (accelerating growth). A quadratic fit to the last 5 observations captures this curvature and produces a higher short-term forecast than the parent's linear trend, reducing under-prediction MAE on origins during the steep rise. During the declining phase, negative curvature naturally damps the extrapolation, reducing over-prediction. Expected benefit: 5-15% MAE reduction on the 28 short-lag origins where the parent's linear trend misses the seasonal acceleration or deceleration.",
+      "implementation_instructions": "1. Read history.csv and task.json as in parent. 2. Compute lag_days as in parent. 3. If lag_days <= 28: take last min(5, len(df)) rows. Fit np.polyfit(x, y, 2) where x is days from first observation in window. Extrapolate to target_x = (target_end_date - first_date).days. If the quadratic's leading coefficient is positive (accelerating), use the quadratic value directly. If the leading coefficient is negative (decelerating), compute the quadratic value; if it is below 0 or below the window mean, use the window mean instead. Blend: forecast = 0.75 * quad_extrap + 0.25 * annual_analogue (slightly higher trend weight than parent's 0.7 since the quadratic is a better local model). 4. If lag_days > 28: retain parent's long-lag logic unchanged. 5. Fallbacks: if fewer than 4 rows, use parent's linear on available rows. If quadratic extrapolation is non-finite or negative, clip to 0. If the quadratic's condition number exceeds 1e6 (ill-conditioned), fall back to linear fit on same window. Ensure output is finite and nonnegative.",
+      "rationale": "The parent's linear trend on 4 points (MAE 6139) assumes constant rate of change, but the short_lag case shows clearly accelerating values (287→261→548→1070→1440→2516 over 6 weeks) where a linear fit undershoots the true trajectory. The quadratic's second derivative captures this acceleration directly.",
+      "title": "Quadratic trend extrapolation for short-lag origins",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-10-19",
+          "2024-10-26",
+          "2024-11-02"
+        ],
+        "expected": "The last 5 values (261,548,1070,1440,2516) have positive quadratic curvature, so the quadratic extrapolation to 2024-11-23 exceeds the parent's linear extrapolation (~3590). The final forecast (0.75*quad + 0.25*4387) should be greater than 3900, confirming the branch takes the accelerating path."
+      }
+    },
+    {
+      "direction_id": "n010-d001",
+      "hypothesis": "The ratio of current-week admissions to prior-year admissions at the same calendar position (the 'seasonal strength ratio') captures how the current season compares to last year. Applying this ratio to the prior year's target-week value produces a forecast that automatically scales with seasonal intensity, reducing MAE when the current season is stronger or weaker than last year. This mechanism is fundamentally different from trend extrapolation: it anchors to the known seasonal shape rather than projecting the current trajectory. Expected benefit: more stable forecasts during the mid-season when trend extrapolation is sensitive to single-week noise.",
+      "implementation_instructions": "1. Read history.csv and task.json. 2. Compute lag_days. 3. If lag_days <= 28: (a) Compute annual_analogue as in parent (closest observation to target_end_date - 364 days). (b) Compute seasonal ratio: for each of the last 3 observations, find the prior-year observation closest to (obs_date - 364 days). Compute ratio_i = admissions_i / prior_year_admissions_i. Average the valid ratios (where prior_year_admissions_i > 0) to get seasonal_ratio. (c) seasonal_forecast = seasonal_ratio * annual_analogue. (d) Also compute the parent's trend extrapolation (linear on last 4 points) as trend_forecast. (e) Blend: forecast = 0.5 * seasonal_forecast + 0.5 * trend_forecast. 4. If lag_days > 28: retain parent's long-lag logic. 5. Fallbacks: if fewer than 2 valid ratio pairs are available (prior-year value missing or zero), set seasonal_ratio = 1.0 (neutral, equivalent to using raw annual). If annual_analogue cannot be computed, set seasonal_forecast = persistence. Ensure output is finite and nonnegative.",
+      "rationale": "The short_lag case provides calendar_rows with 2023-11-11=2776 and 2023-11-25=4387. The current value 2516 (2024-11-09) vs. prior-year 2776 (2023-11-11) gives a ratio of ~0.91, indicating a slightly milder season. The parent uses the raw annual value 4387 directly, which may over-predict if the current season is consistently ~9-10% below last year throughout.",
+      "title": "Seasonal ratio scaling for short-lag origins",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09",
+          "2024-11-02"
+        ],
+        "expected": "The seasonal ratio for 2024-11-09 is 2516/2776≈0.906 (matching 2023-11-11). The seasonal_forecast = 0.906*4387≈3975. Since the ratio is below 1.0, the seasonal-ratio component is lower than the raw annual (4387), confirming the branch correctly identifies a milder current season and the blended forecast is between the trend (~3590) and seasonal (~3975) values."
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "ea8d6f482a2786f0e672ba42ccbdf2c1dbc9598bf77ecbe7e79f8ce025381105",
+      "response_sha256": "61fb06ce49c3a115794f3299098cbb045d117bc4c0073e951da81a2c19cefd2d",
+      "result_sha256": "5f94d2dbf0304e8a12f53c7d5ab3739652fde0ebc954a9aa80c05ca8f551bd0b"
+    }
+  ]
+}
