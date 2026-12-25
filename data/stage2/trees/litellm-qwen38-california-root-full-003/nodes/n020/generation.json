@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 16.610808274999727,
+  "input_tokens": 2624,
+  "output_tokens": 2096,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n020",
+  "data_overview_sha256": "e505d4abe4bdef9e1cc6ac80e5b15a8e1c1953ece0eafcc320e8cd02b7061441",
+  "plan": "Blend Holt-Winters with seasonal naive anchor for weekly California influenza\nhospital admissions forecasting.\n\nMechanism:\n- For histories with >= 104 rows (2 full seasons): fit ExponentialSmoothing\n  (additive damped trend, additive 52-week seasonal, estimated initialization).\n  Forecast target_lag_weeks steps ahead.\n- Compute seasonal_naive: the observation closest to (target_end_date - 364 days).\n  If within 21 days, use that value as the seasonal anchor.\n- If both HW forecast and seasonal_naive are available:\n  prediction = 0.6 * hw_forecast + 0.4 * seasonal_naive\n- If HW is available but seasonal_naive is not: use hw_forecast.\n- If HW is not available (n < 104 or fit fails): use seasonal_naive if available,\n  else overall mean.\n\nRationale:\nFor short-lag origins during rapid seasonal onset, the damped-trend HW model\nunder-predicts because the damping factor attenuates the trend. Blending with\nthe seasonal naive (last year same week) anchors the forecast to the previous\nyear's peak magnitude, reducing under-prediction when the current season is\ntracking at or above last year's level.\n\nDeviation from parent: The parent used HW alone when n >= 104 and seasonal\nnaive only as a fallback. This version blends the two when both are available,\nwhich should improve accuracy particularly during seasonal onset periods.",
+  "prompt_sha256": "b9fe0cb6a381b10f0fc6519361114dfba820ed76a489ed418f9e8ff463c45572",
+  "response_sha256": "d644fa859cda7a4f7d724e74b85f4cf70448794a267aa7fda6f5995b8c4b93f8",
+  "code_sha256": "3e2bc65255fc7144340eed187ef041797cab7cdd75ffc4861dbb78e308082cc4",
+  "direction": {
+    "direction_id": "n009-d000",
+    "hypothesis": "For short-lag origins (14 days), the damped-trend HW model under-predicts during rapid seasonal onset because the damping factor attenuates the trend. Blending with the seasonal naive (last year same week) anchors the forecast to the previous year's peak magnitude, reducing under-prediction when the current season is tracking at or above last year's level.",
+    "implementation_instructions": "1. Read history.csv and task.json as in parent. Compute target_lag_weeks. 2. If n >= 104: fit ExponentialSmoothing (trend='add', damped_trend=True, seasonal='add', seasonal_periods=52, initialization_method='estimated'). Get hw_forecast = fitted.forecast(target_lag_weeks)[-1]. 3. Compute seasonal_naive: find the observation closest to (target_end_date - 364 days). If within 21 days, seasonal_naive = that value; else seasonal_naive = None. 4. If seasonal_naive is not None and hw_forecast is finite: prediction = 0.6 * hw_forecast + 0.4 * seasonal_naive. 5. If seasonal_naive is None: prediction = hw_forecast. 6. If n < 104 (HW not fit): use seasonal_naive if available, else mean(y). 7. Clip to max(0, prediction). Fallback: if any step fails, use seasonal_naive if available, else mean(y).",
+    "rationale": "In the short_lag fixed input, the last 6 weeks show a steep rise (30, 30, 70, 130, 89, 142) while the seasonal naive anchor at 2023-11-25 is 459. The damped HW trend will likely predict well below 459, suggesting the blend will pull the forecast upward toward the seasonal peak, reducing MAE if the true value is elevated.",
+    "title": "Blend Holt-Winters with seasonal naive anchor",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2023-11-25",
+        "2024-11-02"
+      ],
+      "expected": "prediction equals 0.6 * hw_forecast + 0.4 * 459, a strict convex combination of the HW forecast and the 2023-11-25 value (459), so prediction < 459 when hw_forecast < 459 and prediction > hw_forecast when 459 > hw_forecast."
+    }
+  },
+  "direction_sha256": "a8546c965bd0e040c5eff69cf627585e160ce63f1d58653d6a5a4815135b3358",
+  "planning_parent_id": "n009",
+  "planning_sha256": "6f88849b996ea1034d966e4af08141c37e79b6182f9833d3121cb371deb2aea1"
+}

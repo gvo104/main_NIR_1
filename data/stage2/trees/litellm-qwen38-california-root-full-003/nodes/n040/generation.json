@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 33.56372163999913,
+  "input_tokens": 2721,
+  "output_tokens": 4298,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n040",
+  "data_overview_sha256": "e505d4abe4bdef9e1cc6ac80e5b15a8e1c1953ece0eafcc320e8cd02b7061441",
+  "plan": "Harmonic regression for long-lag origins of weekly California influenza\nhospital admissions.\n\nMechanism:\n- Compute target_lag_days = (target_end_date - last_observed_date).days\n- If target_lag_days <= 28: forecast = last observed admissions (persistence).\n- If target_lag_days > 28:\n  - If n >= 104 (at least 2 full years of weekly data): Fit harmonic regression\n    y = b0 + b1*t + b2*sin(2*pi*t/52) + b3*cos(2*pi*t/52)\n    where t = (date - first_date).days / 7 (week index from first observation).\n    Use numpy lstsq on design matrix [1, t, sin, cos].\n    Prediction = b0 + b1*target_t + b2*sin(2*pi*target_t/52) + b3*cos(2*pi*target_t/52).\n  - If n < 104 or lstsq fails: Fall back to multi-year seasonal average\n    (anchor at target_end_date - 364*k, collect within ±14 days, mean).\n- Clip to nonnegative, ensure finite.\n\nRationale: The harmonic model uses all historical data to fit a smooth\nseasonal curve, which is more robust than a narrow ±14-day window that\nmay capture atypical weeks. For long-lag origins where the last observation\nis 4-5 months stale, the fitted seasonal cycle extrapolates to the target\ndate using the parametric annual pattern, reducing sensitivity to single-year\nanomalies in the lookup window.",
+  "prompt_sha256": "d038d10175a6d12d1dcb41039a4afbbabcf3899cbdc6920fabd695629cc5b8b5",
+  "response_sha256": "62140d1c5f63001e2620e38cb2bdd9f3ef4e2ba032ea7f45b129d48cd1a0a81d",
+  "code_sha256": "ac1f10242269930c6eff92a749248e49fc1ef1eed444971f45eaf76a1c2fc8b2",
+  "direction": {
+    "direction_id": "n019-d000",
+    "hypothesis": "The harmonic model (annual sinusoidal fit) captures the seasonal shape and can extrapolate to any target date. For long-lag origins (161-203 days stale), the fitted seasonal cycle should predict November peak values far more accurately than the multi-year seasonal average, as evidenced by n008's MAE of 516.03 vs the parent's 558.48. Expected to reduce MAE on the 7 long-lag origins by replacing the noisy multi-year lookup with a smooth parametric seasonal curve.",
+    "implementation_instructions": "1. Read task.json to get target_end_date. Read history.csv, sort by date. 2. Compute target_lag_days = (target_end_date - last_observed_date).days. 3. If target_lag_days <= 28: prediction = last observed value (persistence, same as parent). 4. If target_lag_days > 28: Fit harmonic regression y = b0 + b1*t + b2*sin(2*pi*t/52) + b3*cos(2*pi*t/52) where t = (date - first_date).days / 7 (week index from first observation). Use numpy lstsq on design matrix [1, t, sin, cos]. 5. Compute target_t = (target_end_date - first_date).days / 7. 6. prediction = b0 + b1*target_t + b2*sin(2*pi*target_t/52) + b3*cos(2*pi*target_t/52). 7. Fallback: if n < 104 (less than 2 full years) or lstsq fails, fall back to parent's multi-year seasonal average (anchor at target_end_date - 364*k, collect within ±14 days, mean). 8. Clip to nonnegative, ensure finite. Write to ./working/prediction.json.",
+    "rationale": "n008 (persistence for short-lag + harmonic for long-lag) achieved MAE 516.03, outperforming the parent n019 (persistence + multi-year seasonal average) at 558.48. The harmonic model's advantage is that it uses all historical data to fit a smooth seasonal curve rather than relying on a narrow ±14-day window that may capture atypical weeks or include too many years' noise.",
+    "title": "Harmonic regression for long-lag origins",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2023-11-18",
+        "2023-04-29"
+      ],
+      "expected": "Prediction should be substantially above the last observed value of 151 (April), reflecting the November seasonal peak. Expected branch: prediction > 200, consistent with the 2023-11-18 value of 360 in the calendar rows."
+    }
+  },
+  "direction_sha256": "a8672c53cc8c74116385465dffd1d820fbd54bf283b12bbd4e153ebd9c7e5184",
+  "planning_parent_id": "n019",
+  "planning_sha256": "e5e95ddab142499a8e84e576bf81340c07eb22778150f9c3c30230df20f1b292"
+}

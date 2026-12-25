@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 39.52881345800051,
+  "input_tokens": 3200,
+  "output_tokens": 5526,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n093",
+  "data_overview_sha256": "e505d4abe4bdef9e1cc6ac80e5b15a8e1c1953ece0eafcc320e8cd02b7061441",
+  "plan": "Multi-year weighted seasonal average for long-lag origins in weekly California\ninfluenza hospital admissions.\n\nPrimary mechanism (target_lag_days >= 91):\n- multi_year_seasonal_lookup: for each year offset k=1,2,3, find observations\n  within ±21 days of target_end_date - k*364, weighted by exp(-0.5*k).\n  Returns the weighted average of all found observations.\n\nThis replaces the parent's level-shifted prior-year lookup, which was noisy\nbecause it relied on a single prior-year observation. Averaging across k=1,2\nprior years with exponential decay weights reduces variance and provides a\nmore robust seasonal level estimate, especially for the 7 long-lag origins\nwhere only 83 rows are available.\n\nFallback chain (when multi_year_seasonal_lookup returns None or target_lag_days < 91):\n1. Holt-Winters additive seasonal (period=52, damped trend) if n >= 104\n2. multi_year_seasonal_lookup (for short-lag origins that skipped the primary)\n3. Overall mean\n\nAll date alignment uses calendar dates from task.json, never row offsets.",
+  "prompt_sha256": "3bd42b5089a3efccc0186417bb966e5ad1afee0f953e946510ebb6b96eb5dee2",
+  "response_sha256": "52ff994b8fed7744613aeea3a899d6b2588071a4fe5aeb8ade9287f88192d3d9",
+  "code_sha256": "079bc442e39a58c08cfd89bbd73e859c7a716403dbf7dbdf52747c02f83bbc38",
+  "direction": {
+    "direction_id": "n045-d001",
+    "hypothesis": "A single prior-year observation is noisy; averaging across k=1,2 prior years with exp(-0.5k) decay weights reduces variance and provides a more robust seasonal level estimate for the 7 long-lag origins where only 83 rows are available.",
+    "implementation_instructions": "In the target_lag_days >= 91 branch, replace the level-shift block with: prediction = multi_year_seasonal_lookup(dates, y, target_end_date). This function searches for observations within ±21 days of target_end_date - k*364 for k=1,2,3, weighting each by exp(-0.5*k). If it returns None, fall through to the existing fallback chain (HW if n>=104, then overall mean). Remove the prior_target, prior_same, shift, and clip logic. All short-lag HW code remains unchanged.",
+    "rationale": "The existing multi_year_seasonal_lookup function is already implemented in the parent code but is never reached for long-lag origins because the level-shift always produces a finite value first, short-circuiting the fallback chain.",
+    "title": "Multi-year weighted seasonal average for long-lag origins",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2023-11-18",
+        "2023-04-29"
+      ],
+      "expected": "k=1 anchor is 2023-11-18 (admissions 360, weight 0.607); k=2 anchor is 2022-11-20 (some observation from history, weight 0.368). Prediction is their weighted average, closer to 360 than to the 2022 value. The result should be in the range [min(360, v2022), max(360, v2022)] and strictly between the two unless only one year is found."
+    }
+  },
+  "direction_sha256": "0929c3fcec35a93db7922fa2e0bc918c26e7124f11eba02357444a6bb49a2b5c",
+  "planning_parent_id": "n045",
+  "planning_sha256": "2a39f24157b9538dba078ee7edcde16fa822ef912f9ddd823f7da7b5622ef714"
+}

@@ -1,0 +1,61 @@
+{
+  "parent_id": "n008",
+  "context_sha256": "885e950137fc0358f17497f6f1a0172df22b2c0ba8a76c8979017779a76ef632",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n008-d000",
+      "hypothesis": "The single last observation has high week-to-week variance in flu admissions. Averaging the last 4 weeks reduces this variance while still tracking the recent level, expected to reduce MAE on the 28 short-lag origins where the last observation is 1 week before target.",
+      "implementation_instructions": "Read task.json for target_end_date and history.csv. Compute target_lag_days = (target_end_date - last_observed_date).days. If target_lag_days <= 28: take the last 4 rows of history (or all rows if fewer than 4 exist) and set prediction = mean of their admissions values. If fewer than 2 rows exist, fall back to the single last value. Clip to nonnegative and verify finiteness (fall back to overall mean if not finite). Write prediction to ./working/prediction.json. No new inputs required beyond the existing history.csv and task.json.",
+      "rationale": "In the short_lag fixed input, the last 6 weeks are 30, 30, 70, 130, 89, 142. The jump from 89 to 142 in the final week suggests the last value may be a spike rather than the new baseline. A 4-week mean (107.75) provides a more stable level estimate than the raw last value (142).",
+      "title": "Short-lag: 4-week mean instead of persistence",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-10-19",
+          "2024-10-26",
+          "2024-11-02"
+        ],
+        "expected": "Prediction equals the mean of admissions on the last 4 available dates (2024-10-19 through 2024-11-09), which is (70+130+89+142)/4 = 107.75, not the parent's persistence value of 142."
+      }
+    },
+    {
+      "direction_id": "n008-d001",
+      "hypothesis": "Using all available years' observations near the target date (within ±14 days of target_end_date minus 364k days) and averaging them reduces variance from single-year anomalies. Expected to reduce MAE on the 7 long-lag origins where the last observation is 4-5 months stale.",
+      "implementation_instructions": "Read task.json and history.csv. Compute target_lag_days. If target_lag_days > 28: for k = 1, 2, 3, ..., compute anchor_date = target_end_date - 364*k days. Find all history rows whose date is within ±14 days of anchor_date. Collect all such admissions values across all k. If at least one value is found, prediction = mean of all collected values. If no values found (empty set), fall back to the overall mean of all history admissions. Clip to nonnegative and verify finiteness. Write to ./working/prediction.json.",
+      "rationale": "In the long_lag fixed input, the seasonal naive matches 2023-11-18 (360) to target 2024-11-16. The history spans from 2022-10-01, so November 2022 data should also be available. Averaging across both years provides a more central seasonal estimate than relying solely on the 2023 value, which may reflect an atypically severe season.",
+      "title": "Long-lag: multi-year seasonal average",
+      "check": {
+        "case_id": "long_lag",
+        "observation_dates": [
+          "2023-11-18",
+          "2023-04-29"
+        ],
+        "expected": "The forecast uses the multi-year branch: it collects observations within ±14 days of 2023-11-17 (k=1, matching 2023-11-18 with value 360) and within ±14 days of 2022-11-19 (k=2, matching available Nov 2022 rows). The prediction is the mean of all matched values, not the single value 360 from the parent's single-year seasonal naive."
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "885e950137fc0358f17497f6f1a0172df22b2c0ba8a76c8979017779a76ef632",
+      "response_sha256": "e16fda19ae952372ffbc48c58ce78ebf5fbc4bdf42539ee2c1fbb2a032942429",
+      "result_sha256": "ee00b429b69bdfa7b2165fd9eca121f566fd6d964a9616bc70355a93e43fdce0"
+    }
+  ]
+}

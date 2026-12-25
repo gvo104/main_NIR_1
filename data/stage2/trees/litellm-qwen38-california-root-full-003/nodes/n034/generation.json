@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 12.464175500001147,
+  "input_tokens": 2596,
+  "output_tokens": 1724,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n034",
+  "data_overview_sha256": "e505d4abe4bdef9e1cc6ac80e5b15a8e1c1953ece0eafcc320e8cd02b7061441",
+  "plan": "Weighted recent-3 average for short-lag with seasonal fallback for weekly\nCalifornia influenza hospital admissions.\n\nMechanism:\n1. Read task.json and history.csv. Parse dates, sort by date.\n2. Retain only rows with date <= min(issue_date, target_end_date) to ensure\n   no future or unreleased observations are used.\n3. If no rows remain, write 0.0.\n4. Compute lag_days = target_end_date - max(retained date).\n5. If lag_days <= 28 days: take the last 3 retained observations (or fewer\n   if <3 rows exist). Compute weighted sum with weights [0.5, 0.35, 0.15]\n   applied from most recent to oldest. If only 2 rows, use weights\n   [0.6, 0.4]. If only 1 row, use that value.\n6. Otherwise (long gap): compute target_ly = target_end_date - 364 days,\n   collect retained rows within ±14 days of target_ly, and write their\n   median. If no rows fall in that window, write the admission value of\n   the retained row closest to target_ly.\n7. If the final value is nonfinite or negative, write 0.0.\n\nApplicability: The short-lag branch (<=28 days) uses a weighted average of\nthe most recent 3 observations to reduce week-to-week noise while remaining\nresponsive to the current level. The seasonal fallback handles long gaps\nwhere the latest observation is too stale to be informative about the\ntarget week.\n\nDeviation: None from the stated plan.",
+  "prompt_sha256": "9102b31beec5676b7906663122600315fe6513b70056aeb277fdb87fc74316de",
+  "response_sha256": "59b66bfbaebe1ba2705eec224d50d0f72beab076cfc1247252c5d66eae50e1ce",
+  "code_sha256": "330a104ef2abf0dfcf8de6932c628d01214e80b04b48ec1288c06760b0456f5f",
+  "direction": {
+    "direction_id": "n016-d000",
+    "hypothesis": "Single-week flu admissions are noisy; a weighted average of the last 3 observations (0.5, 0.35, 0.15) reduces variance while remaining responsive to the current level. Expected to reduce MAE on the 28 short-lag origins where the parent uses only the last value.",
+    "implementation_instructions": "1. Read task.json and history.csv; parse dates, sort, filter to date <= min(issue_date, target_end_date). 2. If no rows remain, write 0.0. 3. Compute lag_days = (target_end_date - last_date).days. 4. If lag_days <= 28: take the last 3 retained observations (or fewer if <3 rows exist). Compute weighted sum with weights [0.5, 0.35, 0.15] applied from most recent to oldest. If only 2 rows, use weights [0.6, 0.4]. If only 1 row, use that value. 5. If lag_days > 28: retain the parent's seasonal fallback (median of ±14-day window around target_ly; if empty, closest single observation). 6. Clamp to nonnegative finite; write prediction.",
+    "rationale": "The parent's short-lag branch uses only the last observation. The recent rows in the short_lag case (30, 30, 70, 130, 89, 142) show substantial week-to-week variability (range 30–142), indicating that a single value is a noisy estimator of the next week's level.",
+    "title": "Weighted recent-3 average for short-lag",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-10-26",
+        "2024-11-02",
+        "2024-11-09"
+      ],
+      "expected": "Short-lag branch taken (lag=14 days); forecast = 0.5*142 + 0.35*89 + 0.15*130 = 121.65"
+    }
+  },
+  "direction_sha256": "827dae239bfda1de52fe617d05ca298ac1f9d5d75828e1febfba865a64c4302d",
+  "planning_parent_id": "n016",
+  "planning_sha256": "847e9ebb64a2370f07109c54df19a5497fceeb6c2a1ac50e22af3929b3c86d48"
+}

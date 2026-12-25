@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 28.636011545997462,
+  "input_tokens": 3306,
+  "output_tokens": 3846,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n029",
+  "data_overview_sha256": "e505d4abe4bdef9e1cc6ac80e5b15a8e1c1953ece0eafcc320e8cd02b7061441",
+  "plan": "Damped Trend Extrapolation (φ=0.85) blended with Seasonal Naive Anchor\n\nMechanism:\n- Short-lag branch (target within 28 days of last observation, >= 3 rows):\n  1. Fit OLS linear regression to the last 6 observations (minimum 3).\n  2. Compute damped trend prediction: steps = target_lag_days // 7,\n     x_pred = (n - 1) + sum(phi**k for k in 1..steps) where phi = 0.85.\n     This reduces the effective multi-step slope, preventing overshoot\n     when the series is decelerating near a seasonal peak.\n     For steps=0, x_pred = n-1 (prediction equals last observation).\n  3. Compute seasonal naive: find the row closest to target_end_date - 364 days\n     with ±14 day tolerance.\n  4. If seasonal row found: prediction = 0.5 * trend_pred + 0.5 * seasonal_naive.\n     If not found: use pure trend prediction.\n  5. If fewer than 3 rows for trend: use seasonal naive alone; if no seasonal\n     match, use mean of all rows.\n\n- Long-lag branch (target more than 28 days from last observation):\n  Seasonal naive with ±14 day tolerance, falling back to interpolation between\n  nearest rows, day-of-year matching, or overall mean (same as parent).\n\nApplicability:\n- During active flu seasons, pure trend extrapolation can overshoot (near peak)\n  or undershoot (still rising toward a high peak). The damping factor φ=0.85\n  reduces the effective multi-step slope by ~21% for a 2-week horizon,\n  preventing overshoot while preserving directional signal. The seasonal naive\n  provides a robust anchor from prior-year intensity. The 50/50 blend hedges\n  against both over- and under-prediction from either method alone.\n\nNo material deviation from the planner direction.",
+  "prompt_sha256": "694178d3de43b237d55f3dc4102101dc9c8cf6c62456c63f2c3a28407ef803ba",
+  "response_sha256": "eaa51b707900459dcf8ca47389aea428281fd3138f0606df831fe5103cd14825",
+  "code_sha256": "d0060cdba1612d163404e340d6edfd727409f1119d309048eab56df7d9777a95",
+  "direction": {
+    "direction_id": "n013-d001",
+    "hypothesis": "Linear trend extrapolation overshoots when the series is decelerating near a seasonal peak. A damping factor φ=0.85 reduces the effective multi-step slope by ~21% for a 2-week horizon, preventing overshoot while preserving directional signal. Expected effect: reduced over-prediction on origins where the series is past its inflection point.",
+    "implementation_instructions": "Read task.json and history.csv as in the parent. In the short-lag branch: compute OLS slope and intercept on the last 6 observations as in the parent. Replace x_pred = n + steps - 1 with a damped x: x_pred = (n - 1) + sum(φ**k for k in range(1, steps + 1)) where φ = 0.85. For steps=2 this gives x_pred = (n-1) + 0.85 + 0.7225 = (n-1) + 1.5725 instead of (n-1) + 2. Compute trend_pred = intercept + slope * x_pred. Keep the 0.5/0.5 blend with seasonal naive unchanged. All other branches remain the same. Fallback: if steps = 0 (target same week as last obs), x_pred = n-1 and prediction equals the last observation (no extrapolation). If len(df) < 3, use seasonal naive or mean as in parent.",
+    "rationale": "The parent extrapolates the full OLS slope for `steps` weeks beyond the last observation (x_pred = n + steps - 1). In the short_lag case, the recent values [30,30,70,130,89,142] show non-monotonic movement (dip at 89 before rising to 142), suggesting the linear trend may overstate the forward trajectory. Damping the slope for multi-step extrapolation naturally captures deceleration.",
+    "title": "Damped trend extrapolation (φ=0.85)",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2024-10-26"
+      ],
+      "expected": "Short-lag branch (lag=14). Damped trend pred ≈ 175 (vs parent's ~184) because the effective slope is reduced. With 50/50 blend and seasonal=459: prediction ≈ 317, lower than parent's ~322, reflecting reduced overshoot from the decelerating recent trajectory."
+    }
+  },
+  "direction_sha256": "3b4a3054bb3016c7f38375d9c6b50f2a34d7cb2662d9e57a9e00671590ed53b6",
+  "planning_parent_id": "n013",
+  "planning_sha256": "58efac68c42b740268490d99019320477fb5f66e2591c37b535967dbd9d16e58"
+}

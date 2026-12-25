@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 21.55388143899836,
+  "input_tokens": 2807,
+  "output_tokens": 2799,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n011",
+  "data_overview_sha256": "e505d4abe4bdef9e1cc6ac80e5b15a8e1c1953ece0eafcc320e8cd02b7061441",
+  "plan": "Wider seasonal window for long-lag origins.\n\nMechanism:\n- Compute target_lag_days = (target_end_date - last_observation_date).days.\n- If target_lag_days <= 28 (short-lag): prediction = mean of the last 4 admissions\n  values (persistence of current season level).\n- If target_lag_days > 28 (long-lag): compute anchor = target_end_date - 364 days.\n  Select all rows where |date - anchor| <= 14 days.\n  - If 1 or more rows selected: prediction = mean of their admissions.\n  - If 0 rows: fall back to nearest single row to anchor.\n  - If fewer than 53 total rows: use day-of-year matching with ±10 day tolerance.\n  - Final fallback: overall mean of admissions.\n\nApplicability: For long-lag origins where the last observation is far from the target,\naveraging a small window around the seasonal anchor reduces variance from a single\nnoisy week. For short-lag origins, the recent level is the dominant signal.\n\nDeviation from parent: The long-lag branch now averages all observations within\n±14 days of the 52-week-ago anchor instead of using only the single closest row.\nThis implements the planner direction n004-d001 hypothesis that a wider window\nproduces a more stable seasonal predictor.",
+  "prompt_sha256": "cfae6124dcfc46c4118fc9502370cffdfa325546b3202975b656919a6030d227",
+  "response_sha256": "ab55c9088e43dc859aca47e2cf32a4cf59d82c3b0f1f51a05313d216e3366b14",
+  "code_sha256": "98ad54741017c3c4ec7d1068e785f968b01687d949bab6896e7a825c1d02af28",
+  "direction": {
+    "direction_id": "n004-d001",
+    "hypothesis": "Averaging 2-3 observations within ±14 days of the 52-weeks-ago date produces a more stable seasonal predictor than a single point, reducing sensitivity to weekly noise around the flu peak. Expected effect: modest MAE reduction on the 7 long-lag origins where the seasonal naive is the primary signal.",
+    "implementation_instructions": "Read task.json and history.csv. Compute target_lag_days. If target_lag_days <= 28: prediction = float(df['admissions'].iloc[-1]) (persistence, same as direction 1). If target_lag_days > 28: compute anchor = target_end_date - timedelta(days=364). Select all rows where |date - anchor| <= 14 days. If 2 or more rows selected: prediction = mean of their admissions values. If exactly 1 row: prediction = that row's value. If 0 rows: fall back to nearest single row to anchor (existing logic). If fewer than 53 total rows: use day-of-year matching with ±10 day tolerance as fallback. Fallback for zero denominators: if no rows match at all, use the overall mean of admissions. Enforce nonnegative and finite.",
+    "rationale": "The long_lag case (target 2024-11-16) maps to 2023-11-18 (value 360) in the history. The history is continuous (max gap 7 days) and spans 2022-10-01 to 2024-04-27, so adjacent weeks (2023-11-11, 2023-11-25) are present. Averaging a small window around the seasonal anchor reduces variance from a single noisy week.",
+    "title": "Wider seasonal window for long-lag origins",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2023-11-18",
+        "2024-04-27"
+      ],
+      "expected": "Prediction is the mean of all history rows within ±14 days of 2023-11-18 (anchor for target 2024-11-16). Since 2023-11-18 has value 360 and adjacent weeks are in the history, the result should be close to 360 (within the range of neighboring November 2023 values)."
+    }
+  },
+  "direction_sha256": "760535942f454f5f5856792ed037953581143a68f601226fc008d2cd76b0c8c5",
+  "planning_parent_id": "n004",
+  "planning_sha256": "1e1fb7c5ae75cdf71e542260399b69061308cc44ecc06c94b60a2b0a83345e03"
+}

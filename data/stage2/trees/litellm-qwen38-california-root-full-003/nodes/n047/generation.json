@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 29.833281236999028,
+  "input_tokens": 3163,
+  "output_tokens": 4060,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n047",
+  "data_overview_sha256": "e505d4abe4bdef9e1cc6ac80e5b15a8e1c1953ece0eafcc320e8cd02b7061441",
+  "plan": "Long-lag pure calendar-matched seasonal analog.\n\nMechanism:\n- Compute target_lag_days = (target_end_date - last_observation_date).days.\n- If target_lag_days <= 28 (short-lag): prediction = the last observation value\n  (persistence). Fallback: if the last observation is NaN, use the mean of the\n  last 4 available values.\n- If target_lag_days > 28 (long-lag): prediction = seasonal_val ONLY (no blend\n  with current level). The seasonal value is computed as:\n    (a) Find the row closest to target_end_date - 364 days.\n        If within 14 days, use that row's value.\n        Otherwise, linear interpolation between nearest rows on either side.\n        If fewer than 53 rows, use day-of-year matching with wrap-around.\n    (b) Fallbacks: if seasonal_val cannot be determined, use last observation,\n        then overall mean, then 0.\n\nApplicability: For long-lag origins (>28 days), the last four observations may\ncome from a different season and add off-season bias to a forecast. Using only\nthe calendar-matched 52-week-ago value should reduce MAE on the 7 long-lag\norigins while leaving the 28 short-lag origins unchanged.\n\nDeviation from parent: The parent blended seasonal (60%) with current level (40%).\nThis implementation uses the pure seasonal value for long-lag origins, per the\nplanner direction hypothesis that off-season observations introduce bias.",
+  "prompt_sha256": "082ba369cc532bf2c5c1df5faeb43e7423e70296568cebb8f45a9f23e93eddb9",
+  "response_sha256": "f7d5b8a5c46eba79481509a480ee3a1ea452718ce2c3f58024a7fa31949e5c4e",
+  "code_sha256": "41893ee56f29f337c5545f107b5c158035765d092253531f9a5d1ea404d3441d",
+  "direction": {
+    "direction_id": "n022-d001",
+    "hypothesis": "For lags greater than 28 days, the last four observations may come from a different season and add off-season bias to a November forecast. Using only the calendar-matched 52-week-ago value should reduce MAE on the 7 long-lag origins when the latest observation is many months before target, while leaving the 28 short-lag origins unchanged.",
+    "implementation_instructions": "Read ./input/task.json and ./input/history.csv; sort by date. Compute target_lag_days = (target_end_date - last_obs_date).days. If target_lag_days <= 28: retain the parent persistence branch, using the last admissions value and falling back to the mean of the last 4 valid values if needed. If target_lag_days > 28: compute seasonal_val using the parent seasonal lookup: nearest row to target_end_date - 364 days if within 14 days; otherwise linear interpolation between nearest rows on either side if available, then nearest one-sided row; if fewer than 53 rows, use day-of-year matching with wrap-around. If seasonal_val cannot be determined, fall back to the last observation, then the overall mean, then 0. Set prediction = seasonal_val and do not compute or blend a current_level. If history is empty or all values invalid, prediction = 0. Clamp to a finite nonnegative number and write ./working/prediction.json.",
+    "rationale": "n022's aggregate MAE 516.654 is slightly above n010's 516.028, and the long_lag fixed input has last observation 2024-04-27=151, 203 days before target, while the seasonal anchor 2023-11-18=360 is available.",
+    "title": "Long-lag pure calendar-matched seasonal analog",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2023-11-18",
+        "2024-04-27"
+      ],
+      "expected": "long-lag branch: target_lag_days=203; seasonal anchor=360 from 2023-11-18; prediction=360; 2024-04-27=151 is not used in the forecast."
+    }
+  },
+  "direction_sha256": "623e2ef17acdff9f99ea204a94f9bdfe59286c0daf24063fa06ef78bd26e99ee",
+  "planning_parent_id": "n022",
+  "planning_sha256": "baf36d5b1fd2f7aaa45a1682f01100a0f3b70ffd5e5ef54463b5b4696ca65b68"
+}

@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 40.39530883199768,
+  "input_tokens": 3254,
+  "output_tokens": 5380,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n091",
+  "data_overview_sha256": "e505d4abe4bdef9e1cc6ac80e5b15a8e1c1953ece0eafcc320e8cd02b7061441",
+  "plan": "Long-lag spring-to-winter seasonal transfer with short-lag YoY ratio.\n\nPrimary mechanisms:\n1. Short lag (7-21 days): YoY seasonal ratio (parent mechanism).\n   v_last * clip(v_pt / v_pl, 0.5, 3.0) where v_pt is the prior-year\n   value near the target date and v_pl is the prior-year value near\n   the last observed date.\n\n2. Long lag (>= 100 days): Seasonal transfer prediction.\n   When the last observation is in spring and the target is in winter,\n   the prior-year spring-to-winter transition ratio captures the\n   seasonal shape that the parent lookup discards.\n   - If n >= 104, first try Holt-Winters additive (damped trend, 52-week).\n   - If HW is unavailable or n < 104, compute:\n     v_last * clip(v_pt / v_pl, 0.25, 3.0)\n     where v_pt = closest to target_end_date - 364d (within 21d),\n           v_pl = closest to last_date - 364d (within 21d).\n   - If conditions are not met (v_last <= 0, v_pl <= 0, lookup missing,\n     or non-finite result), fall through to multi-year seasonal lookup.\n\n3. Middle lag (22-99 days): Holt-Winters if n >= 104, then multi-year lookup.\n\nFallbacks: multi-year seasonal lookup (k=1,2,3, weights exp(-0.5*k)),\nthen overall mean. All predictions clipped to finite nonnegative values.\n\nDeviation note: The clip bounds for the long-lag transfer are (0.25, 3.0)\nas specified by the direction, differing from the short-lag bounds (0.5, 3.0).\nThis wider lower bound allows the transfer to express stronger downward\nseasonal transitions when the prior spring was unusually high.",
+  "prompt_sha256": "8d4bd804f0bcaee517e2b6ef69d2364327a5bde3137c005d32b271097eaa3c7b",
+  "response_sha256": "8fea8ce3efb70b0de50cb26cfa78c9e57a5253164dc8ff6e77b43c03ddd6a580",
+  "code_sha256": "76b5e388e81bf5cb843b17e2d93d258016a56efff6cf7ebfa2b7c61073370f0f",
+  "direction": {
+    "direction_id": "n044-d001",
+    "hypothesis": "For 100+ day lags, the last observation is spring and the target is winter. Using the current last value scaled by the prior-year spring-to-winter transition, v_last * v_pt / v_pl with clipping, uses the current-season level and prior seasonal shape that the parent lookup discards, and should improve long-lag forecasts when the current spring differs from the prior spring.",
+    "implementation_instructions": "Read the same inputs. For target_lag_days >= 100: if n >= 104, first try the parent Holt-Winters fallback; if HW is unavailable or n < 104, compute transfer prediction: v_last=y[-1], v_pt closest to target_end_date-364d within 21d, v_pl closest to last_date-364d within 21d. If v_last > 0, v_pt is finite, and v_pl > 0, prediction = v_last * clip(v_pt/v_pl, 0.25, 3.0). If v_pl <= 0, v_last <= 0, either lookup is missing, or the result is not finite, fall back to the parent multi_year_seasonal_lookup, then to the overall mean. Retain the parent short-lag branch and final nonnegative finite clipping.",
+    "rationale": "The long_lag case supplies 2024-04-27=151, 2023-04-29=26, and 2023-11-18=360, showing a large current-versus-prior spring difference and a prior seasonal transition available for a 203-day forecast.",
+    "title": "Long-lag spring-to-winter seasonal transfer",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2023-11-18",
+        "2023-04-29"
+      ],
+      "expected": "The 203-day/n=83 branch uses v_pt=360 and v_pl=26; 360/26 exceeds 3.0, so the prediction is 151*3.0=453.0."
+    }
+  },
+  "direction_sha256": "d66d2b173abc9c02568d707d25bba529c70d265ce0d956b7040d0f5d772f4f51",
+  "planning_parent_id": "n044",
+  "planning_sha256": "f5f59a3548985aac723f53daa31eb641a50ec40f350d5265ea2f7e372d6e45dd"
+}

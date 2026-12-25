@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 33.97345877599946,
+  "input_tokens": 3315,
+  "output_tokens": 4618,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n090",
+  "data_overview_sha256": "e505d4abe4bdef9e1cc6ac80e5b15a8e1c1953ece0eafcc320e8cd02b7061441",
+  "plan": "Hybrid short-lag Holt-Winters with guarded YoY ratio.\n\nFor origins with 7 <= target_lag_days <= 21, blends 75% Holt-Winters\n(additive trend, damped, 52-week seasonal) with 25% YoY seasonal ratio.\nThe YoY ratio scales the last observed value by the ratio of prior-year\nadmissions at the target date and last-observation date (clipped to\n[0.5, 3.0] for stability). This retains responsiveness when the current\nseason deviates from the prior year while the HW component provides\nstability.\n\nFor origins outside the 7-21 day range, or when hybrid components are\nunavailable, falls back to:\n1. Holt-Winters additive 52-week seasonal, damped trend (if n >= 104)\n2. Recency-weighted multi-year seasonal lookup (k=1,2,3, weights exp(-0.5*k))\n3. Overall mean\n\nAll predictions clipped to finite nonnegative values.",
+  "prompt_sha256": "f7996f4d0812d47023b6e9621517769be37a591b82bf144bb2f4ad61bc7dbe5d",
+  "response_sha256": "7bbda2e1954fa8666782757a213562df968010ce00c64df466fdd58997409269",
+  "code_sha256": "20eb0ba33377c76599115587277f3e659011d106b864f45409cfe3caac055b52",
+  "direction": {
+    "direction_id": "n044-d000",
+    "hypothesis": "At 7-21 day lags, the latest value plus prior-year same-gap ratio is responsive but noisy, while Holt-Winters fitted seasonal state is more stable. A 75/25 blend of Holt-Winters and the parent's YoY ratio prediction should reduce large short-lag errors while retaining responsiveness when the current season deviates from the prior year.",
+    "implementation_instructions": "Read ./input/task.json and ./input/history.csv, sort by date, keep date <= issue_date, and compute target_lag_days from last_date to target_end_date. If 7 <= target_lag_days <= 21: compute HW forecast with statsmodels ExponentialSmoothing(y, trend='add', damped_trend=True, seasonal='add', seasonal_periods=52, initialization_method='estimated') for max(1, round(target_lag_days/7)) weeks when n >= 104, then hw=max(0, forecast[-1]) if finite. Compute ratio_pred as in parent: v_last=y[-1], v_pt closest to target_end_date-364d within 21d, v_pl closest to last_date-364d within 21d; if v_pl > 0 use v_last*clip(v_pt/v_pl,0.5,3.0), else if v_pt > 0 use v_pt. If both hw and ratio_pred are finite, prediction=0.75*hw+0.25*ratio_pred; if one is finite, use it; otherwise use multi-year seasonal lookup then overall mean. Clip to finite nonnegative.",
+    "rationale": "The parent's aggregate MAE 509.68 is worse than ancestor n009's Holt-Winters MAE 436.27, and n044 changed the primary mechanism for the 28 short-lag origins, so the pure YoY replacement is the plausible source of stagnation.",
+    "title": "Hybrid short-lag Holt-Winters with guarded YoY ratio",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2023-11-25",
+        "2023-11-11"
+      ],
+      "expected": "The 14-day hybrid branch is taken; the YoY component is 142*(459/231)=282.16, and the final prediction is 0.75*Holt-Winters_forecast + 0.25*282.16 after clipping."
+    }
+  },
+  "direction_sha256": "370170abd327560019ec29c1cedc8888273ddc925e53a3e2afebaf6a6958cc47",
+  "planning_parent_id": "n044",
+  "planning_sha256": "f5f59a3548985aac723f53daa31eb641a50ec40f350d5265ea2f7e372d6e45dd"
+}

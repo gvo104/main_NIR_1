@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 12.841239213001245,
+  "input_tokens": 2874,
+  "output_tokens": 1732,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n052",
+  "data_overview_sha256": "e505d4abe4bdef9e1cc6ac80e5b15a8e1c1953ece0eafcc320e8cd02b7061441",
+  "plan": "Short-lag seasonal blend for weekly California influenza hospital admissions.\n\nMechanism:\n- Compute target_lag_days = (target_end_date - last_observation_date).days.\n- If target_lag_days <= 28 (short-lag):\n  a. Compute anchor_date = target_end_date - 364 days (52 weeks ago).\n  b. Find the row with minimum absolute day difference to anchor_date.\n  c. If found within 21 days: prediction = 0.5 * last_obs + 0.5 * anchor_value.\n  d. If not found: prediction = float(last_obs) (persistence fallback).\n- If target_lag_days > 28 (long-lag): single closest observation to\n  (target_end_date - 364 days). If len < 53, use day-of-year ±14 fallback;\n  if no match, use overall mean.\n- Fallback: if history empty, prediction = 0.0.\n- Enforce nonnegative and finite.\n\nApplicability: For short-lag origins where the last observation is close to the\ntarget, the 52-week seasonal anchor captures the target week's expected flu level\nbetter than pure persistence, especially during the rising phase of the season.\nBlending 50/50 with the last observation incorporates year-over-year signal while\nretaining recency. For long-lag origins, the single closest observation to the\n52-week-ago anchor captures the sharp influenza peak signal.\n\nDeviation from parent: The short-lag branch now blends the last observation with\nthe 52-week seasonal anchor (50/50) instead of using pure persistence. The parent\nused persistence for short-lag, which underestimates the target when the flu season\nis rising (e.g., last_obs=142 but 52-weeks-ago=459, true target likely much higher\nthan 142).",
+  "prompt_sha256": "c833d5ebe1ef6d66ff8474ca095948fdfd29aaabd78fa508c64536831566e248",
+  "response_sha256": "6c65c5a653a8d93203189a82a6b0f272d2311fdbbcf7ab4e1312be01c125d1a7",
+  "code_sha256": "0ab10c809b97be3e09ab47c1b0f29566acc17538cf5cd3d6bc56dd4517f9dac8",
+  "direction": {
+    "direction_id": "n025-d000",
+    "hypothesis": "For short-lag origins, the 52-week seasonal anchor captures the target week's expected flu level better than pure persistence, especially during the rising phase of the season. Blending 50/50 with the last observation reduces error by incorporating year-over-year signal while retaining recency. Expected MAE reduction on the 28 short-lag origins.",
+    "implementation_instructions": "1. Read ./input/task.json for target_end_date; read ./input/history.csv, sort by date.\n2. If len(df)==0: prediction=0.0.\n3. Compute target_lag_days = (target_end_date - last_obs_date).days.\n4. If target_lag_days <= 28 (short-lag):\n   a. Compute anchor_date = target_end_date - timedelta(days=364).\n   b. Find row with minimum absolute day difference to anchor_date.\n   c. If found (diff <= 21 days): prediction = 0.5 * last_obs + 0.5 * anchor_value.\n   d. If not found: prediction = float(last_obs) (persistence fallback).\n5. If target_lag_days > 28 (long-lag): keep parent logic — single closest observation to (target_end_date - 364 days); if len<53 use day-of-year ±14 fallback; if no match use overall mean.\n6. Enforce prediction = max(0.0, prediction); if not finite set 0.0.\n7. Write {\"prediction\": prediction} to ./working/prediction.json.\nFallback: if history empty, prediction=0.0. If seasonal anchor not found within 21 days, use pure persistence.",
+    "rationale": "In the short_lag fixed input, the last observation is 142 (2024-11-09) but the 52-weeks-ago value (2023-11-25) is 459. The recent trajectory (30,30,70,130,89,142) shows a clear uptrend consistent with a flu peak ahead, suggesting persistence of 142 substantially underestimates the target. The parent's overall MAE (516) is only 9.7 points below the pure-persistence baseline (525.77), confirming the short-lag branch is at persistence level with room to improve.",
+    "title": "Short-lag seasonal blend",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2024-10-26",
+        "2024-11-02"
+      ],
+      "expected": "Enters short-lag branch (lag=14≤28); seasonal anchor at 2023-11-25 (459) is within 21 days of target-364d; prediction = 0.5*142 + 0.5*459 = 300.5, not the parent's 142."
+    }
+  },
+  "direction_sha256": "ff4c18480ede5d3df4410606372cf27cdc170e6abcfb3bad842025312d582945",
+  "planning_parent_id": "n025",
+  "planning_sha256": "e4284059af23ebef0d1309ccbcbb8b6e746dc06b68a1f7d7cd7331741bbf2ff0"
+}

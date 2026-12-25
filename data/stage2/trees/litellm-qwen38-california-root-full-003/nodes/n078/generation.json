@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 25.93366558300113,
+  "input_tokens": 2671,
+  "output_tokens": 3471,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n078",
+  "data_overview_sha256": "e505d4abe4bdef9e1cc6ac80e5b15a8e1c1953ece0eafcc320e8cd02b7061441",
+  "plan": "Short-lag additive seasonal ETS for weekly California influenza hospital admissions.\n\nMechanism:\n- Parse task.json and history.csv; filter date <= issue_date; sort by date.\n- Compute target_lag_days = (target_end_date - last_observed_date).days\n- If target_lag_days <= 28 (short-lag branch):\n  - Let h = max(1, ceil((target_end_date - last_date).days / 7))\n  - If n >= 53: fit statsmodels.tsa.holtwinters.ExponentialSmoothing with\n    trend='add', seasonal='add', seasonal_periods=52, initialization_method='estimated'\n  - Take the last value of model.fit().forecast(h), clip to >= 0\n  - If fitting raises or result is nonfinite, fallback to persistence y[-1]\n  - If n < 53, use persistence y[-1]\n- If target_lag_days > 28 (long-lag branch, unchanged from parent):\n  - Seasonal naive: find the row closest to target_end_date - 364 days\n  - If closest row is within 14 days, use its value\n  - Otherwise, mean of same calendar month in prior year, or overall mean\n\nApplicability: Designed for the validation regime where 28 origins have ~14-day lag\n(ETS captures seasonal+trend structure) and 7 origins have 161-203 day lag\n(seasonal naive captures the annual cycle).\n\nDeviation from parent: Replaces the persistence (last observation) short-lag branch\nwith an additive Holt-Winters ETS model that leverages 52-week seasonality and trend.\nThe parent's persistence approach discards usable seasonal and trend information\nwhen the final week is noisy inside a trending seasonal rise.",
+  "prompt_sha256": "6aa63a03692918d3866d95edb894eca47f34e6b35972afa4c2777ca6adb5dc75",
+  "response_sha256": "303acf2759dbcc8c0ed34f666217adcb0ea4019d17426cf1de118978aca43c96",
+  "code_sha256": "fe8221d76feb1f9b28a36f6fb2531c8d608db682ec598d93c1200c68ff8f0314",
+  "direction": {
+    "direction_id": "n038-d000",
+    "hypothesis": "For 14-day-lag origins, fit additive trend and 52-week seasonality to all weekly admissions available before the issue date. Expected effect: lower MAE than raw persistence when the final week is noisy inside a trending seasonal rise, while staying close to the recent level if the series is flat.",
+    "implementation_instructions": "Replace only the target_lag_days <= 28 branch. Parse task.json and history.csv; filter date <= issue_date; sort by date. If no rows, write 0. Let h = max(1, int(np.ceil((target_end_date - last_date).days / 7))). If n >= 53, fit statsmodels.tsa.holtwinters.ExponentialSmoothing with endog=admissions, trend='add', seasonal='add', seasonal_periods=52, initialization_method='estimated'; take the last value of model.fit().forecast(h), clip to >=0. If n < 53, use persistence. If fitting raises or result is nonfinite, fallback to persistence y[-1]. Keep the parent's long-lag seasonal-naive branch unchanged. Required inputs are ./input/history.csv and ./input/task.json; no future rows are used, and the 52-week seasonal period matches the weekly calendar. Deterministic; no zero denominators are introduced.",
+    "rationale": "short_lag contains 2024-11-09=142, 2024-10-26=130, and prior-year seasonal rows 2023-11-25=459 and 2023-11-11=231, so the parent's last-observation-only branch discards usable seasonal and trend information.",
+    "title": "Short-lag additive seasonal ETS",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2023-11-25",
+        "2024-10-26"
+      ],
+      "expected": "lag=14, so the short ETS branch is taken; it uses 2024-11-09=142 and seasonal information near 2023-11-25=459 to forecast 2 weekly steps, producing a finite nonnegative value rather than n008's raw persistence branch."
+    }
+  },
+  "direction_sha256": "a7dc361927cfc1c5f1b4641b8ab46c8b1369a67073cc4c2be99a7de03383f045",
+  "planning_parent_id": "n038",
+  "planning_sha256": "e32326b006340b70787054b9c9f22376c1927c12c47d3662fdf54db7ef8deef2"
+}

@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 37.17238704700139,
+  "input_tokens": 3010,
+  "output_tokens": 5009,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n045",
+  "data_overview_sha256": "e505d4abe4bdef9e1cc6ac80e5b15a8e1c1953ece0eafcc320e8cd02b7061441",
+  "plan": "Level-shifted prior-year seasonal lookup for weekly California influenza\nhospital admissions.\n\nPrimary mechanism (target_lag_days >= 91):\n- prior_target: observation closest to target_end_date - 364 days (within 21 days)\n- prior_same: observation closest to last_date - 364 days (within 7 days)\n- current: the last observation value\n- shift = current - prior_same (level difference between current and prior season)\n- If prior_target > 0, clip shift to [-0.75*prior_target, 0.75*prior_target]\n- prediction = prior_target + shift\n\nThis captures the idea that if the current season is running above (or below)\nlast year at the same calendar point, the target week should also be adjusted\nby that level shift.\n\nFallback chain (when target_lag_days < 91 or level-shift branch fails):\n1. Holt-Winters additive seasonal (period=52, damped trend) if n >= 104\n2. Recency-weighted multi-year seasonal lookup (k=1,2,3, weights exp(-0.5*k))\n3. Overall mean\n\nAll date alignment uses calendar dates from task.json, never row offsets.",
+  "prompt_sha256": "ef3d1594fe03ddde40854278abf31fafe9cb97294f3e0bef5ee62fcbd596afe7",
+  "response_sha256": "14e18b866274c5357969eca35b1e7d5b472fe48e14064e3fcbd2ba5173bffd6f",
+  "code_sha256": "9ac826073d86e0df473bdd5768d839995ea62ab687012b8fda9b3e9d7100ab44",
+  "direction": {
+    "direction_id": "n021-d001",
+    "hypothesis": "For long-lag origins (161-203 days, 7 of 35), the current partial season can indicate a level shift before the target season. Add latest observation minus the same calendar date last year to the prior-year target-week value; expected lower long-lag MAE when the current season is already above or below last year.",
+    "implementation_instructions": "Read ./input/task.json and ./input/history.csv; parse dates, sort, keep date <= issue_date. Let last_date, n, target_lag_days=(target_end_date-last_date).days. If target_lag_days >=91: prior_target=value closest to target_end_date-364 within 21 days; prior_same=value closest to last_date-364 within 7 days; current=last value. If prior_target and prior_same exist: shift=current-prior_same; if prior_target>0 clip shift to [-0.75*prior_target,0.75*prior_target]; prediction=prior_target+shift. If target_lag_days<91 or the level-shift branch returns no finite value, use fallback: if n>=104 fit Holt-Winters additive 52-week seasonal, damped trend, forecast max(1, round(target_lag_days/7)) weekly steps; if HW fails, use weighted lookup k=1,2,3 within ±21 days of target_end_date-k*364 weights exp(-0.5*k); if none, overall mean. Clip to finite nonnegative.",
+    "rationale": "long_lag has stale last date 2024-04-27=151, matching prior 2023-04-29=26, and prior target 2023-11-18=360; the parent lookup discards the 151-vs-26 level difference.",
+    "title": "Level-shifted prior-year seasonal lookup",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2023-04-29",
+        "2023-11-18"
+      ],
+      "expected": "Enters level-shift branch; 2023-11-18=360 is prior_target, 2023-04-29=26 is prior_same, 2024-04-27=151 is current, so prediction finite nonnegative and >360."
+    }
+  },
+  "direction_sha256": "0ec100faab91dbf3f33d4d16249abafedf9c253cd17c2fb7d4625475d0e4225e",
+  "planning_parent_id": "n021",
+  "planning_sha256": "c78f7c5519f7f88f1d4ab1d47c6f9fa548157d6c2f9d616e7b60cc2ee85d3672"
+}

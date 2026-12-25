@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 36.36519158300143,
+  "input_tokens": 3424,
+  "output_tokens": 4766,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n054",
+  "data_overview_sha256": "e505d4abe4bdef9e1cc6ac80e5b15a8e1c1953ece0eafcc320e8cd02b7061441",
+  "plan": "1-Step Trend with Light Seasonal Anchor for Weekly California Flu Admissions\n\nMechanism:\n- When target_lag_days <= 28 and len(df) >= 3 (short-lag branch):\n  1. Fit OLS to the last min(6, len(df)) observations using x = arange(n).\n  2. Extrapolate exactly 1 step beyond the last observation index:\n     trend_1step = intercept + slope * n\n  3. Compute seasonal_naive: find the row closest to (target_end_date - 364 days).\n     If within ±14 days, use its value. Otherwise, use the mean of the nearest\n     rows on either side. If len(df) < 53, use day-of-year matching with ±10 day\n     wrap-around tolerance.\n  4. prediction = 0.8 * trend_1step + 0.2 * seasonal_naive\n     (or trend_1step alone if seasonal_naive is None).\n\n- When target_lag_days > 28 (long-lag branch):\n  Use seasonal_naive as computed above. If None, use mean of all admissions.\n\n- Fallback: if len(df) < 3, prediction = mean of all admissions.\n\n- Clamp: prediction = max(0, prediction). If not finite, set to 0.\n\nDeviation from parent: Changed from 0.5/0.5 blend with variable-step\nextrapolation (steps = max(1, target_lag_days // 7)) to a 0.8/0.2 blend with\nfixed 1-step extrapolation. The 1-step avoids overshoot during peak/decline\nperiods, and the 0.8 weight on trend preserves the trend signal while the\n0.2 seasonal anchor provides stabilization without diluting the trend.",
+  "prompt_sha256": "17f5a5d051408c4e9c1f4eb43d66a188254b08150dbf8dc05096df5b3732db34",
+  "response_sha256": "978db0c70d27e1f02939cad98505d6b7bad9b1e6ae5da5e8502ac461087dab34",
+  "code_sha256": "270ebbb6f13328d43116be6c3e6140cd09030cc116975dafc7525c9bfbae3b8b",
+  "direction": {
+    "direction_id": "n026-d000",
+    "hypothesis": "The 1-step OLS trend avoids the overshoot of 2-step extrapolation (n012 MAE 567.45 vs n005 MAE 508.50). A light seasonal correction (weight 0.2) adds a stabilizing anchor without the noise the 50/50 blend introduced (parent 511.42 vs n005 508.50). Expected 2-10 MAE improvement over parent on the 28 short-lag origins.",
+    "implementation_instructions": "1. Read ./input/task.json for target_end_date and ./input/history.csv (parse dates, sort by date). 2. Compute target_lag_days = (target_end_date - last_obs_date).days. 3. If target_lag_days <= 28 and len(df) >= 3: (a) n = min(6, len(df)); take last n rows. (b) Fit OLS: x = arange(n), y = admissions values. slope, intercept = np.polyfit(x, y, 1). (c) trend_1step = intercept + slope * n (extrapolate exactly 1 step beyond last observation index). (d) Compute seasonal_naive: target_minus_52w = target_end_date - 364 days. Find row in df with date closest to target_minus_52w. If within ±14 days, use its value. Else if rows exist on both sides, use mean of nearest on each side. Else use the single nearest row. If len(df) < 53, use day-of-year matching with ±10 day wrap-around tolerance. (e) If seasonal_naive is not None: prediction = 0.8 * trend_1step + 0.2 * seasonal_naive. Else: prediction = trend_1step. 4. If target_lag_days > 28: use seasonal_naive as computed above. If seasonal_naive is None, use mean of all admissions. 5. Fallback: if len(df) < 3, prediction = mean of all admissions. 6. Clamp: prediction = max(0.0, prediction). If not finite, set to 0.0. 7. Write {\"prediction\": prediction} to ./working/prediction.json.",
+    "rationale": "n005 (1-step trend with seasonal naive fallback, MAE 508.50) outperformed the parent n026 (50/50 blend of 2-step trend and seasonal naive, MAE 511.42). The 2-step extrapolation is too aggressive during peak/decline and the equal-weight blend dilutes the trend signal.",
+    "title": "1-Step Trend with Light Seasonal Anchor",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2024-11-02",
+        "2024-10-26"
+      ],
+      "expected": "Short-lag branch taken (target_lag_days=14≤28). Prediction is a convex combination 0.8*trend_1step + 0.2*seasonal_naive, yielding a value between the 1-step trend (~158) and seasonal naive (459 from 2023-11-25), closer to the trend value."
+    }
+  },
+  "direction_sha256": "d01b304aa06e1955282150808b7b09dec1b9776eac3ac6ceaa81f7706ec2d042",
+  "planning_parent_id": "n026",
+  "planning_sha256": "e5d8430b478850f3ad9708161aec183cca502b552d90b12a2dbed523ca790e25"
+}

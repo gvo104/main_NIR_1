@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 20.09414135100087,
+  "input_tokens": 2823,
+  "output_tokens": 2547,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n033",
+  "data_overview_sha256": "e505d4abe4bdef9e1cc6ac80e5b15a8e1c1953ece0eafcc320e8cd02b7061441",
+  "plan": "Multi-year seasonal average for long-lag forecasting of weekly California influenza\nhospital admissions.\n\nMechanism:\n- When the gap between the last observation and target_end_date exceeds 21 days\n  (long-lag branch), we average prior-year same-week observations across all\n  available years. For k = 1, 2, 3, we compute target_k = target_end_date - 364*k\n  days and collect all observations within 28 days of target_k. The forecast is\n  the mean of all collected values. This reduces variance from single-year\n  anomalies by pooling multiple years of seasonal data.\n- When the gap is 21 days or less (short-lag branch), we use persistence\n  (last finite observation).\n\nFallbacks:\n- No finite rows: predict 0.\n- Fewer than 3 finite rows: predict mean of finite rows.\n- No observations found in any prior-year window: fall back to last finite value.\n- Non-finite prediction: replace with 0.\n- All predictions clipped to >= 0.\n\nDeviation: None from the stated plan.",
+  "prompt_sha256": "046238d1537a126f0ee756adfe20ebf7ac8bed7d8f4ba5d21116d322d66a6eea",
+  "response_sha256": "00919767baf5967d1a20ce4e4d57e8b71de15f1559457639af6bebfe50d9e2e5",
+  "code_sha256": "8ca69fb9d3441e894f019a2ece1a56b94fc0e185bd597041ffd82666cc870c47",
+  "direction": {
+    "direction_id": "n015-d001",
+    "hypothesis": "In the long-lag regime (gap>21 days), averaging prior-year same-week observations across all available years (within 28 days of each year's target week) reduces variance from single-year anomalies. With 83+ rows spanning 2022-10 onward, at least two years of autumn data should be available, providing a more robust seasonal anchor than a single year's value.",
+    "implementation_instructions": "1. Read history.csv and task.json as in parent. Parse dates, coerce admissions to numeric, keep finite rows, sort by date. 2. Compute gap = (target_end_date - last_date).days. 3. If gap > 21 (long-lag branch): a) For k = 1, 2, 3: compute target_k = target_end_date - 364*k days. Find all observations with |date - target_k| <= 28 days. Collect their admission values into a list. b) If the list is non-empty: forecast = mean of the list. c) Else: forecast = last finite value. 4. If gap <= 21 (short-lag branch): use persistence (last finite value), same as parent. 5. Fallbacks: no finite rows → 0; fewer than 3 rows → mean of finite rows; non-finite result → 0; clip to >= 0. 6. Write to ./working/prediction.json.",
+    "rationale": "The long_lag case has 83 rows from 2022-10-01 to 2024-04-27, covering both the 2022-23 and 2023-24 flu seasons. The parent uses only the 2023-11-18 value (360). The 2022-11-20 observation (364 days before 2023-11-18, or equivalently 728 days before target_end_date 2024-11-16) should exist in the history and can be averaged with the 2023 value to smooth year-to-year variation.",
+    "title": "Multi-year seasonal average for long-lag",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2023-11-18",
+        "2024-04-27"
+      ],
+      "expected": "Long-lag branch taken (gap=203). Forecast is the mean of all observations within 28 days of 2023-11-18 (k=1) and within 28 days of 2022-11-20 (k=2), rather than the single value 360 from 2023-11-18 used by the parent."
+    }
+  },
+  "direction_sha256": "a95c5aa18dca270417d19074c4358c024a294da8d03a170528fdd35327b64450",
+  "planning_parent_id": "n015",
+  "planning_sha256": "5f4dc81f8074a03df1628e4c502f180d0a1d91b2d0690f6d3709970fef68a901"
+}

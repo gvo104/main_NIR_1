@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 31.677018166999915,
+  "input_tokens": 3015,
+  "output_tokens": 4381,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n089",
+  "data_overview_sha256": "e505d4abe4bdef9e1cc6ac80e5b15a8e1c1953ece0eafcc320e8cd02b7061441",
+  "plan": "Seasonal differencing blend for short-lag origins.\n\nMechanism:\n- Read task.json and history.csv.\n- Compute target_lag_days = (target_end_date - last_observed_date).days\n- Compute target_lag_weeks = max(1, round(target_lag_days / 7))\n- Compute seasonal_naive (SN): observation closest to (target_end_date - 364 days), valid if within 21 days.\n- Compute LY_recent: observation closest to (last_date - 364 days), valid if within 21 days.\n- Fit Holt-Winters (additive damped trend, additive 52-week seasonal, estimated init) if n >= 104.\n- Decision logic:\n  - If target_lag_days <= 14 AND HW available:\n    - If both SN and LY_recent are valid:\n      seasonal_diff = y[-1] + (SN - LY_recent)\n      prediction = 0.5 * HW_forecast + 0.5 * seasonal_diff\n    - If LY_recent is unavailable (fall back to parent logic):\n      Compute CV of last 4 values. If CV > 0.25: prediction = HW\n      Else if SN available: prediction = 0.6*HW + 0.4*SN\n      Else: prediction = HW\n  - If target_lag_days > 14 OR n < 104:\n    prediction = seasonal_naive if available, else mean(y)\n- Clip to max(0, prediction); ensure finite with fallback mean(y).\n\nRationale:\nIn the short-lag case, the seasonal-differencing component captures last year's week-over-week\nseasonal acceleration directly on the most recent level. This is fundamentally different from\nHW's parametric exponential smoothing, which may have smoothing lag during rapid onset or decline.\nBlending 50/50 with HW provides a robust forecast that leverages both the parametric model\nand the direct seasonal signal.\n\nDeviation from parent: The parent used a CV-gated blend of HW and seasonal_naive. This version\nreplaces that with a seasonal-differencing blend when both SN and LY_recent are available,\ncapturing the year-over-year seasonal change applied to the current level.",
+  "prompt_sha256": "704fb0362cfb3ba9628fd6b521cf3f14b4bd0b0168b0f7c6ba47ffc9f1f768ef",
+  "response_sha256": "3fb8f4b817e14329a7eb580679fc36fb23707627722bace7607dc13603b728e7",
+  "code_sha256": "7bbcef7a9c162b0fa8aeac3daf07d8beaa45d5db9ae92c949fe6b47819a4f7c6",
+  "direction": {
+    "direction_id": "n043-d001",
+    "hypothesis": "Blending HW with a seasonal-differencing forecast (y[−1] + (SN − LY_recent)) captures last year's week-over-week seasonal acceleration directly on the most recent level, reducing the smoothing lag that damped-trend HW introduces during rapid onset or decline.",
+    "implementation_instructions": "Read task.json and history.csv. Compute target_lag_days and target_lag_weeks as in parent. Compute seasonal_naive (SN) = observation closest to (target_end_date − 364d), valid if within 21d. Compute LY_recent = observation closest to (last_date − 364d), valid if within 21d. Fit HW as in parent (n≥104, additive damped trend, 52-week seasonal). In the short-lag branch (target_lag_days ≤ 14 and HW available): if both SN and LY_recent are valid, compute seasonal_diff = y[−1] + (SN − LY_recent); prediction = 0.5*HW + 0.5*seasonal_diff. If LY_recent is unavailable, fall back to the parent's existing logic (CV gate with 0.6*HW+0.4*SN or pure HW). In the long-lag branch, use the pooled seasonal anchor from Direction 1. Clip to max(0, prediction); ensure finite with fallback mean(y).",
+    "rationale": "In the short_lag case, recent values show rapid rise (30→30→70→130→89→142). The seasonal-differencing component = 142 + (459−231) = 370 applies last year's November acceleration (231→459) to this year's current level, a mechanism fundamentally different from HW's parametric exponential smoothing.",
+    "title": "Seasonal differencing blend for short-lag origins",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2023-11-25",
+        "2023-11-11"
+      ],
+      "expected": "Seasonal-differencing component = 142 + (459 − 231) = 370; final prediction = 0.5 * HW_forecast + 0.5 * 370, where HW_forecast is the damped-trend HW 2-week-ahead value."
+    }
+  },
+  "direction_sha256": "5a8e1b24fa6515e0b3afcf6eaafe59d1a143ef51ada6d03984da1ce5c4ccc6cd",
+  "planning_parent_id": "n043",
+  "planning_sha256": "e7936cba31223acb92ebff28b586af974918940b76fc03387582362a8b307136"
+}

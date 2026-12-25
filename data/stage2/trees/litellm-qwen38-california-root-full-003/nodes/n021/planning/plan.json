@@ -1,0 +1,109 @@
+{
+  "parent_id": "n021",
+  "context_sha256": "504207d55425b4910745f1f6511190710ea112719226e6780a306501480b4df2",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n021-d000",
+      "hypothesis": "When last_date is 7-21 days before target (28 of 35 origins), latest admissions and the prior-year ratio over the same calendar gap are more responsive than Holt-Winters. Forecast latest value * prior_target/prior_last; expected lower MAE when the current season is rising or falling faster than the historical average.",
+      "implementation_instructions": "Read ./input/task.json and ./input/history.csv; parse dates, sort, and keep rows with date <= issue_date. Let last_date be latest date, n row count, target_lag_days=(target_end_date-last_date).days. If 7 <= target_lag_days <= 21: v_last=last value; v_pt=admissions closest to target_end_date-364 within 21 days; v_pl=admissions closest to last_date-364 within 21 days. If v_pt and v_pl exist and v_pl>0, prediction=v_last*clip(v_pt/v_pl,0.5,3.0). If v_pl<=0, use v_pt if v_pt>0. If the branch returns no finite value or target_lag_days is outside 7-21, use fallback: if n>=104 fit Holt-Winters additive 52-week seasonal, damped trend, on the released series and forecast max(1, round(target_lag_days/7)) weekly steps; if HW fails, use weighted lookup for k=1,2,3 averaging observations within ±21 days of target_end_date-k*364 with weights exp(-0.5*k); if none, overall mean. Clip to finite nonnegative.",
+      "rationale": "Parent MAE 475.6 is dominated by 14-day origins; short_lag has 2024-11-09=142, target 2024-11-23, and prior-year 2023-11-11=231 to 2023-11-25=459, a same-gap ratio near 1.99.",
+      "title": "YoY seasonal ratio for 14-day origins",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09",
+          "2023-11-25",
+          "2023-11-11"
+        ],
+        "expected": "Enters YoY-ratio branch; prediction finite nonnegative and >142 because latest 142 is scaled by 459/231."
+      }
+    },
+    {
+      "direction_id": "n021-d001",
+      "hypothesis": "For long-lag origins (161-203 days, 7 of 35), the current partial season can indicate a level shift before the target season. Add latest observation minus the same calendar date last year to the prior-year target-week value; expected lower long-lag MAE when the current season is already above or below last year.",
+      "implementation_instructions": "Read ./input/task.json and ./input/history.csv; parse dates, sort, keep date <= issue_date. Let last_date, n, target_lag_days=(target_end_date-last_date).days. If target_lag_days >=91: prior_target=value closest to target_end_date-364 within 21 days; prior_same=value closest to last_date-364 within 7 days; current=last value. If prior_target and prior_same exist: shift=current-prior_same; if prior_target>0 clip shift to [-0.75*prior_target,0.75*prior_target]; prediction=prior_target+shift. If target_lag_days<91 or the level-shift branch returns no finite value, use fallback: if n>=104 fit Holt-Winters additive 52-week seasonal, damped trend, forecast max(1, round(target_lag_days/7)) weekly steps; if HW fails, use weighted lookup k=1,2,3 within ±21 days of target_end_date-k*364 weights exp(-0.5*k); if none, overall mean. Clip to finite nonnegative.",
+      "rationale": "long_lag has stale last date 2024-04-27=151, matching prior 2023-04-29=26, and prior target 2023-11-18=360; the parent lookup discards the 151-vs-26 level difference.",
+      "title": "Level-shifted prior-year seasonal lookup",
+      "check": {
+        "case_id": "long_lag",
+        "observation_dates": [
+          "2024-04-27",
+          "2023-04-29",
+          "2023-11-18"
+        ],
+        "expected": "Enters level-shift branch; 2023-11-18=360 is prior_target, 2023-04-29=26 is prior_same, 2024-04-27=151 is current, so prediction finite nonnegative and >360."
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "504207d55425b4910745f1f6511190710ea112719226e6780a306501480b4df2",
+      "response_sha256": "a537473fccf368e88fb45ae809f950677a99c24fc8e9c473b497392f0e81de29",
+      "result_sha256": "8c1f681d38b46b0868797b888b9fa1ba59c51935e18d3d64bdceca4131e290b6"
+    },
+    {
+      "directory": "attempts/0002",
+      "role": "primary",
+      "trigger": "primary_retry",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "diagnostic": {
+        "reason": "response_format"
+      },
+      "prompt_sha256": "504207d55425b4910745f1f6511190710ea112719226e6780a306501480b4df2",
+      "response_sha256": "2cf168ff1236be7e8f7467a3cb319bdf433f9bf618c610087e3a24114e47e238",
+      "result_sha256": "1d600b7ec73a8b7d6a37ecb9f807520956eb2273af1d774c83edaa44bea81ad1"
+    },
+    {
+      "directory": "attempts/0003",
+      "role": "expert",
+      "trigger": "planning_failure",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 32768,
+        "temperature": 1.0,
+        "reasoning_effort": "xhigh",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "diagnostic": {
+        "reason": "response_format",
+        "message": "invalid direction fields"
+      },
+      "prompt_sha256": "5ba1984a132c840f558c84ead0e58c5417d6c2d822037f70917751a892d7004d",
+      "response_sha256": "4cf3a11dd68384986cd02254cbc044f1802689d5faba84886736641133ddca07",
+      "result_sha256": "84fac7e2c75f2d01983e8646dd29a4e873c9e46e3f8a005bbf769c2d387b4a3b"
+    }
+  ]
+}

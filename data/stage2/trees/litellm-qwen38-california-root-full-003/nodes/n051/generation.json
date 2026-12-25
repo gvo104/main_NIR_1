@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 34.08789720099958,
+  "input_tokens": 2816,
+  "output_tokens": 4429,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n051",
+  "data_overview_sha256": "e505d4abe4bdef9e1cc6ac80e5b15a8e1c1953ece0eafcc320e8cd02b7061441",
+  "plan": "Seasonal ratio adjustment for weekly California influenza hospital admissions.\n\nMechanism:\n- Compute target_lag_days = (target_end_date - last_observation_date).days.\n- If target_lag_days <= 28 (short-lag):\n  a) seasonal_anchor = target_end_date - 364 days. Find the row in df with date\n     closest to seasonal_anchor (within 14 days) -> S.\n  b) prev_anchor = last_obs_date - 364 days. Find the row in df with date closest\n     to prev_anchor (within 14 days) -> S_prev.\n  c) If S_prev > 0 and S is found: prediction = S * (last_admissions / S_prev).\n  d) If S_prev <= 0 or S not found: prediction = last_admissions (persistence).\n- If target_lag_days > 28 (long-lag): use seasonal window logic (mean of rows\n  within +/-14 days of target_end_date - 364).\n- Fallback: if history is empty, prediction = 0.0.\n\nApplicability: The year-over-year ratio of admissions at comparable seasonal\npoints is relatively stable. Scaling the seasonal anchor by the current-year\nratio projects the current level onto the expected seasonal trajectory,\ncapturing both magnitude and seasonal position. This is particularly useful\nduring the rising phase of flu season where persistence underestimates the\ntarget because the season is still building.\n\nDeviation from parent: The short-lag branch now uses the seasonal ratio\nadjustment instead of simple persistence. The parent's persistence baseline\n(MAE 516.05) underestimates targets during the rising phase because it doesn't\naccount for seasonal acceleration. The ratio approach captures this by scaling\nlast year's seasonal progression by the current year's relative level.",
+  "prompt_sha256": "929f5b234f17c99f351b81ab8de4cb24a891ad2c4afb799d195cfd854b77726a",
+  "response_sha256": "870607311f757366b5fa4e2093e3eee421307e48a08c29cf34ad535c01d9b5e7",
+  "code_sha256": "78db6eb98deaa7ff4f2cd851fcf12927856958c8df47d86730156209b91a8473",
+  "direction": {
+    "direction_id": "n024-d001",
+    "hypothesis": "The year-over-year ratio of admissions at comparable seasonal points is relatively stable; scaling the seasonal anchor by the current-year ratio projects the current level onto the expected seasonal trajectory, capturing both magnitude and seasonal position.",
+    "implementation_instructions": "1. Read task.json and history.csv. 2. Compute target_lag_days. 3. If target_lag_days <= 28 (short-lag) and len(df) >= 2: a) seasonal_anchor = target_end_date - timedelta(days=364); find the row in df with date closest to seasonal_anchor → S. b) prev_anchor = last_obs_date - timedelta(days=364); find the row in df with date closest to prev_anchor → S_prev. c) If S_prev > 0 and S is found: prediction = S * (last_admissions / S_prev). d) If S_prev <= 0 or S not found: prediction = last_admissions (persistence fallback). 4. If target_lag_days > 28 (long-lag): use parent's seasonal window logic. 5. If history is empty: prediction = 0.0. 6. Clamp to nonnegative and finite. Required inputs: history.csv (date, admissions), task.json (target_end_date). Fallback: zero denominator (S_prev=0) → persistence; no seasonal anchor row → persistence; empty history → 0.",
+    "rationale": "The short_lag case has calendar_rows 2023-11-25=459 and 2023-11-11=231 (ratio≈1.99 for seasonal progression); the current-year ratio 142/231≈0.615 applied to the seasonal anchor 459 yields ≈282, reflecting that this year's flu is weaker but still rising toward a peak.",
+    "title": "Seasonal ratio adjustment",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2023-11-25",
+        "2023-11-11"
+      ],
+      "expected": "prediction = 459 * (142/231) ≈ 282.2, using the seasonal ratio to project the current level onto the 52-week-ago anchor"
+    }
+  },
+  "direction_sha256": "e9ce486b67a994ad0fe8d891d713207b8864982f6e2f6c167f54781fe53b6c5c",
+  "planning_parent_id": "n024",
+  "planning_sha256": "9fb3772ac431bf3809cf220ced492c580eee71f1cc3372e49468f0651d5ee24a"
+}

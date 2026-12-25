@@ -1,0 +1,44 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 19.372736454002734,
+  "input_tokens": 2329,
+  "output_tokens": 2567,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n016",
+  "data_overview_sha256": "e505d4abe4bdef9e1cc6ac80e5b15a8e1c1953ece0eafcc320e8cd02b7061441",
+  "plan": "Short-lag recent persistence with seasonal fallback for weekly California\ninfluenza hospital admissions.\n\nMechanism:\n1. Read task.json and history.csv. Parse dates, sort by date.\n2. Retain only rows with date <= min(issue_date, target_end_date) to ensure\n   no future or unreleased observations are used.\n3. If no rows remain, write 0.0.\n4. Compute lag_days = target_end_date - max(retained date).\n5. If lag_days <= 28 days: the latest released observation is a direct\n   measure of current-season level, so use its admission value as the forecast.\n6. Otherwise (long gap): compute target_ly = target_end_date - 364 days,\n   collect retained rows within ±14 days of target_ly, and write their median.\n   If no rows fall in that window, write the admission value of the retained\n   row closest to target_ly.\n7. If the final value is nonfinite or negative, write 0.0.\n\nApplicability: The short-lag branch (<=28 days) captures recent persistence,\nwhich outperforms seasonal anchoring when the target is close to the last\nobservation. The seasonal fallback handles long gaps where the latest\nobservation is too stale to be informative about the target week.\n\nDeviation: None from the stated plan.",
+  "prompt_sha256": "0e8f2a3bc51a21115c4a762d3f9645e68b2426bd6e3bb5e9f67e7eda4f683faa",
+  "response_sha256": "f4be38076a30055a4a568dae04157148f59b84964050564e3e3a9645eda711dd",
+  "code_sha256": "1ed2b2244ba3e774e30970475c691988c7f85512ced3d32519793825fad89a7b",
+  "direction": {
+    "direction_id": "n007-d000",
+    "hypothesis": "At the 14-day lead time, the latest released weekly admission is a direct measure of current-season level, and the ancestor path shows persistence (525.77 MAE) and recent trend (567.45 MAE) outperform the seasonal parent (900.33 MAE); using the latest value when the target is close should reduce MAE, especially across the 28 short-lag origins, while a seasonal fallback handles long gaps.",
+    "implementation_instructions": "Read ./input/task.json and ./input/history.csv. Parse dates, sort by date, and retain rows with date <= min(issue_date, target_end_date) so no future or unreleased rows are used. If no rows remain, write 0.0. Compute lag_days as target_end_date minus the maximum retained date. If lag_days <= 28, write the admission value of the latest retained row. Otherwise set target_ly = target_end_date - 364 days, collect retained rows within 14 days of target_ly, and write their median; if that set is empty, write the admission value of the retained row closest to target_ly. Use deterministic pandas/NumPy operations, and if the final value is nonfinite or negative, write 0.0. No division is used in the primary path, so a zero denominator cannot occur.",
+    "rationale": "The fixed short_lag case has target_lag_days 14 and its last released row is 2024-11-09 with admissions 142, a recent signal that the seasonal parent does not use as the primary forecast.",
+    "title": "Short-lag recent persistence with seasonal fallback",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09"
+      ],
+      "expected": "lag_days=14 selects the short-lag branch, so the latest row 2024-11-09 with admissions 142 gives prediction 142.0."
+    }
+  },
+  "direction_sha256": "a1e357c55a43389194714a703750e7e903b311d6a15b611190a87b7d98fc5446",
+  "planning_parent_id": "n007",
+  "planning_sha256": "e7ece31e84f2ee8ac203436af935b831a88b07a8f8c523133a0e62214bac6b0e"
+}

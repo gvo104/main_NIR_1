@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 44.61678151199885,
+  "input_tokens": 3089,
+  "output_tokens": 6014,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n031",
+  "data_overview_sha256": "e505d4abe4bdef9e1cc6ac80e5b15a8e1c1953ece0eafcc320e8cd02b7061441",
+  "plan": "Short-lag blend of seasonal ratio and linear trend for weekly California influenza hospital admissions.\n\nMechanism:\n1. Determine the gap between the last observed date and target_end_date.\n2. If gap <= 21 days (short-lag branch):\n   a. Compute ratio-based forecast exactly as parent (seasonal_base * latest_valid_ratio).\n   b. Fit OLS to the last 6 observations (x=0..5, y=admissions) and extrapolate to\n      the target week index (x = 5 + gap/7). Clip trend prediction to >= 0.\n   c. Final prediction = 0.5 * ratio_forecast + 0.5 * trend_forecast.\n   d. Fallbacks: if fewer than 6 observations, use only the ratio forecast.\n      If no valid seasonal base, fall back to trend alone.\n3. If gap > 21 days (long-lag branch): prediction = last finite observation (persistence).\n\nRationale: The parent's pure ratio forecast can be biased when the local trend is strong\n(e.g., early-season ramp-up). Blending with a 6-point linear trend extrapolation at 50/50\nweight captures both the seasonal scale and the local momentum, reducing error when the\nratio is inflated or deflated by early-season noise.\n\nControl check (target_end_date=2024-11-23, last_date=2024-11-09, gap=14):\n- Ratio: seasonal_base=459 (2023-11-25), ratio=142/231≈0.615, ratio_forecast≈282\n- Trend: last 6 = [30,30,70,130,89,142], slope≈22.77, intercept≈24.9,\n  x_target=5+14/7=7, trend≈184\n- Blend: 0.5*282 + 0.5*184 ≈ 233 (expected ~231)",
+  "prompt_sha256": "9db3ee70f21f42eb882e9cd99d8aa66b44d1a41d28603ef28e212ded18e15e5e",
+  "response_sha256": "8a09788118c699339a4581ffe5c5989aaf3475dab01ecdadbc13522393d4796e",
+  "code_sha256": "7832f72be6d7e08268ad71351310209b95710596474ff76ba56ba267519392e2",
+  "direction": {
+    "direction_id": "n014-d001",
+    "hypothesis": "The parent's pure ratio forecast can be biased when the local trend is strong (early-season ramp-up). Blending the ratio-based forecast with a 6-point linear trend extrapolation at 50/50 weight captures both the seasonal scale and the local momentum, reducing error when the ratio is inflated or deflated by early-season noise.",
+    "implementation_instructions": "Modify the short-lag branch (gap <= 21 days) as follows: 1) Compute the ratio-based forecast exactly as the parent does (seasonal_base * latest_valid_ratio). 2) Fit OLS to the last 6 observations (x=0..5, y=admissions) and extrapolate to the target week index (x = 5 + gap/7, where gap = (target_end_date - last_date).days). Clip trend prediction to >= 0. 3) Final prediction = 0.5 * ratio_forecast + 0.5 * trend_forecast. 4) Fallbacks: if fewer than 6 observations, use only the ratio forecast (parent behavior). If OLS slope is negative and the trend prediction is < 0, clip to 0. If no valid seasonal base, fall back to trend alone. 5) Clip final to [0, inf), ensure finite. Required inputs: history.csv, task.json. Uses only numpy for OLS (or manual slope/intercept computation).",
+    "rationale": "In the short_lag fixed input, the last 6 observations (30, 30, 70, 130, 89, 142) show a strong upward trend. The ratio forecast gives ~282 (459 * 142/231) while the trend extrapolation gives ~181. A blend (~231) hedges between the two signals. The 6-pair ratio average (n006) overfit, but a trend component uses a fundamentally different mechanism (local slope vs. seasonal scaling).",
+    "title": "Short-lag blend of seasonal ratio and linear trend",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2024-11-02",
+        "2024-10-26"
+      ],
+      "expected": "Prediction should be approximately 231 (50/50 blend of ratio ~282 and trend ~181), which is strictly between the pure ratio forecast (~282) and the pure trend extrapolation (~181)."
+    }
+  },
+  "direction_sha256": "f4d70b5531c49c2b0ae425fb34b2d3eb6bc66cbf70187073f34294cfaefabf81",
+  "planning_parent_id": "n014",
+  "planning_sha256": "a903473aa46fd29df1950333d9a6e6964c3ef62a86d8c917378c3dc6b9e6170b"
+}

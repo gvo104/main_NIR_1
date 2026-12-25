@@ -1,0 +1,62 @@
+{
+  "parent_id": "n027",
+  "context_sha256": "4ef7264297ad48c63df076c10488a2a0ff550764e22da5edb3949da719cb8862",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n027-d000",
+      "hypothesis": "The single observation at the exact 52-week-prior anchor is a more accurate predictor than a ±7-day window average, because the window mixes weeks from different seasonal phases (ascending vs descending limb), diluting the signal. Expected benefit: ~58 MAE reduction on the 7 long-lag origins, recovering n005-level performance.",
+      "implementation_instructions": "Read task.json and history.csv. Compute target_lag_days = (target_end_date - last_obs_date).days. If target_lag_days <= 28 and len(df) >= 3: use the same OLS linear trend as the parent (last min(6,len) observations, extrapolate steps = max(1, target_lag_days//7) steps). If target_lag_days > 28: compute anchor_date = target_end_date - 364 days. Find the row in df with date closest to anchor_date (minimum absolute day difference). Use that row's admissions value as the prediction. If no row is within 21 days of anchor_date, expand to the nearest available row. If fewer than 3 rows total, use the overall mean of admissions. Fallback: if the closest row has a zero or negative value, use the mean of all positive admissions. Enforce nonnegative and finite output.",
+      "rationale": "n005 (single-point seasonal naive for long-lag) achieved MAE 508.50 while the parent (±7-day window average) achieved 566.76. The 58.26-point gap is attributable entirely to the 7 long-lag origins since both methods share identical short-lag logic.",
+      "title": "Revert long-lag to single-point seasonal naive",
+      "check": {
+        "case_id": "long_lag",
+        "observation_dates": [
+          "2023-11-18",
+          "2024-04-27",
+          "2023-04-29"
+        ],
+        "expected": "Prediction equals 360, the admissions value at 2023-11-18 which is exactly 364 days before target_end_date 2024-11-16, rather than a window average around that date."
+      }
+    },
+    {
+      "direction_id": "n027-d001",
+      "hypothesis": "A multiplicative seasonal ratio (recent level divided by same-period-last-year level) applied to the target's seasonal anchor captures both the seasonal position and the year-over-year level shift. This outperforms linear trend extrapolation which ignores the known seasonal structure and overfits to 6 noisy points. Expected benefit: improved accuracy on the 28 short-lag origins by leveraging the strong seasonal signal (e.g., anchor 459 vs trend prediction ~181).",
+      "implementation_instructions": "Read task.json and history.csv. Compute target_lag_days = (target_end_date - last_obs_date).days. If target_lag_days <= 28 and len(df) >= 53: (1) Find seasonal_anchor = admissions value at the row closest to (target_end_date - 364 days). (2) For each of the last 4 observations at date d_i, find the row closest to (d_i - 364 days); compute ratio_i = admissions(d_i) / admissions(d_i - 364 days) where denominator > 0. (3) If at least 2 valid ratios exist: prediction = seasonal_anchor * mean(valid_ratios). (4) If fewer than 2 valid ratios: fall back to the parent's linear trend (last 6 obs, OLS, extrapolate steps = max(1, target_lag_days//7)). If target_lag_days > 28: use single-point seasonal naive (row closest to target_end_date - 364 days; fallback to nearest row, then overall mean). Fallback for zero denominators: skip that ratio pair; if all pairs have zero denominators, use linear trend. Enforce nonnegative and finite output.",
+      "rationale": "The persistence baseline (MAE 525.77) nearly matches n005 (MAE 508.50), showing the linear trend adds only ~22 MAE per short-lag origin over persistence. The seasonal anchor (e.g., 459 at 2023-11-25 for target 2024-11-23) carries strong predictive signal that the linear trend completely discards, while the ratio method uses it directly.",
+      "title": "Seasonal ratio method for short-lag",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09",
+          "2023-11-25",
+          "2023-11-11"
+        ],
+        "expected": "Prediction equals 459 (anchor at 2023-11-25) times the mean of valid seasonal ratios; one known ratio is 142/231≈0.615, so prediction should be approximately 270–300, substantially above the linear trend's ~181."
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "4ef7264297ad48c63df076c10488a2a0ff550764e22da5edb3949da719cb8862",
+      "response_sha256": "a0f3746b21ad95b7379bbb2f267a60d22b0898656fab06985e48402be64e95f2",
+      "result_sha256": "49b854526da8794ff74e7ee6d84e5145ad404e6cdb4464b81d85f2ab9260f117"
+    }
+  ]
+}

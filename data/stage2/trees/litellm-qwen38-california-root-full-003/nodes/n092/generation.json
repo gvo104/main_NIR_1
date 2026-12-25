@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 12.876871350999863,
+  "input_tokens": 3171,
+  "output_tokens": 1768,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n092",
+  "data_overview_sha256": "e505d4abe4bdef9e1cc6ac80e5b15a8e1c1953ece0eafcc320e8cd02b7061441",
+  "plan": "Pure seasonal naive for long-lag origins in weekly California influenza\nhospital admissions forecasting.\n\nPrimary mechanism (target_lag_days >= 91):\n- prediction = observation closest to target_end_date - 364 days (within 21 days)\nThis is a direct seasonal naive: use last year's value at the same calendar\nposition. The parent's level-shift (comparing off-season to prior-year\noff-season and applying that shift to peak-season) was inflating forecasts\nby ~125 units on long-lag origins. Removing it should reduce MAE.\n\nFallback chain (when target_lag_days < 91 or seasonal naive returns None):\n1. Holt-Winters additive seasonal (period=52, damped trend) if n >= 104\n2. Recency-weighted multi-year seasonal lookup (k=1,2,3, weights exp(-0.5*k))\n3. Overall mean\n\nAll date alignment uses calendar dates from task.json, never row offsets.",
+  "prompt_sha256": "3ff8345cb8f901f9c9eddc18517ca1d11dbe4069801ffd6f78ec1a5906a0b502",
+  "response_sha256": "aba18e613731dcd86c9fcd54ff375df64d0bb0d1e81ed40c42df653ad2d551cf",
+  "code_sha256": "7b26aa8e93693755d2bbdfa78873b65933d64d095a11db08b7efefea7883a5b1",
+  "direction": {
+    "direction_id": "n045-d000",
+    "hypothesis": "The level-shift compares an off-season value (April, ~26) to its prior-year counterpart and applies that additive shift to peak-season (November, ~360), inflating the forecast by ~125 units. Removing the shift and using the raw prior-year target value should reduce MAE by ~8.7 points on the 7 long-lag origins.",
+    "implementation_instructions": "In the target_lag_days >= 91 branch, replace the level-shift computation with: prediction = find_closest_value(dates, y, target_end_date - 364d, 21). If that returns None, fall through to the existing fallback chain (HW if n>=104, then multi_year_seasonal_lookup, then mean). Remove the prior_same, shift, and clip logic entirely. All other code (short-lag HW, fallbacks, output writing) remains unchanged.",
+    "rationale": "n009 (pure HW with seasonal fallback) achieved MAE 436.27 versus the parent's 445.00. The 28 short-lag origins use identical HW in both, so the 8.73-point gap is entirely from the 7 long-lag origins where the level-shift is active.",
+    "title": "Pure seasonal naive for long-lag origins",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2023-11-18",
+        "2024-04-27"
+      ],
+      "expected": "target_end_date 2024-11-16 minus 364d = 2023-11-18, which has admissions 360 in calendar_rows. The prediction should equal 360 (the closest observation to the anchor within 21 days)."
+    }
+  },
+  "direction_sha256": "9fc2f2df8469cea10b3d3e006690a0b9194dcbf1c7a942e2939a1c623c4adcbd",
+  "planning_parent_id": "n045",
+  "planning_sha256": "2a39f24157b9538dba078ee7edcde16fa822ef912f9ddd823f7da7b5622ef714"
+}

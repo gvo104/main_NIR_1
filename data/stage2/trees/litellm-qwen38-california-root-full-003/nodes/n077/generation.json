@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 19.106677150000905,
+  "input_tokens": 3106,
+  "output_tokens": 2561,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n077",
+  "data_overview_sha256": "e505d4abe4bdef9e1cc6ac80e5b15a8e1c1953ece0eafcc320e8cd02b7061441",
+  "plan": "Geometric mean blend of lag-matched ratio and seasonal anchor for short-lag origins,\nwith same-week-last-year anchor for long-lag origins.\n\nMechanism:\n1. Read task.json and history.csv. Parse dates, sort, and retain rows with\n   date <= min(issue_date, target_end_date).\n2. Compute lag_days = (target_end_date - max(retained date)).days.\n3. If lag_days <= 28 (short-lag branch):\n   a. Compute target_ly = target_end_date - 364 days.\n   b. Find val_a at date == target_ly (same-week-last-year anchor).\n   c. Find val_b at date == (target_ly - lag_days days) (the observation\n      lag_days before the same-week-last-year anchor, matching the current\n      lag structure).\n   d. If both exist and val_b > 0:\n      - ratio_pred = last_obs * (val_a / val_b)  [captures local dynamics]\n      - seasonal_anchor = val_a                   [captures absolute level]\n      - pred = sqrt(ratio_pred * seasonal_anchor) [geometric mean blend]\n   e. Fallbacks:\n      - If val_a is missing: use persistence (last_obs).\n      - If val_a exists but val_b is missing or val_b == 0: use val_a directly.\n4. If lag_days > 28 (long-lag branch, unchanged from parent):\n   a. Compute target_ly = target_end_date - 364 days.\n   b. If exact date match exists, use its admissions.\n   c. Otherwise, use median of rows within ±14 days of target_ly.\n   d. If that set is empty, use the closest observation to target_ly.\n5. Ensure finite nonnegative output.\n\nApplicability: The geometric mean of the ratio prediction and the seasonal\nanchor hedges between local trajectory (which may overshoot or undershoot)\nand the absolute seasonal level (which may not reflect current season\nintensity). This is particularly robust when one signal is an order of\nmagnitude off.\n\nDeviation from parent: The parent uses pure ratio (last_obs * val_a/val_b)\nfor short-lag origins. This implementation blends the ratio with the\nseasonal anchor via geometric mean, reducing sensitivity to errors in\neither individual estimate. The long-lag branch is unchanged.",
+  "prompt_sha256": "10b2036974dd198b11553006626ec0af22d90f9e2db2003c5524cc8dab4b3d28",
+  "response_sha256": "9784a962413b471c2f5e9be515911a8b54c7a4701aac7263a2d2fd4f4fdea697",
+  "code_sha256": "a45ed7cf8e68b7d528aab9e1940f9d302561cc3c11a9102acdba22f8ad7782de",
+  "direction": {
+    "direction_id": "n037-d001",
+    "hypothesis": "The ratio prediction captures local dynamics (how fast the season is changing) while the same-week-last-year value captures absolute seasonal level. When the current season intensity differs from last year, the ratio alone is biased. The geometric mean of the two signals provides a robust compromise that is less sensitive to errors in either individual estimate, particularly when one signal is an order of magnitude off.",
+    "implementation_instructions": "1. Read task.json and history.csv as in parent. Retain rows with date <= min(issue_date, target_end_date). 2. Compute lag_days = (target_end_date - max_date).days. 3. If lag_days <= 28 (short-lag branch): compute target_ly = target_end_date - 364 days. Find val_a at date == target_ly. Find val_b at date == (target_ly - lag_days days). If both exist and val_b > 0: ratio_pred = last_obs * (val_a / val_b); seasonal_anchor = val_a; pred = sqrt(ratio_pred * seasonal_anchor). Fallback: if val_a missing, use persistence. If val_b missing or val_b == 0, use val_a as seasonal_anchor with pred = seasonal_anchor. 4. Long-lag branch unchanged from parent. 5. Ensure finite nonnegative output.",
+    "rationale": "In the fixed short-lag case, the 2-week ratio prediction is 142*(459/231)=282 while the same-week-last-year anchor is 459. The geometric mean sqrt(282*459)=360 lies between them. The recent trajectory (30,30,70,130,89,142) suggests rapid growth that the ratio captures, but the absolute level last year (459) suggests the season may be more intense than the ratio implies. Blending hedges this uncertainty.",
+    "title": "Geometric mean blend of lag-matched ratio and seasonal anchor for short-lag",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2023-11-25",
+        "2023-11-11"
+      ],
+      "expected": "prediction equals sqrt(142*(459/231)*459) = sqrt(282.1*459) which is approximately 360.0, distinct from the parent's 181.0 and from direction 1's 282.1"
+    }
+  },
+  "direction_sha256": "819401f5fb0b76415378268337ca680c92944ba7c5601eded1eb6bed6e9e8765",
+  "planning_parent_id": "n037",
+  "planning_sha256": "f69860af50c807a39a7b2529e68d09260bf786b35b5c506b59487c2d56ae9fa9"
+}

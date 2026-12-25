@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 26.376115740000387,
+  "input_tokens": 2846,
+  "output_tokens": 3589,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n084",
+  "data_overview_sha256": "e505d4abe4bdef9e1cc6ac80e5b15a8e1c1953ece0eafcc320e8cd02b7061441",
+  "plan": "Short-lag seasonal-persistence blend for weekly California influenza\nhospital admissions.\n\nMechanism:\n- Compute target_lag_days = (target_end_date - last_observed_date).days\n- If target_lag_days <= 28 (short lag):\n  - recent = admissions on last_observed_date\n  - anchor = target_end_date - 364 days\n  - Find the history row with smallest |date - anchor| among rows with\n    |date - anchor| <= 14. Ties choose earliest date.\n  - If none within 14 days, try |date - anchor| <= 28.\n  - If still none, seasonal = recent.\n  - prediction = 0.5 * recent + 0.5 * seasonal\n- If target_lag_days > 28 (long lag):\n  - Multi-year seasonal average: for k = 1..9, collect rows within 14 days\n    of target_end_date - 364*k. Stop when anchor + 14 days < first date.\n  - Prediction = mean of collected values.\n  - Fallback to overall mean if none found.\n\nFallbacks:\n- If history is empty, write 0.\n- If prediction is nonfinite or negative, replace with recent (short) or\n  overall mean (long).\n- Clip to 0.\n\nDeviation from parent: Replaces the parent's 8-week linear trend\nextrapolation for short-lag origins with a 50/50 blend of the current level\nand the nearest prior-year same-season value. This anchors the one-week-ahead\nforecast to the actual calendar season and avoids extrapolating a noisy\nrecent slope, which is expected to reduce MAE when the recent trend is\nvolatile or the season is turning.",
+  "prompt_sha256": "a770cc498ba47bf80ca5832063b1a93df3fc3be650629196a7a661437799be15",
+  "response_sha256": "a6493f598fa2a9f92309af4b8a7aa49cd9169321b882fd008908f850db78b945",
+  "code_sha256": "180e294af063ff28fd53cbcd86387bcd939e674067321975d9962727d5f08ccb",
+  "direction": {
+    "direction_id": "n041-d000",
+    "hypothesis": "For the 28 short-lag origins, the target week is only 14 days after the last observation, so the current level is useful, but the parent's 8-week linear trend discards the prior-year same-season value available at the target date. Forecast short lags as 0.5 * last observation + 0.5 * nearest prior-year row within 14 days of target_end_date - 364 days. This anchors the one-week-ahead forecast to the actual calendar season and avoids extrapolating noisy recent slope; expected to reduce MAE when the recent trend is volatile or the season is turning. Long lags keep the parent multi-year seasonal average.",
+    "implementation_instructions": "Read ./input/task.json and ./input/history.csv; parse and sort dates. Let last_observed_date be the maximum date and target_lag_days=(target_end_date-last_observed_date).days. If target_lag_days <= 28: recent=admissions on last_observed_date. Set anchor=target_end_date-pd.Timedelta(days=364). Among history rows with abs(date-anchor)<=14 choose the row with smallest absolute difference; ties choose the earliest date. If none, use abs(date-anchor)<=28; if still none, seasonal=recent. prediction=0.5*recent+0.5*seasonal. If target_lag_days > 28: keep the parent multi-year seasonal average: for k=1..9 collect rows within 14 days of target_end_date-pd.Timedelta(days=364*k), stop when anchor+14 days < first date, and mean them; if none, use overall mean. Fallbacks: if history is empty write 0; if prediction is nonfinite or negative, replace with recent for short or overall mean for long; clip to 0. No division is used, so no zero-denominator case. Write finite nonnegative JSON.",
+    "rationale": "short_lag provides target_end_date 2024-11-23, last observation 2024-11-09=142, and calendar row 2023-11-25=459, a prior-year seasonal anchor unused by the parent's linear trend.",
+    "title": "Short-lag seasonal-persistence blend",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2023-11-25"
+      ],
+      "expected": "target_lag_days=14 selects the short branch; nearest prior-year to 2024-11-23-364d is 2023-11-25=459, so prediction=0.5*142+0.5*459=300.5."
+    }
+  },
+  "direction_sha256": "7c55247dfab950b900ba84852922dea370ab1a97ac3a2f17f405f0f55aa9efc3",
+  "planning_parent_id": "n041",
+  "planning_sha256": "fd70caa808a5f590e5bfca453efbd68d6e0c1bca49c12a69cca5a87ce6c34e49"
+}

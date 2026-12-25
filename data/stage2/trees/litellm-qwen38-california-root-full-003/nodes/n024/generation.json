@@ -1,0 +1,44 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 11.009995742999308,
+  "input_tokens": 2526,
+  "output_tokens": 1427,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n024",
+  "data_overview_sha256": "e505d4abe4bdef9e1cc6ac80e5b15a8e1c1953ece0eafcc320e8cd02b7061441",
+  "plan": "Short-lag persistence for weekly California influenza hospital admissions.\n\nMechanism:\n- Compute target_lag_days = (target_end_date - last_observation_date).days.\n- If target_lag_days <= 28 (short-lag): prediction = the last observed admissions\n  value. This is the persistence baseline, which captures the current level without\n  dilution from older, less relevant observations.\n- If target_lag_days > 28 (long-lag): compute anchor = target_end_date - 364 days.\n  Select all rows where |date - anchor| <= 14 days.\n  - If 1 or more rows selected: prediction = mean of their admissions.\n  - If 0 rows: fall back to nearest single row to anchor.\n  - If fewer than 53 total rows: use day-of-year matching with ±10 day tolerance.\n  - Final fallback: overall mean of admissions.\n- Fallback: if history is empty, prediction = 0.0.\n\nApplicability: For short-lag origins (last observation within 28 days of target),\nthe most recent value is the best predictor because it is only 1-4 weeks from the\ntarget and captures the current level. For long-lag origins where the last\nobservation is far from the target, averaging a window around the seasonal anchor\nreduces variance from a single noisy week.\n\nDeviation from parent (n011): The short-lag branch now uses the single last\nobserved value instead of the mean of the last 4 values. The rationale is that\nduring the rising phase of the flu season, averaging with older (lower) values\ndilutes the signal. The persistence baseline (ancestor n000) achieved MAE 525.77\nvs. 781.02 for the parent, with the gap attributed to this dilution effect on\nthe 28 short-lag origins that dominate the score.",
+  "prompt_sha256": "1664ad13c261c4b33e7a560ab51d4c2a950145d6d78d3736d4ae99f1a44b1e81",
+  "response_sha256": "3e6720f275d75e790abe0689bd3e82d9171cccbee2b5098b6e09edf58aad6626",
+  "code_sha256": "f625ff0a078552b363f7651a107799c8b31c6a9ca67fc346d9a8b193226ac45b",
+  "direction": {
+    "direction_id": "n011-d000",
+    "hypothesis": "For 14-day lag origins, the last observed value is the best predictor because it is only 2 weeks from the target and captures the current level without dilution from older, less relevant observations. Expected effect: substantial MAE reduction on the 28 short-lag origins that dominate the score.",
+    "implementation_instructions": "Read task.json and history.csv as before. Compute target_lag_days = (target_end_date - last_observation_date).days. If target_lag_days <= 28: prediction = float(df['admissions'].iloc[-1]). If target_lag_days > 28: keep the existing long-lag seasonal logic (mean of rows within ±14 days of target_end_date - 364 days, with fallback to nearest single row, then overall mean). Fallback: if history is empty, prediction = 0.0. Enforce nonnegative and finite as before.",
+    "rationale": "Ancestor n000 (persistence baseline, last observed value) achieved MAE 525.77, far better than n011's 781.02. The gap of ~255 MAE points is attributable to the short-lag branch using mean-of-4 instead of the last value, which dilutes the signal with older observations during the rising phase of the season.",
+    "title": "Short-lag persistence",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09"
+      ],
+      "expected": "prediction equals 142, the last observed admissions value in the history for this origin"
+    }
+  },
+  "direction_sha256": "416b4c1af11bbd14644166a6566667a6eaaa39a09a579f501ced389ed0a1d7a9",
+  "planning_parent_id": "n011",
+  "planning_sha256": "5493b8e35d255ca5d5730f74d5db22a2888d7ec3bdbf6ce2829b7a97048032e6"
+}

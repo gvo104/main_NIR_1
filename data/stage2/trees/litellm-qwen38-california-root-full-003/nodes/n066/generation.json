@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 32.313423282997974,
+  "input_tokens": 3151,
+  "output_tokens": 4472,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n066",
+  "data_overview_sha256": "e505d4abe4bdef9e1cc6ac80e5b15a8e1c1953ece0eafcc320e8cd02b7061441",
+  "plan": "Median multi-ratio seasonal naive for short-lag forecasting of weekly California\ninfluenza hospital admissions.\n\nMechanism:\n- When the gap between the last observation and target_end_date is <= 21 days\n  (short-lag branch), we compute the median of up to 4 recent ratios. Each ratio\n  is V_i / V_ly_i where V_i is one of the last 4 observations and V_ly_i is the\n  observation closest to V_i's date minus 364 days (within 21-day tolerance).\n  This median ratio serves as the intensity factor, reducing variance from a\n  single anomalous week.\n- The prediction is T_ly_val * median_ratio, where T_ly_val is the observation\n  closest to target_end_date - 364 days (within 21-day tolerance).\n- When the gap exceeds 21 days (long-lag branch), we use the parent's logic:\n  nearest observation to target_end_date - 364 days; if none within 21 days,\n  try target_end_date - 728 days; else last finite value.\n\nFallbacks:\n- No finite rows -> 0\n- Fewer than 3 finite rows -> mean of finite rows\n- In short-lag: if 0 valid ratios or T_ly_val not found -> persistence (last value)\n- Non-finite result -> 0\n- Clip to >= 0\n\nDeviation: None from the stated plan.",
+  "prompt_sha256": "af6d9e42a2ed5682f8114fc618e6002f92f83bfd84741bc077dd3339b08d4219",
+  "response_sha256": "ae495a974894bd74a42d7a71edfa5298621d587c26bec4fdd653d64ae9764585",
+  "code_sha256": "86b0f71a0b1cbef6c37ec7f2e6511fa48d81e0e359ad3e1f81cf5cfb36f45cfd",
+  "direction": {
+    "direction_id": "n032-d000",
+    "hypothesis": "A single V/V_ly ratio is sensitive to one anomalous week. Using the median of up to 4 recent ratios (each observation vs its 364-day-prior counterpart) reduces variance in the intensity estimate while preserving the seasonal timing signal. Expected effect: lower MAE on the 28 short-lag origins where the current single-ratio approach can be skewed by a spike or dip in one week.",
+    "implementation_instructions": "1. Read history.csv and task.json as before. 2. In the short-lag branch (gap <= 21 days): iterate over the last 4 observations (from most recent backward). For each observation at date D_i with value V_i, find the observation closest to D_i - 364 days within 21-day tolerance (call it V_ly_i). If found and V_ly_i > 0, compute ratio_i = V_i / V_ly_i. 3. Collect all valid ratios. If at least 2 valid ratios exist, use their median as the intensity factor. If exactly 1 valid ratio, use it. If 0 valid ratios, fall back to persistence (last value). 4. Find T_ly_val: observation closest to target_end_date - 364 days within 21 days. If found, prediction = T_ly_val * median_ratio. If not found, fall back to persistence. 5. Long-lag branch unchanged from parent. 6. Fallbacks: no finite rows -> 0; fewer than 3 rows -> mean; non-finite result -> 0; clip to >= 0.",
+    "rationale": "The short_lag case shows 2024-11-09=142 and 2023-11-11=231 giving ratio 0.615, but 2024-11-02=89 and 2024-10-26=130 suggest the week-to-week level is volatile. A median of 3-4 ratios would be more robust than the single last-week ratio currently used.",
+    "title": "Median multi-ratio seasonal naive for short-lag",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2024-11-02",
+        "2023-11-11"
+      ],
+      "expected": "Forecast equals T_ly_val (nearest to 2023-11-25, value 459) multiplied by the median of valid ratios among {142/231, 89/ratio_for_2023-11-04, 130/ratio_for_2023-10-28, 70/ratio_for_2023-10-21}; result should be in range 200-400"
+    }
+  },
+  "direction_sha256": "0429f30da985ad68becbd030b1294a9ac538f78f9b6cad1d76859814cd83553a",
+  "planning_parent_id": "n032",
+  "planning_sha256": "a2db9b3cda021cb3a96db0bbcec149045d9ee76463636c2530b4485b280e8feb"
+}

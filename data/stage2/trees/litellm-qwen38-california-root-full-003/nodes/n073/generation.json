@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 14.545403717998852,
+  "input_tokens": 2520,
+  "output_tokens": 1928,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n073",
+  "data_overview_sha256": "e505d4abe4bdef9e1cc6ac80e5b15a8e1c1953ece0eafcc320e8cd02b7061441",
+  "plan": "Seasonal-persistence blend for long-lag forecasting of weekly California\ninfluenza hospital admissions.\n\nMechanism:\n1. Read task.json and history.csv. Parse dates, sort by date.\n2. Retain only rows with date <= min(issue_date, target_end_date) to ensure\n   no future or unreleased observations are used.\n3. If no rows remain, write 0.0.\n4. Compute lag_days = (target_end_date - last_date).days.\n5. If lag_days <= 28: use the last retained observation's value (persistence).\n6. If lag_days > 28:\n   a. Compute target_ly = target_end_date - 364 days.\n   b. Find the retained observation whose date is closest to target_ly;\n      call its value seasonal_anchor.\n   c. Let recent_level = last retained observation's value.\n   d. If the closest observation to target_ly is within 42 days:\n      pred = 0.5 * seasonal_anchor + 0.5 * recent_level\n   e. Otherwise (fallback): pred = recent_level.\n7. Clamp to nonnegative finite; write prediction.\n\nApplicability: The short-lag branch (<=28 days) captures recent persistence.\nThe long-lag branch blends the seasonal anchor (last year's value near the\ntarget week) with the most recent observation to account for year-to-year\ndifferences in season severity. A pure seasonal anchor may overpredict when\nthe current season is milder, and a pure persistence value may underpredict\nwhen the seasonal peak is approaching.\n\nDeviation: None from the stated plan.",
+  "prompt_sha256": "193c65f25d8b98d45d59a158ac7a3fa1db8ab67270551835711bdbb66b5cd1a6",
+  "response_sha256": "755abb55905d26415d33c985d294011accc5e62dd139bc8c6f1be6865190e03e",
+  "code_sha256": "a0857759220e9725d46bce124e4722837cd9ebf36f1abb2a67f08a5e28aacf58",
+  "direction": {
+    "direction_id": "n035-d001",
+    "hypothesis": "Blending the seasonal anchor (closest obs to target_ly) with the most recent observation at 50/50 will improve long-lag MAE by accounting for year-to-year differences in season severity. A pure seasonal anchor assumes the current season mirrors last year, which may overpredict when the current season is milder.",
+    "implementation_instructions": "1. Read task.json and history.csv as in the parent. 2. Filter rows to date <= min(issue_date, target_end_date). 3. Compute lag_days. 4. If lag_days <= 28: use the last retained observation (persistence, unchanged from parent). 5. If lag_days > 28: compute target_ly = target_end_date - 364 days. Find the retained observation closest to target_ly; call its value seasonal_anchor. Let recent_level = last retained observation's value. pred = 0.5 * seasonal_anchor + 0.5 * recent_level. 6. Fallback: if no observation exists within 42 days of target_ly, use recent_level alone. 7. Clamp to nonnegative finite.",
+    "rationale": "In the long_lag case, the seasonal anchor is 2023-11-18 with 360 admissions, but the current season's recent level is ~150-180 (April 2024). The 2023-24 season appears substantially milder than 2022-23 at the November peak. A pure anchor of 360 likely overpredicts; a 50/50 blend with the recent level (151) gives 255.5, a more calibrated estimate.",
+    "title": "Seasonal-persistence blend for long-lag",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2023-11-18",
+        "2024-04-20"
+      ],
+      "expected": "Forecast equals 0.5*360 + 0.5*151 = 255.5, which lies strictly between the recent level (151) and the seasonal anchor (360)."
+    }
+  },
+  "direction_sha256": "0d75bec6a57041fb13ed82c65df9ed3db16c87f3c70b10cbe1cb9ef6a5d664a3",
+  "planning_parent_id": "n035",
+  "planning_sha256": "3c5e8bfd3747568caed974cad2269f4b4fa2464c19e814033c68a0f69441fb0c"
+}

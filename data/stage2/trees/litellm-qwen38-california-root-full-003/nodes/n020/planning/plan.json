@@ -1,0 +1,62 @@
+{
+  "parent_id": "n020",
+  "context_sha256": "e6a80bf749f7f41859a827cb20d6693dfd3863817cce6631dbcaa965eff5f87e",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n020-d000",
+      "hypothesis": "The unconditional 0.6/0.4 blend with seasonal naive degrades short-lag performance because during rapid seasonal onset (e.g., Oct-Nov), the seasonal naive (last year's peak ~459) pulls the forecast far above HW's trend-based estimate. Removing the blend for short-lag origins (target_lag_days ≤ 14) recovers n009's pure-HW performance (~436 MAE) on 28/35 origins while preserving the seasonal naive fallback for long-lag origins where n < 104 prevents HW fitting.",
+      "implementation_instructions": "1. Read task.json for target_end_date; read history.csv, sort by date.\n2. Compute target_lag_days = (target_end_date - last_date).days.\n3. Compute seasonal_naive: find observation closest to (target_end_date - 364 days); if within 21 days, use its value.\n4. If target_lag_days <= 14 AND n >= 104: fit ExponentialSmoothing (add trend, damped, additive seasonal period=52, estimated init). Forecast target_lag_weeks = max(1, round(target_lag_days/7)) steps. prediction = HW forecast.\n5. If target_lag_days > 14 OR n < 104: use seasonal_naive if available; else use mean(y).\n6. Clip to max(0, prediction). Ensure finite; fallback to mean(y).\n7. Write to ./working/prediction.json.",
+      "rationale": "n009 (pure HW, MAE 436.27) outperforms n020 (blend, MAE 482.59) by 46 points. The blend's seasonal naive anchor (e.g., 459 from 2023-11-25 in the short_lag case) is much higher than the current trajectory (recent values: 30,30,70,130,89,142), so the 0.4 weight on seasonal naive systematically over-predicts during onset.",
+      "title": "Lag-conditional: pure HW for short-lag, seasonal naive for long-lag",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09",
+          "2024-11-02",
+          "2024-10-26"
+        ],
+        "expected": "n=111≥104 and target_lag_days=14, so pure HW is used (no blend). Prediction reflects HW 2-week forecast from last value 142 with recent uptrend; should be well below 300, confirming no 0.4*459 seasonal naive contamination."
+      }
+    },
+    {
+      "direction_id": "n020-d001",
+      "hypothesis": "The seasonal naive is informative when the current season is tracking stably (flat recent trend) but harmful during rapid onset or decline. Gating the blend on recent trend strength (coefficient of variation of last 4 values) allows the seasonal naive to contribute in stable periods while deferring to HW during rapid changes, capturing the blend's benefit where it exists without its cost during onset.",
+      "implementation_instructions": "1. Read task.json and history.csv as in parent.\n2. Compute target_lag_days, target_lag_weeks, seasonal_naive (closest to target-364d, within 21d).\n3. If n >= 104: fit ExponentialSmoothing (add damped trend, additive 52-week seasonal, estimated init). Get HW forecast.\n4. Compute trend_strength: if n >= 4, cv = std(last 4 values) / max(mean(last 4 values), 1). If n < 4, cv = 1.0.\n5. If target_lag_days <= 14 AND HW available:\n   - If cv > 0.25 (strong trend): prediction = HW forecast (no blend).\n   - Else (flat): if seasonal_naive available, prediction = 0.6*HW + 0.4*seasonal_naive; else prediction = HW.\n6. If target_lag_days > 14 OR n < 104: prediction = seasonal_naive if available, else mean(y).\n7. Clip to max(0, prediction); ensure finite with fallback mean(y).\n8. Write to ./working/prediction.json.",
+      "rationale": "In the short_lag case, the last 4 values (70,130,89,142) have CV≈0.27, indicating rapid seasonal onset where the seasonal naive (459) is uninformative. In a flat period (e.g., summer with values around 20-30), the seasonal naive from last year's same summer week would be a reasonable anchor and the blend could help.",
+      "title": "Trend-gated blend: HW only when recent trend is strong",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09",
+          "2024-10-26",
+          "2024-10-19"
+        ],
+        "expected": "Last 4 values (70,130,89,142) have CV≈0.27 > 0.25 threshold, so the code takes the strong-trend branch and uses pure HW without blending. Prediction should be a HW 2-week forecast (~150-200 range), not pulled toward seasonal naive 459."
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "e6a80bf749f7f41859a827cb20d6693dfd3863817cce6631dbcaa965eff5f87e",
+      "response_sha256": "a9ed450bae5c0560f8e1d503cbcb14bf07bece6108b1839d921ba12cee6a8550",
+      "result_sha256": "7e939929769f259988aa48c131bd2646054a9508c76045628d03f6d9aa4d62ae"
+    }
+  ]
+}

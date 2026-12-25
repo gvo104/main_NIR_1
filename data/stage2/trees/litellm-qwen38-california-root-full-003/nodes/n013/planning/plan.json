@@ -1,0 +1,60 @@
+{
+  "parent_id": "n013",
+  "context_sha256": "c3ddd16d71a732e2f40c714aa0966bdffcf5d8c892f7f4a09fce1381bc202760",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n013-d000",
+      "hypothesis": "The OLS trend is a stronger short-horizon predictor than the seasonal anchor for 1-2 week forecasts. Shifting the blend from 0.5/0.5 to 0.7/0.3 reduces MAE by trusting the immediate directional signal more. Expected effect: ~3 MAE point improvement on short-lag origins.",
+      "implementation_instructions": "Read task.json and history.csv as in the parent. In the short-lag branch (target_lag_days <= 28, len(df) >= 3): compute the OLS trend prediction exactly as the parent (last 6 obs, x_pred = n + steps - 1 where steps = target_lag_days // 7). Compute seasonal_naive with ±14 day tolerance as in the parent. Change the blend from 0.5 * trend_pred + 0.5 * seasonal_naive to 0.7 * trend_pred + 0.3 * seasonal_naive. If seasonal_naive is None, use pure trend_pred. All other branches (long-lag, fallbacks) remain unchanged. Fallback: if len(df) < 3, use seasonal naive or mean as in parent.",
+      "rationale": "n005 (pure trend with seasonal fallback, MAE 508.50) outperformed the parent's 50/50 blend (MAE 511.42), indicating the trend component carries more predictive signal and the equal-weight blend dilutes it.",
+      "title": "Trend-dominant blend weight (0.7/0.3)",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09",
+          "2023-11-25"
+        ],
+        "expected": "Short-lag branch taken (lag=14 days). Trend pred ~184, seasonal naive = 459 (from 2023-11-25). Prediction = 0.7*184 + 0.3*459 ≈ 267, which is closer to the trend than the parent's ~322."
+      }
+    },
+    {
+      "direction_id": "n013-d001",
+      "hypothesis": "Linear trend extrapolation overshoots when the series is decelerating near a seasonal peak. A damping factor φ=0.85 reduces the effective multi-step slope by ~21% for a 2-week horizon, preventing overshoot while preserving directional signal. Expected effect: reduced over-prediction on origins where the series is past its inflection point.",
+      "implementation_instructions": "Read task.json and history.csv as in the parent. In the short-lag branch: compute OLS slope and intercept on the last 6 observations as in the parent. Replace x_pred = n + steps - 1 with a damped x: x_pred = (n - 1) + sum(φ**k for k in range(1, steps + 1)) where φ = 0.85. For steps=2 this gives x_pred = (n-1) + 0.85 + 0.7225 = (n-1) + 1.5725 instead of (n-1) + 2. Compute trend_pred = intercept + slope * x_pred. Keep the 0.5/0.5 blend with seasonal naive unchanged. All other branches remain the same. Fallback: if steps = 0 (target same week as last obs), x_pred = n-1 and prediction equals the last observation (no extrapolation). If len(df) < 3, use seasonal naive or mean as in parent.",
+      "rationale": "The parent extrapolates the full OLS slope for `steps` weeks beyond the last observation (x_pred = n + steps - 1). In the short_lag case, the recent values [30,30,70,130,89,142] show non-monotonic movement (dip at 89 before rising to 142), suggesting the linear trend may overstate the forward trajectory. Damping the slope for multi-step extrapolation naturally captures deceleration.",
+      "title": "Damped trend extrapolation (φ=0.85)",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09",
+          "2024-10-26"
+        ],
+        "expected": "Short-lag branch (lag=14). Damped trend pred ≈ 175 (vs parent's ~184) because the effective slope is reduced. With 50/50 blend and seasonal=459: prediction ≈ 317, lower than parent's ~322, reflecting reduced overshoot from the decelerating recent trajectory."
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "c3ddd16d71a732e2f40c714aa0966bdffcf5d8c892f7f4a09fce1381bc202760",
+      "response_sha256": "6f8ff74e87c5671e26cf92c505f53b93ce57c216eb8fb02e599f0cdfd213f4c2",
+      "result_sha256": "38de1ed895fbb96ef979572536ee98a9cad3f3edee4fcad900882e76eab88279"
+    }
+  ]
+}

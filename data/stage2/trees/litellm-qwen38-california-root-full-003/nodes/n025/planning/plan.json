@@ -1,0 +1,85 @@
+{
+  "parent_id": "n025",
+  "context_sha256": "fb31e9139ab563179ca1edf64d96f82fa7e4c7d1b2add2c16814c495fb193c4a",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n025-d000",
+      "hypothesis": "For short-lag origins, the 52-week seasonal anchor captures the target week's expected flu level better than pure persistence, especially during the rising phase of the season. Blending 50/50 with the last observation reduces error by incorporating year-over-year signal while retaining recency. Expected MAE reduction on the 28 short-lag origins.",
+      "implementation_instructions": "1. Read ./input/task.json for target_end_date; read ./input/history.csv, sort by date.\n2. If len(df)==0: prediction=0.0.\n3. Compute target_lag_days = (target_end_date - last_obs_date).days.\n4. If target_lag_days <= 28 (short-lag):\n   a. Compute anchor_date = target_end_date - timedelta(days=364).\n   b. Find row with minimum absolute day difference to anchor_date.\n   c. If found (diff <= 21 days): prediction = 0.5 * last_obs + 0.5 * anchor_value.\n   d. If not found: prediction = float(last_obs) (persistence fallback).\n5. If target_lag_days > 28 (long-lag): keep parent logic — single closest observation to (target_end_date - 364 days); if len<53 use day-of-year ±14 fallback; if no match use overall mean.\n6. Enforce prediction = max(0.0, prediction); if not finite set 0.0.\n7. Write {\"prediction\": prediction} to ./working/prediction.json.\nFallback: if history empty, prediction=0.0. If seasonal anchor not found within 21 days, use pure persistence.",
+      "rationale": "In the short_lag fixed input, the last observation is 142 (2024-11-09) but the 52-weeks-ago value (2023-11-25) is 459. The recent trajectory (30,30,70,130,89,142) shows a clear uptrend consistent with a flu peak ahead, suggesting persistence of 142 substantially underestimates the target. The parent's overall MAE (516) is only 9.7 points below the pure-persistence baseline (525.77), confirming the short-lag branch is at persistence level with room to improve.",
+      "title": "Short-lag seasonal blend",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09",
+          "2024-10-26",
+          "2024-11-02"
+        ],
+        "expected": "Enters short-lag branch (lag=14≤28); seasonal anchor at 2023-11-25 (459) is within 21 days of target-364d; prediction = 0.5*142 + 0.5*459 = 300.5, not the parent's 142."
+      }
+    },
+    {
+      "direction_id": "n025-d001",
+      "hypothesis": "For long-lag origins, averaging the same calendar week across all available years reduces variance from single-year outliers (e.g., an unusually mild or severe flu season). Expected modest MAE reduction on the 7 long-lag origins by smoothing year-to-year noise.",
+      "implementation_instructions": "1. Read ./input/task.json for target_end_date; read ./input/history.csv, sort by date.\n2. If len(df)==0: prediction=0.0.\n3. Compute target_lag_days = (target_end_date - last_obs_date).days.\n4. If target_lag_days <= 28 (short-lag): prediction = float(last_obs) (persistence, same as parent).\n5. If target_lag_days > 28 (long-lag):\n   a. Compute target_month_day = (target_end_date.month, target_end_date.day).\n   b. For each row in df, compute calendar proximity: convert both to day-of-year, take min(|doy_diff|, 365-|doy_diff|). Select rows with proximity <= 7 days.\n   c. If count >= 2: prediction = mean of selected admissions.\n   d. If count == 1: prediction = that single value (same as parent).\n   e. If count == 0: fallback to day-of-year ±14 matching (parent's short-history fallback); if still none, use overall mean.\n6. Enforce prediction = max(0.0, prediction); if not finite set 0.0.\n7. Write {\"prediction\": prediction} to ./working/prediction.json.\nFallback: empty history → 0.0; no same-week match → day-of-year ±14 → overall mean.",
+      "rationale": "The long_lag fixed input has 83 rows spanning 2022-10-01 to 2024-04-27, covering roughly 1.6 years. The target 2024-11-16 maps to 2023-11-18 (360) and 2022-11-19 (in history, ~7 weeks from start). The parent uses only the single closest point (360). Averaging across both years provides a more stable estimate when one year is atypical.",
+      "title": "Long-lag multi-year same-week average",
+      "check": {
+        "case_id": "long_lag",
+        "observation_dates": [
+          "2024-04-27",
+          "2024-04-20",
+          "2024-04-13"
+        ],
+        "expected": "Enters long-lag branch (lag=203>28); finds 2023-11-18 (360) and a 2022 row near Nov 16 within ±7 days; prediction = mean of both values, which differs from the parent's single-point 360 unless the 2022 value also equals 360."
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "fb31e9139ab563179ca1edf64d96f82fa7e4c7d1b2add2c16814c495fb193c4a",
+      "response_sha256": "ab55ea9822f0fb906ec7c526994d17c90c2a6cd8b4a1612b7ecd4c90ca74c64c",
+      "result_sha256": "f1e93ddcb669a70bbc61bf5a8ade5c78e2d0ae9e676f8d23fd1c1caffcab29b9"
+    },
+    {
+      "directory": "attempts/0002",
+      "role": "primary",
+      "trigger": "primary_retry",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "diagnostic": {
+        "reason": "output_truncated"
+      },
+      "prompt_sha256": "fb31e9139ab563179ca1edf64d96f82fa7e4c7d1b2add2c16814c495fb193c4a",
+      "response_sha256": "c651417051c1a265a6aec587feb1ce22b9173884a5824d2acbfa576efdf5fef3",
+      "result_sha256": "f3d11c84d183ea4c9c3993d9d3ef49b5ebab9781635b8bd90ebb1dafe910ecaf"
+    }
+  ]
+}

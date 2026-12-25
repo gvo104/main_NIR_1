@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 25.701169815001776,
+  "input_tokens": 2824,
+  "output_tokens": 3482,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n086",
+  "data_overview_sha256": "e505d4abe4bdef9e1cc6ac80e5b15a8e1c1953ece0eafcc320e8cd02b7061441",
+  "plan": "Short-lag seasonal-anomaly correction for weekly California influenza hospital admissions.\n\nMechanism:\n- Compute anchor A as the admissions value at the date closest to target_end_date - 364d\n  (if within 21 days).\n- For short-lag origins (target_lag_days <= 14) with sufficient history (n >= 104):\n  For the last up to 12 history rows, pair each date d with the closest history date\n  to d - 364d (within 10 days). Compute deviations y[d] - y[prior].\n  Let D = median of kept deviations (0 if none).\n  Prediction = A + D if A is finite, else median(y[-12:]) + D.\n- For all other origins: use A if finite, else mean(y) if n > 0, else 0.\n- Clip to >= 0; replace nonfinite with mean(y) if n > 0 else 0.\n\nRationale:\nDuring seasonal onset or offset, recent observations systematically deviate from\nlast year's same-period values. The median recent 52-week deviation captures the\ncurrent-season intensity shift, correcting the seasonal anchor which may be too\nhigh (onset) or too low (offset). This improves short-lag MAE by adapting to\nweek-to-week anomaly shifts that a pure seasonal anchor cannot capture.",
+  "prompt_sha256": "de57873edaa28adcfd9009ca8af712e00fd292714a149ab5cb4e79c7838a38ee",
+  "response_sha256": "885ac32e00cf50c3f88a0d44f475e594779ca1d9e7ff5ca1293d9b025f6db619",
+  "code_sha256": "b1098d4fbdca47dbdf43a6668399bc19df398b0f836d25154e2707cdbf86d3c2",
+  "direction": {
+    "direction_id": "n042-d000",
+    "hypothesis": "For target_lag_days <= 14 with n >= 104, persistent recent deviations from the same week 52 weeks ago estimate current-season intensity. Adding the median recent 52-week deviation to the last-year target anchor should improve short-lag MAE during onset or offset and reduce repeated forecasts when recent anomalies shift week to week.",
+    "implementation_instructions": "Read ./input/task.json and ./input/history.csv. Let target_end_date, dates, y, n, last_date, and target_lag_days=(target_end_date-last_date).days. Compute anchor A as the admissions value at the date closest to target_end_date-364d if within 21d. If target_lag_days <= 14 and n >= 104: for the last up to 12 history rows, pair each date d with the closest history date to d-364d within 10d and keep finite deviations y[d]-y[prior]. Set D=median(kept deviations) if any exist, otherwise 0. If A is finite, prediction=A+D; otherwise prediction=median(y[-12:])+D when n>0, else 0. For all other origins: use A if finite, else mean(y) if n>0, else 0. No division is used, so zero denominators are avoided. Clip prediction to >=0 and replace nonfinite values with mean(y) if n>0 else 0. Write ./working/prediction.json as a JSON object containing the prediction number.",
+    "rationale": "short_lag shows 2024-11-09=142 versus 2023-11-11=231, a -89 recent paired deviation, while the target-season anchor 2023-11-25 is 459; the parent does not explicitly use that paired anomaly.",
+    "title": "Short-lag seasonal-anomaly correction",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2023-11-11",
+        "2023-11-25"
+      ],
+      "expected": "short_lag has target_lag_days=14 and n=111, so it takes the seasonal-anomaly branch; anchor A is 459 from 2023-11-25 and the deviation set includes 142-231=-89 from 2024-11-09 versus 2023-11-11, so it writes a finite nonnegative adjusted forecast."
+    }
+  },
+  "direction_sha256": "26d0fa596588d110c132fe54628644b6d9c2ff0ece106bd459ede4614a23034f",
+  "planning_parent_id": "n042",
+  "planning_sha256": "c2f18c7e1e24e992ad85972cd3bb6b39483c5a59059efac7d31bc0e0fba5605a"
+}

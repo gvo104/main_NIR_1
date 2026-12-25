@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 16.140808550000656,
+  "input_tokens": 2743,
+  "output_tokens": 2076,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n014",
+  "data_overview_sha256": "e505d4abe4bdef9e1cc6ac80e5b15a8e1c1953ece0eafcc320e8cd02b7061441",
+  "plan": "Short-lag latest-pair 364-day ratio for weekly California influenza hospital admissions.\n\nMechanism:\n1. Determine the gap between the last observed date and target_end_date.\n2. If gap <= 21 days (short-lag branch):\n   a. Compute target_ly = target_end_date - 364 days.\n   b. Find the nearest observation to target_ly; accept as seasonal base only if\n      within 21 days and value > 0.\n   c. Scan the last up to 3 observations (newest first); for each, find the\n      nearest observation 364 days earlier. If within 21 days and value > 0,\n      compute ratio = current / prior and stop.\n   d. Prediction = seasonal_base * ratio (or just seasonal_base if no valid ratio).\n3. If gap > 21 days (long-lag branch): prediction = last finite observation.\n\nRationale: The parent's 6-pair ratio average overfits seasonal scale, producing\nworse MAE (779.63) than simple persistence (525.77). Using only the newest valid\n364-day pair gives a less biased current-season scale, especially when early-season\nprior-year denominators are small or from a different epidemic phase.\n\nFallbacks:\n- No finite rows: write 0.\n- Fewer than 3 finite rows: write mean of finite values.\n- No valid seasonal base: use last finite value.\n- No valid ratio: use seasonal base alone.\n- Non-finite or negative prediction: clip to 0.",
+  "prompt_sha256": "312b30112f312042dc5574192634142d2d64edf7fe114f5d48465bf76292fd71",
+  "response_sha256": "9cda5388a2ed0bf141c6f7c8fd09e97938f18c189d55db1641c5f25ed28660dd",
+  "code_sha256": "a2afe27e342384f59a0534c948bfcaf012916de115948091f8a5db5d0fffb22e",
+  "direction": {
+    "direction_id": "n006-d000",
+    "hypothesis": "Because the parent's aggregate MAE (779.63) is worse than the persistence ancestor (525.77), the six-pair ratio average may be overfitting seasonal scale. At the 28 one-week-ahead origins, the newest valid 364-day pair should give a less biased current-season scale, reducing MAE when early-season prior-year denominators are small or from a different epidemic phase.",
+    "implementation_instructions": "Read ./input/task.json and ./input/history.csv; sort by date and convert admissions to float. If no finite rows write 0. If fewer than 3 finite rows write mean finite. Let last_date be the final finite date and gap=(target_end_date-last_date).days. If gap<=21: target_ly=target_end_date-364 days. Base is the finite row nearest target_ly, accepted only if abs difference<=21 days and value>0. If base accepted, scan the last up to 3 finite rows from newest to oldest; for each, prior_target=date-364 days and prior is the finite row nearest prior_target; if abs difference<=21 days and prior value>0, set ratio=value/prior and stop. pred=base*ratio if ratio found, else base. If no base accepted, pred=last finite value. If gap>21: pred=last finite value. Fallbacks: zero prior denominators are skipped; missing base uses last finite; nonfinite pred uses last finite else 0; clip to >=0 and write finite.",
+    "rationale": "The short_lag fixed case shows last row 2024-11-09=142, prior-year same-week 2023-11-11=231, and target last-year 2023-11-25=459, so the newest pair is directly available while the parent also mixes in 2024-10-05=30 and 2024-10-12=30.",
+    "title": "Short-lag latest-pair 364-day ratio",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2023-11-11",
+        "2023-11-25"
+      ],
+      "expected": "gap=14 selects short branch; base 2023-11-25=459 and newest ratio 142/231, so prediction is approx 282.16."
+    }
+  },
+  "direction_sha256": "4dae9f5ae7f760c0fcca3d6f37bbecc815331b2b89bd5f123e0f722ec8b77c63",
+  "planning_parent_id": "n006",
+  "planning_sha256": "2951922eba66c10cc48029c50786b5d47b51e9fef376fcc220e91a16a5a7363b"
+}

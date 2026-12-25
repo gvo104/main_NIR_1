@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 16.743925711001793,
+  "input_tokens": 2944,
+  "output_tokens": 2207,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n022",
+  "data_overview_sha256": "e505d4abe4bdef9e1cc6ac80e5b15a8e1c1953ece0eafcc320e8cd02b7061441",
+  "plan": "Seasonal-current blend for long-lag origins.\n\nMechanism:\n- Compute target_lag_days = (target_end_date - last_observation_date).days.\n- If target_lag_days <= 28 (short-lag): prediction = the last observation value\n  (persistence). Fallback: if the last observation is NaN, use the mean of the\n  last 4 available values.\n- If target_lag_days > 28 (long-lag): blend the seasonal value (60%) with the\n  current season's recent level (40%):\n    (a) seasonal_val: find the row closest to target_end_date - 364 days.\n        If within 14 days, use that row's value. Otherwise, mean of nearest\n        rows on either side. If fewer than 53 rows, use day-of-year matching.\n    (b) current_level: mean of the last min(4, len(df)) observations.\n    (c) prediction = 0.6 * seasonal_val + 0.4 * current_level.\n    Fallbacks: if seasonal_val cannot be determined, use current_level alone.\n    If current_level has fewer than 1 valid observation, use seasonal_val alone.\n\nApplicability: For long-lag origins (>28 days), the 52-weeks-ago value is\nbiased when the current season intensity differs from last year's. Blending\nthe seasonal value (60%) with the current season's recent level (40%) reduces\nthis bias. Expected effect: MAE reduction on the 7 long-lag origins (20% of\ntotal), where the unadjusted seasonal value may over- or under-forecast.\n\nNo material deviation from the planner direction.",
+  "prompt_sha256": "a263f0a05b79dfc443091c63b993a372edaac163959891b71c2fe1919b0cf07f",
+  "response_sha256": "b0598b555a005d2bdb7ee04575f9ef034ed6dfebb212e149d6dae3873c452bea",
+  "code_sha256": "0576d4db3a4a61b06a0364a2e35e2e5e7adeb5542e14ffc57b07014734d66952",
+  "direction": {
+    "direction_id": "n010-d000",
+    "hypothesis": "For long-lag origins (>28 days), the 52-weeks-ago value is biased when the current season intensity differs from last year's. Blending the seasonal value (60%) with the current season's recent level (40%) reduces this bias. Expected effect: MAE reduction on the 7 long-lag origins (20% of total), where the unadjusted seasonal value may over- or under-forecast relative to the actual target.",
+    "implementation_instructions": "Steps: (1) Read task.json and history.csv as in parent. (2) Compute target_lag_days = (target_end_date - last_obs_date).days. (3) If target_lag_days <= 28: use parent's persistence logic unchanged. (4) If target_lag_days > 28: (a) Find seasonal_val using parent's 52-weeks-ago logic (closest row to target_end_date - 364 days, within 14 days; fallback to mean of nearest rows on either side; if <53 rows use day-of-year matching). (b) Compute current_level = mean of last min(4, len(df)) observations. (c) prediction = 0.6 * seasonal_val + 0.4 * current_level. Fallback: if seasonal_val cannot be determined (no matching row), use current_level alone. If current_level has fewer than 1 valid observation, use seasonal_val alone. Enforce nonnegative and finite as in parent.",
+    "rationale": "In the long_lag fixed input, the 52-weeks-ago value (2023-11-18) is 360 while the current season's recent observations (spring 2024) average ~158. A pure seasonal forecast of 360 assumes the 2024-25 season will match 2023-24 intensity, but the current season's level suggests a different trajectory. A 60/40 blend gives ~279, a more conservative estimate between the two signals.",
+    "title": "Seasonal-current blend for long-lag origins",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2024-04-20",
+        "2023-11-18"
+      ],
+      "expected": "Long-lag branch activates (lag=203>28). seasonal_val=360 (from 2023-11-18), current_level=mean(178,154,151,150)=158.25. prediction=0.6*360+0.4*158.25=279.3, which is strictly between 158 and 360."
+    }
+  },
+  "direction_sha256": "1b74b1199897105512cfe12520cf1525ed6b63d18c6db3ecb30dd0bb17605625",
+  "planning_parent_id": "n010",
+  "planning_sha256": "e56100cca6e3379a228f0c0bc8fa248eb207e8f09a1d41a0b64a3ba089d724dc"
+}

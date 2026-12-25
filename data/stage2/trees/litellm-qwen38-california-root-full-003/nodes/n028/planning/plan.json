@@ -1,0 +1,61 @@
+{
+  "parent_id": "n028",
+  "context_sha256": "700fdfa2f6fb19a9dd359cbb4cb64c1914d493ae47fdd1a35d1956896c73c0b7",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n028-d000",
+      "hypothesis": "Holt's recursive method (α=0.5, β=0.3) weights recent observations more heavily than OLS on a fixed 6-point window, better capturing accelerating flu trajectories near peak. Expected to reduce MAE on the 28 short-lag origins where the immediate directional signal dominates.",
+      "implementation_instructions": "In the short-lag branch (target_lag_days ≤ 28, len(df) ≥ 3), replace the OLS trend with Holt's linear exponential smoothing. Steps: (1) Take the last min(8, len(df)) observations as y[0..n-1]. (2) Initialize level = y[0], trend = y[1] - y[0] if n ≥ 2, else 0. (3) For t in 1..n-1: new_level = α*y[t] + (1-α)*(level + trend); trend = β*(new_level - level) + (1-β)*trend; level = new_level. (4) steps = max(0, target_lag_days // 7); holt_pred = level + steps * trend. (5) Compute seasonal_naive as in parent (find row closest to target - 364 days, ±14 day tolerance). (6) If seasonal_naive is not None: prediction = 0.7 * holt_pred + 0.3 * seasonal_naive. Else: prediction = holt_pred. (7) Fallback: if n < 2, use seasonal naive or mean of all rows. (8) Clamp to ≥ 0 and check finiteness. Required inputs: history.csv (date, admissions), task.json (target_end_date). No external data needed.",
+      "rationale": "In the short_lag case the last 6 values are 30, 30, 70, 130, 89, 142 — a clearly upward but noisy trajectory. OLS treats all 6 points with equal leverage; Holt's gives the most recent points (142, 89) disproportionate influence on the current level and trend, which should track the true trajectory more closely when the season is turning or accelerating.",
+      "title": "Holt's Linear Exponential Smoothing for Trend Component",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09",
+          "2024-11-02",
+          "2024-10-26"
+        ],
+        "expected": "Enters short-lag branch (14-day lag, 111 rows ≥ 3). Holt's with upward trend yields holt_pred > 142 (last observation). Final prediction = 0.7*holt_pred + 0.3*seasonal_anchor is finite and nonnegative."
+      }
+    },
+    {
+      "direction_id": "n028-d001",
+      "hypothesis": "Averaging all rows within ±7 days of the 52-weeks-prior date produces a more robust seasonal reference than a single point, reducing sensitivity to single-week reporting anomalies. Expected to lower variance of the seasonal component across origins without biasing the mean.",
+      "implementation_instructions": "In both short-lag and long-lag branches, replace find_seasonal_naive with a local-mean function. Steps: (1) Compute target_minus_52w = target_end_date - timedelta(days=364). (2) mask = (df['date'] >= target_minus_52w - 7 days) & (df['date'] <= target_minus_52w + 7 days). (3) If mask.sum() > 0: seasonal_anchor = float(df.loc[mask, 'admissions'].mean()). (4) If mask.sum() == 0: fall back to parent's logic — interpolation between nearest rows (if ≥ 53 rows), then day-of-year matching (±10 days), then overall mean. (5) In short-lag: prediction = 0.7 * trend_pred + 0.3 * seasonal_anchor (trend_pred computed as in parent via OLS on last 6). (6) In long-lag: prediction = seasonal_anchor directly. (7) Clamp to ≥ 0, check finiteness. Required inputs: history.csv, task.json. Fallback for zero rows in window: use parent's existing fallback chain.",
+      "rationale": "In the short_lag case the calendar rows show 2023-11-25 (459) and 2023-11-11 (231) — a 2x difference between adjacent weeks in the same season. A single-point anchor at 2023-11-25 gives 459, but if the true seasonal level is closer to the local mean, the single point overstates the anchor. Averaging nearby weeks smooths this out.",
+      "title": "Local Mean Seasonal Anchor (±7-day window around 52-weeks-prior)",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2023-11-25",
+          "2023-11-11"
+        ],
+        "expected": "Short-lag branch taken. Seasonal anchor = mean of rows within ±7 days of 2023-11-25. Since 2023-11-25 (459) is in the window, anchor > 0. Since 2023-11-11 (231) is 14 days from 2023-11-25, it is outside the ±7 window, so anchor = 459 (or between 231 and 459 if 2023-11-18 exists in history). Final prediction is finite and nonnegative."
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "700fdfa2f6fb19a9dd359cbb4cb64c1914d493ae47fdd1a35d1956896c73c0b7",
+      "response_sha256": "4c51a6aa20841e4ef6e75af8d0e592f968ef1fba54c58c242d8f97846347d701",
+      "result_sha256": "432dd19954e8b32bd09905a05896eba4db21139cbdb6c42a6345e65e8cec2ba0"
+    }
+  ]
+}

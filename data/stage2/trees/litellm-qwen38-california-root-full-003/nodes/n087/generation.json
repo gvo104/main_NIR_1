@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 36.12269822899907,
+  "input_tokens": 2902,
+  "output_tokens": 4856,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n087",
+  "data_overview_sha256": "e505d4abe4bdef9e1cc6ac80e5b15a8e1c1953ece0eafcc320e8cd02b7061441",
+  "plan": "Lag-conditional forecasting for weekly California influenza hospital admissions.\n\nMechanism:\n- For short-lag origins (target_lag_days <= 14) with sufficient history (n >= 104):\n  Fit ExponentialSmoothing (additive damped trend, additive 52-week seasonal,\n  estimated initialization). Forecast target_lag_weeks steps ahead and take\n  the last value. If HW fails, fall back to seasonal naive anchor or mean.\n- For long-lag origins (target_lag_days > 14) or insufficient history (n < 104):\n  Use a seasonal uplift approach:\n    1. recent_level = median of last up to 6 observations.\n    2. For each history date w within 21 days of (target_end_date - 364d),\n       find the closest history date c to (w - target_lag_days) within 21 days.\n       If found, record uplift = y[w] - y[c].\n    3. U = median of all uplifts found.\n    4. prediction = recent_level + U (if U is finite).\n    5. Fallback: seasonal naive anchor A (closest to target_end_date - 364d\n       within 21 days), then overall mean.\n\nRationale:\nDuring long-lag origins (e.g., data ends in April but target is in November),\nthe bare seasonal naive (last year's November value) ignores the current\nseason's intensity. By computing the historical uplift from the anchor week\nto the target season and applying it to the recent level, the forecast\nadapts to whether the current season is stronger or weaker than last year.\n\nDeviation from parent: The parent used bare seasonal naive for all long-lag\norigins. This version replaces that with a recent-level-plus-uplift forecast\nthat accounts for current-season trajectory relative to the prior year.",
+  "prompt_sha256": "3f906e348b2fe7b6a4fe1393a02ae515ac58e15183bc76548857986316766877",
+  "response_sha256": "0c8bf1aa90801e060cb7f330af183e084e2df34e623eea98e2504c1648f6985c",
+  "code_sha256": "cfaf5e51ed5fbd7917e4bca9fff6b7718a0eedc92b4bc3d0795b5dd4d71d715f",
+  "direction": {
+    "direction_id": "n042-d001",
+    "hypothesis": "For target_lag_days > 14 or n < 104, stale origins should not return a bare last-year target value. Forecasting as recent level plus the median historical uplift from the target season to the same recent anchor week uses available stale level and calendar distance, should reduce repeated long-lag predictions, and may improve MAE when current-season intensity differs from last year.",
+    "implementation_instructions": "Read ./input/task.json and ./input/history.csv. Let target_end_date, dates, y, n, last_date, and target_lag_days=(target_end_date-last_date).days. If target_lag_days <= 14 and n >= 104, retain the parent HW branch: fit ExponentialSmoothing with additive damped trend, additive 52-week seasonality, and estimated initialization; forecast max(1, round(target_lag_days/7)) steps and take the last value. Otherwise: A=closest value to target_end_date-364d within 21d; recent_level=median(last up to 6 y) if n>0 else 0. Build uplifts: for each history date w with abs(w-(target_end_date-364d)) <= 21d, find c closest to w-target_lag_days within 21d; if found append y[w]-y[c]. Set U=median(uplifts) if any exist, otherwise None. If U is finite, prediction=recent_level+U; else if A is finite prediction=A; else mean(y) if n>0 else 0. If HW fails, fall back to A or mean(y). No division is used; if n==0 write 0. Clip prediction to >=0 and replace nonfinite values with mean(y) if n>0 else 0. Write ./working/prediction.json as a JSON object containing the prediction number.",
+    "rationale": "long_lag has last available 2024-04-27=151 alongside 2023-11-18=360 and 2023-04-29=26, so the parent bare seasonal naive would ignore the current spring level relative to the prior spring.",
+    "title": "Long-lag seasonal uplift from recent level",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2023-11-18",
+        "2023-04-29"
+      ],
+      "expected": "long_lag has target_lag_days=203 and n=83, so it takes the stale uplift branch; recent_level is based on 2024-04-27=151 and the uplift set includes 360-26=334 from 2023-11-18 versus 2023-04-29, so it writes a finite nonnegative uplift-adjusted forecast, not bare A=360."
+    }
+  },
+  "direction_sha256": "c0496c8abd2df7b78365da3eeea68ca0c7714dac30b640467eed4171f55e0a28",
+  "planning_parent_id": "n042",
+  "planning_sha256": "c2f18c7e1e24e992ad85972cd3bb6b39483c5a59059efac7d31bc0e0fba5605a"
+}

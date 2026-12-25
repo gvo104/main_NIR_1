@@ -1,0 +1,83 @@
+{
+  "parent_id": "n043",
+  "context_sha256": "1758ab1f3301fe321538139e19593465151f02f51fcfe9da596330f0f53a0739",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n043-d000",
+      "hypothesis": "Using the median of all observations within ±21 days of (target_end_date − 364 days) reduces forecast variance for the 7 long-lag origins compared to the parent's single-point seasonal naive, because it pools multiple weeks from the same season last year into a more stable estimate.",
+      "implementation_instructions": "Read task.json and history.csv as in the parent. Compute target_lag_days = (target_end_date − last_date).days. If target_lag_days > 14 or n < 104 (the long-lag / insufficient-data branch): (1) Compute anchor_date = target_end_date − 364 days. (2) Find all rows where |date − anchor_date| ≤ 21 days. (3) If at least one such row exists, set prediction = median of their admissions values. (4) If none exist, fall back to mean(y). (5) Clip to max(0, prediction); ensure finite. All other logic (short-lag HW path) remains unchanged from the parent.",
+      "rationale": "The long_lag case has 83 rows spanning 2022-10-01 to 2024-04-27, which includes multiple November 2023 observations. The parent selects only the single closest observation (2023-11-18: 360) and discards nearby weeks (e.g., 2023-11-11, 2023-11-25) that would provide a more robust seasonal level estimate.",
+      "title": "Pooled seasonal anchor for long-lag origins",
+      "check": {
+        "case_id": "long_lag",
+        "observation_dates": [
+          "2023-11-18"
+        ],
+        "expected": "Forecast equals the median of all history observations within ±21 days of 2023-11-18 (includes 2023-11-18:360 and any other Nov 2023 weeks present in the 83-row history), not the single value 360 alone."
+      }
+    },
+    {
+      "direction_id": "n043-d001",
+      "hypothesis": "Blending HW with a seasonal-differencing forecast (y[−1] + (SN − LY_recent)) captures last year's week-over-week seasonal acceleration directly on the most recent level, reducing the smoothing lag that damped-trend HW introduces during rapid onset or decline.",
+      "implementation_instructions": "Read task.json and history.csv. Compute target_lag_days and target_lag_weeks as in parent. Compute seasonal_naive (SN) = observation closest to (target_end_date − 364d), valid if within 21d. Compute LY_recent = observation closest to (last_date − 364d), valid if within 21d. Fit HW as in parent (n≥104, additive damped trend, 52-week seasonal). In the short-lag branch (target_lag_days ≤ 14 and HW available): if both SN and LY_recent are valid, compute seasonal_diff = y[−1] + (SN − LY_recent); prediction = 0.5*HW + 0.5*seasonal_diff. If LY_recent is unavailable, fall back to the parent's existing logic (CV gate with 0.6*HW+0.4*SN or pure HW). In the long-lag branch, use the pooled seasonal anchor from Direction 1. Clip to max(0, prediction); ensure finite with fallback mean(y).",
+      "rationale": "In the short_lag case, recent values show rapid rise (30→30→70→130→89→142). The seasonal-differencing component = 142 + (459−231) = 370 applies last year's November acceleration (231→459) to this year's current level, a mechanism fundamentally different from HW's parametric exponential smoothing.",
+      "title": "Seasonal differencing blend for short-lag origins",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09",
+          "2023-11-25",
+          "2023-11-11"
+        ],
+        "expected": "Seasonal-differencing component = 142 + (459 − 231) = 370; final prediction = 0.5 * HW_forecast + 0.5 * 370, where HW_forecast is the damped-trend HW 2-week-ahead value."
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "1758ab1f3301fe321538139e19593465151f02f51fcfe9da596330f0f53a0739",
+      "response_sha256": "29cc9c78d302ce6028483750b5232e181b32f48e21f73f29d65c91c26bad6949",
+      "result_sha256": "2de1ade9e873ffd3fa61139282bd0629217c9f97af7516e53b1c6a273f95dde7"
+    },
+    {
+      "directory": "attempts/0002",
+      "role": "primary",
+      "trigger": "primary_retry",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "diagnostic": {
+        "reason": "output_truncated"
+      },
+      "prompt_sha256": "1758ab1f3301fe321538139e19593465151f02f51fcfe9da596330f0f53a0739",
+      "response_sha256": "1667ea9a0f3990cdfc4ebc4ddff2d8a688a91caabc511b156c93750864cab581",
+      "result_sha256": "041b0802a7d7b667c40d5d038f2ab6af57764b5149b8e1f8a652829bf8d5dcf1"
+    }
+  ]
+}

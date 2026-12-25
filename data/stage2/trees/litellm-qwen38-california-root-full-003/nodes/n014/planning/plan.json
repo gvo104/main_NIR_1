@@ -1,0 +1,85 @@
+{
+  "parent_id": "n014",
+  "context_sha256": "a7f93b82f1412886a7fc709c576bfff284695e03d03465c4c670821b73272d3c",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n014-d000",
+      "hypothesis": "For the 7 long-lag origins (gap 161-203 days), the last observation is from a different season (e.g., April for a November target). Replacing persistence with the nearest 364-day-prior observation directly captures the seasonal level, reducing error on these 7 origins by an estimated 100-250 each.",
+      "implementation_instructions": "Modify the long-lag branch (gap > 21 days) as follows: 1) Compute target_ly = target_end_date - 364 days. 2) Find the nearest observation to target_ly in the full history; accept if within 21 days and value > 0. 3) If a valid seasonal base is found, use it as the prediction. 4) Optionally, scan the last up to 3 observations for a valid 364-day ratio pair (same logic as short-lag); if found, multiply seasonal_base by that ratio. 5) Fallback: if no valid seasonal base, use the last finite observation (current behavior). 6) Clip to [0, inf) and ensure finite. Required inputs: history.csv, task.json. No new packages needed.",
+      "rationale": "In the long_lag fixed input, target_end_date is 2024-11-16 but the last observation is 2024-04-27 (value 151, end-of-season). The calendar row 2023-11-18 has value 360, which is the same-week-last-year for the target. Using 151 for a November peak-season target is clearly suboptimal; the seasonal base of 360 is far more representative.",
+      "title": "Long-lag 364-day seasonal base",
+      "check": {
+        "case_id": "long_lag",
+        "observation_dates": [
+          "2024-04-27",
+          "2023-11-18",
+          "2024-03-23"
+        ],
+        "expected": "Prediction should be 360 (the 364-day seasonal base from 2023-11-18), not 151 (the stale last observation from 2024-04-27). The branch taken is the long-lag seasonal base path."
+      }
+    },
+    {
+      "direction_id": "n014-d001",
+      "hypothesis": "The parent's pure ratio forecast can be biased when the local trend is strong (early-season ramp-up). Blending the ratio-based forecast with a 6-point linear trend extrapolation at 50/50 weight captures both the seasonal scale and the local momentum, reducing error when the ratio is inflated or deflated by early-season noise.",
+      "implementation_instructions": "Modify the short-lag branch (gap <= 21 days) as follows: 1) Compute the ratio-based forecast exactly as the parent does (seasonal_base * latest_valid_ratio). 2) Fit OLS to the last 6 observations (x=0..5, y=admissions) and extrapolate to the target week index (x = 5 + gap/7, where gap = (target_end_date - last_date).days). Clip trend prediction to >= 0. 3) Final prediction = 0.5 * ratio_forecast + 0.5 * trend_forecast. 4) Fallbacks: if fewer than 6 observations, use only the ratio forecast (parent behavior). If OLS slope is negative and the trend prediction is < 0, clip to 0. If no valid seasonal base, fall back to trend alone. 5) Clip final to [0, inf), ensure finite. Required inputs: history.csv, task.json. Uses only numpy for OLS (or manual slope/intercept computation).",
+      "rationale": "In the short_lag fixed input, the last 6 observations (30, 30, 70, 130, 89, 142) show a strong upward trend. The ratio forecast gives ~282 (459 * 142/231) while the trend extrapolation gives ~181. A blend (~231) hedges between the two signals. The 6-pair ratio average (n006) overfit, but a trend component uses a fundamentally different mechanism (local slope vs. seasonal scaling).",
+      "title": "Short-lag blend of seasonal ratio and linear trend",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09",
+          "2024-11-02",
+          "2024-10-26"
+        ],
+        "expected": "Prediction should be approximately 231 (50/50 blend of ratio ~282 and trend ~181), which is strictly between the pure ratio forecast (~282) and the pure trend extrapolation (~181)."
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "a7f93b82f1412886a7fc709c576bfff284695e03d03465c4c670821b73272d3c",
+      "response_sha256": "b4052b38cec5013b6f4a77f0dc0415d518068de889ed39f8708e6f3bfba01442",
+      "result_sha256": "b1fc87799ba3c89601b4720b1850f1bd667d9253ed76b42c13043ba4616ee0b9"
+    },
+    {
+      "directory": "attempts/0002",
+      "role": "primary",
+      "trigger": "primary_retry",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "diagnostic": {
+        "reason": "response_format"
+      },
+      "prompt_sha256": "a7f93b82f1412886a7fc709c576bfff284695e03d03465c4c670821b73272d3c",
+      "response_sha256": "5573c8e02cf1177036e25faf20fbd4267510d37776ae539535bc6efe4a12f43b",
+      "result_sha256": "c1517f7dbed7f0593a3ceb17535d0fb1da7ad9f76cc8f71c3f2ffc6749172150"
+    }
+  ]
+}

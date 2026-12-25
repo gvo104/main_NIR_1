@@ -1,0 +1,76 @@
+{
+  "parent_id": "n039",
+  "context_sha256": "7ee646ef5054eedcbbb904b2dd5ee02532661d45f67158ce1a62eb448b484602",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n039-d000",
+      "hypothesis": "For target_lag_days <= 28, the latest released weekly admission is the strongest short-horizon signal because admissions are highly autocorrelated and the recent level can change rapidly. Replacing the 4-week mean with the last observation should reduce error on the 28 short-lag validation origins and lower aggregate MAE.",
+      "implementation_instructions": "Read ./input/task.json and ./input/history.csv; sort by date. If n == 0, write 0. Compute last_date = dates[-1] and target_lag_days = (target_end_date - last_date).days. If target_lag_days <= 28, prediction = admissions[-1]. If target_lag_days > 28, use the parent harmonic: with t = 0..n-1 fit least squares to X = [1, sin(2*pi*t/52), cos(2*pi*t/52), sin(4*pi*t/52), cos(4*pi*t/52)] using only released rows, then predict at t_target = (target_end_date - dates[0]).days/7. If n < 10 or prediction is non-finite, fall back to the nearest date to target_end_date - 364 days; if that nearest gap > 14, use the mean of rows in the target month of target_year - 1; if no rows in that month, use the overall mean; if n == 0, use 0. Clip to nonnegative and ensure finite.",
+      "rationale": "The fixed short_lag case has last row 2024-11-09=142 while the parent's 4-week mean of 70, 130, 89, and 142 is 107.75, and ancestor n008 has lower aggregate MAE 516.03 than the parent's 864.22.",
+      "title": "Short-lag latest-observation persistence",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09"
+        ],
+        "expected": "target_lag_days from 2024-11-09 to 2024-11-23 is 14, so the <=28 branch fires and prediction equals the 2024-11-09 admissions value 142."
+      }
+    },
+    {
+      "direction_id": "n039-d001",
+      "hypothesis": "For target_lag_days > 28, recent spring admissions are stale and the relevant signal is the same calendar week from the previous flu season. Using a 52-week seasonal analog should reduce error on the 7 long-lag origins by directly using last year's same-week level rather than a smooth harmonic average.",
+      "implementation_instructions": "Read ./input/task.json and ./input/history.csv; sort by date. If n == 0, write 0. Compute last_date = dates[-1] and target_lag_days = (target_end_date - last_date).days. If target_lag_days > 28, set analog_date = target_end_date - 364 days and choose the history date with minimum absolute day difference to analog_date. If that gap <= 14 days, prediction = admissions at that date. Otherwise use the mean of rows whose date month equals target_end_date.month and year equals target_end_date.year - 1; if that mask count is 0, use the overall mean; if n == 0, use 0. If target_lag_days <= 28, use the parent short-lag rule: prediction = mean of the last min(4, n) observations. Clip to nonnegative and ensure finite.",
+      "rationale": "The fixed long_lag case contains calendar row 2023-11-18=360, exactly 364 days before target_end_date 2024-11-16, while the parent's long branch primarily uses a harmonic fit on all 83 rows and only uses the seasonal analog as a fallback.",
+      "title": "Long-lag 52-week calendar seasonal analog",
+      "check": {
+        "case_id": "long_lag",
+        "observation_dates": [
+          "2024-04-27",
+          "2023-11-18"
+        ],
+        "expected": "last observation 2024-04-27 gives target_lag_days=203 > 28; the nearest date to 2024-11-16 minus 364 days is 2023-11-18, so prediction equals 360."
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "expert",
+      "trigger": "stagnation",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 32768,
+        "temperature": 1.0,
+        "reasoning_effort": "xhigh",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "diagnostic": {
+        "reason": "mae_stagnation",
+        "path": [
+          {
+            "node_id": "n008",
+            "mae": 516.0285714285715
+          },
+          {
+            "node_id": "n018",
+            "mae": 781.0071428571429
+          },
+          {
+            "node_id": "n039",
+            "mae": 864.2195004319723
+          }
+        ]
+      },
+      "prompt_sha256": "c64fd65965ada126c98c7584b5e1735e37b09c1e349d27824ff6b8238af517d0",
+      "response_sha256": "d49863359046b9a537b63217dce4a37b2b2c418da9eb458f3d2e3b5b6042fe1e",
+      "result_sha256": "b2cd5e5780c0c4b028c1a4ef1143dd9d89c12a9fee7a8caa8ee15c9fc61c4f71"
+    }
+  ]
+}

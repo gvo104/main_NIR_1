@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 28.40678238699911,
+  "input_tokens": 3516,
+  "output_tokens": 3774,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n060",
+  "data_overview_sha256": "e505d4abe4bdef9e1cc6ac80e5b15a8e1c1953ece0eafcc320e8cd02b7061441",
+  "plan": "Stability-weighted undamped trend-seasonal blend (n029-d000).\n\nMechanism:\n- Short-lag branch (lag <= 28 days, >= 3 rows):\n  1. Fit OLS y = a + b*x on last n = min(6, len) rows, x = 0..n-1.\n  2. Undamped multi-step trend: steps = 0 if lag==0 else max(1, round(lag/7));\n     trend = a + b*(n-1+steps).\n  3. Seasonal anchor: row closest to target_end_date - 364 within 14 days;\n     fallback to median of rows within 180 days of target-364; else overall median.\n  4. Stability weight: R2 from OLS fit; w = 0.30 + 0.60*clip(R2,0,1);\n     if steps >= 2, w *= 0.95.\n  5. prediction = w*trend + (1-w)*seasonal.\n  6. If trend nonfinite or negative, fall back to seasonal (or mean).\n\n- Long-lag branch (lag > 28):\n  Seasonal anchor with same 3-level fallback.\n\n- len < 3: seasonal anchor or overall mean.\n- Empty history: 0.\n- Final value clipped to finite nonnegative.\n\nDeviation from parent: removes damping (phi=0.85) and replaces fixed 0.5/0.5\nblend with R2-based stability weighting that gives more weight to the undamped\ntrend when local fit is good, reducing overshoot/undershoot bias.",
+  "prompt_sha256": "0d6ccc21f89b966162cde949828514f1f4253884a2c13c2fcca9ff8954f7d78a",
+  "response_sha256": "fe71ce9c52f7008e68b20c5cc4b9d76afed4a9c0fdc073b2e08e4d5f76307a29",
+  "code_sha256": "a140707721a09e7a9ade62b0549a3d18e6ae93d3083cbba9b811a3a49c9ba3ee",
+  "direction": {
+    "direction_id": "n029-d000",
+    "hypothesis": "For the 28 short-lag origins, recent admissions carry directional momentum. Removing the fixed 0.5 seasonal weight and damping, and giving the undamped OLS trend higher weight when its local fit is stable, should reduce overshoot/undershoot bias and lower MAE versus the parent while retaining a prior-year hedge.",
+    "implementation_instructions": "Read task.json and history.csv, sort by date. Let last_date be max date and lag=(target_end_date-last_date).days. If lag<=28 and len>=3: take last n=min(6,len) rows, x=0..n-1, y=admissions, fit OLS y=a+b*x; steps=0 if lag==0 else max(1, int(round(lag/7))); trend=a+b*(n-1+steps). Find seasonal row closest to target_end_date-364 within 14 days; if missing use median of rows within 180 days of target-364, else overall median. Compute R2=1-ss_res/ss_tot; if ss_tot<1e-8 set R2=1 when ss_res<1e-8 else 0.5. w=0.30+0.60*clip(R2,0,1); if steps>=2 w*=0.95. prediction=w*trend+(1-w)*seasonal if seasonal exists else trend. If trend is nonfinite or negative, use seasonal if finite else mean. If len<3 use seasonal or overall mean. For lag>28 use the seasonal anchor with the same fallbacks. Empty history predicts 0; final value is clipped to finite nonnegative. No exogenous or future data; OLS uses only released rows and the calendar-derived horizon.",
+    "rationale": "Ancestor path shows n005 undamped trend MAE 508.5, n013 corrected blend 511.4, and parent n029 damped 50/50 blend 519.4, indicating the added damping and equal seasonal weighting hurt overall performance.",
+    "title": "Stability-weighted undamped trend-seasonal blend",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2024-11-02",
+        "2023-11-25"
+      ],
+      "expected": "lag 14 enters short-lag branch; trend is fitted on last six rows ending 2024-11-09, 2-step OLS trend is about 184.3, seasonal 2023-11-25=459, stability weight >0.5, so prediction is in (184,317)."
+    }
+  },
+  "direction_sha256": "0967fecdca5dff05663435c0f4af8c9602ff1f4e4200ce5a819b9c3c3e4c0972",
+  "planning_parent_id": "n029",
+  "planning_sha256": "144f72e5d9a1eb00f1b87dbba4a1a42a6733e123b83fcbcca01c4a1aa3af8789"
+}

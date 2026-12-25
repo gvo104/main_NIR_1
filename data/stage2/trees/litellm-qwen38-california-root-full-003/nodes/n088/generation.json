@@ -1,0 +1,44 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 24.563871531998302,
+  "input_tokens": 2946,
+  "output_tokens": 3394,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n088",
+  "data_overview_sha256": "e505d4abe4bdef9e1cc6ac80e5b15a8e1c1953ece0eafcc320e8cd02b7061441",
+  "plan": "Pooled seasonal anchor for long-lag origins.\n\nMechanism:\n- Read task.json and history.csv.\n- Compute target_lag_days = (target_end_date - last_observed_date).days\n- If target_lag_days > 14 or n < 104 (long-lag / insufficient-data branch):\n  1. Compute anchor_date = target_end_date - 364 days\n  2. Find all rows where |date - anchor_date| <= 21 days\n  3. If at least one such row exists, prediction = median of their admissions values\n  4. If none exist, fall back to mean(y)\n  5. Clip to max(0, prediction); ensure finite\n- If target_lag_days <= 14 and n >= 104 (short-lag branch):\n  - Fit ExponentialSmoothing (additive damped trend, additive 52-week seasonal)\n  - Compute trend strength: CV of last 4 values\n  - If CV > 0.25: prediction = HW forecast\n  - Else: blend 0.6*HW + 0.4*seasonal_naive (if available), else HW\n- Clip to nonnegative; ensure finite.\n\nRationale:\nThe long-lag case (e.g., 83 rows spanning Oct 2022 to Apr 2024) includes multiple weeks\nfrom the same season last year. Instead of selecting only the single closest observation\nto the seasonal anchor, pooling all observations within ±21 days of the anchor and taking\nthe median provides a more robust seasonal level estimate, reducing forecast variance\ncompared to the parent's single-point seasonal naive.\n\nDeviation from parent: The parent used a single-point seasonal naive (closest observation\nto target_end_date - 364 days) in the long-lag branch. This version pools all observations\nwithin ±21 days of that anchor and takes the median, which is more stable when multiple\nweeks from the same season are available.",
+  "prompt_sha256": "2a8104a0f2aa189ec7246a0fa5568491bd5fd8661b47a2d82dde3a1cdbb1067b",
+  "response_sha256": "a743ce4829856439e1d3b82babc94402e383e2949c5bdc9154840e7f0b20315d",
+  "code_sha256": "e2b798d8643c2c55ce9a22ecdd838b96dabb9c14a5554009339432406b956f7e",
+  "direction": {
+    "direction_id": "n043-d000",
+    "hypothesis": "Using the median of all observations within ±21 days of (target_end_date − 364 days) reduces forecast variance for the 7 long-lag origins compared to the parent's single-point seasonal naive, because it pools multiple weeks from the same season last year into a more stable estimate.",
+    "implementation_instructions": "Read task.json and history.csv as in the parent. Compute target_lag_days = (target_end_date − last_date).days. If target_lag_days > 14 or n < 104 (the long-lag / insufficient-data branch): (1) Compute anchor_date = target_end_date − 364 days. (2) Find all rows where |date − anchor_date| ≤ 21 days. (3) If at least one such row exists, set prediction = median of their admissions values. (4) If none exist, fall back to mean(y). (5) Clip to max(0, prediction); ensure finite. All other logic (short-lag HW path) remains unchanged from the parent.",
+    "rationale": "The long_lag case has 83 rows spanning 2022-10-01 to 2024-04-27, which includes multiple November 2023 observations. The parent selects only the single closest observation (2023-11-18: 360) and discards nearby weeks (e.g., 2023-11-11, 2023-11-25) that would provide a more robust seasonal level estimate.",
+    "title": "Pooled seasonal anchor for long-lag origins",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2023-11-18"
+      ],
+      "expected": "Forecast equals the median of all history observations within ±21 days of 2023-11-18 (includes 2023-11-18:360 and any other Nov 2023 weeks present in the 83-row history), not the single value 360 alone."
+    }
+  },
+  "direction_sha256": "65d9fe44fb38786fce6212f0a1699edae0f9cea8660e0647cb4424011e0defe9",
+  "planning_parent_id": "n043",
+  "planning_sha256": "e7936cba31223acb92ebff28b586af974918940b76fc03387582362a8b307136"
+}

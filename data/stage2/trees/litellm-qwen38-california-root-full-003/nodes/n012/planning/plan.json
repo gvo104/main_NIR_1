@@ -1,0 +1,59 @@
+{
+  "parent_id": "n012",
+  "context_sha256": "ade4a7861d023f66af78403431f48594b8c16fefb5e3df041f5fec4d9523322d",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n012-d000",
+      "hypothesis": "The linear trend extrapolated over 2 steps overshoots during flu peak/decline because admissions follow a nonlinear trajectory. Blending the trend estimate with the seasonal naive value (52 weeks before target) at equal weight dampens the overshoot, reducing MAE on the 28 short-lag origins where the parent currently extrapolates 2 steps ahead.",
+      "implementation_instructions": "For short-lag origins (target_lag_days <= 28, len(df) >= 3): (1) Compute trend_pred as in the parent: fit OLS to last min(6, len(df)) observations, extrapolate to predict_x = n + (steps - 1) where steps = max(1, target_lag_days // 7). (2) Compute seasonal_naive: find the row closest to (target_end_date - 364 days) with tolerance ±14 days; if found within tolerance use its value, else use mean of nearest rows on either side; if history < 53 rows use day-of-year matching ±10 days. (3) prediction = 0.5 * trend_pred + 0.5 * seasonal_naive. Fallback: if seasonal_naive cannot be computed (no matching row at all), use trend_pred alone. Enforce nonnegative and finite as in parent. For long-lag origins, retain the parent's seasonal naive logic unchanged.",
+      "rationale": "Ancestor n005 (1-step extrapolation, MAE 508.50) outperformed n012 (2-step corrected extrapolation, MAE 567.45), indicating that the longer linear extrapolation is too aggressive. The seasonal naive provides a stable anchor from the prior year's same calendar position, which the parent computes only in the long-lag branch but discards in the short-lag branch.",
+      "title": "Blend linear trend with seasonal naive for short-lag",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09",
+          "2023-11-25"
+        ],
+        "expected": "Prediction equals 0.5 * trend_extrapolation + 0.5 * 459 (the value at 2023-11-25), yielding a value strictly between the trend estimate (~184) and 459, confirming both signals are combined."
+      }
+    },
+    {
+      "direction_id": "n012-d001",
+      "hypothesis": "A single point 52 weeks before target is a noisy estimate of the seasonal level. Averaging all observations within ±7 days of that anchor date reduces variance while preserving the seasonal signal, expected to reduce MAE on the 7 long-lag origins where the parent uses a single-point seasonal naive.",
+      "implementation_instructions": "For long-lag origins (target_lag_days > 28): (1) Compute anchor_date = target_end_date - 364 days. (2) Select all rows in df where |date - anchor_date| <= 7 days. If at least 1 row is found, prediction = mean of their admissions values. (3) If no rows within ±7 days, expand to ±14 days and take the mean of those. (4) If still no rows (should not occur given history length ≥ 83), fall back to the parent's logic: nearest row, or mean of nearest rows on either side, or overall mean. Fallback for zero denominators: if the selected window is empty at every tolerance, use df['admissions'].mean(). Enforce nonnegative and finite.",
+      "rationale": "The long_lag case shows 2023-11-18 with 360 admissions as the seasonal anchor. The history spans 83 rows from 2022-10-01 to 2024-04-27, so multiple weekly observations exist around 2023-11-18 (e.g., 2023-11-11, 2023-11-25). Averaging these adjacent weeks smooths weekly noise without changing the core seasonal-naive mechanism.",
+      "title": "Seasonal window average for long-lag",
+      "check": {
+        "case_id": "long_lag",
+        "observation_dates": [
+          "2023-11-18"
+        ],
+        "expected": "Prediction is the arithmetic mean of all history rows with dates within ±7 days of 2023-11-18; since 2023-11-18 (value 360) is in the history, the result is a positive finite number equal to that window mean."
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "ade4a7861d023f66af78403431f48594b8c16fefb5e3df041f5fec4d9523322d",
+      "response_sha256": "70e98faceeb189159d7f5ed4499d1ba7da9cf36fbd2e1c5ca4e5680640c732b9",
+      "result_sha256": "6cf4f82c8a3267aca389808a3923880381a34ee17813da9e16041e66a0d680f1"
+    }
+  ]
+}

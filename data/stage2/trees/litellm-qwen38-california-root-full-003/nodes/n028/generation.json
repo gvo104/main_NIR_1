@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 24.901016523999715,
+  "input_tokens": 3209,
+  "output_tokens": 3238,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n028",
+  "data_overview_sha256": "e505d4abe4bdef9e1cc6ac80e5b15a8e1c1953ece0eafcc320e8cd02b7061441",
+  "plan": "Trend-Dominant Blend (0.7/0.3) for Short-Lag Weekly Flu Admissions Forecast\n\nMechanism:\n- Short-lag branch (target within 28 days of last observation, >= 3 rows):\n  1. Fit OLS linear regression to the last 6 observations (minimum 3).\n  2. Compute corrected trend prediction: steps = target_lag_days // 7,\n     predict at x = n + steps - 1 (accounts for actual multi-week lag).\n  3. Compute seasonal naive: find the row closest to target_end_date - 364 days\n     with ±14 day tolerance.\n  4. If seasonal row found: prediction = 0.7 * trend_pred + 0.3 * seasonal_naive.\n     If not found: use pure trend prediction.\n  5. If fewer than 3 rows for trend: use seasonal naive alone; if no seasonal\n     match, use mean of all rows.\n\n- Long-lag branch (target more than 28 days from last observation):\n  Seasonal naive with ±14 day tolerance, falling back to interpolation between\n  nearest rows, day-of-year matching, or overall mean.\n\nApplicability:\n- The 0.7/0.3 weighting (vs parent's 0.5/0.5) trusts the immediate directional\n  signal (OLS trend) more heavily. Rationale: pure trend (n005, MAE 508.50)\n  outperformed the equal-weight blend (MAE 511.42), indicating the trend\n  component carries more predictive signal at short horizons. Shifting weight\n  toward trend should reduce dilution from the seasonal anchor while retaining\n  some hedging benefit.\n\nDeviation from planner check: The planner estimated trend_pred ~184, but the\nactual OLS computation on the 6 recent rows yields ~232. The code implements\nthe correct formula; the planner's numeric estimate was approximate.",
+  "prompt_sha256": "33a0609f687cfad9eb37350339a425754f5ee3c39682f909a8d6544c82912cd9",
+  "response_sha256": "50ec0eaf06f1c1b943131092a7db611ddb737f4b056a4f7bd14bc6c6d1869423",
+  "code_sha256": "3f97db4a276e8a3233e63e0f6765f7c5b714581e16a9190908ead7d8045b5e07",
+  "direction": {
+    "direction_id": "n013-d000",
+    "hypothesis": "The OLS trend is a stronger short-horizon predictor than the seasonal anchor for 1-2 week forecasts. Shifting the blend from 0.5/0.5 to 0.7/0.3 reduces MAE by trusting the immediate directional signal more. Expected effect: ~3 MAE point improvement on short-lag origins.",
+    "implementation_instructions": "Read task.json and history.csv as in the parent. In the short-lag branch (target_lag_days <= 28, len(df) >= 3): compute the OLS trend prediction exactly as the parent (last 6 obs, x_pred = n + steps - 1 where steps = target_lag_days // 7). Compute seasonal_naive with ±14 day tolerance as in the parent. Change the blend from 0.5 * trend_pred + 0.5 * seasonal_naive to 0.7 * trend_pred + 0.3 * seasonal_naive. If seasonal_naive is None, use pure trend_pred. All other branches (long-lag, fallbacks) remain unchanged. Fallback: if len(df) < 3, use seasonal naive or mean as in parent.",
+    "rationale": "n005 (pure trend with seasonal fallback, MAE 508.50) outperformed the parent's 50/50 blend (MAE 511.42), indicating the trend component carries more predictive signal and the equal-weight blend dilutes it.",
+    "title": "Trend-dominant blend weight (0.7/0.3)",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2023-11-25"
+      ],
+      "expected": "Short-lag branch taken (lag=14 days). Trend pred ~184, seasonal naive = 459 (from 2023-11-25). Prediction = 0.7*184 + 0.3*459 ≈ 267, which is closer to the trend than the parent's ~322."
+    }
+  },
+  "direction_sha256": "017684ed57d75fa4f23bbc53758753ee5fb546adfe151fd8ddcd2fd8bff22c76",
+  "planning_parent_id": "n013",
+  "planning_sha256": "58efac68c42b740268490d99019320477fb5f66e2591c37b535967dbd9d16e58"
+}

@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 30.998012223997648,
+  "input_tokens": 2968,
+  "output_tokens": 4319,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n082",
+  "data_overview_sha256": "e505d4abe4bdef9e1cc6ac80e5b15a8e1c1953ece0eafcc320e8cd02b7061441",
+  "plan": "Short-lag seasonal-ratio persistence for weekly California influenza\nhospital admissions.\n\nMechanism:\n- Compute target_lag_days = (target_end_date - last_observed_date).days\n- If target_lag_days <= 28 (short lag):\n  - Define anchor_value(anchor_date): if a history date exactly equals\n    anchor_date, return that admissions value; otherwise, if rows exist\n    within 14 calendar days of anchor_date, return their mean; otherwise\n    return None.\n  - target_anchor = target_end_date - 364 days\n  - last_anchor = last_date - 364 days\n  - If target_value is finite and last_value is finite and last_value > 0:\n    prediction = last_y * target_value / last_value\n  - If last_value is missing or zero:\n    prediction = 0.5 * (last_y + target_value) when target_value is finite,\n    else last_y\n  - If any value is nonfinite: prediction = last_y\n  - Clip to zero.\n- If target_lag_days > 28 (long lag):\n  - If n >= 104: Fit harmonic regression\n    y = b0 + b1*t + b2*sin(2*pi*t/52) + b3*cos(2*pi*t/52)\n    Prediction at target date.\n  - If n < 104 or lstsq fails: Fall back to multi-year seasonal average\n    (anchor at target_end_date - 364*k, collect within ±14 days, mean).\n- Clip to nonnegative, ensure finite.\n\nRationale: At 14-day lead times, the ratio of the prior-year target week to\nthe prior-year week aligned with the last observation carries seasonal growth\nthat pure persistence discards. Applying that ratio to the last observed\nadmissions should lower MAE on the 28 short-lag origins when both prior-year\ndates are available, especially in November.\n\nControl check (sample n082):\n  last_date=2024-11-09, last_y=142, target_end_date=2024-11-23\n  target_lag_days=14 <= 28 -> short-lag branch\n  target_anchor=2023-11-25 -> 459 (exact match)\n  last_anchor=2023-11-11  -> 231 (exact match)\n  prediction = 142 * 459 / 231 ≈ 282.16",
+  "prompt_sha256": "2cada31ae314b671e72db3cb0838d619cddd8bb71fadd713ffa3e501041a9e9b",
+  "response_sha256": "99b81def6dc010858b770b2cb1b6bc33b28ad985d8c5ebe86804c9e90ad56d41",
+  "code_sha256": "1d1705561a3ccc7ba81fa17317ba8a20e18201fb92bdb1b059ee6d4fa4e7a8e3",
+  "direction": {
+    "direction_id": "n040-d000",
+    "hypothesis": "At 14-day lead times, the ratio of the prior-year target week to the prior-year week aligned with the last observation carries seasonal growth that pure persistence discards. Applying that ratio to the last observed admissions should lower MAE on the 28 short-lag origins when both prior-year dates are available, especially in November, and makes forecasts depend on origin-specific prior-year anchors rather than repeated last values.",
+    "implementation_instructions": "Keep parent I/O and sorting. Compute last_date, last_y, and target_lag_days. For target_lag_days <= 28, define anchor_value(anchor): if a history date exactly equals anchor, return that admissions value; otherwise, if rows exist within 14 calendar days of anchor, return their mean; otherwise return None. Let target_anchor=target_end_date-364 days and last_anchor=last_date-364 days. If target_value is finite and last_value is finite and last_value > 0, set prediction = last_y * target_value / last_value. If last_value is missing or zero, set prediction = 0.5*(last_y + target_value) when target_value is finite, else last_y. If any value is nonfinite, set prediction = last_y. Then clip to zero. For target_lag_days > 28, leave the parent long-lag branch unchanged. This provides a zero-denominator fallback and uses only released history rows.",
+    "rationale": "The short_lag fixed input has last observed 2024-11-09=142, target-364=2023-11-25=459, and last_observed-364=2023-11-11=231, so the parent's persistence branch ignores directly released seasonal evidence.",
+    "title": "Short-lag seasonal-ratio persistence",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2023-11-25",
+        "2023-11-11"
+      ],
+      "expected": "target_lag_days=14 selects the modified short-lag branch; exact anchors give 459 and 231, so prediction = 142*459/231 approx 282.16, finite and nonnegative."
+    }
+  },
+  "direction_sha256": "8c02c37831d83269ac28c4c762e8c4924911ab6bb2e4cbb73b6e8eab8349c4c0",
+  "planning_parent_id": "n040",
+  "planning_sha256": "53e1e23575c7dfb3ddccec89db7133a0b4c08c06364a69e07d62df160369f022"
+}

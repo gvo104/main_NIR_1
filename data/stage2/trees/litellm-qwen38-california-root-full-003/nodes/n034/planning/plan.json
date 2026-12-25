@@ -1,0 +1,83 @@
+{
+  "parent_id": "n034",
+  "context_sha256": "f7496bd5bfc3a7508e2964908c3bc2fe0f017a70a605fa8ce754bdb41e879853",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n034-d000",
+      "hypothesis": "In the short-lag regime (≤28 days), the most recent weekly observation is the best point predictor because flu admissions are dominated by current-season momentum and the weighted average of older values introduces systematic lag bias during rapid seasonal changes. Reverting to pure persistence should recover MAE to approximately 515-525, matching or beating the n016 ancestor.",
+      "implementation_instructions": "1. Read task.json and history.csv. Parse dates, sort by date. 2. Retain only rows with date <= min(issue_date, target_end_date). 3. If no rows remain, write 0.0. 4. Compute lag_days = (target_end_date - last_retained_date).days. 5. If lag_days <= 28: forecast = float(last_retained_admissions) (pure persistence). 6. Else (long-lag): compute target_ly = target_end_date - 364 days. Collect retained rows within ±14 days of target_ly. If at least one exists, forecast = their median. Otherwise, forecast = the admission of the retained row closest to target_ly. 7. Clamp to [0, inf]; if nonfinite, write 0.0. Fallback: if history has 0 rows after filtering, write 0.0. No zero-denominator risk in this method.",
+      "rationale": "The parent (n034, MAE 629.34) is worse than both n016 (persistence-based, MAE 515.63) and n000 (pure persistence, MAE 525.77). The weighted recent-3 scheme (0.5, 0.35, 0.15) drags the forecast toward older, lower values during a rising season, increasing MAE on the 28 short-lag origins that dominate the score.",
+      "title": "Pure persistence for short-lag with seasonal fallback",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09"
+        ],
+        "expected": "Branch taken: short-lag (lag_days=14 ≤ 28). Forecast equals the last retained observation value, which is 142 (admissions on 2024-11-09)."
+      }
+    },
+    {
+      "direction_id": "n034-d001",
+      "hypothesis": "The same-week-last-year value captures the upcoming seasonal shape (e.g., a rising peak in December-January), and scaling it by the ratio of this year's most recent observation to last year's same-period observation adjusts for year-to-year intensity differences. This should outperform pure persistence when the season is in a rising phase and the inter-year shape is similar, because persistence ignores the expected seasonal acceleration.",
+      "implementation_instructions": "1. Read task.json and history.csv. Parse dates, sort by date. 2. Retain only rows with date <= min(issue_date, target_end_date). 3. If no rows remain, write 0.0. 4. Compute lag_days = (target_end_date - last_retained_date).days. 5. If lag_days <= 28: a) Compute target_ly = target_end_date - 364 days. Find the retained row closest to target_ly (within ±14 days); call its value ly_target. b) Compute recent_ly_date = last_retained_date - 364 days. Find the retained row closest to recent_ly_date (within ±14 days); call its value ly_recent. c) If ly_target and ly_recent both exist and ly_recent > 0: ratio = last_retained_admissions / ly_recent; forecast = ly_target * ratio. d) Fallback: if ly_target not found or ly_recent <= 0 or not finite, fall back to pure persistence (last_retained_admissions). 6. If lag_days > 28: same seasonal median fallback as parent. 7. Clamp to [0, inf]; if nonfinite, write 0.0.",
+      "rationale": "The parent discards all seasonal information in the short-lag branch. The calendar_rows for the short_lag case show 2023-11-25=459 and 2023-11-11=231, indicating a strong seasonal rise last year from 231 to 459 over two weeks. If this year's season tracks a similar shape at a different intensity, the ratio approach captures the expected acceleration that pure persistence (142) would miss.",
+      "title": "Seasonal ratio scaling for short-lag",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09",
+          "2023-11-11",
+          "2023-11-25"
+        ],
+        "expected": "Branch taken: short-lag seasonal ratio. ly_target=459 (2023-11-25), ly_recent=231 (2023-11-11), this_year_recent=142 (2024-11-09). Forecast = 459 * (142/231) ≈ 282.2. The ratio branch is taken because both seasonal references exist and ly_recent > 0."
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "f7496bd5bfc3a7508e2964908c3bc2fe0f017a70a605fa8ce754bdb41e879853",
+      "response_sha256": "dd79fc712a7cc4cc89d294d320c4188939cf191a2b4fb5928b5561b6e829c280",
+      "result_sha256": "eba352451eccedf547362ce87a3fae6fb6cd3ab68123b8685bfda832f974451a"
+    },
+    {
+      "directory": "attempts/0002",
+      "role": "primary",
+      "trigger": "primary_retry",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "diagnostic": {
+        "reason": "response_format"
+      },
+      "prompt_sha256": "f7496bd5bfc3a7508e2964908c3bc2fe0f017a70a605fa8ce754bdb41e879853",
+      "response_sha256": "587157bd85444bb672e182761d84911aaa00d5d52bd72ba6f9d770681a1318b4",
+      "result_sha256": "897dbc01f459309e9ad3955701b3c8431d874e0aa191b33dc08febb8b22b5ed8"
+    }
+  ]
+}

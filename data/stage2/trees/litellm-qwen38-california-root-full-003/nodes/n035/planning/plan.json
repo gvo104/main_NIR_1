@@ -1,0 +1,85 @@
+{
+  "parent_id": "n035",
+  "context_sha256": "60b5de21d21bc3bdf830f0293a175337ed35c6daeddd4538a06764193ba31d62",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n035-d000",
+      "hypothesis": "Replacing pure persistence with a recency-weighted average of the last 3 observations will reduce MAE by smoothing single-week stochastic noise while remaining responsive to the current season level. Expected to help most when the last observation is a local spike or dip relative to its neighbors.",
+      "implementation_instructions": "1. Read task.json and history.csv as in the parent. 2. Filter rows to date <= min(issue_date, target_end_date). 3. Compute lag_days = (target_end_date - last_date).days. 4. If lag_days <= 28: take the last 3 retained observations. If fewer than 3 exist, use the last one. Compute weighted average with weights [1, 2, 3] (oldest to newest): pred = (1*v[-3] + 2*v[-2] + 3*v[-1]) / 6. 5. If lag_days > 28: use the same seasonal logic as the parent (closest observation to target_end_date - 364 days). 6. Clamp to nonnegative finite. Fallback: if fewer than 3 rows remain after filtering, use the last available value (or 0.0 if none).",
+      "rationale": "In the short_lag case the last 6 values are [30, 30, 70, 130, 89, 142] showing high week-to-week variability (range 112). Pure persistence uses only 142, which may overpredict if 142 is a transient spike. A weighted average of the last 3 (130, 89, 142) yields ~122, a more robust estimate of the current level.",
+      "title": "Weighted recent average for short-lag",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-10-26",
+          "2024-11-02",
+          "2024-11-09"
+        ],
+        "expected": "Forecast equals (1*130 + 2*89 + 3*142)/6 ≈ 122.33, which lies strictly between 89 and 142 (the min and max of the last 3 values)."
+      }
+    },
+    {
+      "direction_id": "n035-d001",
+      "hypothesis": "Blending the seasonal anchor (closest obs to target_ly) with the most recent observation at 50/50 will improve long-lag MAE by accounting for year-to-year differences in season severity. A pure seasonal anchor assumes the current season mirrors last year, which may overpredict when the current season is milder.",
+      "implementation_instructions": "1. Read task.json and history.csv as in the parent. 2. Filter rows to date <= min(issue_date, target_end_date). 3. Compute lag_days. 4. If lag_days <= 28: use the last retained observation (persistence, unchanged from parent). 5. If lag_days > 28: compute target_ly = target_end_date - 364 days. Find the retained observation closest to target_ly; call its value seasonal_anchor. Let recent_level = last retained observation's value. pred = 0.5 * seasonal_anchor + 0.5 * recent_level. 6. Fallback: if no observation exists within 42 days of target_ly, use recent_level alone. 7. Clamp to nonnegative finite.",
+      "rationale": "In the long_lag case, the seasonal anchor is 2023-11-18 with 360 admissions, but the current season's recent level is ~150-180 (April 2024). The 2023-24 season appears substantially milder than 2022-23 at the November peak. A pure anchor of 360 likely overpredicts; a 50/50 blend with the recent level (151) gives 255.5, a more calibrated estimate.",
+      "title": "Seasonal-persistence blend for long-lag",
+      "check": {
+        "case_id": "long_lag",
+        "observation_dates": [
+          "2024-04-27",
+          "2023-11-18",
+          "2024-04-20"
+        ],
+        "expected": "Forecast equals 0.5*360 + 0.5*151 = 255.5, which lies strictly between the recent level (151) and the seasonal anchor (360)."
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "60b5de21d21bc3bdf830f0293a175337ed35c6daeddd4538a06764193ba31d62",
+      "response_sha256": "8abf08c975f53515cb6625e5c70e4e3d0f8233f4b8510c2a09d32acb870c5cc2",
+      "result_sha256": "6164a0331ba478ef52e8506989b8c7de37f28db487b1328f5d57f391d281fc04"
+    },
+    {
+      "directory": "attempts/0002",
+      "role": "primary",
+      "trigger": "primary_retry",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "diagnostic": {
+        "reason": "response_format"
+      },
+      "prompt_sha256": "60b5de21d21bc3bdf830f0293a175337ed35c6daeddd4538a06764193ba31d62",
+      "response_sha256": "88271837f3a5d4bb9a394dba56c26b436b68b3488bddc4192a5d6f41c4b3ead7",
+      "result_sha256": "0cfbc5ebecc62949ee6c0680696320303bcf20f760cb0cf51590e0926a63de3d"
+    }
+  ]
+}

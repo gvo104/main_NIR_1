@@ -1,0 +1,109 @@
+{
+  "parent_id": "n023",
+  "context_sha256": "fb6aa1ef695b1273c9cd943404a4fdb9e9f604e5d5390447f98521a838120acb",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n023-d000",
+      "hypothesis": "When a short-lag origin has a sustained 4-week rise or fall with one noisy reversal, a damped OLS slope over the last 4 weekly observations captures momentum that the parent's two-difference rule discards; damping limits overshoot, so MAE should improve on active 14-day origins without changing long-lag behavior.",
+      "implementation_instructions": "Read task.json and history.csv; keep rows with date <= issue_date, sort by date, and drop nonfinite admissions. Compute lag = (target_end_date - last_date).days. If lag <= 28: if at least 4 finite observations, take the last 4 dates/values; set x = (date - first_date).days / 7.0; if variance(x) > 0, slope = sum((x-mean(x))*(y-mean(y))) / sum((x-mean(x))**2), else slope=0. If abs(slope) > 10, prediction = last_value + 0.6*slope; otherwise prediction = last_value. If fewer than 4 finite observations, keep the parent short-lag rule: two-difference trend for 3 observations, mean of available values for 1-2, 0 for none. If lag > 28, keep the parent seasonal fallback unchanged. Clip to a finite nonnegative value and write prediction.json. Deterministic O(n) operations only.",
+      "rationale": "Parent MAE improved from 516 to 409 after adding trend, but the two-difference rule is brittle: in supplied short_lag the last four values 70,130,89,142 have OLS slope +17.5/week, while the last two differences -41 and +53 make parent output 142.",
+      "title": "Damped 4-week OLS trend for short-lag",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-10-19",
+          "2024-11-02",
+          "2024-11-09"
+        ],
+        "expected": "Enters the short-lag branch. The last four rows 2024-10-19=70, 2024-10-26=130, 2024-11-02=89, 2024-11-09=142 give OLS slope 17.5, so prediction = 142 + 0.6*17.5 = 152.5."
+      }
+    },
+    {
+      "direction_id": "n023-d001",
+      "hypothesis": "For long-lag origins, the 52-week seasonal anchor discards the latest released early-season level. If the last released spring/early observation is higher or lower than the prior-year same spring, a damped additive shift to the seasonal anchor should reduce MAE on 161-203 day origins while staying close to parent when the shift is absent or missing.",
+      "implementation_instructions": "Read task.json and history.csv; keep rows with date <= issue_date, sort by date, and drop nonfinite admissions. If target_lag_days <= 28, keep the parent short-lag trend-aware logic. If target_lag_days > 28, first compute the seasonal anchor exactly as the parent does: nearest row to target_end_date - 364 days, nearest before/after mean when no row is within 14 days, day-of-year fallback for short history, and overall mean or 0 when no row exists. Let L be the last finite row. Let B be the row closest to L.date - 364 days. If B exists within 28 days of L.date - 364 days, prediction = anchor + 0.25 * (L.value - B.value); otherwise prediction = anchor. If the anchor is not finite, use the parent fallback anchor before applying the shift; if L or B is missing, do not shift; if no history exists, prediction = 0. No division is used in the shift, and the final value is clipped to a finite nonnegative number.",
+      "rationale": "Seven validation origins have lags 161-203 days, and fixed long_lag shows the seasonal anchor 2023-11-18=360 while the last released early-season row 2024-04-27=151 is far above prior-year 2023-04-29=26, a level shift the parent discards.",
+      "title": "Additive spring-shift adjustment for long-lag",
+      "check": {
+        "case_id": "long_lag",
+        "observation_dates": [
+          "2023-04-29",
+          "2023-11-18",
+          "2024-04-27"
+        ],
+        "expected": "Enters the long-lag branch. Anchor is 2023-11-18=360, baseline is 2023-04-29=26, last is 2024-04-27=151, so prediction = 360 + 0.25*(151-26) = 391.25."
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "fb6aa1ef695b1273c9cd943404a4fdb9e9f604e5d5390447f98521a838120acb",
+      "response_sha256": "e3fd291069e5081a542ce032bd33841195d20b2691f1dd2106d2a3c01f7f54cb",
+      "result_sha256": "5938295f3a6a0de56a5f7c84149d07def293f4f23c67d1725a19ed076297a36a"
+    },
+    {
+      "directory": "attempts/0002",
+      "role": "primary",
+      "trigger": "primary_retry",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "diagnostic": {
+        "reason": "response_format"
+      },
+      "prompt_sha256": "fb6aa1ef695b1273c9cd943404a4fdb9e9f604e5d5390447f98521a838120acb",
+      "response_sha256": "56a339ad06892275e96d9aa20600f7070e08166f6f5bb655ff5648d1177f935a",
+      "result_sha256": "7c9db041967162313d381130acf70bcb0e1f4ba56c11bf499b41c59601cc88a8"
+    },
+    {
+      "directory": "attempts/0003",
+      "role": "expert",
+      "trigger": "planning_failure",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 32768,
+        "temperature": 1.0,
+        "reasoning_effort": "xhigh",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "diagnostic": {
+        "reason": "response_format",
+        "message": "check requires one to three observation dates"
+      },
+      "prompt_sha256": "c2b1d64ced6586889f588fa20b533eca1903bae343beb152cece9e976b810b1f",
+      "response_sha256": "74477b9f618dfc24790707ae7bf1ab27be2938b91fa66df8491771995f3eaa9a",
+      "result_sha256": "39fddc08ddd4d33d98a5d7ee847d4a37c088e7c9194d5dde0c5879a5bfac0e6f"
+    }
+  ]
+}
