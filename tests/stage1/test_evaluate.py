@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 from datetime import date, timedelta
+from pathlib import Path
 
 import pytest
 from aide.interpreter import ExecutionResult
@@ -114,3 +115,80 @@ def test_execution_error_invalidates_candidate_mae(tmp_path):
     )
     assert report["error_weeks"] == 35
     assert report["mae"] is None
+
+
+def test_held_out_resume_preserves_failed_week_and_uses_test_history(tmp_path):
+    from nir_stage1.evaluate import evaluate_program
+
+    program = tmp_path / "candidate.py"
+    program.write_text("pass")
+    dataset = _dataset()
+    dataset.location = "US"
+    attempts = []
+
+    class Executor:
+        def __init__(self, workspace, *, image):
+            self.workspace = workspace
+
+        def __call__(self, code):
+            task = json.loads((self.workspace / "input/task.json").read_text())
+            assert task["target_end_date"].startswith(("2025-", "2026-"))
+            assert "truth" not in task
+            assert "2025-09-13,4" in (self.workspace / "input/history.csv").read_text()
+            attempts.append(task["target_end_date"])
+            if len(attempts) == 2:
+                return ExecutionResult(
+                    ["invalid"], 0.1, "ContainerExecutionError", {"returncode": 1}, []
+                )
+            if len(attempts) == 4:
+                return ExecutionResult(
+                    ["unavailable"],
+                    0.1,
+                    "ContainerExecutionError",
+                    {"returncode": 125},
+                    [],
+                )
+            (self.workspace / "working/prediction.json").write_text('{"prediction": 4}')
+            return ExecutionResult(["ok"], 0.1, None, None, [])
+
+    options = dict(
+        split="test",
+        image="test",
+        artifact_root=tmp_path / "run",
+        checkpoint=True,
+        executor_type=Executor,
+    )
+    with pytest.raises(OSError):
+        evaluate_program(program, dataset, **options)
+    report, _ = evaluate_program(program, dataset, **options)
+    assert report["status"] == "ERROR" and report["mae"] is None
+    assert report["successful_weeks"] == 34
+    assert len(attempts) == 36 and attempts[3] == attempts[4]
+    assert report["folds"][0]["absolute_error"] == 5
+    assert evaluate_program(program, dataset, **options)[0] == report
+    assert len(attempts) == 36
+    program.write_text("print(1)")
+    with pytest.raises(ValueError, match="Checkpoint mismatch"):
+        evaluate_program(program, dataset, **options)
+
+
+@pytest.mark.docker
+def test_synthetic_held_out_docker(tmp_path):
+    from nir_stage1.evaluate import evaluate_program
+
+    class OneWeek:
+        location = "US"
+
+        def folds(self, split):
+            assert split == "test"
+            return _dataset().folds(split)[:1]
+
+    report, _ = evaluate_program(
+        Path("scripts/stage1/baseline.py"),
+        OneWeek(),
+        split="test",
+        image="nir-stage0-executor:latest",
+        artifact_root=tmp_path,
+    )
+    assert report["folds"][0]["prediction"] == 4
+    assert report["mae"] == 5

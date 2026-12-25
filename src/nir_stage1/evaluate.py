@@ -63,55 +63,103 @@ def write_fold_inputs(fold: ForecastFold, workspace: Path) -> None:
     )
 
 
-def evaluate_validation(
+def evaluate_fold(
+    code: str,
+    fold: ForecastFold,
+    workspace: Path,
+    *,
+    image: str,
+    executor_type: type[DockerExecutor] = DockerExecutor,
+) -> dict:
+    """Execute one forecast with only the inputs available at its issue date."""
+    write_fold_inputs(fold, workspace)
+    execution = executor_type(workspace, image=image)(code)
+    output = "".join(execution.term_out)
+    (workspace / "stdout_stderr.txt").write_text(output, encoding="utf-8")
+    record = {
+        "target_end_date": fold.target_end_date.isoformat(),
+        "reference_date": fold.reference_date.isoformat(),
+        "issue_date": fold.issue_date.isoformat(),
+        "as_of": fold.as_of.isoformat(),
+        "status": "PASS",
+        "prediction": None,
+        "absolute_error": None,
+        "execution_seconds": execution.exec_time,
+    }
+    if execution.exc_type:
+        details = execution.exc_info or {}
+        if details.get("returncode") in (125, 126, 127):
+            raise OSError(f"Docker could not start the program: {workspace}")
+        record["status"] = "ERROR"
+        record["error_type"] = execution.exc_type
+    else:
+        try:
+            prediction = read_prediction(workspace / "working" / "prediction.json")
+        except PredictionError as exc:
+            record["status"] = "ERROR"
+            record["error_type"] = type(exc).__name__
+            record["message"] = str(exc)
+        else:
+            record["prediction"] = prediction
+            record["absolute_error"] = abs(prediction - fold.truth)
+    return record
+
+
+def evaluate_program(
     program: Path,
     dataset: VintageDataset,
     *,
+    split: str,
     image: str,
     artifact_root: Path,
     executor_type: type[DockerExecutor] = DockerExecutor,
+    checkpoint: bool = False,
 ) -> tuple[dict, Path]:
     code = program.read_text(encoding="utf-8")
-    run_dir = artifact_root / f"{program.stem}-{uuid.uuid4().hex[:8]}"
-    run_dir.mkdir(parents=True, exist_ok=False)
+    digest = hashlib.sha256(code.encode("utf-8")).hexdigest()
+    run_dir = (
+        artifact_root
+        if checkpoint
+        else artifact_root / f"{program.stem}-{uuid.uuid4().hex[:8]}"
+    )
+    run_dir.mkdir(parents=True, exist_ok=checkpoint)
     results = []
-    for fold in dataset.folds("validation"):
-        workspace = run_dir / "folds" / fold.target_end_date.isoformat()
-        write_fold_inputs(fold, workspace)
-        execution = executor_type(workspace, image=image)(code)
-        output = "".join(execution.term_out)
-        (workspace / "stdout_stderr.txt").write_text(output, encoding="utf-8")
-        record = {
-            "target_end_date": fold.target_end_date.isoformat(),
-            "reference_date": fold.reference_date.isoformat(),
-            "issue_date": fold.issue_date.isoformat(),
-            "as_of": fold.as_of.isoformat(),
-            "status": "PASS",
-            "prediction": None,
-            "absolute_error": None,
-            "execution_seconds": execution.exec_time,
-        }
-        if execution.exc_type:
-            record["status"] = "ERROR"
-            record["error_type"] = execution.exc_type
+    for fold in dataset.folds(split):
+        date = fold.target_end_date.isoformat()
+        workspace = run_dir / "folds" / date
+        saved = run_dir / "weeks" / f"{date}.json"
+        if checkpoint and saved.exists():
+            record = json.loads(saved.read_text())
+            if (
+                record["program_sha256"] != digest
+                or record["split"] != split
+                or record["location"] != dataset.location
+                or record["target_end_date"] != date
+                or record["as_of"] != fold.as_of.isoformat()
+            ):
+                raise ValueError(f"Checkpoint mismatch: {saved}")
         else:
-            try:
-                prediction = read_prediction(workspace / "working" / "prediction.json")
-            except PredictionError as exc:
-                record["status"] = "ERROR"
-                record["error_type"] = type(exc).__name__
-                record["message"] = str(exc)
-            else:
-                record["prediction"] = prediction
-                record["absolute_error"] = abs(prediction - fold.truth)
+            if workspace.exists():
+                workspace = workspace.with_name(f"{date}-{uuid.uuid4().hex[:8]}")
+            record = evaluate_fold(
+                code, fold, workspace, image=image, executor_type=executor_type
+            )
+            if checkpoint:
+                record.update(
+                    program_sha256=digest, split=split, location=dataset.location
+                )
+                saved.parent.mkdir(parents=True, exist_ok=True)
+                temporary = saved.with_suffix(".tmp")
+                temporary.write_text(json.dumps(record, allow_nan=False))
+                temporary.replace(saved)
         results.append(record)
 
     successes = sum(item["status"] == "PASS" for item in results)
     errors = len(results) - successes
     report = {
-        "split": "validation",
+        "split": split,
         "program": str(program.resolve()),
-        "program_sha256": hashlib.sha256(code.encode("utf-8")).hexdigest(),
+        "program_sha256": digest,
         "target": "wk inc flu hosp",
         "location": getattr(dataset, "location", "US"),
         "horizon": 1,
@@ -127,11 +175,31 @@ def evaluate_validation(
         "folds": results,
     }
     report_path = run_dir / "report.json"
-    report_path.write_text(
+    temporary = report_path.with_suffix(".tmp")
+    temporary.write_text(
         json.dumps(report, ensure_ascii=False, indent=2, allow_nan=False) + "\n",
         encoding="utf-8",
     )
+    temporary.replace(report_path)
     return report, report_path
+
+
+def evaluate_validation(
+    program: Path,
+    dataset: VintageDataset,
+    *,
+    image: str,
+    artifact_root: Path,
+    executor_type: type[DockerExecutor] = DockerExecutor,
+) -> tuple[dict, Path]:
+    return evaluate_program(
+        program,
+        dataset,
+        split="validation",
+        image=image,
+        artifact_root=artifact_root,
+        executor_type=executor_type,
+    )
 
 
 def main() -> None:
