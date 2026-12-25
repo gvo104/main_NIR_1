@@ -82,7 +82,7 @@ mlanthology.org+1
 | Anytime SH  | Последовательное исключение слабых направлений | Средний       |
 | Gumbel MCTS | Отбор действий при малом числе итераций        | Средний       |
 
- **PUCT, FUTS, ExTS, AB-MCTS и BG-MCTS** для основного сравнения, оставив Greedy и Random в качестве простых baseline.
+В основной серии сравнили семь политик. Базовые стратегии — Random, Greedy, ε-greedy и FUTS/PUCT. Из рассмотренных методов реализовали адаптации ExTS, AB-MCTS-A и BG-MCTS для фиксированных деревьев. [Описание адаптаций](../methodology/adaptive_search.md) · [Сравнение на validation](../results/stage3_search_series.md) · [Проверка на test](../results/stage4_held_out.md)
 
 Из статей также стоит заимствовать следующие элементы методологии:
 
