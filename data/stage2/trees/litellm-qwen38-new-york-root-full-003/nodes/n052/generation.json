@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 16.72918235399993,
+  "input_tokens": 2385,
+  "output_tokens": 2394,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n052",
+  "data_overview_sha256": "28e1883ca1d635b9b9d9e80786fdc61532f642a7c6e5d47b4c0420a9f2905e80",
+  "plan": "Recency-weighted short-lag persistence for NY influenza hospital admissions forecasting.\n\nMechanism:\n- Compute lag_days = (target_end_date - last_observation_date).days\n- If lag_days <= 28: use weighted mean of last up to 3 weeks with recency weights.\n  Weights [0.6, 0.3, 0.1] for last, second-last, third-last.\n  If only 2 rows: [0.7, 0.3]. If only 1 row: that value.\n- If lag_days > 28: annual analogue - find the single row in history whose date\n  is closest to target_end_date - 364 days. Use that row's admissions value.\n- Fallback: if history is empty, forecast = 0.0.\n- Clip to nonnegative, replace nonfinite with 0.\n\nApplicability: This improves on the parent (MAE 503.91) by weighting recent\nobservations more heavily in the short-lag branch. The parent used equal weights\n(mean of last 3 weeks), which underweights the most recent observation. In the\nflu season, the latest week often contains the most relevant signal for the\nupcoming week. The long-lag branch is unchanged from the parent.",
+  "prompt_sha256": "436bf19e8ec5e2bb23129d2d8908e949bbf151a20e17c0516933599efcf0e929",
+  "response_sha256": "77d9db380538a0990043572c19c9d960c06664b4d7b568c2d5b03afba08a24e8",
+  "code_sha256": "80f116ad4e6efd71bb9084d42564e3d04d3e8509f076954c19fb7f1559e4521a",
+  "direction": {
+    "direction_id": "n025-d000",
+    "hypothesis": "When lag_days <= 28, the latest week contains more information than the parent's equal three-week mean; the persistence ancestor's lower MAE suggests recency is underweighted. Weighting the last, second-last, and third-last weeks more heavily should reduce MAE on the lag-14 origins and reduce repeated forecasts by making each origin depend on its latest observation.",
+    "implementation_instructions": "Read ./input/task.json and ./input/history.csv. If history is empty, write 0. Sort by date. Compute lag_days = (target_end_date - max(date)).days. If lag_days <= 28: take the last up to 3 rows in chronological order and forecast the weighted mean using weights [0.6, 0.3, 0.1] for last, second-last, third-last; if only 2 rows use [0.7, 0.3]; if only 1 row use that value. If lag_days > 28, keep the parent's long branch: admissions of the row closest to target_end_date - 364 days. Replace nonfinite values with 0 and clip to 0. This is deterministic and O(n).",
+    "rationale": "short_lag recent rows show 2024-10-26=7, 2024-11-02=15, and 2024-11-09=55, so the parent's equal mean is 25.667 while the latest week is 55.",
+    "title": "Recency-weighted short-lag persistence",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-10-26",
+        "2024-11-02",
+        "2024-11-09"
+      ],
+      "expected": "lag_days=14 selects the short branch; forecast = 0.6*55 + 0.3*15 + 0.1*7 = 38.2, not the parent mean 25.667."
+    }
+  },
+  "direction_sha256": "defa01225f78f50361be4c319262e388e822cdb52d2de2829390ee9a3d2b129c",
+  "planning_parent_id": "n025",
+  "planning_sha256": "fd6122caabb9c3af46a42614b14a2b33be910b5cdcb2138a9a471b67728ffb89"
+}

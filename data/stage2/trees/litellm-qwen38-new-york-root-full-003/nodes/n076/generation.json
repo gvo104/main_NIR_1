@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 21.370081068998843,
+  "input_tokens": 3874,
+  "output_tokens": 3029,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n076",
+  "data_overview_sha256": "28e1883ca1d635b9b9d9e80786fdc61532f642a7c6e5d47b4c0420a9f2905e80",
+  "plan": "Short-lag bounded momentum correction for weekly NY influenza hospital admissions forecasting.\n\nMechanism:\n- Compute gap_days between last observation and target_end_date.\n- If gap_days <= 21: Use ratio-adaptive blend weight with bounded momentum correction.\n  (1) Find seasonal_analogue (closest row to target_end_date - 364d within 21 days).\n      If not found or is 0, forecast = last_obs (no adjustment applied).\n  (2) Compute ratio = last_obs / seasonal_analogue.\n  (3) Determine weight_recent:\n      - ratio < 0.5 → weight_recent = 0.4 (epidemic likely shifted later, trust seasonal more)\n      - ratio > 2.0 → weight_recent = 0.6 (current level much higher, trust recent more)\n      - else        → weight_recent = 0.5 (balanced)\n  (4) base_forecast = weight_recent * last_obs + (1 - weight_recent) * seasonal_analogue.\n  (5) Compute momentum = last_obs - previous_obs (previous row's admissions).\n  (6) Apply bounded momentum adjustment:\n      - If ratio < 0.5 and momentum > 0: adj = 0.25 * min(momentum, last_obs)\n        (early-season acceleration: current week is rising and below prior-year level)\n      - If ratio > 2.0 and momentum < 0: adj = 0.25 * min(-momentum, last_obs) [negative]\n        (late-season deceleration: current week is falling and above prior-year level)\n      - Else: adj = 0\n  (7) forecast = max(0, base_forecast + adj).\n- If gap_days > 21: retain parent logic unchanged (medium/long branches and off-season reset).\n\nRationale: When the current week is below the prior-year analogue (ratio < 0.5) and rising,\nthe epidemic is in early-season catch-up. A small bounded momentum term captures the\nacceleration signal that the parent discards, reducing underprediction. Symmetrically,\nwhen ratio > 2.0 and falling, a bounded downward term reduces overprediction.\n\nControl check: gap=14 <= 21 triggers short branch.\n  last_obs = 55 (2024-11-09), previous_obs = 15 (2024-11-02)\n  seasonal_analogue = 178 (2023-11-25), ratio = 55/178 ≈ 0.31 < 0.5\n  weight_recent = 0.4, base_forecast = 0.4*55 + 0.6*178 = 128.8\n  momentum = 55 - 15 = 40 > 0, adj = 0.25 * min(40, 55) = 10.0\n  forecast = max(0, 128.8 + 10.0) = 138.8",
+  "prompt_sha256": "cfa6557b6f0156a07216af1fceb12eab050bca647b23e08eefa8024871c08920",
+  "response_sha256": "a5c46a989deee65e410dd609cda5ea5cd01cd11ec7ccce0008e9b1aee965190a",
+  "code_sha256": "08643eed57e85a65e0c6a18bfa4af952c6beb0204d6107d7546c0aac60fd8f75",
+  "direction": {
+    "direction_id": "n037-d000",
+    "hypothesis": "For gap<=21, the parent uses only the last observation and one prior-year week. When the current week is below the prior-year analogue (ratio<0.5) and the latest week is rising, a small bounded momentum term should reduce underprediction during early-season acceleration; when the ratio is high and the week is falling, a symmetric bounded downward term should reduce overprediction. All other short-lag behavior and all longer-lag branches remain the parent behavior.",
+    "implementation_instructions": "Modify only the gap_days <= 21 branch of the parent program. Read ./input/task.json and ./input/history.csv, sort by date, and if history is empty write 0. Compute last_date, last_obs, and gap_days as in the parent. Find seasonal_analogue as the admissions row closest to target_end_date - 364 days within 21 days; break ties by earlier date. If seasonal_analogue is missing or 0, forecast = last_obs and skip adjustment. Otherwise compute ratio = last_obs / seasonal_analogue. Use the parent weights: 0.4 if ratio < 0.5, 0.6 if ratio > 2.0, else 0.5. Compute base_forecast = weight * last_obs + (1-weight) * seasonal_analogue. Let previous_obs be the admissions value in the previous row; if there is no previous row, set previous_obs = last_obs. Compute momentum = last_obs - previous_obs. If ratio < 0.5 and momentum > 0, add adj = 0.25 * min(momentum, last_obs). Else if ratio > 2.0 and momentum < 0, add adj = 0.25 * min(-momentum, last_obs), which is negative. Else adj = 0. forecast = max(0, base_forecast + adj). If any computed quantity is non-finite, fall back to base_forecast if finite, else last_obs if finite, else 0. Leave the 21<gap<=60, 60<gap<=120, and gap>120 branches unchanged. The method is deterministic and uses only released rows.",
+    "rationale": "The short_lag fixed input shows a visible catch-up signal: 2024-11-02 is 15 and 2024-11-09 is 55, while the prior-year target analogue is 2023-11-25 at 178, giving 55/178<0.5 with a positive 40-admission week-over-week change that the parent discards.",
+    "title": "Short-lag bounded momentum correction",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2024-11-02",
+        "2023-11-25"
+      ],
+      "expected": "gap=14 enters the short branch; analogue=178, last=55, ratio<0.5, momentum=55-15=40, so prediction=0.4*55+0.6*178+0.25*40=138.8."
+    }
+  },
+  "direction_sha256": "ded634b2a9422da936995b9ce6809b9d67fef5fd9364bd1213dfffa70fdfccc1",
+  "planning_parent_id": "n037",
+  "planning_sha256": "83a049631211c9d488bc16d423f84d216d7a7d816f3e431e3c90ef8b85e4ddea"
+}

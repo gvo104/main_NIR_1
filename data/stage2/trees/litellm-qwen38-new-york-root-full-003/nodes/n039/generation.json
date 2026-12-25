@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 29.287207638000837,
+  "input_tokens": 3134,
+  "output_tokens": 4141,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n039",
+  "data_overview_sha256": "28e1883ca1d635b9b9d9e80786fdc61532f642a7c6e5d47b4c0420a9f2905e80",
+  "plan": "Sinusoid-analogue blend for long-lag origins.\n\nMechanism:\n1. Read task.json for target_end_date. Read history.csv, sort by date.\n2. If n < 1, predict 0.\n3. Compute gap_days = (target_end_date - last_obs_date).days.\n4. If gap_days <= 21: pred = last observed admissions (pure persistence).\n5. If gap_days > 21:\n   a. Compute sinusoid_pred: fit one-harmonic (n>=52) or two-harmonic (n>=100)\n      sinusoid via least squares on dayofyear; evaluate at target dayofyear.\n      If n < 52, use closest-to-target-365 value as sinusoid_pred.\n   b. Compute analogue: find observation closest to (target_end_date - 365 days)\n      within ±21 days.\n   c. If analogue found: pred = 0.5 * analogue_value + 0.5 * sinusoid_pred.\n   d. If no analogue within ±21 days: pred = sinusoid_pred.\n6. Clip to max(0, pred). Write prediction.json.\n\nRationale: The single seasonal analogue is a noisy point estimate; blending it\n50/50 with the parametric one-harmonic sinusoid (which smooths over the full\nseasonal cycle) reduces forecast variance on the 7 long-lag origins (gap\n161-203 days). The sinusoid fitted over all available history provides a\nsmoothed seasonal shape less sensitive to one week's noise.",
+  "prompt_sha256": "18ea7e24d1f0cfc9117b4a5499b8aa16eccf383018966d2f9bd3ad402d90a517",
+  "response_sha256": "bdf5cc55fcb91d38e4e218776c0f83214068903998e612e6150b4b7649a5c513",
+  "code_sha256": "8c96b5c11678240ee96aaa09c96b605d3d62ebe7fd19548379566722f2c0b87a",
+  "direction": {
+    "direction_id": "n018-d001",
+    "hypothesis": "The single seasonal analogue is a noisy point estimate; blending it 50/50 with the parametric one-harmonic sinusoid (which smooths over the full seasonal cycle) reduces forecast variance on the 7 long-lag origins (gap 161-203 days).",
+    "implementation_instructions": "1. Read task.json for target_end_date. Read history.csv, sort by date.\n2. If n < 1, predict 0.\n3. Compute gap_days = (target_end_date - last_obs_date).days.\n4. If gap_days <= 21: pred = float(admissions.iloc[-1]) (pure persistence, same as parent).\n5. If gap_days > 21:\n   a. Compute sinusoid_pred: fit one-harmonic model (n>=52) or two-harmonic (n>=100) via least squares on dayofyear; evaluate at target dayofyear. If n < 52, use closest-to-target-365 value as sinusoid_pred.\n   b. Compute analogue: find observation closest to (target_end_date - 365 days) within ±21 days.\n   c. If analogue found: pred = 0.5 * analogue_value + 0.5 * sinusoid_pred.\n   d. If no analogue within ±21 days: pred = sinusoid_pred.\n6. Clip to max(0, pred). Write prediction.json.\nRequired inputs: history.csv, task.json. Fallback for n<52 in sinusoid: use closest-to-target-365 value. Fallback for no analogue: sinusoid alone.",
+    "rationale": "The long_lag case has only 83 rows spanning ~1.5 years. The seasonal analogue at 2023-11-18 (123) is a single noisy observation. The sinusoid, fitted over all 83 points, provides a smoothed seasonal shape that is less sensitive to one week's noise. Blending should reduce MAE on long-lag origins where the analogue is the only seasonal signal.",
+    "title": "Sinusoid-analogue blend for long-lag origins",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2023-11-18",
+        "2024-04-27"
+      ],
+      "expected": "Enters long-lag branch (gap=203). Seasonal analogue is 2023-11-18 (123, 1 day from target-365=2023-11-17). Sinusoid (1-harmonic, n=83) evaluated at target dayof-year gives some value S. Prediction = (123 + S) / 2, which should differ from parent's 123."
+    }
+  },
+  "direction_sha256": "630f921f3c745f99cd93329d3973dd4bebbe3318fc6b3d911a50df6ea54287c0",
+  "planning_parent_id": "n018",
+  "planning_sha256": "e5f71ef0104f4030b3200fae8909d01bac2f05e6dda37f9908f96f65232c9a05"
+}

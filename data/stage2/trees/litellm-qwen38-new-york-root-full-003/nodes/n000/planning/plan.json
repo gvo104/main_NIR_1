@@ -1,0 +1,74 @@
+{
+  "parent_id": "n000",
+  "context_sha256": "9190a056cbbe7937815d58a7fb9982540599f7197e0056623097fb17d91c23a3",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n000-d000",
+      "hypothesis": "Same calendar week last year provides a direct seasonal reference; most accurate when no recent in-season data exists (long lag) and a reasonable baseline in short lag.",
+      "implementation_instructions": "Compute ref_date = target_end_date - 364 days. Find the row in history whose date is closest to ref_date within ±14 days. Forecast = that row's admissions. Fallback: if no row within ±14 days, use median of all rows in the same calendar month as ref_date from the previous year; if still unavailable, use overall median of history. Clip to 0.",
+      "rationale": "In short_lag, 2023-11-25=178 is the same-week reference for target 2024-11-23; in long_lag, 2023-11-18=123 is the reference for 2024-11-16.",
+      "title": "Annual Analogue (same week last year)",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2023-11-25"
+        ],
+        "expected": "Forecast equals 178. Verification: target 2024-11-23 minus 364 days = 2023-11-25, which exists in history with admissions=178."
+      }
+    },
+    {
+      "direction_id": "n000-d001",
+      "hypothesis": "The most recent observation captures current level and short-term momentum; most accurate when gap to target is small (short lag, ≤21 days).",
+      "implementation_instructions": "If last observation date is within 21 days of target_end_date: forecast = last observed admissions. If gap is 22-60 days: forecast = mean of last 3 observations. If gap > 60 days (long lag regime): not applicable; fall back to annual analogue (target_end_date - 364 days, closest match in history). Clip to 0.",
+      "rationale": "In short_lag, the last 6 values are 7,0,5,7,15,55 showing a sharp rise; the last value 55 (2024-11-09) is only 14 days from target.",
+      "title": "Recent Level (last observed value)",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09"
+        ],
+        "expected": "Forecast equals 55. Verification: last row is 2024-11-09 with admissions=55; gap to target 2024-11-23 is 14 days ≤ 21, so last value is used directly."
+      }
+    },
+    {
+      "direction_id": "n000-d002",
+      "hypothesis": "A parametric seasonal curve (two Fourier harmonics) captures the annual shape and predicts any target date regardless of data gap; robust across both lag regimes.",
+      "implementation_instructions": "Compute day-of-year (doy) for each history date. Fit y = a + b1*sin(2π·doy/365.25) + c1*cos(2π·doy/365.25) + b2*sin(4π·doy/365.25) + c2*cos(4π·doy/365.25) via numpy.linalg.lstsq on all history rows. Predict at target_end_date's doy. Clip to 0. Fallback: if fewer than 100 rows use 1 harmonic; if fewer than 52 rows fall back to annual analogue. Deterministic, no random init.",
+      "rationale": "The data shows a consistent annual cycle with winter peak and summer trough across both seasons; a sinusoid can extrapolate into the long-lag gap period where no recent data exists.",
+      "title": "Two-Harmonic Seasonal Sinusoid",
+      "check": {
+        "case_id": "long_lag",
+        "observation_dates": [
+          "2023-11-18",
+          "2024-04-27"
+        ],
+        "expected": "Forecast is positive and between 50 and 1500. Invariant: predicted value at doy 321 (Nov, rising season) > predicted value at doy 200 (Jul, summer trough), confirming correct seasonal phase. 2023-11-18=123 and 2024-04-27=163 anchor the fit."
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "9190a056cbbe7937815d58a7fb9982540599f7197e0056623097fb17d91c23a3",
+      "response_sha256": "1540ab2692f1725408964bc0fbc5d82d5a360d2e6bdf5240954a5015487b9aef",
+      "result_sha256": "48b2cb0566f7a1358115dbcd837742d4cb1f0bbfef8dfdf32d1574f22b7263a2"
+    }
+  ],
+  "data_analysis": "Two flu seasons visible: 2022-23 peak ~1733 (Dec), 2023-24 peak ~1343 (Dec/Jan). Strong annual seasonality: summer trough (5-20), Oct-Nov rise, Dec-Jan peak, Feb-Apr decline. Short lag (28/35 origins, 14-day gap): recent data shows sharp in-season rise (0→55 over 6 weeks). Long lag (7/35 origins, 161-203 day gap): last data from previous season (April), no current-season observations. Facts: seasonal shape is consistent; two seasons differ in magnitude (~77% ratio). Hypotheses to test: (1) same-week-last-year is a stable predictor; (2) recent momentum persists one more week; (3) a parametric seasonal curve captures the shape for any target date. Short lag makes recent observations primary evidence; long lag forces reliance on the seasonal pattern alone."
+}

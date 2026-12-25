@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 28.14530835199548,
+  "input_tokens": 2943,
+  "output_tokens": 3993,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n046",
+  "data_overview_sha256": "28e1883ca1d635b9b9d9e80786fdc61532f642a7c6e5d47b4c0420a9f2905e80",
+  "plan": "Multi-week level ratio for seasonal scaling.\n\nMechanism:\n- Compute lag_days = (target_end_date - last_observation_date).days\n- If lag_days > 28 (long-lag branch): annual analogue logic (same as parent).\n  ref_date = target_end_date - 364 days; closest row within ±14 days;\n  fallback to month median, then overall median.\n- If lag_days <= 28 (short-lag branch):\n  1. Take the last 3 weeks in history (by date).\n  2. For each week i, compute ref_i = week_date_i - 364 days and find the\n     closest history row within ±14 days to get last_year_value_i.\n  3. For each pair where last_year_value_i > 0, compute ratio_i = current_value_i / last_year_value_i.\n  4. If at least 1 valid ratio exists, avg_ratio = mean(ratios).\n  5. Find seasonal_target = value closest to target_end_date - 364 days within ±14 days.\n  6. forecast = seasonal_target * avg_ratio.\n  Fallbacks: if 0 valid ratios or seasonal_target is None, use persistence (last_value).\n  Clip to nonnegative and ensure finite.\n\nRationale: Averaging the current-to-last-year level ratio over the last 3 weeks\nreduces noise in the ratio estimate compared to a single-week ratio, improving\naccuracy when individual weeks are at turning points or have small denominators.\nExpected to reduce MAE on short-lag origins where the single-week ratio is unstable.\n\nTrace of control input (issue_date=2024-11-13, target_end_date=2024-11-23):\n- lag_days = 14 (short-lag branch)\n- Last 3 weeks: 2024-11-09 (55), 2024-11-02 (15), 2024-10-26 (7)\n- Ratios computed against last-year counterparts (e.g., 55/88=0.625 for first)\n- seasonal_target: closest to 2023-11-24 within ±14 → 2023-11-25 (178)\n- forecast = 178 * mean(available_ratios)",
+  "prompt_sha256": "4cb54c52b75fc17c2a8b551ceaaeacd56da899dcb04e06143d0ccaabe0518ec0",
+  "response_sha256": "04b0f20099633241ae7904ad27a7ddb6be8d5f076f208d618d442f1f267caaf5",
+  "code_sha256": "ddb841cb484eeabe46de4f13586e13572fedbb583ed69880b53cf2ff9ccea6ac",
+  "direction": {
+    "direction_id": "n022-d000",
+    "hypothesis": "Averaging the current-to-last-year level ratio over the last 3 weeks reduces noise in the ratio estimate compared to a single-week ratio, improving accuracy when individual weeks are at turning points or have small denominators. Expected to reduce MAE on short-lag origins where the single-week ratio is unstable.",
+    "implementation_instructions": "Read history.csv and task.json as before. Compute lag_days; if >28 use the parent's long-lag branch unchanged. For the short-lag branch: (1) For each of the last 3 weeks in history (weeks t-1, t-2, t-3 by date), compute ref_i = week_date_i - 364 days and find the closest history row within ±14 days to get last_year_value_i. (2) For each pair where last_year_value_i > 0, compute ratio_i = current_value_i / last_year_value_i. (3) If at least 2 valid ratios exist, avg_ratio = mean(ratios). (4) Find seasonal_target = value closest to target_end_date - 364 days within ±14 days. (5) forecast = seasonal_target * avg_ratio. Fallbacks: if only 1 valid ratio, use that single ratio (reduces to parent's method). If 0 valid ratios or seasonal_target is None, use persistence (last_value). Clip to nonnegative and ensure finite.",
+    "rationale": "In the short_lag case the last value is 55 and last year's same week is 88, giving ratio 0.625. The preceding weeks (15, 7) may have different ratios to their last-year counterparts, and a single noisy week (e.g., a zero or very small last-year value) can distort the parent's single-ratio estimate. Averaging over 3 weeks smooths this.",
+    "title": "Multi-week level ratio for seasonal scaling",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2024-11-02",
+        "2024-10-26"
+      ],
+      "expected": "Forecast equals seasonal_target (178) multiplied by the mean of the available level ratios for these 3 weeks; if fewer than 2 valid ratio pairs exist, falls back to the parent's single-ratio or persistence."
+    }
+  },
+  "direction_sha256": "05ac4332bc10976c6061dbecdcd56325fba08fa1ecc83b74e42f1052d200d373",
+  "planning_parent_id": "n022",
+  "planning_sha256": "10c454a519aea2f2bf6122369a978953d6556accdd34270e87288439295a7015"
+}

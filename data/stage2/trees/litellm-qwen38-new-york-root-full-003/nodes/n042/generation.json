@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 32.28627945500193,
+  "input_tokens": 3112,
+  "output_tokens": 4689,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n042",
+  "data_overview_sha256": "28e1883ca1d635b9b9d9e80786fdc61532f642a7c6e5d47b4c0420a9f2905e80",
+  "plan": "Short-lag seasonal-ratio persistence for weekly NY influenza hospital admissions.\n\nMechanism:\n1. Compute lag_days = (target_end_date - last_obs_date).days\n2. If lag_days <= 28 (short-lag branch):\n   - target_prev = target_end_date - 364 days (52-week calendar shift)\n   - last_prev = last_date - 364 days\n   - Find nearest history date to target_prev within 28 days -> target_y\n   - Find nearest history date to last_prev within 28 days -> base_y\n   - Ties in nearest-date selection choose the earlier date\n   - If both exist and base_y > 0: ratio = target_y / base_y, clipped to [0.25, 4.0]\n     pred = last_y * ratio\n   - Else: pred = last_y (persistence fallback)\n3. If lag_days > 28 (long-lag branch):\n   - Use empirical seasonal analogue (nearest to target_end_date - 365 days within 21 days)\n   - Fallback to sinusoid if no close analogue\n4. Clip to max(0, pred)\n\nRationale: For the 28 origins with a 14-day lag, the last released week is the\nstrongest level signal, but persistence discards the prior-year week-to-week\nchange. When the prior-year growth ratio is stable, scaling the last observation\nby that ratio captures seasonal dynamics that pure persistence ignores.\n\nDeviation from parent: The short-lag branch now uses a seasonal ratio\n(target prior-year value / last prior-year value) to scale the last observation.\nThe long-lag branch and all input/output handling are unchanged.",
+  "prompt_sha256": "2229aa599dd27241407ac2cb65e4762ba6214dceecbe42c9e4c64a5ccb2119b9",
+  "response_sha256": "82f7e710fae66a5e9c33b0b6badeb00f944791038f919487694923adb619b1b0",
+  "code_sha256": "8c69724b11b29f362026be8f712166751ac78ba9d119f6deb998df6529bcf378",
+  "direction": {
+    "direction_id": "n020-d000",
+    "hypothesis": "For the 28 14-day-lag origins, the last released week is the strongest level signal, but persistence discards the prior-year week-to-week change from the last observed week to the target week. When the prior-year growth ratio is stable, scaling the last observation by that ratio should reduce short-lag MAE while preserving persistence behavior when the required prior-year rows are unavailable or zero.",
+    "implementation_instructions": "Keep parent input parsing, sorting, lag_days calculation, long-lag analogue/sinusoid branch, and output format. Replace only the lag_days<=28 branch. Let last_date and last_y be the final history row. Use a 52-week calendar shift: target_prev=target_end_date-pd.Timedelta(days=364); last_prev=last_date-pd.Timedelta(days=364). Find the nearest history date to target_prev within 28 days (target_y) and to last_prev within 28 days (base_y); ties choose the earlier date. If both exist and base_y>0, ratio=target_y/base_y; ratio=min(max(ratio,0.25),4.0); pred=last_y*ratio. Else pred=last_y. If history is empty, pred=0. Clip pred=max(0.0,pred). Fallbacks: missing target_y or base_y, base_y=0, or empty history use persistence/zero; only rows dated before issue_date are used.",
+    "rationale": "In short_lag, the latest released row 2024-11-09 is 55, while calendar rows 2023-11-11=88 and 2023-11-25=178 show a prior-year two-week increase that parent persistence ignores.",
+    "title": "Short-lag seasonal-ratio persistence",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2023-11-11",
+        "2023-11-25"
+      ],
+      "expected": "lag<=28 branch; target prior analog 2023-11-25=178 and last prior analog 2023-11-11=88 are selected, denominator positive, so finite prediction=55*178/88=111.25."
+    }
+  },
+  "direction_sha256": "3fdd88da9c9d94c5981b047ff965e4cb3fd502a3eccfd19ed0600269174e9582",
+  "planning_parent_id": "n020",
+  "planning_sha256": "f1a8d3557f7e835395fb7db37ccf3aac78c3795c728f828c55c2ed19cbfb6750"
+}

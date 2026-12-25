@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 28.412257243006025,
+  "input_tokens": 3586,
+  "output_tokens": 4176,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n065",
+  "data_overview_sha256": "28e1883ca1d635b9b9d9e80786fdc61532f642a7c6e5d47b4c0420a9f2905e80",
+  "plan": "Holt's exponential smoothing with seasonal ratio blend for weekly NY influenza hospital admissions.\n\nMechanism:\n- Computes gap_days = (target_end_date - last_observed_date).days.\n- Finds seasonal analogues: the admissions value at the date closest to\n  (target_end_date - 364 days) and (last_date - 364 days), requiring the\n  closest match to be within 14 days of the target seasonal date.\n\n- Short lag (gap <= 21 days): Blends Holt's exponential smoothing trend\n  extrapolation with the seasonal ratio forecast at equal weight (0.5 each).\n  (a) Holt's method: Take last min(8, len(df)) observations. Initialize\n      L_0 = y_0, T_0 = y_1 - y_0 (or 0 if n<2). Iterate for t=1..n-1:\n      L_t = alpha*y_t + (1-alpha)*(L_{t-1}+T_{t-1})\n      T_t = beta*(L_t - L_{t-1}) + (1-beta)*T_{t-1}\n      with alpha=0.5, beta=0.1.\n      Forecast = L_{n-1} + h*T_{n-1} where h = gap_days/7.0.\n  (b) Seasonal ratio: last_obs * (seasonal_analogue_target / seasonal_analogue_last),\n      falling back to last_obs if seasonal data is unavailable or denominator is zero.\n  (c) Final = 0.5 * holt_forecast + 0.5 * seasonal_ratio_forecast.\n      If fewer than 3 observations, use seasonal_ratio_forecast directly.\n      If Holt forecast is negative, clip to 0 before blending.\n\n- Medium lag (22-60 days): forecast = mean(last 3) * (seasonal_target / seasonal_last),\n  falling back to mean(last 3) if seasonal data is unavailable or denominator is zero.\n\n- Long lag (> 60 days): forecast = seasonal_analogue_target if available,\n  else mean(last 3).\n\n- All forecasts clipped to nonnegative and checked for finiteness.\n\nDeviation: None. The implementation follows the direction instructions exactly.\nThe Holt's method replaces the parent's Theil-Sen estimator, providing adaptive\nlevel and trend that naturally handle exponential growth/decay phases of epidemics.",
+  "prompt_sha256": "ff9bf11ea590227aa243a2190941a148defcb0f0005c49cc83c399f0b83a5c55",
+  "response_sha256": "45a2e2dc243f231768841551bcf946ed8d768117e4e5ed972978e766f8cc51cf",
+  "code_sha256": "d5756f1b1b53e0c9112f6ff8399d06f4cd9bb2272a956cb6fc791ef97ebfa161",
+  "direction": {
+    "direction_id": "n031-d001",
+    "hypothesis": "Holt's method provides an adaptive level+trend estimate where the trend term evolves with the data, naturally handling exponential growth/decay phases of epidemics without the constant-slope assumption of OLS or Theil-Sen. With alpha=0.5 and beta=0.1, the level tracks recent values closely while the trend adapts gradually, giving a forecast that reflects both current level and accelerating/decelerating momentum.",
+    "implementation_instructions": "1. Read task.json and history.csv as in parent. 2. Compute gap_days and seasonal analogues as in parent. 3. For gap <= 21: (a) Holt's method: take last min(8, len(df)) observations. Initialize L_0 = y_0, T_0 = y_1 - y_0 (or 0 if n<2). For t=1..n-1: L_t = alpha*y_t + (1-alpha)*(L_{t-1}+T_{t-1}), T_t = beta*(L_t - L_{t-1}) + (1-beta)*T_{t-1}, with alpha=0.5, beta=0.1. Forecast = L_{n-1} + h*T_{n-1} where h = gap_days/7.0. (b) Seasonal ratio: last_obs * (seasonal_target / seasonal_last), fallback to last_obs. (c) forecast = 0.5 * holt_forecast + 0.5 * seasonal_ratio. If fewer than 3 observations, use seasonal_ratio directly. If Holt forecast is negative, clip to 0 before blending. 4. For gap 22-60: mean(last 3) * seasonal_ratio (same as parent). 5. For gap > 60: seasonal_analogue_target if available, else mean(last 3) (same as parent). 6. Clip final to max(0, forecast), ensure finite. Write to prediction.json.",
+    "rationale": "The parent's Theil-Sen (and the prior OLS) both assume a constant linear rate of change over the window. Flu admissions in the short_lag case show values 7, 0, 5, 7, 15, 55 — an accelerating pattern where the slope is increasing, not constant. A linear model underestimates the next step when acceleration is present and overestimates when deceleration begins.",
+    "title": "Holt exponential smoothing with seasonal ratio blend",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-20",
+        "2024-04-27",
+        "2023-11-18"
+      ],
+      "expected": "forecast equals 123, the seasonal analogue value at 2023-11-18 (target_end_date 2024-11-16 minus 364 days), confirming the long-lag branch correctly retrieves and uses the seasonal analogue"
+    }
+  },
+  "direction_sha256": "a417fc2267ac582d8306f0bf8c7aaef3ea9653a1f77c65201dc42a6e592f8c4e",
+  "planning_parent_id": "n031",
+  "planning_sha256": "f8cb141b0adbc3ed5ae12c52624fe6fdeaf65fb7dbd2472775a0d1d761822aff"
+}

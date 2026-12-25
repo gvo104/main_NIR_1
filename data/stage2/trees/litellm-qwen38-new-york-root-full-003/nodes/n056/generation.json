@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 17.574314459998277,
+  "input_tokens": 2675,
+  "output_tokens": 2518,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n056",
+  "data_overview_sha256": "28e1883ca1d635b9b9d9e80786fdc61532f642a7c6e5d47b4c0420a9f2905e80",
+  "plan": "Smoothed additive momentum (3-week average trend) for short-lag origins\nwith multi-year seasonal average for long-lag origins.\n\nMechanism:\n- Read task.json and history.csv.\n- Compute lag_days = (target_end_date - last_observed_date).days.\n- If lag_days <= 28:\n    Extract the last up-to-4 admission values from history (sorted by date).\n    Compute the week-over-week differences (at most 3 diffs).\n    smoothed_trend = mean of the available diffs.\n    phi = 0.4 (damping factor).\n    forecast = last + phi * smoothed_trend.\n    Fallback: if fewer than 2 values exist, forecast = last value (or 0 if empty).\n- If lag_days > 28:\n    For k = 1..10, compute ref_k = target_end_date - 364*k days.\n    For each ref_k, find the row in history closest to ref_k within ±14 days.\n    Collect all found admission values and take their mean.\n    If no values found, fall back to overall median of history.\n- Clip to [0, inf]. Ensure finite.\n\nApplicability: Averaging the last 3 week-over-week differences before applying\ndamping reduces sensitivity to single-week spikes common in influenza data,\nyielding a more stable short-lag forecast when the most recent change is an\noutlier relative to the prior trend. For long-lag origins, the multi-year\nseasonal average reduces variance from year-to-year fluctuation.\n\nDeviation from parent: Replaces the single-step trend (last - prev) with the\nmean of the last up-to-3 week-over-week differences, as specified by direction\nn027-d000. This smooths out one-week anomalies in the momentum estimate.",
+  "prompt_sha256": "2b6d6117f447b3f63df249681730a67e929236f3e20631c033ed416828121bd0",
+  "response_sha256": "105276ca50153baaea16c8960c92d057a61417f661e0ab22ca30950a4825ff0d",
+  "code_sha256": "277b029fd9c934cce24dae96ce968c061f702dfa92318a2e1271245d08c76d25",
+  "direction": {
+    "direction_id": "n027-d000",
+    "hypothesis": "Averaging the last 3 week-over-week differences before applying damping reduces sensitivity to single-week spikes common in influenza data, yielding a more stable short-lag forecast when the most recent change is an outlier relative to the prior trend.",
+    "implementation_instructions": "Read task.json and history.csv as in the parent. Compute lag_days = (target_end_date - last_observed_date).days. If lag_days <= 28: extract the last up-to-4 admission values from history (sorted by date). Compute the week-over-week differences (at most 3 diffs). If fewer than 2 values exist, fall back to the last value (or 0 if empty). smoothed_trend = mean of the available diffs (use 1 diff if only 2 values, same as parent). phi = 0.4. forecast = last + phi * smoothed_trend. If lag_days > 28: use the same multi-year seasonal average logic as the parent (iterate k=1..10, ref_k = target_end_date - 364*k days, find closest row within ±14 days, mean of found values; fallback to overall median). Clip to [0, inf], ensure finite. Write to ./working/prediction.json.",
+    "rationale": "In the short_lag case the last two values are 15 and 55 (a +40 jump), but the two changes before that were +2 and +8. The single-step momentum (parent) extrapolates the full +40, while the 3-week average trend (+16.7) reflects a more moderate underlying rate of change, reducing over-extrapolation risk from a one-week anomaly.",
+    "title": "Smoothed additive momentum (3-week average trend)",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2024-11-02",
+        "2024-10-26"
+      ],
+      "expected": "Forecast is approximately 61.7 (55 + 0.4 * mean([2,8,40]) = 55 + 6.67), which is lower than the parent's 71 and positive."
+    }
+  },
+  "direction_sha256": "5d74cdef231c71273f070f2877527f8a85665dc6a8cfe8977f2ed6ad97e7ab9e",
+  "planning_parent_id": "n027",
+  "planning_sha256": "d52c2ec9bb3f3ef646ca90f0301f92c1ad632180fa76adb65815d489405e2acc"
+}

@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 26.185170786993694,
+  "input_tokens": 2364,
+  "output_tokens": 3576,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n007",
+  "data_overview_sha256": "28e1883ca1d635b9b9d9e80786fdc61532f642a7c6e5d47b4c0420a9f2905e80",
+  "plan": "Weighted Seasonal Blend forecasting for weekly NY influenza hospital admissions.\n\nMechanism:\n- Compute gap_days between last observation and target_end_date.\n- Find seasonal_analogue_target: the observation closest to (target_end_date - 364 days).\n  If no observation is within 21 days of that date, set to None.\n- Three branches based on gap_days:\n  - Short lag (gap <= 21): 50/50 blend of last observation and seasonal analogue.\n    If no analogue, fall back to last observation (parent logic).\n  - Medium lag (22-60): 50/50 blend of mean of last 3 and seasonal analogue.\n    If no analogue, fall back to mean of last 3 (parent logic).\n  - Long lag (> 60): 70/30 blend favoring seasonal analogue over mean of last 3.\n    If no analogue, fall back to closest observation to analogue date (parent logic).\n- All forecasts clipped to nonnegative.\n\nRationale: Blending the recent level with the seasonal analogue hedges between\n\"the current epidemic level persists\" and \"last year's pattern repeats.\"\nFor long lags where the recent level is from a different season, a 70/30 weight\ntoward the seasonal analogue is more appropriate.",
+  "prompt_sha256": "d85593d2e90b5d1c25770e4c75cd5c8c8bcc73603afce36b9338c7ea63dfdbdd",
+  "response_sha256": "d2d5d66e2163a581da06f97ec476f23c4c9fd14ba05012dcc807bd2dbafc0337",
+  "code_sha256": "1297d6fd06f9bad74908b9dd22ab2eb10487ed77bf4745a7e1b5037bc74f2697",
+  "direction": {
+    "direction_id": "n002-d001",
+    "hypothesis": "Blending the recent level with the seasonal analogue at the target date hedges between 'the current epidemic level persists' and 'last year's pattern repeats.' For short lags a 50/50 blend is balanced; for long lags (>60 days) where the recent level is from a different season, a 70/30 weight toward the seasonal analogue is more appropriate. This reduces variance from either single signal.",
+    "implementation_instructions": "Read history.csv and task.json as before. Compute gap_days. Find seasonal_analogue_target = admissions at the date closest to (target_end_date - 364 days); if no observation within 21 days of that date, set to None. If gap_days <= 21: last_obs = last value; if seasonal_analogue_target is not None, forecast = 0.5 * last_obs + 0.5 * seasonal_analogue_target; else forecast = last_obs. If 22 <= gap_days <= 60: recent_mean = mean of last 3; if seasonal_analogue_target is not None, forecast = 0.5 * recent_mean + 0.5 * seasonal_analogue_target; else forecast = recent_mean. If gap_days > 60: recent_mean = mean of last 3; if seasonal_analogue_target is not None, forecast = 0.7 * seasonal_analogue_target + 0.3 * recent_mean; else forecast = recent_mean. Clip to nonnegative. Fallback: if seasonal_analogue_target is None at any branch, use the parent's original logic for that branch.",
+    "rationale": "The long_lag case shows last obs = 163 (2024-04-27, spring) while the seasonal analogue at target is 123 (2023-11-18, autumn). The parent uses only 123, ignoring that this year's spring peak (411) was much higher than last year's spring (37 on 2023-04-29), suggesting this year's flu season may be stronger overall. A blend captures both signals.",
+    "title": "Weighted Seasonal Blend",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2023-11-18",
+        "2024-04-13"
+      ],
+      "expected": "Forecast should be 0.7*123 + 0.3*mean(366,217,163) ≈ 86.1 + 74.6 ≈ 161, higher than the parent's 123, reflecting a blend of seasonal and recent-level signals."
+    }
+  },
+  "direction_sha256": "01037cae69b1604a3a16511aa91ed2d4a2318ab192b20b4914650a5e25fa5263",
+  "planning_parent_id": "n002",
+  "planning_sha256": "3142646ac3e433baa1c92415474f7360dc53c9dcfe9d3966d04cd0fc922bfc76"
+}

@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 21.60893590699561,
+  "input_tokens": 2795,
+  "output_tokens": 3090,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n009",
+  "data_overview_sha256": "28e1883ca1d635b9b9d9e80786fdc61532f642a7c6e5d47b4c0420a9f2905e80",
+  "plan": "Empirical Seasonal Analogue for weekly NY influenza hospital admissions.\n\nMechanism: For long-lag origins where the target falls in peak flu season but\nthe last observation is in late spring, the actual observed value from the\nsame calendar week in the previous year captures the real seasonal amplitude\nand is a more accurate seasonal reference than a parametric sinusoid fit.\n\nImplementation:\n1. Compute target_last_year = target_end_date - 365 days.\n2. Find the history row with minimum |row_date - target_last_year|.\n3. If min distance <= 21 days, use that row's admissions as the prediction.\n4. If no row within 21 days (data gap), fall back to the sinusoid method:\n   - >= 100 rows: two harmonics (5 params)\n   - 52-99 rows: one harmonic (3 params)\n   - < 52 rows: nearest observation to same week last year (no threshold)\n5. Clip to max(0, pred).\n\nDeviation from parent: The primary mechanism is now the empirical analogue\n(same calendar week last year) rather than the sinusoid. The sinusoid is\nretained only as a fallback for data gaps where no observation exists within\n21 days of the target's one-year-prior date.",
+  "prompt_sha256": "44029fd54dd6c7173a5503b48394bde734f6c378e50478922e8494dc7db6e1d8",
+  "response_sha256": "6d6d4ee12f96f774041bba1c388068335628806dd052e0a4f6ff7c77d8895e77",
+  "code_sha256": "af998e069b74e0386c05351aaf96ad1ece2d29669aca79fb2e79660e549c22b1",
+  "direction": {
+    "direction_id": "n003-d001",
+    "hypothesis": "For long-lag origins (7 of 35, gaps 161-203 days), the target falls in peak flu season while the last observation is in late spring. A fitted sinusoid averages amplitude over all years in the training window, but flu season intensity varies dramatically year-to-year. The actual observed value from the same calendar week in the previous year captures the real seasonal amplitude and is a more accurate seasonal reference than a parametric fit.",
+    "implementation_instructions": "1. Read history.csv and task.json. 2. Compute target_last_year = target_end_date - pd.Timedelta(days=365). 3. For each row in history, compute abs_days = |row_date - target_last_year|.days. 4. Find the row with minimum abs_days. If min abs_days <= 21, use that row's admissions value as the prediction. 5. If no row within 21 days of target_last_year exists (e.g., data gap), fall back to the parent's sinusoid method (two harmonics if n>=100, one harmonic if n>=52, nearest annual analogue if n<52). 6. Clip to max(0, pred). 7. Write to ./working/prediction.json. Required inputs: history.csv, task.json. Fallback: if history is empty, predict 0. If no seasonal match within 21 days, use sinusoid.",
+    "rationale": "In the long_lag fixed input, the target is 2024-11-16 and the calendar row for 2023-11-18 shows 123 admissions. The sinusoid fitted over 83 rows (Oct 2022 - Apr 2024) would produce a smoothed estimate at day-of-year 320 that reflects the average of the 2022-2023 and 2023-2024 November peaks, not the specific 2023-2024 season's amplitude. The empirical analogue uses the actual 123 from 2023-11-18, which is the true seasonal reference for that week.",
+    "title": "Empirical seasonal analogue (same week last year)",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2023-11-18",
+        "2024-04-27"
+      ],
+      "expected": "Prediction should equal 123 (the admissions value at 2023-11-18, which is 2 days from the 365-day-prior target date 2023-11-16), not the sinusoid's smoothed annual curve value."
+    }
+  },
+  "direction_sha256": "63e53be46b9d1ffde1d7a1ad8a23a556bfd24c6235155fd202ab5447378ccce4",
+  "planning_parent_id": "n003",
+  "planning_sha256": "c454974ddf2d1b2413ea6094668e206bc628c8fab86d503171f9ec71952b1f6a"
+}

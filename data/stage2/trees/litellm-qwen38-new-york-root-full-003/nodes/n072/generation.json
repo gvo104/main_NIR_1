@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 15.973475828999653,
+  "input_tokens": 3694,
+  "output_tokens": 2220,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n072",
+  "data_overview_sha256": "28e1883ca1d635b9b9d9e80786fdc61532f642a7c6e5d47b4c0420a9f2905e80",
+  "plan": "Intensity-scaled seasonal forecasting for short lags in weekly NY influenza hospital admissions.\n\nMechanism:\n- Compute gap_days between last observation date and target_end_date.\n- If gap_days <= 21 (short lag):\n  - last_obs = last admissions value\n  - target_value = admissions at row closest to (target_end_date - 364d) within 21 days (ties -> earlier)\n  - base_value = admissions at row closest to (last_date - 364d) within 21 days (ties -> earlier)\n  - If target_value is None: forecast = last_obs\n  - Else if base_value is None or base_value <= 0: forecast = target_value\n  - Else: intensity = last_obs / base_value; forecast = target_value * clip(intensity, 0.3, 3.0)\n- If 21 < gap_days <= 60: 50/50 blend of recent_mean (last 3) and seasonal analogue\n- If 60 < gap_days <= 100: 80/20 blend favoring seasonal analogue\n- If gap_days > 100: 90/10 blend favoring seasonal analogue\n- All forecasts clipped to nonnegative, NaN -> 0.\n\nRationale: The parent's short-lag formula 0.5*(last_obs*ratio)+0.5*target_value algebraically\nequals target_value*(1+intensity)/2, which shrinks intensity toward 1.0. When the current\nseason is genuinely weaker (intensity < 1), this introduces upward bias. Replacing with pure\nmultiplicative scaling target_value*intensity removes this bias and better tracks the actual\nlevel of the current epidemic relative to last year's same-period level.",
+  "prompt_sha256": "e7c02da8a764cca6f68ce7699453553b0ecfa793fe48df40f8648ebc8b8b809c",
+  "response_sha256": "0850ca5f6099b13b09eb0e326a2330b1c08d09476d7561cf4c287f4afbcc47b3",
+  "code_sha256": "efcb42c06b92c686f7bfbf530bd8644f76f72f2362b8b2e7e055acecf9e584c5",
+  "direction": {
+    "direction_id": "n035-d000",
+    "hypothesis": "When this year's epidemic tracks below last year's level at the same calendar position (intensity < 1), the parent's 50/50 blend with the raw seasonal target over-predicts. Replacing the blend with a pure multiplicative intensity scaling (target_value × last_obs/base_value) removes the upward bias toward last year's absolute level, reducing MAE on the 28 short-lag origins that dominate the score.",
+    "implementation_instructions": "1. Read ./input/task.json for target_end_date and ./input/history.csv (parse date column). Sort by date.\n2. Compute gap_days = (target_end_date - last_date).days.\n3. If gap_days <= 21 (short lag):\n   a. last_obs = float(df['admissions'].iloc[-1]).\n   b. target_analogue_date = target_end_date - 364 days. Find the row in df closest to target_analogue_date within 21 days (ties → earlier date). Call its value target_value.\n   c. If target_value is None: forecast = last_obs.\n   d. Else: base_analogue_date = last_date - 364 days. Find the row closest to base_analogue_date within 21 days (ties → earlier). Call its value base_value.\n   e. If base_value is None or base_value <= 0: forecast = target_value.\n   f. Else: intensity = last_obs / base_value. forecast = target_value * float(np.clip(intensity, 0.3, 3.0)).\n4. For 21 < gap_days <= 60, 60 < gap_days <= 100, and gap_days > 100: keep the parent's existing logic unchanged (50/50, 80/20, 90/10 blends respectively, with fallback to recent_mean when seasonal analogue is None).\n5. Clip forecast to max(0, forecast). If not finite, set to 0.0.\n6. Write {\"prediction\": float(forecast)} to ./working/prediction.json.\nFallback: if history is empty, write 0.0. If any division denominator is zero or the analogue lookup returns None, use the documented fallbacks above.",
+    "rationale": "The parent (n035, MAE 344.4) regressed from n007 (MAE 306.7) after changing long-lag weights, suggesting the additive level-blend mechanism is suboptimal. For short lags the parent computes 0.5*(last_obs*ratio) + 0.5*target_value, which algebraically equals target_value*(1+intensity)/2 — a shrinkage of the intensity toward 1.0. When the current season is genuinely weaker (as in the short_lag case where last_obs=55 vs base_value=88, intensity≈0.625), this shrinkage biases the forecast upward from 111 to 145.",
+    "title": "Intensity-scaled seasonal for short lags",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2023-11-25",
+        "2023-11-11"
+      ],
+      "expected": "Enters gap<=21 branch. last_obs=55, target_value=178 (2023-11-25), base_value=88 (2023-11-11). intensity=55/88=0.625. forecast=178*0.625=111.25."
+    }
+  },
+  "direction_sha256": "05377419b1dc299301b530cc358ff3ee0f5879d828946a80b6f4a4684b09bc0a",
+  "planning_parent_id": "n035",
+  "planning_sha256": "81c3fcdf6bf78c3aab533f7f0fb1de7e8e3ad2dc7c48c4b9c25b8dd33f3c6269"
+}

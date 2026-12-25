@@ -1,0 +1,84 @@
+{
+  "parent_id": "n010",
+  "context_sha256": "1c98665eff159b0432050df75c6e1a11c50ee1138084dd9b59fdfb68607e0d73",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n010-d000",
+      "hypothesis": "The last observed value (persistence) captures current level but discards the expected seasonal acceleration. Scaling it by last year's week-over-week growth rate at this point in the season projects the trajectory forward. Expected to reduce MAE on the 28 short-lag origins where admissions are ramping (e.g., 15→55 in the check case) and the raw last value underestimates the target.",
+      "implementation_instructions": "1. Read task.json and history.csv as in the parent. 2. Compute lag_days = (target_end_date - last_obs_date).days. 3. If lag_days <= 28 (short-lag branch): a) Compute ref_target = target_end_date - 364 days; find the history row closest to ref_target within ±14 days → seasonal_target. b) Compute ref_last = last_obs_date - 364 days; find the history row closest to ref_last within ±14 days → seasonal_last. c) If both found and seasonal_last > 0: growth = seasonal_target / seasonal_last; forecast = last_value * growth. d) Fallback: if either seasonal reference is missing or seasonal_last == 0, use persistence (last_value). 4. If lag_days > 28 (long-lag branch): keep the parent's annual analogue logic unchanged (ref_date = target_end_date - 364 days, closest row within ±14 days, fallback to month median, then overall median). 5. Clip to [0, inf], ensure finite, write to ./working/prediction.json.",
+      "rationale": "In the short_lag case, the last 6 weeks show 7→0→5→7→15→55, a clear upward trend. The seasonal reference at the target week (2023-11-25) is 178 while the seasonal reference at the last-obs week (2023-11-11) is 88, giving a growth factor of ~2.0. Pure persistence (55) likely underestimates the target; the seasonal momentum forecast (~111) better reflects the expected acceleration.",
+      "title": "Seasonal momentum for short-lag",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09",
+          "2023-11-11",
+          "2023-11-25"
+        ],
+        "expected": "forecast ≈ 55 × (178/88) ≈ 111, which is strictly between the persistence value (55) and the seasonal target (178)"
+      }
+    },
+    {
+      "direction_id": "n010-d001",
+      "hypothesis": "The geometric mean of the last observed value and the same-week-last-year reference balances the current level with the seasonal expectation without requiring a second seasonal reference. It dampens both over-persistence (when the season is still building) and over-reliance on last year (when the current season is weaker). Expected to reduce MAE on short-lag origins where the last value and the seasonal reference diverge significantly.",
+      "implementation_instructions": "1. Read task.json and history.csv. 2. Compute lag_days = (target_end_date - last_obs_date).days. 3. If lag_days <= 28 (short-lag branch): a) Compute ref_date = target_end_date - 364 days; find the history row closest to ref_date within ±14 days → seasonal_ref. b) If seasonal_ref is found and seasonal_ref >= 0: forecast = sqrt(last_value * seasonal_ref). c) Fallback: if seasonal_ref is not found or is 0, use persistence (last_value). 4. If lag_days > 28 (long-lag branch): keep the parent's annual analogue logic unchanged. 5. Clip to [0, inf], ensure finite, write to ./working/prediction.json.",
+      "rationale": "In the short_lag case, persistence gives 55 and the seasonal reference (2023-11-25) gives 178. The geometric mean sqrt(55×178) ≈ 99 sits between them and is robust to the ratio being extreme. Unlike seasonal momentum, this only needs one seasonal lookup, making it more robust to missing data in the prior year.",
+      "title": "Geometric-mean blend of persistence and seasonal for short-lag",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09",
+          "2023-11-25"
+        ],
+        "expected": "forecast = sqrt(55 × 178) ≈ 99, which is between persistence (55) and the raw seasonal reference (178)"
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "1c98665eff159b0432050df75c6e1a11c50ee1138084dd9b59fdfb68607e0d73",
+      "response_sha256": "7f340878919983c0c43273857e1f35879ca0f5d0911f1fe6123c7cba648da600",
+      "result_sha256": "43f0beed7385d87100dff4e5f44d7dd69be626adb25125455c00da022392ae60"
+    },
+    {
+      "directory": "attempts/0002",
+      "role": "primary",
+      "trigger": "primary_retry",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "diagnostic": {
+        "reason": "response_format"
+      },
+      "prompt_sha256": "1c98665eff159b0432050df75c6e1a11c50ee1138084dd9b59fdfb68607e0d73",
+      "response_sha256": "d1f998a7fd629187fffedb28ab0fad57319592e6d1f11799757e932ddd69bccc",
+      "result_sha256": "8d9b9bd4ddf74a51739ffaa051d0ff66646818102b3fa87118ba561830ab1c12"
+    }
+  ]
+}

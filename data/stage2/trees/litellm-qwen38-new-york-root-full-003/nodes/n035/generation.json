@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 16.321639401998254,
+  "input_tokens": 3170,
+  "output_tokens": 2306,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n035",
+  "data_overview_sha256": "28e1883ca1d635b9b9d9e80786fdc61532f642a7c6e5d47b4c0420a9f2905e80",
+  "plan": "Heavier seasonal analogue weight for long lags in weekly NY influenza hospital admissions forecasting.\n\nMechanism:\n- Compute gap_days between last observation and target_end_date.\n- If gap_days <= 21 (short lag):\n  - last = last admissions value\n  - target_value = admissions at the row closest to (target_end_date - 364d) within 21 days (ties → earlier)\n  - base_value = admissions at the row closest to (last_date - 364d) within 21 days (ties → earlier)\n  - If target_value is None: forecast = last\n  - Else if base_value is None or base_value <= 0: forecast = 0.5*last + 0.5*target_value\n  - Else: ratio = target_value / base_value; bounded = clip(ratio, 0.5, 3.0)\n    forecast = 0.5 * (last * bounded) + 0.5 * target_value\n- If 21 < gap_days <= 60 (medium lag):\n  - 50/50 blend of mean of last 3 and seasonal analogue\n- If 60 < gap_days <= 100:\n  - 80/20 blend favoring seasonal analogue over mean of last 3\n- If gap_days > 100 (long lag):\n  - 90/10 blend favoring seasonal analogue over mean of last 3\n- If seasonal_analogue_target is None in medium/long branches: forecast = mean(last 3)\n- All forecasts clipped to nonnegative, NaN → 0.\n\nRationale: For gaps exceeding 100 days, recent observations come from a completely different\nseason (e.g., spring peak vs. fall target), making them a poor level estimator. Increasing\nthe seasonal analogue weight from 0.7 to 0.9 reduces the influence of the irrelevant recent\nmean and anchors the forecast to the prior-year same-period level. For the intermediate band\n(60-100 days), a moderate increase to 0.8 provides a smooth transition.",
+  "prompt_sha256": "427f659ee7607345a43e9d8e89c62b5fe5f0e07e8c12d8cf5c5bb1f1361f7713",
+  "response_sha256": "da1f4b72cfe2aad52486ab0c1d48e862a49e56ce54242f525c9589282951c6b7",
+  "code_sha256": "ceb45021e5dc6aafa437cc0c096911342bd92545da90f201b13cc57186facade",
+  "direction": {
+    "direction_id": "n016-d001",
+    "hypothesis": "For gaps exceeding 100 days, recent observations come from a completely different season (e.g., spring peak vs. fall target), making them a poor level estimator. Increasing the seasonal analogue weight from 0.7 to 0.9 reduces the influence of the irrelevant recent mean and anchors the forecast to the prior-year same-period level.",
+    "implementation_instructions": "Same as Direction 1 for short and medium lags. For gap_days > 100: forecast = 0.9 * seasonal_analogue_target + 0.1 * mean(last 3). If seasonal_analogue_target is None, forecast = mean(last 3). For 60 < gap_days <= 100: forecast = 0.8 * seasonal_analogue_target + 0.2 * mean(last 3). All other logic (analogue search within 21 days, clipping, NaN handling, empty history fallback) identical to parent. Required inputs: ./input/history.csv, ./input/task.json.",
+    "rationale": "The 7 long-lag origins (gaps 161-203 days) have recent observations from the spring epidemic peak (e.g., 357-411 range in April) while the target is in late fall. The parent's 70/30 blend still gives 30% weight to this irrelevant spring level, inflating the forecast above the seasonal analogue of 123.",
+    "title": "Heavier seasonal analogue weight for long lags",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2023-11-18"
+      ],
+      "expected": "gap_days=203 triggers long-lag branch (>100); recent_mean=(366+217+163)/3=248.67; forecast = 0.9*123 + 0.1*248.67 = 135.57"
+    }
+  },
+  "direction_sha256": "4697bac7ada1b96d3c890695dcd5f6160f21210ea1d78ce1ea76dee363a245cd",
+  "planning_parent_id": "n016",
+  "planning_sha256": "2bd41b683264f679eaab2cbe05b68d8459db6b87c9fc6c4781c94e26f0d57b04"
+}

@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 25.55155161100265,
+  "input_tokens": 2828,
+  "output_tokens": 3699,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n015",
+  "data_overview_sha256": "28e1883ca1d635b9b9d9e80786fdc61532f642a7c6e5d47b4c0420a9f2905e80",
+  "plan": "Multi-Year Seasonal Average for Long Lag forecasting for weekly NY influenza hospital admissions.\n\nMechanism:\n- Computes gap_days = (target_end_date - last_observed_date).days.\n- Short lag (gap <= 21 days): forecast = last_obs * (seasonal_target / seasonal_last),\n  falling back to last_obs if seasonal data is unavailable or denominator is zero.\n- Medium lag (22-60 days): forecast = mean(last 3) * (seasonal_target / seasonal_last),\n  falling back to mean(last 3) if seasonal data is unavailable or denominator is zero.\n- Long lag (> 60 days): For each offset in [364, 728, 1092] days, compute\n  seasonal_date = target_end_date - offset. Find the observation in df closest to\n  seasonal_date within 14-day tolerance. Collect all non-None values found.\n  If at least one value found: forecast = mean of all found values.\n  If no values found: fallback to mean of last 3 observations.\n- All forecasts clipped to nonnegative and checked for finiteness.\n\nApplicability: Covers all gap regimes from 14 to 203+ days. The multi-year\nseasonal average for long lag reduces variance by averaging across available\nyears of evidence, which is the dominant signal at 161-203 day horizons.\n\nDeviation from parent: The parent used only the single most recent year's\nanalogue (offset 364) for the long-lag case. This implementation averages\nacross all available year offsets [364, 728, 1092] to reduce variance.",
+  "prompt_sha256": "a3016e390f75b374443fea6fa0ac790b08625955b5f22f28446a68253079690d",
+  "response_sha256": "cae01b9513e53cb3093524b3c4a239bfb0d67942a8064ab53ce171e19706c541",
+  "code_sha256": "b5596cf597dbdf14f024fc4e67035aac0c8ff91911d73a5a58f7479008710139",
+  "direction": {
+    "direction_id": "n006-d001",
+    "hypothesis": "Averaging the seasonal analogue across all available years (offsets 364, 728, 1092 days) reduces variance in the long-lag forecast, which is the dominant signal at 161-203 day horizons, leading to lower MAE on the 7 long-lag origins.",
+    "implementation_instructions": "1. Read task.json and history.csv as in the parent. 2. Compute gap_days as before. 3. For gap > 60 days: (a) For each offset in [364, 728, 1092] days, compute seasonal_date = target_end_date - offset. Find the observation in df closest to seasonal_date within 14-day tolerance (same find_seasonal_analogue function as parent). (b) Collect all non-None values found. (c) If at least one value found: forecast = mean of all found values. (d) If no values found: fallback to mean of last 3 observations. 4. For gap <= 60 days, keep the parent's logic unchanged (seasonal ratio for short/medium lag). 5. Clip to nonnegative and check finiteness. Required inputs: history.csv, task.json. Fallback for zero seasonal analogues: use mean of last 3 observations. Fallback for zero observations in history: output 0.",
+    "rationale": "The long_lag case has 83 rows spanning 2022-10-01 to 2024-04-27, providing observations from both 2023 (2023-11-18, value 123) and 2022 (around 2022-11-20) near the target's calendar position. The parent uses only the single most recent year's analogue, discarding the additional year of evidence.",
+    "title": "Multi-Year Seasonal Average for Long Lag",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-03-30",
+        "2024-04-06",
+        "2024-04-13"
+      ],
+      "expected": "The forecast should equal the arithmetic mean of all seasonal analogues found at target_end_date 2024-11-16 across year offsets; the 2023-11-18 value of 123 is guaranteed to be included, and the forecast equals 123 only if no second-year analogue (near 2022-11-20) is found within tolerance."
+    }
+  },
+  "direction_sha256": "efc8bd46fee1d7124c828f5d0b5cff66a1b8d7e5817cd830718e32d07b056efb",
+  "planning_parent_id": "n006",
+  "planning_sha256": "b77d6cbe04b0893c85f2bd4453e674722ddda01841efdd6ab9c52dcb792e5c45"
+}

@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 46.511130840997794,
+  "input_tokens": 3426,
+  "output_tokens": 6635,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n031",
+  "data_overview_sha256": "28e1883ca1d635b9b9d9e80786fdc61532f642a7c6e5d47b4c0420a9f2905e80",
+  "plan": "Theil-Sen Robust Trend with Seasonal Ratio forecasting for weekly NY influenza hospital admissions.\n\nMechanism:\n- Computes gap_days = (target_end_date - last_observed_date).days.\n- Finds seasonal analogues: the admissions value at the date closest to\n  (target_end_date - 364 days) and (last_date - 364 days), requiring the\n  closest match to be within 14 days of the target seasonal date.\n\n- Short lag (gap <= 21 days): Blends a Theil-Sen robust trend extrapolation\n  with the seasonal ratio forecast at equal weight (0.5 each).\n  (a) Trend: Compute Theil-Sen estimator (median of all pairwise slopes) on the\n      last min(8, len(df)) observations with x = sequential week index (0-based).\n      Extrapolate to target by evaluating at x = (n_selected - 1) + week_offset,\n      where week_offset = gap_days / 7.0.\n  (b) Seasonal ratio: last_obs * (seasonal_analogue_target / seasonal_analogue_last),\n      falling back to last_obs if seasonal data is unavailable or denominator is zero.\n  (c) Final = 0.5 * trend_extrapolation + 0.5 * seasonal_ratio_forecast.\n  If fewer than 3 observations are available, use seasonal_ratio_forecast directly.\n\n- Medium lag (22-60 days): forecast = mean(last 3) * (seasonal_target / seasonal_last),\n  falling back to mean(last 3) if seasonal data is unavailable or denominator is zero.\n\n- Long lag (> 60 days): forecast = seasonal_analogue_target if available,\n  else mean(last 3).\n\n- All forecasts clipped to nonnegative and checked for finiteness.\n\nDeviation from check example: The check example uses 6 observations and x=6 for\nthe extrapolation point, but the implementation instructions specify n=min(8, len(df))\nand x_target = (n-1) + week_offset. With the check's gap of 14 days, week_offset=2.0,\nand n=8, x_target=9. We implement the formula as stated in the instructions.\nThe Theil-Sen estimator provides robustness to outliers in the recent window,\nreducing over-extrapolation when a single spike inflates the OLS slope.",
+  "prompt_sha256": "f646c263b0d83e335a7d75888493f7d3d7b3370324cc058b5e9ac9b32aaf5d94",
+  "response_sha256": "40c0d28a223dd0f8be36c36b3248fe26ba473aeb82a2468543dca2b8aaafbe61",
+  "code_sha256": "d2d89179980c7233416c26a579dce37fc35ce27f572b5eea00a9f3897ee12130",
+  "direction": {
+    "direction_id": "n014-d001",
+    "hypothesis": "OLS is sensitive to individual outliers in the 6-week window; a single spike (e.g., 55 in the short_lag case) inflates the slope and the extrapolation. The Theil-Sen median-of-pairwise-slopes estimator is robust to up to ~29% outliers and gives a more conservative, stable trend. Expected effect: reduced over-extrapolation on short-lag origins where the last 1-2 weeks contain a sharp spike that is unlikely to sustain linearly.",
+    "implementation_instructions": "Read task.json and history.csv as in the parent. Compute gap_days, seasonal analogues, and seasonal_usable exactly as the parent. For gap_days <= 21: (1) Select last n=min(8, len(df)) observations. (2) If n < 3, set trend_extrapolation = last_obs. Otherwise: compute all C(n,2) pairwise slopes s_ij = (y_j - y_i)/(x_j - x_i) where x = 0..n-1. Set slope = median of all s_ij. Set intercept = median of (y_i - slope*x_i) for i=0..n-1. Compute week_offset = gap_days/7.0. trend_extrapolation = intercept + slope * ((n-1) + week_offset). (3) Compute seasonal_ratio_forecast as in parent. (4) forecast = 0.5 * trend_extrapolation + 0.5 * seasonal_ratio_forecast. Fallback: if n < 3, use seasonal_ratio_forecast directly. For gap_days 22-60 and >60, keep parent logic unchanged. Clip to nonnegative, check finiteness, write prediction.json.",
+    "rationale": "On the short_lag fixed input, the last 6 values [7,0,5,7,15,55] give OLS slope 8.19 (extrapolation 43.5) but Theil-Sen median slope 5 (extrapolation 25). The OLS slope is pulled upward by the 55 spike relative to the earlier low values. The Theil-Sen estimate better represents the central tendency of the recent trajectory, yielding a forecast of 0.5*25 + 0.5*111 = 68 versus the parent's 77.3.",
+    "title": "Theil-Sen Robust Trend with Seasonal Ratio",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2024-10-19",
+        "2024-10-12"
+      ],
+      "expected": "Theil-Sen median slope on last 6 values [7,0,5,7,15,55] is 5 (median of 15 pairwise slopes); intercept = -5; extrapolation at x=6 gives 25; forecast = 0.5*25 + 0.5*111 = 68, which is less than the parent's 77.3 and less than the OLS-based trend component (43.5)."
+    }
+  },
+  "direction_sha256": "653dff8a0b5aa67138ab8eb3e66951794870489cd43727d7fd70aba29e5d4b70",
+  "planning_parent_id": "n014",
+  "planning_sha256": "0fa7b65ada233bfe57bceb594fea4d21c56cc675455da52d5a8a9496ab7473b3"
+}

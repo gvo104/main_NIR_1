@@ -1,0 +1,109 @@
+{
+  "parent_id": "n007",
+  "context_sha256": "c8330f57c890dd291d7648232d740bfa19cd6666470c582aa7dd508cab5f24e9",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n007-d000",
+      "hypothesis": "For gap_days <= 21, the prior-year change from the week matching the latest observation to the target week can capture seasonal ramp. Scaling the current last observation by that prior-year ratio and blending with the prior-year target should reduce MAE on the 28 short-lag origins, especially when current admissions are below the prior-year target and the prior-year ratio is far from 1; it equals the parent blend when the ratio is 1.",
+      "implementation_instructions": "Read ./input/task.json and ./input/history.csv; sort by date. If history is empty, write 0. Compute last_date, gap_days=(target_end_date-last_date).days. If gap_days>21, retain parent medium/long logic unchanged. If gap_days<=21: last=last admissions. target_value=admissions at row closest to target_end_date-364d within 21d, ties earlier; base_value=admissions at row closest to last_date-364d within 21d, ties earlier. If target_value is None, forecast=last. Else if base_value is None or base_value<=0, forecast=0.5*last+0.5*target_value. Else ratio=target_value/base_value; bounded=clip(ratio,0.5,3.0); forecast=0.5*(last*bounded)+0.5*target_value. Force finite and nonnegative, using last if NaN then 0. Write ./working/prediction.json as JSON with key prediction and value forecast. No fitting is used, so execution is deterministic and linear in history length.",
+      "rationale": "In short_lag, the latest row is 2024-11-09,55 after 2024-11-02,15, while calendar rows show 2023-11-11,88 and 2023-11-25,178, so the prior-year corresponding week roughly doubled before the target week. The parent discards the prior-year base week and uses a fixed 50/50 blend of last observation and target prior.",
+      "title": "Prior-year growth scaling for short lags",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09",
+          "2023-11-25",
+          "2023-11-11"
+        ],
+        "expected": "short-lag branch: last=55 on 2024-11-09, target_value=178 on 2023-11-25, base_value=88 on 2023-11-11; prediction=0.5*(55*178/88)+0.5*178=144.625."
+      }
+    },
+    {
+      "direction_id": "n007-d001",
+      "hypothesis": "When gap_days > 120, the latest observations are from a completed seasonal episode and the parent's 30% recent-mean component can overstate a mid-winter target. Replacing that recent mean with the prior-year value at the same last-observation week should reduce MAE on the 7 long-lag origins by anchoring the forecast to the seasonal reset between end-of-season and the target week.",
+      "implementation_instructions": "Read ./input/task.json and ./input/history.csv; sort by date. If history is empty, write 0. Compute last_date, gap_days=(target_end_date-last_date).days. If gap_days<=120, retain parent logic unchanged. If gap_days>120: target_value=admissions at row closest to target_end_date-364d within 21d, ties earlier; base_value=admissions at row closest to last_date-364d within 21d, ties earlier. If target_value is not None: if base_value is not None, forecast=0.85*target_value+0.15*base_value; else forecast=0.95*target_value+0.05*last. If target_value is None, use parent long fallback: forecast=admissions at closest overall row to target_end_date-364d if available, else mean of last up to 3 admissions. Force finite and nonnegative, using target_value if NaN then 0. Write ./working/prediction.json as JSON with key prediction and value forecast. No fitting is used, so execution is deterministic and linear in history length.",
+      "rationale": "In long_lag, the last recent rows are spring 2024 peak values ending 2024-04-27,163, but target_end_date is 203 days later (2024-11-16); calendar rows show 2023-11-18,123 for the prior-year target week and 2023-04-29,37 for the prior-year end-of-season week, a reset the parent's recent mean ignores.",
+      "title": "Off-season reset for long lags",
+      "check": {
+        "case_id": "long_lag",
+        "observation_dates": [
+          "2024-04-27",
+          "2023-11-18",
+          "2023-04-29"
+        ],
+        "expected": "gap=203 triggers off-season reset; target_value=123 on 2023-11-18, base_value=37 on 2023-04-29; prediction=0.85*123+0.15*37=110.1."
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "c8330f57c890dd291d7648232d740bfa19cd6666470c582aa7dd508cab5f24e9",
+      "response_sha256": "31874c7c342b7b2064e18a5edd3728ee296be73c9424b02c4cd86785910e6174",
+      "result_sha256": "fe04923822b1517172bae7875bc05b1b8116c2c526a335b695353906adb009f0"
+    },
+    {
+      "directory": "attempts/0002",
+      "role": "primary",
+      "trigger": "primary_retry",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "diagnostic": {
+        "reason": "response_format"
+      },
+      "prompt_sha256": "c8330f57c890dd291d7648232d740bfa19cd6666470c582aa7dd508cab5f24e9",
+      "response_sha256": "64d6ada808284a05ecbcd8d90765a71233e7b2da660949e7c7bb74041a64752a",
+      "result_sha256": "1871a68a4aac6a98d2d2632e21d8b6709d6111673442d1815a3b2083bdf59c85"
+    },
+    {
+      "directory": "attempts/0003",
+      "role": "expert",
+      "trigger": "planning_failure",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 32768,
+        "temperature": 1.0,
+        "reasoning_effort": "xhigh",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "diagnostic": {
+        "reason": "response_format",
+        "message": "planner must return exactly 2 directions"
+      },
+      "prompt_sha256": "7b7763587a9666c0938f7c519e65221cc44bfb8ab4880fb1d186b4a5ca92b7a6",
+      "response_sha256": "f7143b49081060276a41068cf3ac8eadcb2cf2dd26091ad3ce89e1d7e7d41716",
+      "result_sha256": "33d33b110fd8fa01f88de72c966c57631b39b83ccc2a66909e189378e0b4628b"
+    }
+  ]
+}

@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 25.056553264003014,
+  "input_tokens": 3405,
+  "output_tokens": 3471,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n083",
+  "data_overview_sha256": "28e1883ca1d635b9b9d9e80786fdc61532f642a7c6e5d47b4c0420a9f2905e80",
+  "plan": "Adaptive damping based on trend direction consistency for weekly NY influenza\nhospital admissions forecasting.\n\nMechanism:\n1. Read task.json and history.csv. Compute gap_days = (target_end_date - last_obs_date).days.\n2. If gap_days <= 21 and n >= 3:\n   (a) Take last k = min(4, n) observations.\n   (b) Compute OLS slope b over x = [0, 1, ..., k-1].\n   (c) Compute consecutive differences: diffs[i] = y[i+1] - y[i].\n   (d) Compute consistency:\n       - If all diffs > 0: consistency = 1.0\n       - If all diffs < 0: consistency = 1.0\n       - Otherwise: consistency = max(pos_count, neg_count) / (k-1)\n   (e) Set damping = 0.3 + 0.5 * consistency (range [0.3, 0.8]).\n   (f) pred = recent[-1] + damping * gap_weeks * b.\n3. If gap_days > 21: use seasonal analogue logic (find observation closest to\n   target_end_date - 365 days within ±21 days; if not found, use sinusoid fallback).\n4. Fallback: if n < 3, use persistence. If gap_weeks < 0.5, use persistence.\n5. Clip to max(0, pred). Write to ./working/prediction.json.\n\nDeviation from parent: The parent used a fixed 0.6 damping factor. This version\nadapts the damping based on how consistent the recent trend direction is.\nFully consistent trends (all diffs same sign) get damping = 0.8, allowing more\nmomentum to pass through during coherent epidemic phases. Mixed/noisy trends get\ndamping as low as 0.3, preventing over-extrapolation when the signal is unreliable.",
+  "prompt_sha256": "e7bab056520259390a112aebcdf6852d4d588fcb783e057ebc5d6a5c12b7774c",
+  "response_sha256": "b5b8c7882d4b8c7369397b6e8572e8b6fcaedba26faa33cd4aaff191101ba301",
+  "code_sha256": "de9bee4dc6c27cea9e007cfe1c5836e043bf4473571ba6733312e633a373b344",
+  "direction": {
+    "direction_id": "n040-d001",
+    "hypothesis": "The fixed 0.6 damping factor is too conservative when the recent trend is strongly consistent (all consecutive differences same sign), causing under-prediction during coherent epidemic phases. Scaling damping up to 0.8 for fully consistent trends and down to 0.3 for fully mixed trends improves tracking of momentum without over-extrapolating during noisy phases.",
+    "implementation_instructions": "1. Read task.json and history.csv as in parent. 2. Compute gap_days. If gap_days <= 21 and n >= 3: (a) Take last k = min(4, n) observations. (b) Compute OLS slope b as in parent. (c) Compute consecutive differences: diffs[i] = y[i+1] - y[i] for i=0..k-2. (d) Compute consistency: if all diffs > 0, consistency = 1.0; if all diffs < 0, consistency = 1.0; otherwise consistency = (number of same-sign diffs) / (k-1). (e) Set damping = 0.3 + 0.5 * consistency (range [0.3, 0.8]). (f) pred = recent[-1] + damping * gap_weeks * b. 3. If gap_days > 21: use parent's seasonal analogue logic unchanged. 4. Fallback: if n < 3, use persistence. If gap_weeks < 0.5, use persistence. 5. Clip to max(0, pred). Write to ./working/prediction.json.",
+    "rationale": "In the short_lag fixed input, the last 4 values (5,7,15,55) have differences +2,+8,+40—all positive, indicating a consistent rising trend. The parent applies 0.6 damping uniformly, yielding ~74. A consistent trend suggests the slope is reliable and should be less damped, pushing the forecast higher to better match the accelerating epidemic.",
+    "title": "Adaptive damping based on trend direction consistency",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2024-11-02",
+        "2024-10-26"
+      ],
+      "expected": "Last 4 values (5,7,15,55) have all-positive differences, so consistency=1.0, damping=0.8. Prediction = 55 + 0.8*2.0*15.8 ≈ 80.3, which is strictly greater than the parent's 55 + 0.6*2.0*15.8 ≈ 74.0."
+    }
+  },
+  "direction_sha256": "6c5233d789a3f2daeca9495bafd788a80ab861bc5f60769691925570462ce7cb",
+  "planning_parent_id": "n040",
+  "planning_sha256": "9e2f4fb339f671387f96f257663db50ce1ec19a48e4fe64ee86fa0fc3929ea22"
+}

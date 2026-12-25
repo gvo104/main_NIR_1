@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 34.373689692998596,
+  "input_tokens": 3345,
+  "output_tokens": 5058,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n082",
+  "data_overview_sha256": "28e1883ca1d635b9b9d9e80786fdc61532f642a7c6e5d47b4c0420a9f2905e80",
+  "plan": "Blend damped trend with seasonal analogue for short lag, with seasonal analogue fallback for long lag.\n\nMechanism:\n1. Compute gap_days = (target_end_date - last_obs_date).days\n2. If gap_days <= 21 and n >= 3:\n   (a) Compute trend_pred: OLS on last min(4, n) points, extrapolate 0.6*gap_weeks*b from last value, clip to 0.\n   (b) Compute seasonal_pred: find observation closest to (target_end_date - 365 days) within ±21 days.\n   (c) If seasonal_pred is not None and seasonal_pred > 0: pred = 0.5 * trend_pred + 0.5 * seasonal_pred\n       Else: pred = trend_pred\n3. If gap_days > 21: use parent's seasonal analogue logic (find closest to target-365 within ±21, else sinusoid).\n4. If n < 3 (and gap_days <= 21), use persistence.\n5. Clip to max(0, pred).\n\nRationale: During epidemic onset, linear trend extrapolation under-predicts because it captures\nonly local slope while ignoring seasonal magnitude. Blending with the prior-year same-week value\nanchors the forecast to the expected seasonal level, reducing MAE on short-lag origins where the\nepidemic is ramping.",
+  "prompt_sha256": "1bcc35f99361ca9565f30219cdee0c152c21d4684cc98fa96d9c3114c8f5bebb",
+  "response_sha256": "97057bae5868755416091cc6268d8f47054c412c43a149b2cce088960b69bdb7",
+  "code_sha256": "1d17c49abe056cc48e742aeebae19741409fec34803f0e7fc08423519eed77b6",
+  "direction": {
+    "direction_id": "n040-d000",
+    "hypothesis": "During epidemic onset the linear trend extrapolation under-predicts because it captures only local slope while ignoring the seasonal magnitude. Blending with the prior-year same-week value anchors the forecast to the expected seasonal level, reducing MAE on short-lag origins where the epidemic is ramping and the trend alone is biased low.",
+    "implementation_instructions": "1. Read task.json and history.csv as in parent. 2. Compute gap_days. If gap_days <= 21: (a) Compute trend_pred exactly as parent (OLS on last min(4,n) points, extrapolate 0.6*gap_weeks*b, clip to 0). (b) Compute seasonal_pred: find the observation in history closest to (target_end_date - 365 days) within ±21 days; if found use its value, else set seasonal_pred = None. (c) If seasonal_pred is not None and seasonal_pred > 0: pred = 0.5 * trend_pred + 0.5 * seasonal_pred. Else: pred = trend_pred. 3. If gap_days > 21: use parent's seasonal analogue logic unchanged. 4. Fallback: if n < 3, use persistence. If all denominators are zero, return 0. 5. Clip to max(0, pred). Write to ./working/prediction.json.",
+    "rationale": "In the short_lag fixed input, recent values are 7,0,5,7,15,55 (rapid ramp) while the calendar row 2023-11-25 shows 178 admissions at the same calendar position last year. The parent's trend extrapolation (~74) is far below the seasonal level, suggesting the trend alone is insufficient during onset phases where the seasonal context provides a strong magnitude prior.",
+    "title": "Blend damped trend with seasonal analogue for short lag",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2023-11-25"
+      ],
+      "expected": "Prediction is a 50/50 blend of trend_pred (~74 from OLS on 5,7,15,55 with slope 15.8) and seasonal_pred (178 from 2023-11-25), yielding approximately 126, strictly between 74 and 178."
+    }
+  },
+  "direction_sha256": "6d7519c772691176580c2a60075937f5253182f16e18b69301c79052e367b946",
+  "planning_parent_id": "n040",
+  "planning_sha256": "9e2f4fb339f671387f96f257663db50ce1ec19a48e4fe64ee86fa0fc3929ea22"
+}

@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 20.52708951499517,
+  "input_tokens": 2448,
+  "output_tokens": 2940,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n053",
+  "data_overview_sha256": "28e1883ca1d635b9b9d9e80786fdc61532f642a7c6e5d47b4c0420a9f2905e80",
+  "plan": "Long-lag amplitude-trend calibrated annual analogue for NY influenza hospital admissions.\n\nMechanism:\n- Compute lag_days = (target_end_date - last_observation_date).days\n- If lag_days <= 28: mean of last up to 3 rows (short-lag branch, same as parent).\n- If lag_days > 28:\n  1. base = admissions of the row closest to (target_end_date - 364 days)\n  2. recent = admissions at the most recent observation date d\n  3. prior = admissions of the row closest to (d - 364 days)\n  4. ratio = recent / prior (clipped to [0.5, 1.5], default 1.0 if prior <= 0 or nonfinite)\n  5. forecast = base * ratio\n  6. Fallback: if base is missing/nonfinite, use median of rows within 14 days of ref_date, else 0.\n\nThis improves on the parent by scaling the annual analogue with a capped year-over-year\namplitude trend from the most recently completed season. The parent used the unadjusted\nannual analogue (123 in the check case), while this approach captures that the 2024-04\nseason was much more intense than 2023-04 (163 vs 37), yielding a forecast of 184.5.",
+  "prompt_sha256": "8d62b94c0d48f81a0631bf6818f02d3027768ff1df8a8638b834298bd92049dc",
+  "response_sha256": "99cdbaf762a0db312b0c002465301bcf42bb11a16efd3097fabdf51f8eeceeb0",
+  "code_sha256": "e168e6cd03b5045306d607f311366d1655f3bf1d1320f345692e3501a84bffe8",
+  "direction": {
+    "direction_id": "n025-d001",
+    "hypothesis": "For lag_days > 28, the parent's single same-week-last-year analogue discards the year-over-year change in seasonal amplitude visible in the most recently completed season. Scaling the annual base by a capped ratio of the latest observation to the same calendar week one year earlier should improve the 7 long-lag origins and make forecasts vary with both target date and recent season intensity.",
+    "implementation_instructions": "Read ./input/task.json and ./input/history.csv. If empty, write 0. Sort by date. Compute lag_days = (target_end_date - max(date)).days. If lag_days <= 28, keep the parent short branch: mean of last up to 3 rows. If lag_days > 28: base = admissions of the row closest to target_end_date - 364 days. Let d = max(date). recent = admissions at d. prior_date = d - 364 days; prior = admissions of the row closest to prior_date. If prior > 0 and recent is finite, ratio = recent / prior; otherwise ratio = 1. Clip ratio to [0.5, 1.5]. Forecast = base * ratio. If base is missing or nonfinite, fallback to the median of rows within 14 days of target_end_date - 364 days, else 0. Clip to 0 and replace nonfinite with 0.",
+    "rationale": "long_lag shows 2023-11-18=123 as the direct annual reference, while 2024-04-27=163 is much larger than 2023-04-29=37, providing an unused positive amplitude-trend signal for the 2024-25 target.",
+    "title": "Long-lag amplitude-trend calibrated annual analogue",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2023-11-18",
+        "2024-04-27",
+        "2023-04-29"
+      ],
+      "expected": "lag_days=203 selects the long branch; base=123, raw ratio=163/37>1.5, capped ratio=1.5, forecast=184.5, not the parent's unadjusted 123."
+    }
+  },
+  "direction_sha256": "c63db4026cc71191a2d2977b048493ee2d48c9586445c886d4ca327d628afbeb",
+  "planning_parent_id": "n025",
+  "planning_sha256": "fd6122caabb9c3af46a42614b14a2b33be910b5cdcb2138a9a471b67728ffb89"
+}

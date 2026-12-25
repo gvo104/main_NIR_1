@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 29.53831861299841,
+  "input_tokens": 3689,
+  "output_tokens": 4218,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n063",
+  "data_overview_sha256": "28e1883ca1d635b9b9d9e80786fdc61532f642a7c6e5d47b4c0420a9f2905e80",
+  "plan": "Windowed Seasonal Ratio (±14-day mean) for weekly NY influenza hospital admissions.\n\nMechanism:\n- Computes gap_days = (target_end_date - last_observed_date).days.\n- For seasonal ratio computation, instead of picking a single closest observation,\n  collects all rows whose date falls within [seasonal_date - 14 days, seasonal_date + 14 days]\n  and returns their mean. This smooths weekly variation and yields a more moderate ratio.\n\n- seasonal_target_window_mean = mean of admissions where date is in\n  [target_end_date - 364d - 14d, target_end_date - 364d + 14d]\n- seasonal_last_window_mean = mean of admissions where date is in\n  [last_date - 364d - 14d, last_date - 364d + 14d]\n- ratio = seasonal_target_window_mean / seasonal_last_window_mean\n\n- Fallback: if either window has zero observations, fall back to the single-point\n  method (closest observation within 14 days). If the denominator is zero or None,\n  set seasonal_ratio_forecast = last_obs (no ratio applied).\n\n- Short lag (gap <= 21 days): Blends a linear trend extrapolation with the\n  seasonal ratio forecast using an R²-adaptive weight.\n  (a) Trend: OLS on last min(6, len) observations, extrapolate to target.\n  (b) Seasonal ratio: last_obs * ratio (windowed).\n  (c) w_trend = clip(R², 0.1, 0.9).\n  (d) Final = w_trend * trend + (1 - w_trend) * seasonal_ratio_forecast.\n\n- Medium lag (22-60 days): forecast = mean(last 3) * windowed_ratio,\n  falling back to mean(last 3) if seasonal data unavailable or denominator zero.\n\n- Long lag (> 60 days): forecast = seasonal_target_window_mean if available,\n  else mean(last 3).\n\n- All forecasts clipped to nonnegative and checked for finiteness.\n\nDeviation note: The parent's R²-adaptive weight is retained as specified in the\ndirection instructions (\"Keep the 0.5/0.5 blend weight (from Direction 1) or the\nparent's R²-adaptive weight\"). We use the parent's R²-adaptive weight.",
+  "prompt_sha256": "33e24f2959edc3b3a6e3de72509ba629d7ac84175b6907cd3a0e98bc4ed88179",
+  "response_sha256": "ff4b2d52418e687e74bccec43757ea26affdfbce37becf028111b2f65db6dae4",
+  "code_sha256": "8fc31ba556e6f655a5cbbdd2207a5c40c62cf64219473a75ab102c5d509d6965",
+  "direction": {
+    "direction_id": "n030-d001",
+    "hypothesis": "A single-point seasonal analogue captures one specific week's value and can produce an extreme ratio (e.g., 178/88≈2.02). Using the mean of all observations within ±14 days of each seasonal date smooths weekly variation and yields a more moderate ratio, reducing over-forecasting when the last observation sits at an unusual seasonal phase. Expected effect: lower variance in the seasonal ratio, particularly on short-lag origins where the two seasonal windows overlap.",
+    "implementation_instructions": "Read task.json and history.csv as in parent. For the seasonal ratio computation (used in all lag branches): instead of find_seasonal_analogue returning the single closest observation, collect all rows whose date falls within [seasonal_date - 14 days, seasonal_date + 14 days] and return their mean. Define seasonal_target_window_mean = mean of admissions where date is in [target_end_date - 364d - 14d, target_end_date - 364d + 14d], and seasonal_last_window_mean = mean of admissions where date is in [last_date - 364d - 14d, last_date - 364d + 14d]. The ratio is seasonal_target_window_mean / seasonal_last_window_mean. Fallback: if either window has zero observations, fall back to the single-point method (closest observation within 14 days). If the denominator is zero or None, set seasonal_ratio_forecast = last_obs (no ratio applied). Keep the 0.5/0.5 blend weight (from Direction 1) or the parent's R²-adaptive weight—this direction is independent of the weight choice. Medium and long lag branches use the same windowed ratio. Clip to nonnegative; if non-finite, set to 0.",
+    "rationale": "In the short_lag case, seasonal_target_date=2023-11-25 (value 178) and seasonal_last_date=2023-11-11 (value 88) are only 14 days apart, so their ±14-day windows overlap heavily. The point ratio 178/88≈2.02 is an artifact of picking two specific weeks; a windowed mean would be closer to 1.0, pulling the seasonal forecast toward last_obs=55 rather than 111.3.",
+    "title": "Windowed Seasonal Ratio (±14-day mean)",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2023-11-25",
+        "2023-11-11",
+        "2024-11-09"
+      ],
+      "expected": "The target window [2023-11-11, 2023-12-09] and last window [2023-10-28, 2023-11-25] both contain 2023-11-11 (88) and 2023-11-25 (178). The windowed ratio is therefore closer to 1.0 than the parent's point ratio 178/88≈2.02, making the seasonal forecast closer to last_obs=55 rather than ≈111.3."
+    }
+  },
+  "direction_sha256": "b11d48b458428f22a54cdfb8ef81e49555ea329e6eefc3f890602e35df4a9f81",
+  "planning_parent_id": "n030",
+  "planning_sha256": "96bdbbe7066af6c03f63a353fafe8092e2755fa809a5a9e63317acb513c87e2a"
+}

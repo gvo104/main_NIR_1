@@ -1,0 +1,62 @@
+{
+  "parent_id": "n006",
+  "context_sha256": "7cf506efb749d8a98a0a9f0a12c1cb4b06ac7f03fbb13b91782252d1f3f2f359",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n006-d000",
+      "hypothesis": "Blending a linear trend extrapolation with the seasonal ratio captures both current momentum and expected seasonal change, reducing MAE on the 28 short-lag origins where the parent's single-observation base is sensitive to weekly noise and discards trajectory information.",
+      "implementation_instructions": "1. Read task.json and history.csv as in the parent. 2. Compute gap_days as before. 3. For gap <= 21 days: (a) Fit a linear regression to the last min(6, len(df)) observations with x = sequential week index (0-based from the first of the selected window) and y = admissions. Extrapolate to the target date by computing the week offset from the last observation to target_end_date (should be ~2 for 14-day gap) and evaluating the line at x = (n_selected - 1) + week_offset. (b) Compute the seasonal ratio forecast as in the parent: last_obs * (seasonal_analogue_target / seasonal_analogue_last), with fallback to last_obs if seasonal data unavailable or denominator is zero. (c) Final forecast = 0.5 * trend_extrapolation + 0.5 * seasonal_ratio_forecast. 4. For gap 22-60 days and gap > 60 days, keep the parent's logic unchanged. 5. Fallback: if fewer than 3 observations are available, skip the trend and use the parent's logic directly. 6. Clip to nonnegative and check finiteness as in the parent. Required inputs: history.csv, task.json. No new external data needed.",
+      "rationale": "In the short_lag case, recent values (7, 0, 5, 7, 15, 55) show a clear upward trajectory. The parent uses only the last value (55) as the base, discarding the direction and rate of change. A trend extrapolation to the target date would more robustly represent the expected level before applying the seasonal ratio.",
+      "title": "Trend-Blended Seasonal Ratio",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-10-26",
+          "2024-11-02",
+          "2024-11-09"
+        ],
+        "expected": "The trend extrapolation from the last 6 points (values 7,0,5,7,15,55) to 2024-11-23 should yield a positive value; the final forecast equals 0.5*trend + 0.5*(55*178/88) and should fall between 55 and 112, confirming the blend of upward momentum and the seasonal ratio of approximately 2.02."
+      }
+    },
+    {
+      "direction_id": "n006-d001",
+      "hypothesis": "Averaging the seasonal analogue across all available years (offsets 364, 728, 1092 days) reduces variance in the long-lag forecast, which is the dominant signal at 161-203 day horizons, leading to lower MAE on the 7 long-lag origins.",
+      "implementation_instructions": "1. Read task.json and history.csv as in the parent. 2. Compute gap_days as before. 3. For gap > 60 days: (a) For each offset in [364, 728, 1092] days, compute seasonal_date = target_end_date - offset. Find the observation in df closest to seasonal_date within 14-day tolerance (same find_seasonal_analogue function as parent). (b) Collect all non-None values found. (c) If at least one value found: forecast = mean of all found values. (d) If no values found: fallback to mean of last 3 observations. 4. For gap <= 60 days, keep the parent's logic unchanged (seasonal ratio for short/medium lag). 5. Clip to nonnegative and check finiteness. Required inputs: history.csv, task.json. Fallback for zero seasonal analogues: use mean of last 3 observations. Fallback for zero observations in history: output 0.",
+      "rationale": "The long_lag case has 83 rows spanning 2022-10-01 to 2024-04-27, providing observations from both 2023 (2023-11-18, value 123) and 2022 (around 2022-11-20) near the target's calendar position. The parent uses only the single most recent year's analogue, discarding the additional year of evidence.",
+      "title": "Multi-Year Seasonal Average for Long Lag",
+      "check": {
+        "case_id": "long_lag",
+        "observation_dates": [
+          "2024-03-30",
+          "2024-04-06",
+          "2024-04-13"
+        ],
+        "expected": "The forecast should equal the arithmetic mean of all seasonal analogues found at target_end_date 2024-11-16 across year offsets; the 2023-11-18 value of 123 is guaranteed to be included, and the forecast equals 123 only if no second-year analogue (near 2022-11-20) is found within tolerance."
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "7cf506efb749d8a98a0a9f0a12c1cb4b06ac7f03fbb13b91782252d1f3f2f359",
+      "response_sha256": "9bd941c4e7d6b105cd416359532394ee65a2655fb89c265a47ca290c1bccef09",
+      "result_sha256": "7808fe98e77ce03d7150048287089dcdb9c20d4b1de2b79ed1fb4036daacc23a"
+    }
+  ]
+}

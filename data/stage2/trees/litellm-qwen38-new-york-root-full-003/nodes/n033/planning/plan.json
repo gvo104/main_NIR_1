@@ -1,0 +1,62 @@
+{
+  "parent_id": "n033",
+  "context_sha256": "19424bb23b4e162565e06f18488543deeffef5603ef1eb904552adb7be909cda",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n033-d000",
+      "hypothesis": "Averaging the seasonal ratio across available years (364, 728, 1092-day offsets) reduces variance in the ratio estimate, improving short-lag accuracy when 2+ years of history are available. Expected benefit: more stable ratio when a single year's pattern is atypical.",
+      "implementation_instructions": "For short lag (gap <= 21 days): 1) For each offset in [364, 728, 1092]: compute seasonal_target_date = target_end_date - offset, seasonal_last_date = last_obs_date - offset. Find nearest observation within 14-day tolerance for each. If both found and seasonal_last > 0, compute ratio = seasonal_target / seasonal_last. 2) Mean all valid ratios. 3) forecast = last_obs * mean_ratio. Fallback: if no valid ratios, forecast = last_obs. Clip to nonnegative, ensure finite. Use the same medium-lag and long-lag logic as parent unchanged.",
+      "rationale": "The parent uses a single-year ratio (178/88 ≈ 2.02 in the check case). With 111 rows of history spanning ~2.1 years, at least one additional year's ratio is likely computable, providing a more stable estimate than a single noisy year.",
+      "title": "Multi-Year Seasonal Ratio",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09",
+          "2023-11-25",
+          "2023-11-11"
+        ],
+        "expected": "At least the 364-day ratio (178/88≈2.02) is available; forecast = 55 * mean_ratio, positive and finite, computed via multi-year ratio path (not fallback)."
+      }
+    },
+    {
+      "direction_id": "n033-d001",
+      "hypothesis": "When the epidemic is in a clear growth or decline phase, a linear trend fitted to the last 4 observations and extrapolated to the target date captures the current trajectory more accurately than the seasonal ratio, which assumes last year's phase repeats exactly. Expected benefit: better calibration during rapid growth or decline phases.",
+      "implementation_instructions": "For short lag (gap <= 21 days): 1) Take the last min(4, n) observations. Assign x = 0, 1, ..., k-1 (weeks). Fit linear regression y = intercept + slope*x. 2) Compute x_target = (target_end_date - date_of_first_fitted_obs).days / 7. 3) forecast = intercept + slope * x_target. 4) Clip to nonnegative. Fallback: if fewer than 3 observations available or forecast is non-finite, use last_obs. Use the same medium-lag and long-lag logic as parent unchanged. Required inputs: history.csv (date, admissions), task.json (target_end_date).",
+      "rationale": "In the check case, the last 4 values [5, 7, 15, 55] show strong acceleration (slope ≈ 15.8/week). A trend extrapolation to the target (~76) reflects the active growth trajectory, whereas the parent's seasonal ratio forecast (~111) may over-predict if this year's peak is earlier or lower than last year's.",
+      "title": "Trend Extrapolation Short Lag",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09",
+          "2024-11-02",
+          "2024-10-26"
+        ],
+        "expected": "Positive slope (growth phase, slope≈15.8); forecast ≈ 76, positive and finite, greater than last_obs of 55; computed via trend path (not fallback)."
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "19424bb23b4e162565e06f18488543deeffef5603ef1eb904552adb7be909cda",
+      "response_sha256": "57138b4c3975a76ea80e75d420860b9436112455dd4f22404c2740653922ab16",
+      "result_sha256": "85896b84a1e16361e97ac3110286b8bdf499349e2bed5690c4cc37054e07463c"
+    }
+  ]
+}

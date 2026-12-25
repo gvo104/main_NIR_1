@@ -1,0 +1,85 @@
+{
+  "parent_id": "n042",
+  "context_sha256": "c00ce123466ea3c59e244cc61cb9ceb6104e86b0d357b01708b0a1b2f1fc2857",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n042-d000",
+      "hypothesis": "Averaging prior-year admissions over a ±7-day window around each ratio component reduces single-week noise in the ratio estimate, improving short-lag accuracy when individual weeks are noisy relative to the underlying trend.",
+      "implementation_instructions": "Modify the short-lag branch (lag_days <= 28) of the parent. Steps: 1) Compute target_prev = target_end_date - 364 days and base_prev = last_obs_date - 364 days as before. 2) Instead of find_nearest_date returning a single index, collect all history dates within 7 days of target_prev and average their admissions to get target_y_smooth. Do the same for base_prev to get base_y_smooth. 3) If at least one value exists in each window and base_y_smooth > 0: ratio = target_y_smooth / base_y_smooth, clip to [0.25, 4.0], pred = last_y * ratio. 4) Fallback: if either window is empty, fall back to the parent's single-nearest-date logic. If base_y_smooth == 0, pred = last_y. 5) Long-lag branch and all I/O handling unchanged. Required inputs: history.csv (date, admissions), task.json (target_end_date). Deterministic, no new packages needed.",
+      "rationale": "In the short_lag case, the prior-year pair is 2023-11-25 (178) and 2023-11-11 (88), giving ratio ≈ 2.02. Flu admissions can swing sharply week-to-week (e.g., 88→178 in two weeks), so a single-observation ratio is high-variance. Smoothing over nearby weeks stabilizes the ratio without changing the core mechanism.",
+      "title": "Window-smoothed seasonal ratio for short-lag",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09",
+          "2023-11-25",
+          "2023-11-11"
+        ],
+        "expected": "Ratio branch is taken: both prior-year windows are non-empty, base_y_smooth > 0, so prediction = 55 * clipped_ratio where clipped_ratio is in [0.25, 4.0] and prediction > 0."
+      }
+    },
+    {
+      "direction_id": "n042-d001",
+      "hypothesis": "Blending the nearest prior-year analogue (50%) with a parametric two-harmonic sinusoid (50%) reduces variance from single-year anomalies in the 7 long-lag origins, where the target falls in peak flu season but the last observation is in late spring.",
+      "implementation_instructions": "Modify the long-lag branch (lag_days > 28) of the parent. Steps: 1) Compute the nearest prior-year analogue as before: find the history date closest to (target_end_date - 365 days) within 21 days. Call its value 'analogue'. 2) Fit a two-harmonic sinusoid (intercept + sin/cos at 2π and 4π over 365.25 days) on all available history using np.linalg.lstsq. Evaluate at target_end_date's day-of-year to get 'sinusoid_pred'. If n < 52, use one harmonic; if n < 26, use the nearest prior-year value as the sinusoid estimate. 3) If analogue exists (within 21 days): pred = 0.5 * analogue + 0.5 * sinusoid_pred. 4) If no analogue within 21 days: pred = sinusoid_pred (same as current fallback). 5) Clip to max(0, pred). Short-lag branch and all I/O handling unchanged. Required inputs: history.csv, task.json. Fallback for zero denominators: not applicable (sinusoid uses least squares, no division by data values). Deterministic, uses only numpy.",
+      "rationale": "The parent's long-lag branch uses a single prior-year value (e.g., 2023-11-18 = 123 in the long_lag case). The sinusoid (n003) averages over all years and captures the overall seasonal shape. A 50/50 blend hedges between a potentially outlier year and a smoothed seasonal curve, reducing the risk of large errors on the 7 long-lag origins.",
+      "title": "Sinusoid-analogue ensemble for long-lag",
+      "check": {
+        "case_id": "long_lag",
+        "observation_dates": [
+          "2024-04-27",
+          "2023-11-18",
+          "2023-04-29"
+        ],
+        "expected": "Blend branch taken: analogue = 123 (2023-11-18 is 1 day from 2023-11-17), sinusoid_pred is a positive finite number, prediction = 0.5*123 + 0.5*sinusoid_pred > 0."
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "c00ce123466ea3c59e244cc61cb9ceb6104e86b0d357b01708b0a1b2f1fc2857",
+      "response_sha256": "10ebca9ebac9173b66488ecb653838787417181e71274d4ba79e72b67f93dae5",
+      "result_sha256": "40ff2b86e53d21d8835b71d36e302f2e96efbb73c3fcf1229ed16f21bc3d49fd"
+    },
+    {
+      "directory": "attempts/0002",
+      "role": "primary",
+      "trigger": "primary_retry",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "diagnostic": {
+        "reason": "response_format"
+      },
+      "prompt_sha256": "c00ce123466ea3c59e244cc61cb9ceb6104e86b0d357b01708b0a1b2f1fc2857",
+      "response_sha256": "ac2c8478596e90d3797987fb9f4bb4da80a0eec54e9ceaea335d1a2d27aaf5b1",
+      "result_sha256": "0287a1f8f823feaf4f622e423485cff59b89de184f6a61dadd8291123a60b5fb"
+    }
+  ]
+}

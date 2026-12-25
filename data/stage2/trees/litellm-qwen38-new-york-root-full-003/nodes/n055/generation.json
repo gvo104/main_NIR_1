@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 18.702722202004225,
+  "input_tokens": 2896,
+  "output_tokens": 2688,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n055",
+  "data_overview_sha256": "28e1883ca1d635b9b9d9e80786fdc61532f642a7c6e5d47b4c0420a9f2905e80",
+  "plan": "Exponentially-weighted multi-year seasonal average for long-lag origins with\nseasonal analogue ratio for short-lag origins.\n\nMechanism:\n- Read task.json and history.csv.\n- Compute lag_days = (target_end_date - last_observed_date).days.\n- If lag_days <= 28 (short-lag):\n  (1) Compute swly_date = target_end_date - 364 days.\n  (2) Find the row in history closest to swly_date within ±7 days; call its value swly_val.\n  (3) Find the row in history closest to swly_date + 7 days within ±7 days; call its value next_val.\n  (4) If swly_val > 0 and next_val is found: forecast = (last_observed / swly_val) * next_val.\n  (5) Fallback: if swly_val is 0 or not found, or next_val not found, use persistence (last_observed).\n- If lag_days > 28 (long-lag):\n  (1) For k = 1 to 10, find the row closest to target_end_date - 364*k within ±14 days;\n      collect (k, value) pairs. Stop when target_end_date - 364*k is before min_date - 14 days.\n  (2) If no values found, forecast = median of all admissions.\n  (3) Otherwise, compute weights w_k = exp(-0.3 * k) for each found value.\n  (4) forecast = sum(w_k * val_k) / sum(w_k).\n  (5) Clip to [0, inf], ensure finite.\n\nApplicability: Recent influenza seasons are more predictive of the upcoming season\nthan older ones due to evolving viral strains and waning population immunity.\nExponentially weighting the multi-year seasonal average with half-life ~2.3 years\n(decay rate 0.3 per year) makes the long-lag forecast more responsive to the most\nrecent seasonal regime, reducing MAE on the 7 long-lag origins.\n\nDeviation from parent: The parent used an unweighted mean for the long-lag branch.\nThis replaces it with an exponentially weighted average where w_k = exp(-0.3*k),\ngiving more weight to the most recent same-week observation (k=1) and less to\nolder years. The short-lag branch is unchanged from the parent.",
+  "prompt_sha256": "85e531d348612f725f95128d444a63bb441a71992a5c45b63b400790398603ad",
+  "response_sha256": "bf8d6608a9c9f4812ea9d09265f75ede953048f50cede586350a40bb05754cac",
+  "code_sha256": "f08d41355ed9cd02e059b37edfbc75efc303d8873f1fb3989c084fb524ff5e57",
+  "direction": {
+    "direction_id": "n026-d001",
+    "hypothesis": "Recent influenza seasons are more predictive of the upcoming season than older ones due to evolving viral strains and waning population immunity. Exponentially weighting the multi-year seasonal average with half-life ~2.3 years (decay rate 0.3 per year) makes the long-lag forecast more responsive to the most recent seasonal regime, reducing MAE on the 7 long-lag origins.",
+    "implementation_instructions": "Read task.json and history.csv. For long-lag (lag_days > 28): (1) For k = 1 to 10, find the row closest to target_end_date - 364*k within ±14 days; collect (k, value) pairs. Stop when target_end_date - 364*k is before min_date - 14 days. (2) If no values found, forecast = median of all admissions. (3) Otherwise, compute weights w_k = exp(-0.3 * k) for each found value. (4) forecast = sum(w_k * val_k) / sum(w_k). (5) Clip to [0, inf], ensure finite. For short-lag: keep parent's seasonal ratio unchanged. Required inputs: history.csv, task.json. Fallback: if zero values found, use median of all admissions; if denominator (sum of weights) is zero, use median.",
+    "rationale": "In the long_lag case, the k=1 reference (2023-11-18, value 123) is the most recent same-week observation and should carry the most predictive weight. The parent's unweighted mean treats it equally with potentially 1-2 older years, diluting the signal from the most recent seasonal pattern.",
+    "title": "Exponentially-weighted multi-year seasonal average for long-lag origins",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2023-11-18",
+        "2024-04-27",
+        "2023-04-29"
+      ],
+      "expected": "k=1 value is 123 (from 2023-11-18); with weight w_1=exp(-0.3)≈0.74 vs w_2=exp(-0.6)≈0.55, the weighted average is pulled toward 123 relative to the unweighted mean of all found values"
+    }
+  },
+  "direction_sha256": "4fec59d5113479c5340fa40502ca2d4a991f6655a6962d7c23e39d1e9fca1466",
+  "planning_parent_id": "n026",
+  "planning_sha256": "1203ab3c7dccb2bc941a68ecc46eb5079b94579323c161a1985cf289164e41e6"
+}

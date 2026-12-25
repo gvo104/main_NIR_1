@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 33.39806551999936,
+  "input_tokens": 3133,
+  "output_tokens": 4815,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n032",
+  "data_overview_sha256": "28e1883ca1d635b9b9d9e80786fdc61532f642a7c6e5d47b4c0420a9f2905e80",
+  "plan": "Multi-Week Level Ratio for Short Lag forecasting for weekly NY influenza hospital admissions.\n\nMechanism:\n- Computes gap_days = (target_end_date - last_observed_date).days.\n- Short lag (gap <= 21 days):\n  a) Compute seasonal_target_date = target_end_date - 364 days. Find seasonal_target_value via nearest observation within 14-day tolerance.\n  b) For each of the last K=4 weeks in the history (most recent first), compute last_year_date = this_week_date - 364 days. Find the nearest observation to last_year_date within 14-day tolerance. If both this_week_value and last_year_value exist and last_year_value > 0, record ratio_i = this_week_value / last_year_value.\n  c) If at least 2 valid ratios are found and seasonal_target_value is available: forecast = seasonal_target_value * median(ratios).\n  d) If fewer than 2 valid ratios but seasonal_target_value and seasonal_last_value (at last_obs_date - 364) are available and seasonal_last_value > 0: fall back to parent's single-point ratio: forecast = last_obs * (seasonal_target_value / seasonal_last_value).\n  e) If no seasonal data at all: forecast = last_obs.\n- Medium lag (22-60 days): parent's logic unchanged (mean of last 3 * seasonal ratio).\n- Long lag (> 60 days): parent's multi-year seasonal average logic unchanged.\n- All forecasts clipped to nonnegative and checked for finiteness.\n\nApplicability: The multi-week median ratio for short lag reduces noise compared to a\nsingle-point ratio, especially when individual weeks are near zero or the epidemic\nis in a rapidly changing phase. The medium and long lag branches are preserved from\nthe validated parent.\n\nDeviation from parent: The parent used a single-point ratio (last_obs * seasonal_target /\nseasonal_last) for short lag. This implementation computes per-week ratios for the last 4\nweeks and uses the median, which is more robust to noisy or near-zero individual weeks.",
+  "prompt_sha256": "a0a00f30ae864cad018f6a81cdb63126d4046ba742eb8270950309a61c32e393",
+  "response_sha256": "e2c3559ba07ae011d4619bba18d8908bee9705a58d44c01ec61f9237c8db2ef5",
+  "code_sha256": "89b2448c87096ce8fbaf8efa4d713e1cceab765b61b478dccc89e570e6ba0859",
+  "direction": {
+    "direction_id": "n015-d000",
+    "hypothesis": "Averaging the per-week this-year-to-last-year ratio over the last 3-4 weeks (using median) reduces noise in the seasonal adjustment compared to a single-point ratio, improving accuracy when individual weeks are noisy or near zero.",
+    "implementation_instructions": "1. Read history.csv and task.json as in the parent. 2. Compute gap_days = (target_end_date - last_observed_date).days. 3. If gap_days <= 21 (short lag): a) Compute seasonal_target_date = target_end_date - 364 days. Find seasonal_target_value via nearest observation within 14-day tolerance. b) For each of the last K=4 weeks in the history (most recent first), compute last_year_date = this_week_date - 364 days. Find the nearest observation to last_year_date within 14-day tolerance. If both this_week_value and last_year_value exist and last_year_value > 0, record ratio_i = this_week_value / last_year_value. c) If at least 2 valid ratios are found: forecast = seasonal_target_value * median(ratios). d) If fewer than 2 valid ratios but seasonal_target_value and seasonal_last_value (at last_obs_date - 364) are available and seasonal_last_value > 0: fall back to parent's single-point ratio: forecast = last_obs * (seasonal_target_value / seasonal_last_value). e) If no seasonal data at all: forecast = last_obs. 4. If gap_days > 60 (long lag): use parent's multi-year seasonal average logic unchanged. 5. If 22 <= gap_days <= 60: use parent's medium-lag logic unchanged. 6. Clip to nonnegative, ensure finite. Fallback for zero denominators: skip that week's ratio. If all denominators are zero, fall back to parent logic.",
+    "rationale": "In the short_lag fixed input, recent values include 0 and 5 (2024-10-12, 2024-10-19), which are very low and would produce unstable single-point ratios if used as the denominator. The last observation (55 on 2024-11-09) is much higher, indicating the epidemic is accelerating, so a single-point ratio at the most recent week may not represent the typical level ratio across the season.",
+    "title": "Multi-Week Level Ratio for Short Lag",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2024-11-02",
+        "2024-10-26"
+      ],
+      "expected": "Forecast equals 178 (seasonal target value at 2023-11-25) multiplied by the median of per-week ratios for the last up-to-4 weeks where both current-year and prior-year observations exist within 14-day tolerance and prior-year value > 0."
+    }
+  },
+  "direction_sha256": "101ac9e230abf14ef9d603e69d1a16b6821ee0f710a4827f0a89e4a0a7c3f6ef",
+  "planning_parent_id": "n015",
+  "planning_sha256": "6b4155ea25cbdde9908ec42645da09187cda9ec146fb08d4c66105b573a01bcb"
+}

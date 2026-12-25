@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 23.13818219699897,
+  "input_tokens": 2480,
+  "output_tokens": 3274,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n023",
+  "data_overview_sha256": "28e1883ca1d635b9b9d9e80786fdc61532f642a7c6e5d47b4c0420a9f2905e80",
+  "plan": "Geometric-mean blend of persistence and seasonal reference for short-lag origins.\n\nMechanism:\n- Compute lag_days = (target_end_date - last_observation_date).days\n- If lag_days <= 28 (short-lag branch):\n  a) Compute ref_date = target_end_date - 364 days (one year ago, 52 weeks)\n  b) Find the history row closest to ref_date within ±14 days → seasonal_ref\n  c) If seasonal_ref is found and > 0: forecast = sqrt(last_value * seasonal_ref)\n  d) Fallback: if seasonal_ref is not found or is 0, use persistence (last_value)\n- If lag_days > 28 (long-lag branch): annual analogue logic (same as parent)\n  ref_date = target_end_date - 364 days; find closest row within ±14 days;\n  fallback to median of same calendar month/year; then overall median.\n\nApplicability: The geometric mean balances the current level (persistence) with\nthe seasonal expectation (same week last year). It dampens over-persistence when\nthe season is still building and over-reliance on last year when the current\nseason is weaker. Only one seasonal lookup is needed, making it robust to\nmissing data in the prior year.\n\nDeviation from instructions: The instruction says \"if seasonal_ref is found and\nseasonal_ref >= 0\" but since admissions are nonnegative integers, this is always\ntrue when found. The practical condition is: use geometric mean if seasonal_ref > 0,\notherwise fall back to persistence (handles the zero case where geometric mean\nwould collapse to 0).",
+  "prompt_sha256": "84c213027f1d14dd4e5a60fa8e408563412ab09c214b9709a54527d6f6fe79f5",
+  "response_sha256": "45d79236152ac7ea2dfa9919bca8295f869d95fb1ce77613601ddaeedc4d4ceb",
+  "code_sha256": "06d933844814e8067542da5c43e2a86047e3127b32523f68627b12880d778779",
+  "direction": {
+    "direction_id": "n010-d001",
+    "hypothesis": "The geometric mean of the last observed value and the same-week-last-year reference balances the current level with the seasonal expectation without requiring a second seasonal reference. It dampens both over-persistence (when the season is still building) and over-reliance on last year (when the current season is weaker). Expected to reduce MAE on short-lag origins where the last value and the seasonal reference diverge significantly.",
+    "implementation_instructions": "1. Read task.json and history.csv. 2. Compute lag_days = (target_end_date - last_obs_date).days. 3. If lag_days <= 28 (short-lag branch): a) Compute ref_date = target_end_date - 364 days; find the history row closest to ref_date within ±14 days → seasonal_ref. b) If seasonal_ref is found and seasonal_ref >= 0: forecast = sqrt(last_value * seasonal_ref). c) Fallback: if seasonal_ref is not found or is 0, use persistence (last_value). 4. If lag_days > 28 (long-lag branch): keep the parent's annual analogue logic unchanged. 5. Clip to [0, inf], ensure finite, write to ./working/prediction.json.",
+    "rationale": "In the short_lag case, persistence gives 55 and the seasonal reference (2023-11-25) gives 178. The geometric mean sqrt(55×178) ≈ 99 sits between them and is robust to the ratio being extreme. Unlike seasonal momentum, this only needs one seasonal lookup, making it more robust to missing data in the prior year.",
+    "title": "Geometric-mean blend of persistence and seasonal for short-lag",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2023-11-25"
+      ],
+      "expected": "forecast = sqrt(55 × 178) ≈ 99, which is between persistence (55) and the raw seasonal reference (178)"
+    }
+  },
+  "direction_sha256": "772ebfe74b454912ca449255aa899ebe8a19b33abda8af9fc43e2ee0863bec65",
+  "planning_parent_id": "n010",
+  "planning_sha256": "aa77da22e4de5df2948f052967da76a7e40d343c04a9d7f6a76594e198498728"
+}

@@ -1,0 +1,61 @@
+{
+  "parent_id": "n017",
+  "context_sha256": "510847599d1d16eb5f6b6dfa27ca67b715b0a3f14ebf196009e4b97ad8a34291",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n017-d000",
+      "hypothesis": "When the prior-year epidemic was rising or falling at the target week, the single seasonal-analogue value understates or overstates the expected level 2 weeks later. Projecting the seasonal slope forward by half a week captures this and should reduce MAE on the 28 short-lag origins where the seasonal is in a trend phase.",
+      "implementation_instructions": "Read history.csv and task.json as before. For gap_days <= 21: (1) Find seasonal_analogue = admissions at row closest to (target_end_date - 364d) within 21 days, ties to earlier date. If not found, forecast = last_obs. (2) Find earlier_seasonal = admissions at row closest to (target_end_date - 378d) within 21 days, ties to earlier date. (3) If earlier_seasonal found: seasonal_slope = seasonal_analogue - earlier_seasonal; adjusted_seasonal = max(0, seasonal_analogue + 0.5 * seasonal_slope); forecast = 0.5 * last_obs + 0.5 * adjusted_seasonal. (4) If earlier_seasonal not found: forecast = 0.5 * last_obs + 0.5 * seasonal_analogue (parent behavior). For gap_days > 21: retain parent logic unchanged. Fallback: if fewer than 2 rows in history, forecast = last_obs. Clip to nonnegative, ensure finite.",
+      "rationale": "In the short_lag fixed input, the calendar rows show 2023-11-11: 88 and 2023-11-25: 178, a rise of 90 over 2 weeks. The parent uses 178 directly, ignoring that last year was still climbing and the true target-week value was likely higher than 178.",
+      "title": "Seasonal trajectory projection for short lag",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2023-11-25",
+          "2023-11-11",
+          "2024-11-09"
+        ],
+        "expected": "seasonal_slope = 178-88 = 90 > 0, adjusted_seasonal = 178+45 = 223, forecast = 0.5*55 + 0.5*223 = 139.0"
+      }
+    },
+    {
+      "direction_id": "n017-d001",
+      "hypothesis": "When last_obs is much lower than the seasonal analogue (ratio < 0.5), the epidemic is likely shifted later in the season and the seasonal analogue is a better predictor of the target than the current low level. Shifting blend weight toward the seasonal in this regime should reduce underprediction on short-lag origins during early-season catch-up phases.",
+      "implementation_instructions": "Read history.csv and task.json as before. For gap_days <= 21: (1) Find seasonal_analogue as in parent (closest to target_end_date - 364d within 21 days). If not found, forecast = last_obs. (2) Compute ratio = last_obs / seasonal_analogue if seasonal_analogue > 0, else set ratio = 1.0. (3) Determine weight_recent: if ratio < 0.5, weight_recent = 0.4; elif ratio > 2.0, weight_recent = 0.6; else weight_recent = 0.5. (4) forecast = weight_recent * last_obs + (1 - weight_recent) * seasonal_analogue. For gap_days > 21: retain parent logic unchanged. Fallback: if seasonal_analogue is 0 or not found, forecast = last_obs. Clip to nonnegative, ensure finite.",
+      "rationale": "In the short_lag fixed input, last_obs = 55 (2024-11-09) while the seasonal analogue at 2023-11-25 is 178, giving ratio 55/178 ≈ 0.31. The parent's fixed 0.5/0.5 blend yields 116.5, but the large gap between current level and last year suggests the seasonal pattern is more informative about the near-future target.",
+      "title": "Ratio-adaptive blend weight for short lag",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09",
+          "2023-11-25"
+        ],
+        "expected": "ratio = 55/178 ≈ 0.31 < 0.5, weight_recent = 0.4, forecast = 0.4*55 + 0.6*178 = 128.8"
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "510847599d1d16eb5f6b6dfa27ca67b715b0a3f14ebf196009e4b97ad8a34291",
+      "response_sha256": "97aa56892cd02cc19ff82d3e7bc04f3b2f3b26dd57e0548bc40a8d45adc000f6",
+      "result_sha256": "baa6e36534df454f6c1fafc23324e1a9a39570d4f7cfab8796db12bc6d93ce9d"
+    }
+  ]
+}

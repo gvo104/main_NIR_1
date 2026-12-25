@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 22.602504809001402,
+  "input_tokens": 2472,
+  "output_tokens": 3173,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n028",
+  "data_overview_sha256": "28e1883ca1d635b9b9d9e80786fdc61532f642a7c6e5d47b4c0420a9f2905e80",
+  "plan": "Ratio-scaled seasonal reference for short-lag forecasting of NY influenza hospital admissions.\n\nMechanism:\n- For short-lag origins (lag_days <= 28):\n  1. Compute ref_target = target_end_date - 364 days. Find the row in history closest to ref_target within ±14 days; call its value seasonal_ref.\n  2. Compute ref_recent = last_observed_date - 364 days. Find the row closest to ref_recent within ±14 days; call its value last_year_recent.\n  3. If both found and last_year_recent > 0: ratio = last_value / last_year_recent. If 0.1 <= ratio <= 3.0: forecast = seasonal_ref * ratio. Else: forecast = last_value (persistence fallback).\n  4. If either reference not found: forecast = last_value (persistence fallback).\n- For long-lag origins (lag_days > 28): single-year seasonal reference with median fallback (same as parent).\n\nApplicability: During the rising or falling phase of the influenza season, pure persistence underestimates or overestimates the next week. Scaling the same-week-last-year value by the ratio of the current recent observation to last year's value at the same calendar point captures year-to-year intensity while preserving seasonal shape.\n\nDeviation from parent: The parent uses pure persistence for short-lag origins. This implementation adds a ratio-scaled seasonal reference that captures the seasonal trajectory while adjusting for year-to-year intensity differences.",
+  "prompt_sha256": "92ef506ae876686134dd1cb23c2386543a15418ec93f1202beb1282fba13d9ba",
+  "response_sha256": "68cee531ff99a2444420ff1144f75c9319ce090ee500d1911515dd8f9b86fe1b",
+  "code_sha256": "871a1a0c770a8d7e26815ba69ac13202357b3f0b3898ad8f41e599b459d045aa",
+  "direction": {
+    "direction_id": "n013-d000",
+    "hypothesis": "During the rising phase of the influenza season, pure persistence underestimates the next week because the epidemic is accelerating. Scaling the same-week-last-year value by the ratio of the current recent observation to last year's value at the same calendar point captures year-to-year intensity while preserving seasonal shape. Expected benefit: reduced MAE on short-lag origins where the trend is rising or falling sharply.",
+    "implementation_instructions": "Read task.json and history.csv as in the parent. Compute lag_days. If lag_days <= 28 (short-lag): (1) Compute ref_target = target_end_date - 364 days. Find the row in history closest to ref_target within ±14 days; call its value seasonal_ref. (2) Compute ref_recent = last_observed_date - 364 days. Find the row closest to ref_recent within ±14 days; call its value last_year_recent. (3) If both found and last_year_recent > 0: ratio = last_value / last_year_recent. If 0.1 <= ratio <= 3.0: forecast = seasonal_ref * ratio. Else: forecast = last_value (persistence fallback). (4) If either reference not found: forecast = last_value (persistence fallback). If lag_days > 28: use parent's logic (single-year seasonal reference with median fallback). Clip to nonnegative, ensure finite. Write to ./working/prediction.json.",
+    "rationale": "In the short_lag fixed input, the last observation (2024-11-09) is 55 while the same week last year (2023-11-25) is 178, indicating a rising season where persistence (55) likely underestimates. The ratio 55/88 (where 88 is 2023-11-11) gives a season intensity multiplier of 0.625, yielding a forecast of 111.25 that is between the two anchors.",
+    "title": "Ratio-scaled seasonal reference for short-lag",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2023-11-25",
+        "2023-11-11"
+      ],
+      "expected": "ratio = 55/88 = 0.625, which is within [0.1, 3.0], so the branch takes forecast = 178 * 0.625 = 111.25 (not the persistence fallback of 55)"
+    }
+  },
+  "direction_sha256": "2d00ef32f302ba03a093020fa6a9f662ec740d854fac9f69aa48cad64bd2f290",
+  "planning_parent_id": "n013",
+  "planning_sha256": "c7eef9ea0bfb60f25a60f6437db35904ee4ef85183fd0eff039c86637895068d"
+}

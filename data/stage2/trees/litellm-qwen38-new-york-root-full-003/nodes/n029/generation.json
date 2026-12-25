@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 10.772874348003825,
+  "input_tokens": 2447,
+  "output_tokens": 1481,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n029",
+  "data_overview_sha256": "28e1883ca1d635b9b9d9e80786fdc61532f642a7c6e5d47b4c0420a9f2905e80",
+  "plan": "Weighted multi-week seasonal reference for long-lag forecasting of NY influenza hospital admissions.\n\nMechanism:\n- For short-lag origins (lag_days <= 28): forecast = last row's admissions (persistence).\n- For long-lag origins (lag_days > 28):\n  1. Compute ref = target_end_date - 364 days (same calendar week last year).\n  2. Select all rows in history with |date - ref| <= 21 days.\n  3. If no rows found: forecast = median of all admissions (fallback).\n  4. If exactly one row: forecast = that row's admissions (matches parent behavior).\n  5. If multiple rows: compute weights w_i = exp(-|date_i - ref| / 7) for each row.\n     forecast = sum(w_i * admissions_i) / sum(w_i).\n\nApplicability: For long-lag origins where the most recent observation is far from\nthe target date, the same-calendar-week value from the most recent year is the\nbest available proxy. Averaging all available weeks within a ±21-day window of\nthe reference date, weighted by exponential decay of distance, reduces variance\nfrom week-to-week random fluctuation while staying within the same season.\nWhen only one week is available (as in the control case), the result equals\nthe parent's single-point lookup, confirming the fallback is safe.\n\nDeviation from parent: The parent selects only the single closest row within\n±14 days. This direction expands the window to ±21 days and uses exponential\ndecay weighting when multiple qualifying rows exist, reducing variance without\nintroducing bias from distant weeks.",
+  "prompt_sha256": "62c2e1c40a9c38bd2c57b5a80216aee431cf25bb69e38bad5d289a1e87171638",
+  "response_sha256": "7cd179213f86be856407c5c7f5ffdfeacb4377bd04303f7c68778f8f187bd031",
+  "code_sha256": "8c6031c8a5a574c862c0e277f1ea7e50457b25c27e4f07715805d99e7d07b8d5",
+  "direction": {
+    "direction_id": "n013-d001",
+    "hypothesis": "Using a single point from last year introduces variance from week-to-week random fluctuation. Averaging all available weeks within a ±21-day window of target-364, weighted by exponential decay of distance, reduces this variance while staying within the same season. Expected benefit: slightly lower MAE on long-lag origins where multiple weeks are available in the reference window, with no harm when only one week exists.",
+    "implementation_instructions": "Read task.json and history.csv as in the parent. Compute lag_days. If lag_days > 28 (long-lag): (1) Compute ref = target_end_date - 364 days. (2) Select all rows in history with |date - ref| <= 21 days. (3) If no rows found: forecast = median of all admissions (parent fallback). (4) If exactly one row: forecast = that row's admissions (parent behavior). (5) If multiple rows: compute weights w_i = exp(-|date_i - ref| / 7) for each row. forecast = sum(w_i * admissions_i) / sum(w_i). If lag_days <= 28: use parent's persistence (last row). Clip to nonnegative, ensure finite. Write to ./working/prediction.json.",
+    "rationale": "In the long_lag fixed input, the reference date is 2023-11-18 (123 admissions). The parent uses this single point. If additional weeks (e.g., 2023-11-11 or 2023-11-25) exist in the history, a weighted average would smooth the estimate. When only one week is available (as in this case), the result equals the parent's, confirming the fallback is safe.",
+    "title": "Weighted multi-week seasonal reference for long-lag",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2023-11-18",
+        "2023-04-29"
+      ],
+      "expected": "Only 2023-11-18 (123) falls within ±21 days of ref=2023-11-18; 2023-04-29 is ~233 days away and excluded. With a single qualifying row, the weighted average equals 123, matching the parent's output."
+    }
+  },
+  "direction_sha256": "41f05964948b7d334dd89fa5ed75563ed57cb4475392aecbb44f6ab07e531b92",
+  "planning_parent_id": "n013",
+  "planning_sha256": "c7eef9ea0bfb60f25a60f6437db35904ee4ef85183fd0eff039c86637895068d"
+}

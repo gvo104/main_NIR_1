@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 21.37847733200033,
+  "input_tokens": 2991,
+  "output_tokens": 3161,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n020",
+  "data_overview_sha256": "28e1883ca1d635b9b9d9e80786fdc61532f642a7c6e5d47b4c0420a9f2905e80",
+  "plan": "Lag-aware dispatch: persistence for short-lag, analogue for long-lag.\n\nMechanism:\n1. Compute lag_days = (target_end_date - last_obs_date).days\n2. If lag_days <= 28: prediction = last observed admissions (persistence)\n3. If lag_days > 28: use empirical seasonal analogue:\n   - Find history row closest to target_end_date - 365 days\n   - If within 21 days, use that value\n   - Else fall back to sinusoid\n4. Clip to max(0, pred)\n\nRationale: 28 of 35 origins have a 14-day lag where the last observation\nis highly informative. The parent's analogue mechanism degrades performance\non these origins by ignoring the recent observation. Persistence achieves\nMAE 370.46 on the full set, while the parent achieves 532.71. Dispatching\nto persistence for short-lag origins should recover the persistence advantage\non 28 origins while retaining the analogue's advantage on 7 long-lag origins.\n\nDeviation from parent: The primary dispatch is now based on the calendar lag\nbetween the last observation and the target date. For short lags (<=28 days),\npersistence is used directly. For long lags (>28 days), the parent's empirical\nanalogue mechanism is retained unchanged.",
+  "prompt_sha256": "34d7381ea659a4ca0524255bbe42683bcfff0c6b4caef862b4fe237cc92a261e",
+  "response_sha256": "71ed168f4209f38cf2278636afca5849efbda76c97c9ba98f56b536339b7e143",
+  "code_sha256": "2cc378dd2f8372a4511b661c2d3ee484b46107ea2f00c32e4d42712166935362",
+  "direction": {
+    "direction_id": "n009-d000",
+    "hypothesis": "The parent's 532.71 MAE is inflated because it applies the empirical seasonal analogue to all 35 origins, including the 28 short-lag (14-day) origins where the last observation is a far better predictor than last year's same week. The persistence baseline (MAE 370.46) confirms that recent observations dominate at 14-day lead. Dispatching to persistence when target_lag_days <= 28 should recover ~370 on those 28 origins while retaining the analogue's advantage on the 7 long-lag origins, yielding an overall MAE well below 532.",
+    "implementation_instructions": "1. Read task.json to get target_end_date and history.csv. 2. Compute lag_days = (target_end_date - last_obs_date).days. 3. If lag_days <= 28: prediction = last observed admissions value (persistence). 4. If lag_days > 28: use the existing empirical analogue (find history row closest to target_end_date - 365 days; if within 21 days use that value, else fall back to sinusoid). 5. Clip to max(0, pred). Fallback: if history is empty, predict 0. No new inputs required beyond existing history.csv and task.json.",
+    "rationale": "The persistence baseline (n000) achieves MAE 370.46, which is 162 points better than the parent (532.71). Since 28 of 35 origins have only a 14-day gap, the parent's analogue mechanism (looking ~365 days back) is likely degrading performance on the majority of origins by ignoring the highly informative last observation.",
+    "title": "Lag-aware dispatch: persistence for short-lag, analogue for long-lag",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2024-11-02",
+        "2024-10-26"
+      ],
+      "expected": "prediction equals 55 (the last observed value on 2024-11-09), not approximately 178 from the 2023-11-25 analogue"
+    }
+  },
+  "direction_sha256": "7ff38da4d1190dd91e1c2b5ba07f68eaeccad2da7dddf1cdb02a2630ba7f2d1f",
+  "planning_parent_id": "n009",
+  "planning_sha256": "5e62c86624131ae2866cf5678b2cd5097c3f2c381a4180e818886b2a5ca43221"
+}

@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 30.471952943997167,
+  "input_tokens": 3550,
+  "output_tokens": 4418,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n087",
+  "data_overview_sha256": "28e1883ca1d635b9b9d9e80786fdc61532f642a7c6e5d47b4c0420a9f2905e80",
+  "plan": "Sinusoid-analogue ensemble for long-lag weekly NY influenza hospital admissions.\n\nMechanism:\n1. Compute lag_days = (target_end_date - last_obs_date).days\n2. If lag_days <= 28 (short-lag branch):\n   - Seasonal-ratio persistence (unchanged from parent)\n3. If lag_days > 28 (long-lag branch - MODIFIED per direction n042-d001):\n   - Compute nearest prior-year analogue: find history date closest to\n     (target_end_date - 365 days) within 21 days -> 'analogue'\n   - Fit a parametric sinusoid on all available history using np.linalg.lstsq:\n     * n >= 52: intercept + sin/cos at 2*pi and 4*pi over 365.25 days\n     * 26 <= n < 52: intercept + sin/cos at 2*pi over 365.25 days\n     * n < 26: nearest prior-year observation\n   - Evaluate at target_end_date's day-of-year -> 'sinusoid_pred'\n   - If analogue exists (within 21 days): pred = 0.5 * analogue + 0.5 * sinusoid_pred\n   - If no analogue within 21 days: pred = sinusoid_pred\n4. Clip to max(0, pred)\n\nRationale: The parent's long-lag branch uses a single prior-year value, which\ncan be an outlier. Blending 50/50 with a smoothed seasonal sinusoid hedges\nbetween a potentially anomalous year and the overall seasonal shape, reducing\nvariance on the 7 long-lag origins where the target falls in peak flu season\nbut the last observation is in late spring.",
+  "prompt_sha256": "5aa292f73b2808b487ed2525f41d757235b8e9839e121fc79a43edfde59373d6",
+  "response_sha256": "def954602b633c9e331e427ff46aa3d4eaadc9e3276f20ebf7adc1dc1b61f610",
+  "code_sha256": "429bb9be26693afda393bb58e3a0facbce262cbc45eb96bd6c876de029275150",
+  "direction": {
+    "direction_id": "n042-d001",
+    "hypothesis": "Blending the nearest prior-year analogue (50%) with a parametric two-harmonic sinusoid (50%) reduces variance from single-year anomalies in the 7 long-lag origins, where the target falls in peak flu season but the last observation is in late spring.",
+    "implementation_instructions": "Modify the long-lag branch (lag_days > 28) of the parent. Steps: 1) Compute the nearest prior-year analogue as before: find the history date closest to (target_end_date - 365 days) within 21 days. Call its value 'analogue'. 2) Fit a two-harmonic sinusoid (intercept + sin/cos at 2π and 4π over 365.25 days) on all available history using np.linalg.lstsq. Evaluate at target_end_date's day-of-year to get 'sinusoid_pred'. If n < 52, use one harmonic; if n < 26, use the nearest prior-year value as the sinusoid estimate. 3) If analogue exists (within 21 days): pred = 0.5 * analogue + 0.5 * sinusoid_pred. 4) If no analogue within 21 days: pred = sinusoid_pred (same as current fallback). 5) Clip to max(0, pred). Short-lag branch and all I/O handling unchanged. Required inputs: history.csv, task.json. Fallback for zero denominators: not applicable (sinusoid uses least squares, no division by data values). Deterministic, uses only numpy.",
+    "rationale": "The parent's long-lag branch uses a single prior-year value (e.g., 2023-11-18 = 123 in the long_lag case). The sinusoid (n003) averages over all years and captures the overall seasonal shape. A 50/50 blend hedges between a potentially outlier year and a smoothed seasonal curve, reducing the risk of large errors on the 7 long-lag origins.",
+    "title": "Sinusoid-analogue ensemble for long-lag",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2023-11-18",
+        "2023-04-29"
+      ],
+      "expected": "Blend branch taken: analogue = 123 (2023-11-18 is 1 day from 2023-11-17), sinusoid_pred is a positive finite number, prediction = 0.5*123 + 0.5*sinusoid_pred > 0."
+    }
+  },
+  "direction_sha256": "34ed37a080544cd43bf03a62c696896cd59ff55e13c8beded13cd111ed1fdea4",
+  "planning_parent_id": "n042",
+  "planning_sha256": "fdd5ba3edb897e42c041a70032e43875d3baf95f3d68627c0777cc11374b1768"
+}

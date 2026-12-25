@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 21.16329868000321,
+  "input_tokens": 3481,
+  "output_tokens": 2956,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n068",
+  "data_overview_sha256": "28e1883ca1d635b9b9d9e80786fdc61532f642a7c6e5d47b4c0420a9f2905e80",
+  "plan": "Multi-Year Seasonal Ratio for Short Lag + Peak-Ratio Scaled Seasonal Analogue for Long Lag\nforecasting for weekly NY influenza hospital admissions.\n\nMechanism:\n- Computes gap_days = (target_end_date - last_observed_date).days.\n- Short lag (gap <= 21 days): Multi-year seasonal ratio.\n  For each offset in [364, 728, 1092]:\n    - seasonal_target_date = target_end_date - offset\n    - seasonal_last_date = last_obs_date - offset\n    - Find nearest observation within 14-day tolerance for each.\n    - If both found and seasonal_last > 0, compute ratio = seasonal_target / seasonal_last.\n  Mean all valid ratios. forecast = last_obs * mean_ratio.\n  Fallback: if no valid ratios, forecast = last_obs.\n- Medium lag (22-60 days): forecast = mean(last 3) * (seasonal_target / seasonal_last)\n  using single-year 364-day offset, falling back to mean(last 3) if unavailable.\n- Long lag (> 60 days):\n  a. Define current season: from the most recent October 1 on or before the last\n     observation date through the last observation date.\n     Compute this_season_peak = max admissions in current season.\n  b. Define previous season: from the prior October 1 through the prior May 31.\n     Compute last_season_peak = max admissions in previous season.\n  c. seasonal_target_date = target_end_date - 364 days.\n     Find seasonal_target_value via nearest observation within 14-day tolerance.\n  d. If last_season_peak > 0 and seasonal_target_value is not None:\n     forecast = seasonal_target_value * (this_season_peak / last_season_peak)\n  e. Fallback 1: if last_season_peak is 0 or not found, use multi-year mean.\n  f. Fallback 2: if no seasonal values found at all, use mean of last 3 observations.\n- All forecasts clipped to nonnegative and checked for finiteness.\n\nDeviation from parent: The short-lag branch now averages seasonal ratios across\nmultiple years (364, 728, 1092-day offsets) instead of using only the single\n364-day ratio. This reduces variance in the ratio estimate when 2+ years of\nhistory are available, providing a more stable forecast when a single year's\npattern is atypical. Medium and long lag logic unchanged from parent.",
+  "prompt_sha256": "ddf20ef3336a018db8bb0af2ca4fcab9ffdbad62c47af803b39dbfa5c4a25fd2",
+  "response_sha256": "6e970a59bdf2e575c72734c4127f19d9e2ab06c33e7c8b523867f6f98a0967c8",
+  "code_sha256": "c158c56091d1291f3fddf891b6ce52eab0058e623fc2cf8f2836825878330b6a",
+  "direction": {
+    "direction_id": "n033-d000",
+    "hypothesis": "Averaging the seasonal ratio across available years (364, 728, 1092-day offsets) reduces variance in the ratio estimate, improving short-lag accuracy when 2+ years of history are available. Expected benefit: more stable ratio when a single year's pattern is atypical.",
+    "implementation_instructions": "For short lag (gap <= 21 days): 1) For each offset in [364, 728, 1092]: compute seasonal_target_date = target_end_date - offset, seasonal_last_date = last_obs_date - offset. Find nearest observation within 14-day tolerance for each. If both found and seasonal_last > 0, compute ratio = seasonal_target / seasonal_last. 2) Mean all valid ratios. 3) forecast = last_obs * mean_ratio. Fallback: if no valid ratios, forecast = last_obs. Clip to nonnegative, ensure finite. Use the same medium-lag and long-lag logic as parent unchanged.",
+    "rationale": "The parent uses a single-year ratio (178/88 ≈ 2.02 in the check case). With 111 rows of history spanning ~2.1 years, at least one additional year's ratio is likely computable, providing a more stable estimate than a single noisy year.",
+    "title": "Multi-Year Seasonal Ratio",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2023-11-25",
+        "2023-11-11"
+      ],
+      "expected": "At least the 364-day ratio (178/88≈2.02) is available; forecast = 55 * mean_ratio, positive and finite, computed via multi-year ratio path (not fallback)."
+    }
+  },
+  "direction_sha256": "fd76ad871e4d1bbff380d40ef6f80b4828dcecba36e9f3aefe6ec32b2009c209",
+  "planning_parent_id": "n033",
+  "planning_sha256": "07bfb30fc1ac2cea17aa036d7c49c867fff3188c3ef96de2fba719c5583b11a5"
+}

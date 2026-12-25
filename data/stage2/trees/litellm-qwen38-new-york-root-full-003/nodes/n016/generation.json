@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 31.180360225000186,
+  "input_tokens": 2771,
+  "output_tokens": 4476,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n016",
+  "data_overview_sha256": "28e1883ca1d635b9b9d9e80786fdc61532f642a7c6e5d47b4c0420a9f2905e80",
+  "plan": "Prior-year growth scaling for short lags in weekly NY influenza hospital admissions forecasting.\n\nMechanism:\n- Compute gap_days between last observation and target_end_date.\n- If gap_days <= 21 (short lag):\n  - last = last admissions value\n  - target_value = admissions at the row closest to (target_end_date - 364d) within 21 days (ties → earlier)\n  - base_value = admissions at the row closest to (last_date - 364d) within 21 days (ties → earlier)\n  - If target_value is None: forecast = last\n  - Else if base_value is None or base_value <= 0: forecast = 0.5*last + 0.5*target_value\n  - Else: ratio = target_value / base_value; bounded = clip(ratio, 0.5, 3.0)\n    forecast = 0.5 * (last * bounded) + 0.5 * target_value\n- If gap_days > 21: retain parent medium/long logic:\n  - Medium lag (22-60): 50/50 blend of mean of last 3 and seasonal analogue\n  - Long lag (> 60): 70/30 blend favoring seasonal analogue over mean of last 3\n- All forecasts clipped to nonnegative, NaN → 0.\n\nRationale: In short-lag origins, the latest observation captures the current epidemic level,\nand the prior-year target captures where the season was heading. The prior-year ratio\n(target_value / base_value) captures the seasonal ramp that occurred last year between\nthe base week and the target week. Scaling the current level by this ratio and blending\nwith the prior-year target should reduce MAE when the epidemic is ramping up or down.\nWhen the ratio is 1 (flat season), this equals the parent's 50/50 blend.",
+  "prompt_sha256": "b5788209dbb7f9b70fd0dc6e583d67a83103ad2ffed75d734c94f1bb051b289d",
+  "response_sha256": "d7ab826ed466e61b7125732b5a99a9fb638cb54ba61178c40a079971e1a60772",
+  "code_sha256": "06caaabc30920d6db8bd883c32ea2487c083f375ead53b6f2665dac5bae9365f",
+  "direction": {
+    "direction_id": "n007-d000",
+    "hypothesis": "For gap_days <= 21, the prior-year change from the week matching the latest observation to the target week can capture seasonal ramp. Scaling the current last observation by that prior-year ratio and blending with the prior-year target should reduce MAE on the 28 short-lag origins, especially when current admissions are below the prior-year target and the prior-year ratio is far from 1; it equals the parent blend when the ratio is 1.",
+    "implementation_instructions": "Read ./input/task.json and ./input/history.csv; sort by date. If history is empty, write 0. Compute last_date, gap_days=(target_end_date-last_date).days. If gap_days>21, retain parent medium/long logic unchanged. If gap_days<=21: last=last admissions. target_value=admissions at row closest to target_end_date-364d within 21d, ties earlier; base_value=admissions at row closest to last_date-364d within 21d, ties earlier. If target_value is None, forecast=last. Else if base_value is None or base_value<=0, forecast=0.5*last+0.5*target_value. Else ratio=target_value/base_value; bounded=clip(ratio,0.5,3.0); forecast=0.5*(last*bounded)+0.5*target_value. Force finite and nonnegative, using last if NaN then 0. Write ./working/prediction.json as JSON with key prediction and value forecast. No fitting is used, so execution is deterministic and linear in history length.",
+    "rationale": "In short_lag, the latest row is 2024-11-09,55 after 2024-11-02,15, while calendar rows show 2023-11-11,88 and 2023-11-25,178, so the prior-year corresponding week roughly doubled before the target week. The parent discards the prior-year base week and uses a fixed 50/50 blend of last observation and target prior.",
+    "title": "Prior-year growth scaling for short lags",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2023-11-25",
+        "2023-11-11"
+      ],
+      "expected": "short-lag branch: last=55 on 2024-11-09, target_value=178 on 2023-11-25, base_value=88 on 2023-11-11; prediction=0.5*(55*178/88)+0.5*178=144.625."
+    }
+  },
+  "direction_sha256": "3b30f7bd9e0ee623b7dd300651a5dd8701b79286ff058cf451d764bbd10b60ad",
+  "planning_parent_id": "n007",
+  "planning_sha256": "d571f66e6d1ff00f628eac15e2be98b275abf22458110ca652823d6a5baeb9b3"
+}

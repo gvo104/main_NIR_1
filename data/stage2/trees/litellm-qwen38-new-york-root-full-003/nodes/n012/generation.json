@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 8.939739415000076,
+  "input_tokens": 2508,
+  "output_tokens": 1203,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n012",
+  "data_overview_sha256": "28e1883ca1d635b9b9d9e80786fdc61532f642a7c6e5d47b4c0420a9f2905e80",
+  "plan": "Persistence for short-lag origins with multi-year seasonal average for long-lag origins.\n\nMechanism:\n- Read task.json and history.csv.\n- Compute lag_days = (target_end_date - last_observed_date).days.\n- If lag_days <= 28: forecast = last row's admissions value (persistence).\n  Rationale: influenza admissions change rapidly during season onset and decline,\n  and the most recent observation captures the current trajectory better than\n  averaging the last 3 values.\n- If lag_days > 28: for k = 1, 2, 3, ..., compute ref_k = target_end_date - 364*k\n  days. For each ref_k, find the row in history closest to ref_k within ±14 days.\n  Collect all found admission values and take their mean. If no values found,\n  fall back to overall median of history.\n\nApplicability: For short-lag origins where the most recent observation is close\nto the target date, persistence captures the current level. For long-lag origins\nwhere the most recent observation is far from the target date, averaging the same\ncalendar-week value across all available years reduces variance from year-to-year\nfluctuation.\n\nDeviation from parent: The parent used mean of last 3 values for short-lag origins.\nThis replaces that with the single last value (persistence), which the planner\nhypothesizes will reduce MAE on the 28 short-lag origins that dominate the score.",
+  "prompt_sha256": "bc32a8e450ba58bd3311e1dfbbf4954d65d26cf2f84558af71204f6e48d22caa",
+  "response_sha256": "13d2bf79cf1f85a6966cdfcca094e09971f5a89c0779e08e3820cdd46012640e",
+  "code_sha256": "83b24e6eba114b89f7dc752401877327430b0dd771b117247a61ce90b2e105cc",
+  "direction": {
+    "direction_id": "n005-d000",
+    "hypothesis": "For short-lag origins (lag ≤ 28 days), the last observed value is a better point forecast than the mean of the last 3 values because influenza admissions change rapidly during season onset and decline, and the most recent observation captures the current trajectory. Expected effect: reduces MAE on the 28 short-lag origins that dominate the score, moving overall MAE below the current 515.1 toward or below the persistence baseline of 370.457.",
+    "implementation_instructions": "Read task.json and history.csv as before. Compute lag_days = (target_end_date - last_date).days. If lag_days <= 28: forecast = last row's admissions value (persistence). If lag_days > 28: retain the parent's multi-year seasonal average logic (iterate k=1..10, find closest row within ±14 days of target_end_date - 364k, mean of found values, fallback to median). Clip to nonnegative, ensure finite, write to ./working/prediction.json. No new inputs required beyond the existing history.csv and task.json.",
+    "rationale": "The persistence baseline (n000) achieves MAE 370.457 while the parent (n005) achieves 515.1. Since 28 of 35 origins are short-lag, the parent's mean-of-last-3 strategy on these origins is the primary source of degradation relative to n000. The short_lag fixed input shows values 7, 0, 5, 7, 15, 55 — a clear upward trend where the last value (55) is far from the 3-point mean (25.67), illustrating how averaging lags the signal during rapid change.",
+    "title": "Persistence for short-lag origins",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2024-11-02",
+        "2024-10-26"
+      ],
+      "expected": "Forecast equals 55 (the last observed value on 2024-11-09), not the mean of last 3 which would be (15+55+7)/3 ≈ 25.67."
+    }
+  },
+  "direction_sha256": "75a3bb6403647aeafa3ab71e64f00bf3e6e32d30cbd8be6af26ecf15b9271f13",
+  "planning_parent_id": "n005",
+  "planning_sha256": "f479db7b0fcff38648df8dddaca22576a9f559d7a032bb4b014ecf265d5b3cf7"
+}

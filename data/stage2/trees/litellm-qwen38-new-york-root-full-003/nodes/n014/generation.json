@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 19.951370586997655,
+  "input_tokens": 2844,
+  "output_tokens": 2736,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n014",
+  "data_overview_sha256": "28e1883ca1d635b9b9d9e80786fdc61532f642a7c6e5d47b4c0420a9f2905e80",
+  "plan": "Trend-Blended Seasonal Ratio forecasting for weekly NY influenza hospital admissions.\n\nMechanism:\n- Computes gap_days = (target_end_date - last_observed_date).days.\n- Finds seasonal analogues: the admissions value at the date closest to\n  (target_end_date - 364 days) and (last_date - 364 days), requiring the\n  closest match to be within 14 days of the target seasonal date.\n\n- Short lag (gap <= 21 days): Blends a linear trend extrapolation with the\n  seasonal ratio forecast at equal weight (0.5 each).\n  (a) Trend: Fit OLS linear regression to the last min(6, len(df)) observations\n      with x = sequential week index (0-based). Extrapolate to target by\n      evaluating at x = (n_selected - 1) + week_offset, where week_offset is\n      the number of weeks from last observation to target_end_date.\n  (b) Seasonal ratio: last_obs * (seasonal_analogue_target / seasonal_analogue_last),\n      falling back to last_obs if seasonal data is unavailable or denominator is zero.\n  (c) Final = 0.5 * trend_extrapolation + 0.5 * seasonal_ratio_forecast.\n  If fewer than 3 observations are available, skip the trend and use the parent's\n  seasonal ratio logic directly.\n\n- Medium lag (22-60 days): forecast = mean(last 3) * (seasonal_target / seasonal_last),\n  falling back to mean(last 3) if seasonal data is unavailable or denominator is zero.\n\n- Long lag (> 60 days): forecast = seasonal_analogue_target if available,\n  else mean(last 3).\n\n- All forecasts clipped to nonnegative and checked for finiteness.\n\nApplicability: Covers all gap regimes from 14 to 203+ days. The trend blend\ncaptures momentum in the short-lag regime where the parent's single-observation\nbase is sensitive to weekly noise.",
+  "prompt_sha256": "38ed7532f0e63d6f1dd1e94679c909f99e355e3ae54d93d297d4fd6b1ccc3356",
+  "response_sha256": "54d0e5c67b4c2ae137098ea844cd504924effe9798cde27cb8527886c0699eb8",
+  "code_sha256": "c1f8e2d8c6bff43245e56104cede51f9f94a0144f915b13267c4dcb2e961228c",
+  "direction": {
+    "direction_id": "n006-d000",
+    "hypothesis": "Blending a linear trend extrapolation with the seasonal ratio captures both current momentum and expected seasonal change, reducing MAE on the 28 short-lag origins where the parent's single-observation base is sensitive to weekly noise and discards trajectory information.",
+    "implementation_instructions": "1. Read task.json and history.csv as in the parent. 2. Compute gap_days as before. 3. For gap <= 21 days: (a) Fit a linear regression to the last min(6, len(df)) observations with x = sequential week index (0-based from the first of the selected window) and y = admissions. Extrapolate to the target date by computing the week offset from the last observation to target_end_date (should be ~2 for 14-day gap) and evaluating the line at x = (n_selected - 1) + week_offset. (b) Compute the seasonal ratio forecast as in the parent: last_obs * (seasonal_analogue_target / seasonal_analogue_last), with fallback to last_obs if seasonal data unavailable or denominator is zero. (c) Final forecast = 0.5 * trend_extrapolation + 0.5 * seasonal_ratio_forecast. 4. For gap 22-60 days and gap > 60 days, keep the parent's logic unchanged. 5. Fallback: if fewer than 3 observations are available, skip the trend and use the parent's logic directly. 6. Clip to nonnegative and check finiteness as in the parent. Required inputs: history.csv, task.json. No new external data needed.",
+    "rationale": "In the short_lag case, recent values (7, 0, 5, 7, 15, 55) show a clear upward trajectory. The parent uses only the last value (55) as the base, discarding the direction and rate of change. A trend extrapolation to the target date would more robustly represent the expected level before applying the seasonal ratio.",
+    "title": "Trend-Blended Seasonal Ratio",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-10-26",
+        "2024-11-02",
+        "2024-11-09"
+      ],
+      "expected": "The trend extrapolation from the last 6 points (values 7,0,5,7,15,55) to 2024-11-23 should yield a positive value; the final forecast equals 0.5*trend + 0.5*(55*178/88) and should fall between 55 and 112, confirming the blend of upward momentum and the seasonal ratio of approximately 2.02."
+    }
+  },
+  "direction_sha256": "8381110880f0f0767141a4699adb26d5d61573ea90f5f810b16a9ac333fe33ca",
+  "planning_parent_id": "n006",
+  "planning_sha256": "b77d6cbe04b0893c85f2bd4453e674722ddda01841efdd6ab9c52dcb792e5c45"
+}

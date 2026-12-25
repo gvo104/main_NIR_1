@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 26.573042372998316,
+  "input_tokens": 2305,
+  "output_tokens": 3555,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n006",
+  "data_overview_sha256": "28e1883ca1d635b9b9d9e80786fdc61532f642a7c6e5d47b4c0420a9f2905e80",
+  "plan": "Seasonal Ratio Adjustment forecasting for weekly NY influenza hospital admissions.\n\nMechanism:\n- Computes gap_days = (target_end_date - last_observed_date).days.\n- Finds seasonal analogues: the admissions value at the date closest to\n  (target_end_date - 364 days) and (last_date - 364 days), requiring the\n  closest match to be within 14 days of the target seasonal date.\n- Short lag (gap <= 21 days): forecast = last_obs * (seasonal_target / seasonal_last),\n  falling back to last_obs if seasonal data is unavailable or denominator is zero.\n- Medium lag (22-60 days): forecast = mean(last 3) * (seasonal_target / seasonal_last),\n  falling back to mean(last 3) if seasonal data is unavailable or denominator is zero.\n- Long lag (> 60 days): forecast = seasonal_analogue_target if available,\n  else mean(last 3).\n- All forecasts clipped to nonnegative and checked for finiteness.\n\nApplicability: Covers all gap regimes from 14 to 203+ days. The seasonal ratio\nadjustment captures expected seasonal growth/decline over the gap period by\nleveraging last year's trajectory between the same two calendar positions.",
+  "prompt_sha256": "14143fe53b4174ff9ea1ce11bbaf107631f8879a8efae2466613474cbe81b403",
+  "response_sha256": "faa46ea6385fe7d348d2a57d6a1ccdc80a21f1761236a7c501bd40720304170c",
+  "code_sha256": "41c9a13381770037e2bb539f7b2b13c8fdf127f06d12618fd7ab2a746a5f9ca2",
+  "direction": {
+    "direction_id": "n002-d000",
+    "hypothesis": "When the gap is 14 days, the flu epidemic is typically in a growth or decline phase. Multiplying the last observed value by the ratio of last year's target-week value to last year's value at the last-observed date captures the expected seasonal change over the gap, improving accuracy over pure persistence for the 28 short-lag origins.",
+    "implementation_instructions": "Read history.csv and task.json as before. Compute gap_days = (target_end_date - last_date).days. For all branches, find seasonal_analogue_target = admissions value at the date in history closest to (target_end_date - 364 days). Find seasonal_analogue_last = admissions value at the date in history closest to (last_date - 364 days). If gap_days <= 21: if seasonal_analogue_last > 0 and seasonal_analogue_target is found, forecast = last_obs * (seasonal_analogue_target / seasonal_analogue_last); else forecast = last_obs. If 22 <= gap_days <= 60: recent_mean = mean of last 3 observations; if seasonal_analogue_last > 0, forecast = recent_mean * (seasonal_analogue_target / seasonal_analogue_last); else forecast = recent_mean. If gap_days > 60: forecast = seasonal_analogue_target if found, else mean of last 3 observations. Clip to nonnegative. Fallback for missing seasonal data (no observation within 14 days of the target seasonal date): use the parent's logic for that branch.",
+    "rationale": "The parent uses only the last observed value for short lag (MAE 349.74). The short_lag case shows last obs = 55 (2024-11-09) while the seasonal analogue at the target is 178 (2023-11-25) and at the last-obs date is 88 (2023-11-11), indicating a strong seasonal growth of ~2x over 2 weeks that pure persistence misses.",
+    "title": "Seasonal Ratio Adjustment",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2023-11-25",
+        "2023-11-11"
+      ],
+      "expected": "Forecast should be approximately 55 * (178/88) ≈ 111, significantly higher than the parent's 55, reflecting the seasonal growth ratio."
+    }
+  },
+  "direction_sha256": "a2cec6b56d6c405098274ae31ba609c9db3b891d59e3a3a61ea7b56e1ec4d8b6",
+  "planning_parent_id": "n002",
+  "planning_sha256": "3142646ac3e433baa1c92415474f7360dc53c9dcfe9d3966d04cd0fc922bfc76"
+}

@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 30.882472787998267,
+  "input_tokens": 3287,
+  "output_tokens": 4479,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n078",
+  "data_overview_sha256": "28e1883ca1d635b9b9d9e80786fdc61532f642a7c6e5d47b4c0420a9f2905e80",
+  "plan": "3-point OLS regression for short-lag trend, with seasonal analogue fallback for long lag.\n\nMechanism:\n1. Read task.json to get target_end_date. Read history.csv, sort by date.\n2. If n < 1, predict 0.\n3. Compute gap_days = (target_end_date - last_obs_date).days.\n4. If gap_days <= 21 (short-lag branch):\n   a. If n >= 3: take last 3 admissions values y1, y2, y3. Fit OLS with x = [0, 1, 2].\n      slope = sum((xi - xm)(yi - ym)) / sum((xi - xm)^2) where xm=1, ym=mean(y1,y2,y3)\n      pred = slope * 3 + (ym - slope * 1)  (predict at x=3, one step beyond last obs)\n   b. If n == 2: pred = last + 0.4 * (last - prev) (parent's damped slope)\n   c. If n == 1: pred = last (persistence fallback)\n5. If gap_days > 21 (long-lag branch): find the observation closest to\n   (target_end_date - 365 days) within ±21 days; if found use that value,\n   else fall back to the two-harmonic sinusoid model.\n6. Clip to max(0, pred).\n7. Write prediction.json.\n\nRationale: The 2-point damped slope (last + 0.4*(last - prev)) is equivalent to a\nfixed-damping linear extrapolation that overreacts to a single noisy week.\nDuring influenza onset or offset, one of the last two weeks can be an outlier,\ncausing the 2-point slope to be unstable. A 3-point OLS fit averages the trend\nover three weekly intervals, yielding a more stable slope estimate and lower MAE\non origins with noisy recent data.\n\nDeviation from parent: The short-lag branch now uses 3-point OLS when n >= 3,\nreplacing the 2-point damped slope. The long-lag branch and all fallbacks are\nunchanged from the parent.",
+  "prompt_sha256": "bfcd95e100ac4d0d3ad2d84e8654126ab0db33dd58dcf24b2fa7b04e2249d4e0",
+  "response_sha256": "b215a75251ed8ab201e43b060ec3240f13fcf3f7640c9c7e829fc487c45d982f",
+  "code_sha256": "122fd3e513f880a6fd49d5de02eeb47a7e895a15c34101bc6c1e3f9c45be78b8",
+  "direction": {
+    "direction_id": "n038-d000",
+    "hypothesis": "Replacing the 2-point damped slope with a 3-point ordinary least squares regression reduces sensitivity to a single noisy week. During the 28 short-lag origins, when one of the last two weeks is an outlier (common during influenza onset or offset), the 2-point slope overreacts. A 3-point fit averages the trend over three weekly intervals, yielding a more stable slope estimate and lower MAE on origins with noisy recent data.",
+    "implementation_instructions": "1. Read task.json and history.csv as in the parent.\n2. In the short-lag branch (gap_days <= 21):\n   a. If n >= 3: take the last 3 admissions values y1, y2, y3. Fit OLS with x = [0, 1, 2]. Compute slope = ((x1-xm)(y1-ym) + (x2-xm)(y2-ym) + (x3-xm)(y3-ym)) / ((x1-xm)^2 + (x2-xm)^2 + (x3-xm)^2) where xm=1, ym=(y1+y2+y3)/3. Predict at x=3: pred = slope*3 + (ym - slope*1).\n   b. If n == 2: use the parent's formula last + 0.4*(last - prev).\n   c. If n == 1: pred = last.\n3. Long-lag branch unchanged (seasonal analogue with sinusoid fallback).\n4. Clip to max(0, pred). Write prediction.json.\nFallback: if n < 3, degrade gracefully to 2-point or 1-point as above.",
+    "rationale": "The parent uses last + 0.4*(last - prev), which is equivalent to a 2-point slope with fixed damping. For the short_lag case the last three values are 7, 15, 55. The 2-point slope is 40 (very large), while the 3-point OLS slope is 24 (more moderate). This shows the 2-point method is more sensitive to the most recent jump, which may or may not represent the true weekly trend.",
+    "title": "3-point OLS regression for short-lag trend",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-10-26",
+        "2024-11-02",
+        "2024-11-09"
+      ],
+      "expected": "Short-lag branch (gap=14<=21). 3-point OLS on (7,15,55): slope=24, intercept=1.67, pred at x=3 is approximately 73.7, which differs from parent's 71.0."
+    }
+  },
+  "direction_sha256": "d7047e00f182d715ffef5bc3355c24068b4d60cfbc1f7b4223ab9e165f68140d",
+  "planning_parent_id": "n038",
+  "planning_sha256": "843fcd5e71293ea41bf0c57d51833356023eb2a3b3587629cb201eb16bca0108"
+}

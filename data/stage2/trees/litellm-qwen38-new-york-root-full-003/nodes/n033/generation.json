@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 42.95674104099453,
+  "input_tokens": 3116,
+  "output_tokens": 6214,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n033",
+  "data_overview_sha256": "28e1883ca1d635b9b9d9e80786fdc61532f642a7c6e5d47b4c0420a9f2905e80",
+  "plan": "Peak-Ratio Scaled Seasonal Analogue for Long Lag forecasting for weekly NY influenza hospital admissions.\n\nMechanism:\n- Computes gap_days = (target_end_date - last_observed_date).days.\n- Short lag (gap <= 21 days): forecast = last_obs * (seasonal_target / seasonal_last),\n  falling back to last_obs if seasonal data is unavailable or denominator is zero.\n- Medium lag (22-60 days): forecast = mean(last 3) * (seasonal_target / seasonal_last),\n  falling back to mean(last 3) if seasonal data is unavailable or denominator is zero.\n- Long lag (> 60 days):\n  a. Define current season: from the most recent October 1 on or before the last\n     observation date through the last observation date.\n     Compute this_season_peak = max admissions in current season.\n  b. Define previous season: from the prior October 1 through the prior May 31.\n     Compute last_season_peak = max admissions in previous season.\n  c. seasonal_target_date = target_end_date - 364 days.\n     Find seasonal_target_value via nearest observation within 14-day tolerance.\n  d. If last_season_peak > 0 and seasonal_target_value is not None:\n     forecast = seasonal_target_value * (this_season_peak / last_season_peak)\n  e. Fallback 1: if last_season_peak is 0 or not found (no previous season data),\n     use multi-year mean: for offsets [364, 728, 1092], find nearest observation\n     to target_end_date - offset within 14-day tolerance, take mean of found values.\n  f. Fallback 2: if no seasonal values found at all, use mean of last 3 observations.\n- All forecasts clipped to nonnegative and checked for finiteness.\n\nApplicability: Covers all gap regimes from 14 to 203+ days. The peak-ratio scaling\nfor long lag captures inter-season epidemic magnitude differences, which is the\ndominant factor at 161-203 day horizons where the current season's intensity\nmay differ substantially from last year's.\n\nDeviation from parent: The parent used a simple multi-year mean for long lag.\nThis implementation scales last year's target-week value by the ratio of this\nseason's peak to last season's peak, which better reflects overall season intensity.",
+  "prompt_sha256": "f4ab6d468b0bc5cd0a53bb3f440c66771428f276084f5fa13b0a5ce515428aeb",
+  "response_sha256": "6c6100fbeaac36e3f18025d71c47efb69f402ede1bb7162970ff39954b4fb5df",
+  "code_sha256": "6e2ba6f109b78a6f6dbf9b2a12113489657d9f6af452814df9b5874548d73a35",
+  "direction": {
+    "direction_id": "n015-d001",
+    "hypothesis": "Scaling last year's target-week value by the ratio of this season's peak to last season's peak better captures inter-season epidemic magnitude differences than a simple mean of available year values, because the peak ratio reflects overall season intensity which is the dominant factor at 161-203 day horizons.",
+    "implementation_instructions": "1. Read history.csv and task.json. 2. Compute gap_days. If gap_days > 60 (long lag): a) Define current_season_mask: dates from the most recent October 1 on or before the last observation date through the last observation date. Compute this_season_peak = max admissions in current season. b) Define previous_season_mask: dates from the prior October 1 through the prior May 31 (i.e., the season immediately before the current one). Compute last_season_peak = max admissions in previous season. c) Compute seasonal_target_date = target_end_date - 364 days. Find seasonal_target_value via nearest observation within 14-day tolerance. d) If last_season_peak > 0 and seasonal_target_value is not None: forecast = seasonal_target_value * (this_season_peak / last_season_peak). e) Fallback 1: if last_season_peak is 0 or not found (no previous season data), use parent's multi-year mean: for offsets [364, 728, 1092], find nearest observation to target_end_date - offset within 14-day tolerance, take mean of found values. f) Fallback 2: if no seasonal values found at all, use mean of last 3 observations. 3. If gap_days <= 60: use parent's short/medium lag logic unchanged. 4. Clip to nonnegative, ensure finite.",
+    "rationale": "In the long_lag fixed input, the current season's peak is 411 (2024-04-06) while last year's target-week value is only 123 (2023-11-18). The parent's multi-year mean would yield a value near 123 if only one prior year is available, ignoring that this season may be substantially stronger or weaker than last year based on observed peaks.",
+    "title": "Peak-Ratio Scaled Seasonal Analogue for Long Lag",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-06",
+        "2024-04-27",
+        "2023-11-18"
+      ],
+      "expected": "Forecast equals 123 (value at 2023-11-18) multiplied by (411 / last_season_peak), where last_season_peak is the maximum admissions value in the history for dates between 2022-10-01 and 2023-05-31."
+    }
+  },
+  "direction_sha256": "4836f53696bdd1c2cf54d89bf54ff564dde60ff4455dd8aad09f01b7b0996161",
+  "planning_parent_id": "n015",
+  "planning_sha256": "6b4155ea25cbdde9908ec42645da09187cda9ec146fb08d4c66105b573a01bcb"
+}
