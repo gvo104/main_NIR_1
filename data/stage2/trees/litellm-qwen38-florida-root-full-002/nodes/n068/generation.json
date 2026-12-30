@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 13.44160586200087,
+  "input_tokens": 2865,
+  "output_tokens": 1763,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n068",
+  "data_overview_sha256": "0654cac3a83e79517a447ddeb75212f15d04354714918b13f8093d85a6b6a570",
+  "plan": "Lag-adaptive seasonal forecast for weekly Florida influenza hospital admissions.\n\nMechanism:\n- Compute lag_days = (target_end_date - last_obs_date).days\n- If lag_days > 28 (long-lag branch):\n  The target falls in peak flu season (Nov/Dec) while the last observation is\n  at season end (Apr/May). The prior-year value at the target's calendar\n  position is a far better anchor than the last observed value.\n  prediction = 0.3 * last_value + 0.7 * v_prior_target\n  where v_prior_target is the admissions value at the history date nearest to\n  (target_end_date - 365 days). If v_prior_target is unavailable or <= 0,\n  fall back to persistence (prediction = last_value).\n- If lag_days <= 28 (short-lag branch):\n  Use the seasonal ratio mechanism.\n  ratio = v_prior_target / v_prior_last\n  where v_prior_target is the admissions value at the history date closest to\n  (target_end_date - 365 days), and v_prior_last is the admissions value at the\n  history date closest to (last_obs_date - 365 days).\n  prediction = last_value * ratio (ratio clamped to [0.1, 10.0])\n  Fallback to persistence if prior-year references are missing or v_prior_last <= 0.\n\nFallbacks:\n- Empty history or missing file: prediction = 0\n- All predictions clipped to nonnegative and checked for finiteness.\n\nNo training, randomness, or network access required. Runtime is trivial.",
+  "prompt_sha256": "a0dd3f768d52ff26c043445f0ed8c3c91724972ae9ee70f26a9fa1d81dec1f3b",
+  "response_sha256": "50db21dc82338c0b53ca929847c4b5d0cab579a5282acbe6378d657c00603113",
+  "code_sha256": "b7edc453c215d9c5238d0126181bc37665180800d91b909dcd8d20ab0b8a3a24",
+  "direction": {
+    "direction_id": "n033-d000",
+    "hypothesis": "For origins with lag > 28 days, the target falls in peak flu season (Nov/Dec) while the last observation is at season end (Apr/May). The prior-year value at the target's calendar position is a far better anchor than the last observed value. Blending the prior-year target value with the last value at weight 0.7/0.3 should reduce MAE on the 7 long-lag origins where the parent currently predicts only the last value (~266) when prior-year November was ~650.",
+    "implementation_instructions": "Read history.csv and task.json as in the parent. Compute lag_days = (target_end_date - last_obs_date).days. If lag_days > 28: compute candidate_t = target_end_date - 365 days. Find v_prior_target = admissions value at the history date nearest to candidate_t (ties broken by earlier date). If v_prior_target is available and > 0, set prediction = 0.3 * last_value + 0.7 * v_prior_target. Otherwise fall back to persistence (prediction = last_value). If lag_days <= 28: use the parent's seasonal ratio logic unchanged (ratio = v_prior_target / v_prior_last, clamped [0.1, 10], prediction = last_value * ratio; fallback to persistence if prior-year refs missing or v_prior_last <= 0). Clip to nonnegative, check finiteness. Write to ./working/prediction.json. No training, no network, deterministic.",
+    "rationale": "In the long_lag fixed input, the last observation is 2024-04-27 with 266 admissions, but the calendar_rows show 2023-11-18 with 652 admissions at the target's prior-year position. The parent's persistence fallback predicts 266 for a November target, likely a large underestimate given the seasonal pattern visible in the data (April ~137-266, November ~650-700).",
+    "title": "Prior-year seasonal anchor for long lags",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2023-11-18",
+        "2023-04-29"
+      ],
+      "expected": "lag_days = 203 > 28 triggers the blend branch; prediction = 0.3*266 + 0.7*652 = 536.2, which is > 266 (last value) and < 652 (prior-year target)"
+    }
+  },
+  "direction_sha256": "400659e9e3eb60df08097ab2a8d0715aea3d6f0df2dbc248f9e76630991c12a6",
+  "planning_parent_id": "n033",
+  "planning_sha256": "424a9e7b35397589efe5fdc7f7adb0afc87637da6f3c719f2103019294defaf3"
+}

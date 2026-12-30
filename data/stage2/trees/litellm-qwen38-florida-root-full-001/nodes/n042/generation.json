@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 13.248849059998975,
+  "input_tokens": 2575,
+  "output_tokens": 1726,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n042",
+  "data_overview_sha256": "0654cac3a83e79517a447ddeb75212f15d04354714918b13f8093d85a6b6a570",
+  "plan": "Robust seasonal median for long-lag forecasting of weekly Florida influenza hospital admissions.\n\nMechanism:\n  1. Read history.csv and task.json. Parse dates, sort by date.\n  2. Compute lag_days = (target_end_date - last_observed_date).days.\n  3. If lag_days <= 28: the most recent observation is the best short-horizon predictor.\n     Set prediction = last_val.\n  4. If lag_days > 28: compute seasonal_date = target_end_date - 364 days.\n     Find all history rows where |row.date - seasonal_date| <= 21 days.\n     If at least one row exists in that window, prediction = median of those rows' admissions.\n     Otherwise expand the window to ±35 days. If still no rows, fall back to last_val.\n  5. Ensure the prediction is finite and nonnegative; otherwise set to 0.\n\nRationale:\n  The parent (n020) uses a single-point seasonal fallback (closest row to target_end_date - 364d).\n  A single seasonal point is noisy; taking the median of all history rows within ±21 days of\n  the seasonal date reduces variance in the long-lag forecast. This is expected to lower MAE\n  on the 7 long-lag origins where the parent's single-point seasonal fallback adds ~44 extra\n  error per origin versus pure persistence.\n\nControl trace (issue_date=2024-11-06, target_end_date=2024-11-16):\n  - Last row: 2024-04-27, admissions=266\n  - lag_days = (2024-11-16 - 2024-04-27).days = 203\n  - 203 > 28 → long-lag branch\n  - seasonal_date = 2024-11-16 - 364 days = 2023-11-18\n  - Rows within ±21 days of 2023-11-18: includes 2023-11-18 (652) and potentially others\n  - prediction = median of those values (>= 1 value in window)",
+  "prompt_sha256": "07de26520e5c7d6007d5ba62f235b4bac842ce6035bb5d9767e7cf2b62ef4786",
+  "response_sha256": "44336693bb8a698190e8c57f9ccbdaa695a99191ab53d98968622576a462dc59",
+  "code_sha256": "f2d05dc46d0d76765341fe75c95fb74a5269c1fb20356a1087f97f619b53d78a",
+  "direction": {
+    "direction_id": "n020-d000",
+    "hypothesis": "A single seasonal point is noisy; taking the median of all history rows within ±21 days of (target_end_date - 364d) reduces variance in the long-lag forecast. Expected benefit: lower MAE on the 7 long-lag origins where the parent's single-point seasonal fallback adds ~44 extra error per origin versus pure persistence.",
+    "implementation_instructions": "Read history.csv and task.json. Parse dates, sort. Compute lag_days = (target_end_date - last_date).days. If lag_days <= 28: prediction = last_val (unchanged). If lag_days > 28: compute seasonal_date = target_end_date - 364 days. Find all rows where |row.date - seasonal_date| <= 21 days. If count >= 1: prediction = median of those rows' admissions. Else expand to ±35 days. If still none: prediction = last_val. Ensure finite and nonnegative; else 0. Required inputs: history.csv, task.json. Fallback: if history is empty, write 0.0.",
+    "rationale": "The pure persistence baseline (n000, MAE 407.74) outperforms the parent (n020, MAE 416.54) by 8.8 MAE, and since both use identical logic for the 28 short-lag origins, the entire difference comes from the 7 long-lag origins where the parent's single-point seasonal fallback is harmful. A robust window median reduces sensitivity to one outlier week.",
+    "title": "Robust seasonal median for long-lag",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2023-11-18",
+        "2023-04-29"
+      ],
+      "expected": "Enters long-lag branch (lag=203>28); seasonal_date=2023-11-17; row 2023-11-18 (652) is within ±21d; prediction = median of all rows in that window (will be >=1 value, includes 652)."
+    }
+  },
+  "direction_sha256": "120960b2caecdaec6a9baa85dafa0df0628a2d1983c30f5cf8021bfc586f8274",
+  "planning_parent_id": "n020",
+  "planning_sha256": "5b85dbff1de76d0655de20f81c0e698bdc35461444899ece6ed90e9a040cd0a0"
+}

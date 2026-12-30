@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 30.188692481000544,
+  "input_tokens": 2775,
+  "output_tokens": 4003,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n017",
+  "data_overview_sha256": "0654cac3a83e79517a447ddeb75212f15d04354714918b13f8093d85a6b6a570",
+  "plan": "Multi-year averaged seasonal ratio and annual analogue for weekly Florida\ninfluenza hospital admissions forecasting.\n\nMechanism:\n- If gap (last observation date to target_end_date) <= 60 days (short-lag):\n  - For k=1,2,3: find row_a_k (closest observation to last_date - 364*k within\n    14 days) and row_b_k (closest observation to target_end_date - 364*k within\n    14 days).\n  - If both found and row_a_k admissions > 0, record ratio_k = row_b_k / row_a_k.\n  - Prediction = last_value * mean(ratios) if any ratios exist.\n  - Fallback: last_value if no ratios found.\n- If gap > 60 days (long-lag):\n  - For k=1,2,3: find closest observation to (target_end_date - 364*k) within\n    14 days.\n  - Prediction = mean of all found analogue values.\n  - Fallback: median of all observations if none found.\n- Clamp to max(0, value).\n\nImprovement over parent: Averages across up to 3 years of seasonal ratios\n(short-lag) or annual analogues (long-lag) to reduce variance from a single\nyear's outlier. This is most beneficial when one year had an unusually mild\nor severe flu season.\n\nNo material deviation from the planner direction.",
+  "prompt_sha256": "58ec0f23397a82cfe02d137f04c9918e6611c71be7f86d7b2aae817747f551d3",
+  "response_sha256": "ddae63a813b814ad1ff2971f6eb0a2da699f7c9bd92822232cb8240fd77e2e35",
+  "code_sha256": "86b6a2f926f54cdd3c9580f72308f8f2588c1400a2016cb1a0794eff4bc1e0da",
+  "direction": {
+    "direction_id": "n007-d001",
+    "hypothesis": "Averaging the seasonal ratio (short-lag) or annual analogue value (long-lag) across all available years reduces variance in the estimate compared to using a single year. Expected benefit is most pronounced when one year's ratio is an outlier due to an unusually mild or severe flu season.",
+    "implementation_instructions": "Steps: (1) Load history.csv and task.json. (2) Compute gap. (3) If gap <= 60: For k=1,2,...: compute row_a_k = closest observation to (last_date - 364*k) within 14 days; row_b_k = closest observation to (target_end_date - 364*k) within 14 days. If both found and row_a_k > 0, record ratio_k = row_b_k / row_a_k. Stop when no more years can be found (max k=3). If at least one ratio exists, prediction = last_value * mean(ratios). Fallback: if zero ratios, use last_value. (4) If gap > 60: For k=1,2,...: find closest observation to (target_end_date - 364*k) within 14 days. Collect values. If at least one found, prediction = mean(values). Fallback: median of all observations. (5) Clamp to max(0, value). Write to ./working/prediction.json. Required inputs: history.csv, task.json. Fallback for zero denominators: skip that year's ratio if row_a_k == 0.",
+    "rationale": "The parent uses only the most recent year's ratio (row_b/row_a). The history extends back to 2022-10-01, providing a second year of data for ratio computation. In the long_lag case, the 2023-11-18 value (652) can be cross-checked against the 2022 analogue.",
+    "title": "Multi-year averaged seasonal ratio and annual analogue",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2023-11-18",
+        "2023-04-29"
+      ],
+      "expected": "Prediction equals the mean of available annual analogue values (closest to target_end_date minus k*364 days). With 2023-11-18=652 as the primary analogue, prediction is finite, nonnegative, and within [min_analogue, max_analogue] of the collected values."
+    }
+  },
+  "direction_sha256": "b7ee56029d6d2455d15492340a859100e6353a40a8bbc1b8eecfb21712ecd580",
+  "planning_parent_id": "n007",
+  "planning_sha256": "ae22da6fbe9c7b23b61535ae078414b430e00b58983bd617a24fd821e606c422"
+}

@@ -1,0 +1,62 @@
+{
+  "parent_id": "n001",
+  "context_sha256": "5f71b9c0983fb3b0bfa8fd31977b38c9b0bd17cd6274ade3bfa70715dda6d3f0",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n001-d000",
+      "hypothesis": "On short-lag origins (target_lag_days ≤ 14), the most recent observation is a stronger 1-week-ahead predictor than the annual analogue because flu admissions have strong week-to-week autocorrelation. On long-lag origins (target_lag_days > 14), the annual analogue remains the best signal since recent data is 4–5 months stale and in a different seasonal position. Expected effect: recover persistence-level accuracy on 28/35 short-lag origins while retaining the analogue's advantage on 7/35 long-lag origins, yielding MAE well below the parent's 667.",
+      "implementation_instructions": "1. Read ./input/task.json for target_end_date. Read ./input/history.csv, parse dates, sort by date. 2. Compute target_lag_days = (target_end_date - df['date'].iloc[-1]).days. 3. If target_lag_days <= 14: prediction = float(df['admissions'].iloc[-1]) (most recent observation). 4. Else (long-lag): compute analogue_date = target_end_date - Timedelta(days=364); find the row with minimum absolute date difference to analogue_date; prediction = that row's admissions value. 5. Fallback: if len(df) < 53 and target_lag_days > 14, use float(df['admissions'].median()). 6. Safety: if prediction is not finite or < 0, use median. 7. Write {'prediction': prediction} to ./working/prediction.json. Required inputs: task.json (target_end_date), history.csv (date, admissions). No external data needed.",
+      "rationale": "The parent (annual analogue, MAE 667.29) regressed sharply from the persistence baseline (MAE 407.74) despite using a valid seasonal mechanism. Since 28 of 35 validation origins have only a 14-day gap between the last observation and the target, the parent's uniform application of the 364-day lookback is the likely source of the regression: on those origins, a one-week-old observation is more informative than a one-year-old analogue.",
+      "title": "Lag-adaptive persistence/analogue switch",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09",
+          "2024-11-02",
+          "2024-10-26"
+        ],
+        "expected": "target_lag_days = (2024-11-23 − 2024-11-09) = 14 ≤ 14, so the short-lag branch activates and forecast equals the most recent observation: 347."
+      }
+    },
+    {
+      "direction_id": "n001-d001",
+      "hypothesis": "The raw annual analogue assumes this year's flu intensity at a given calendar position equals last year's. Scaling the analogue by a damped ratio of this year's recent level to last year's same-period level captures year-to-year intensity shifts. Expected effect: improves forecast accuracy in both lag regimes by adjusting for whether the current season is running stronger or weaker than the prior year, without the aggressive scaling that a raw ratio might introduce.",
+      "implementation_instructions": "1. Read ./input/task.json for target_end_date. Read ./input/history.csv, parse dates, sort by date. 2. If len(df) < 53: prediction = median; write and exit. 3. Compute analogue_date = target_end_date − 364 days. Find closest row → analogue_value. 4. Compute recent_mean = mean of the last 4 admissions values (or all if fewer than 4). 5. Compute ref_date = df['date'].iloc[-1] − 364 days. Find the 4 rows in history with dates closest to ref_date; compute baseline_mean = their mean. 6. If baseline_mean > 0: ratio = recent_mean / baseline_mean; damped_ratio = 0.5 + 0.5 * ratio; prediction = max(0.0, analogue_value * damped_ratio). 7. Else (baseline_mean == 0 or no rows found near ref_date): prediction = analogue_value (fallback to raw analogue). 8. Safety: if not finite or < 0, use median. 9. Write {'prediction': prediction} to ./working/prediction.json. Required inputs: task.json, history.csv. No external data.",
+      "rationale": "The parent's annual analogue (MAE 667.29) uses a single point from last year without any adjustment for the current season's trajectory. In the long_lag fixed input, the last 4 observations (April 2024) average 287.75, while the prior April (2023-04-29) shows only 137, indicating this year's season is running substantially stronger. A raw analogue of 652 for mid-November 2024 likely underestimates the true value.",
+      "title": "Damped ratio-scaled annual analogue",
+      "check": {
+        "case_id": "long_lag",
+        "observation_dates": [
+          "2024-04-27",
+          "2024-04-20",
+          "2023-11-18"
+        ],
+        "expected": "Analogue date = 2024-11-16 − 364d = 2023-11-18 resolves to 652 (calendar_rows). recent_mean = mean(314,328,243,266) = 287.75. ref_date = 2024-04-27 − 364d ≈ 2023-04-28; the 4 nearest rows include 2023-04-29 (137). Since baseline_mean < recent_mean, damped_ratio > 1, so forecast > 652 (ratio-scaled branch taken, not fallback)."
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "5f71b9c0983fb3b0bfa8fd31977b38c9b0bd17cd6274ade3bfa70715dda6d3f0",
+      "response_sha256": "efc0610333266ae018ea39042ffd411ecdb359742d22cc6a5a818576e28ee13d",
+      "result_sha256": "ba836b76092b446e636d631c5a05400fdcde6bb95be3859efc9f2b884c5579ec"
+    }
+  ]
+}

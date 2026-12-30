@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 6.242285478998383,
+  "input_tokens": 2768,
+  "output_tokens": 813,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n086",
+  "data_overview_sha256": "0654cac3a83e79517a447ddeb75212f15d04354714918b13f8093d85a6b6a570",
+  "plan": "Pure persistence for all origins: weekly Florida influenza hospital admissions forecasting.\n\nMechanism:\n  1. Read ./input/history.csv (columns: date, admissions) and ./input/task.json.\n  2. Parse dates, sort by date ascending.\n  3. If df is empty, write {\"prediction\": 0.0} and return.\n  4. Set prediction = float(last row's admissions).\n  5. If prediction is not finite or < 0, set to 0.0.\n  6. Write {\"prediction\": prediction} to ./working/prediction.json.\n\nNo seasonal lookup, no lag computation, no branching. The single rule is:\nforecast = most recent observed admissions.\n\nRationale:\n  The parent (MAE 416.54) uses a seasonal median branch for long-lag origins (lag > 28 days).\n  Pure persistence (n000, MAE 407.74) outperforms the parent by 8.8 points. The seasonal\n  branch is the sole difference and it is harmful on all 7 long-lag origins. Removing it\n  and using the last observed value for all origins is expected to recover MAE to ~407.74.\n\nControl trace (issue_date=2024-11-06, target_end_date=2024-11-16):\n  - Last row: 2024-04-27, admissions=266\n  - prediction = 266.0",
+  "prompt_sha256": "ce1033fa675618222eb392d1aea191eea7e0a46b3c022222ed41e8189fc2c8e9",
+  "response_sha256": "f71c9553c4da53c5fea4d61a3f55a6258e7403bf9bcb447665660d2510b5ac0d",
+  "code_sha256": "f870f9d51543278dfb95f74315e0571a63a118165e90153c9f588e72d8baf729",
+  "direction": {
+    "direction_id": "n042-d000",
+    "hypothesis": "The seasonal branch adds ~44 MAE per long-lag origin (parent 416.54 vs n000 persistence 407.74). Removing it and using the last observed value for all 35 origins should recover MAE to ~407.74. The last April value is closer to the true November target than last year's November median, indicating year-to-year seasonal amplitude varies more than the within-season level shift.",
+    "implementation_instructions": "1. Read ./input/history.csv (columns: date, admissions) and ./input/task.json (issue_date, reference_date, target_end_date).\n2. Parse dates, sort by date ascending.\n3. If df is empty, write {\"prediction\": 0.0} and return.\n4. Set prediction = float(df.iloc[-1]['admissions']).\n5. If prediction is not finite or < 0, set to 0.0.\n6. Write {\"prediction\": prediction} to ./working/prediction.json.\n\nNo seasonal lookup, no lag computation, no branching. The single rule is: forecast = most recent observed admissions.",
+    "rationale": "n000 (pure persistence, MAE 407.74) outperforms the parent (MAE 416.54) by 8.8 points. The parent's long-lag seasonal median branch is the sole difference, and it is harmful on all 7 long-lag origins.",
+    "title": "Pure persistence for all origins",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2024-04-20",
+        "2024-04-13"
+      ],
+      "expected": "prediction equals 266.0 (the last observed value on 2024-04-27), confirming the seasonal branch is removed and persistence is used regardless of lag."
+    }
+  },
+  "direction_sha256": "d1c336633ae06a844967b1c5424fa79dccff31f55603942000adc0aaa945ec91",
+  "planning_parent_id": "n042",
+  "planning_sha256": "0d2521a036092f9ce7241146b5cc20ef70062dc0f0787ccda6da01d274269339"
+}

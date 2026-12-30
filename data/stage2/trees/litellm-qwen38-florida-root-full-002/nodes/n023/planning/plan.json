@@ -1,0 +1,62 @@
+{
+  "parent_id": "n023",
+  "context_sha256": "de0f4f2d6bdb7d99a156f091d6d4d7755abc8cadcdf1e9894f9927eae6881c9e",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n023-d000",
+      "hypothesis": "Averaging ratio-adjusted predictions from the last 3 weeks reduces single-observation noise in the seasonal ratio, lowering MAE on the 28 short-lag origins where the last observation is volatile.",
+      "implementation_instructions": "1. Read task.json and history.csv as in parent. 2. For short lag (gap_days <= 28): compute at = find_analogue(target_end_date) once. For each of the last min(3, len(df)) observations at date d_i with value v_i, compute al_i = find_analogue(d_i). If al_i is not None and al_i > 0, record ratio_pred_i = v_i * (at / al_i). 3. If at least one valid ratio_pred exists, forecast = mean of valid ratio_preds. If none valid, forecast = last_obs (persistence fallback). 4. For long lag (gap_days > 28): keep parent logic unchanged (proximity-weighted average around analogue_date, fallback to last_obs). 5. Clamp to max(0, forecast). 6. Write prediction.json. Fallback: if history is empty, write 0.0. If find_analogue returns None for all 3 weeks, fall back to last_obs.",
+      "rationale": "The short_lag recent_rows show high week-to-week variability (53, 17, 135, 113, 101, 347), confirming that a single last observation is noisy. The parent uses only that one value in the ratio, making the forecast sensitive to one week's outlier.",
+      "title": "Multi-week seasonal ratio",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09",
+          "2024-11-02",
+          "2024-10-26"
+        ],
+        "expected": "Prediction equals the mean of 3 ratio-adjusted values (v_i * at / al_i for the last 3 weeks where al_i > 0), is finite and nonnegative, and differs from the single-week ratio prediction of approximately 526."
+      }
+    },
+    {
+      "direction_id": "n023-d001",
+      "hypothesis": "Scaling the neighbourhood-weighted average by the capped year-over-year level ratio (last_obs / analogue_of_last_obs, capped to [0.7, 1.5]) captures seasonal intensity shifts, improving the 7 long-lag origins where the parent ignores level changes between years.",
+      "implementation_instructions": "1. Read task.json and history.csv as in parent. 2. For long lag (gap_days > 28): compute analogue_date = target_end_date - 364 days. Find all history rows within +/-21 days of analogue_date. Compute proximity-weighted average as in parent (weight = 1/(1+dist/7)). This is neighbourhood_avg. 3. Compute scale = last_obs / find_analogue(last_obs_date). If find_analogue returns None or value <= 0, set scale = 1.0 (no adjustment). 4. Cap scale to [0.7, 1.5]. 5. forecast = neighbourhood_avg * capped_scale. 6. If no observations in the neighbourhood window, fall back to last_obs (as in parent). 7. For short lag (gap_days <= 28): keep parent logic unchanged (seasonal ratio last_obs * at/al, fallback to last_obs). 8. Clamp to max(0, forecast). Write prediction.json. Fallback: if history is empty, write 0.0.",
+      "rationale": "The long_lag case shows last_obs=266 (2024-04-27) versus its annual analogue 137 (2023-04-29), a 1.94x year-over-year increase in spring intensity. The parent's neighbourhood average around 2023-11-18 (value 652) does not account for this level shift, potentially under-predicting if the same multiplier applies to the fall season.",
+      "title": "YoY level scaling for long lag",
+      "check": {
+        "case_id": "long_lag",
+        "observation_dates": [
+          "2024-04-27",
+          "2023-11-18",
+          "2023-04-29"
+        ],
+        "expected": "Scale = 266/137 ≈ 1.94, capped to 1.5. Prediction ≈ 1.5 × neighbourhood_weighted_avg (which includes 652 at 2023-11-18), so prediction exceeds the parent's neighbourhood_avg and is finite and nonnegative."
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "de0f4f2d6bdb7d99a156f091d6d4d7755abc8cadcdf1e9894f9927eae6881c9e",
+      "response_sha256": "b5942a74c404ba517cd1c69026cc7dfaeecfa575c14502b7f39790f78719ae68",
+      "result_sha256": "facc3a9385eaf1d7a993693b1dc0896b0a1a831e6df82d8f430d1da6323ae646"
+    }
+  ]
+}

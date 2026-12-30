@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 24.61720547799996,
+  "input_tokens": 2629,
+  "output_tokens": 3208,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n015",
+  "data_overview_sha256": "0654cac3a83e79517a447ddeb75212f15d04354714918b13f8093d85a6b6a570",
+  "plan": "Seasonal ratio forecast for weekly Florida influenza hospital admissions.\n\nMechanism: The forecast is the last observed value multiplied by a seasonal ratio\ncomputed from prior-year data. Specifically:\n- ratio = v_prior_target / v_prior_last\n  where v_prior_target is the admissions value at the history date closest to\n  (target_end_date - 365 days), and v_prior_last is the admissions value at the\n  history date closest to (last_obs_date - 365 days).\n- prediction = last_value * ratio (ratio clamped to [0.1, 10.0], prediction clipped to >= 0)\n\nThis preserves the current season's relative intensity (unlike the parent's additive\nanchor which replaces it entirely with a prior-year value) while adjusting for the\nseasonal position shift between the last observation and the target week. For\nshort-lag origins the ratio is near 1 (reducing to persistence); for long-lag origins\nit captures seasonal amplification from low to peak season.\n\nFallback: If v_prior_last is zero or either prior-year reference is not found,\nprediction = last_value (persistence).\n\nNo training, randomness, or network access required. Runtime is trivial.",
+  "prompt_sha256": "a03b2a81beab1a424ca82e701343bc1496199f8be8611c3054474e75150d742b",
+  "response_sha256": "01a0be28876657021de6cf41fbc8efffdcac7b188a7ffd2c25c74020576a70a9",
+  "code_sha256": "e8aafa6998538b1fa0a4ee23d41f45124f38f615928f604038099c81d33578ac",
+  "direction": {
+    "direction_id": "n006-d001",
+    "hypothesis": "The ratio of the prior-year target-week value to the prior-year value at the last observation's calendar position captures the expected multiplicative seasonal change between the two time points. Multiplying the last observed value by this ratio adapts the current season's level to the target's seasonal position. For short-lag origins the ratio is near 1 (reducing to persistence); for long-lag origins it captures the seasonal amplification from low to peak season. This preserves the current season's relative intensity, which the parent's additive anchor discards.",
+    "implementation_instructions": "1. Read ./input/history.csv and ./input/task.json. Parse dates, coerce admissions to float, sort by date, drop non-finite rows. 2. If history is empty, write prediction=0.0 and exit. 3. Let (last_date, last_value) be the most recent row. 4. Find prior-year target: candidate_t = target_end_date - 365 days; locate the history row minimizing |date - candidate_t| (ties: earlier date). Let its value be v_prior_target. 5. Find prior-year last-obs: candidate_l = last_date - 365 days; locate the history row minimizing |date - candidate_l| (ties: earlier date). Let its value be v_prior_last. 6. If v_prior_last > 0 and v_prior_target is found: ratio = v_prior_target / v_prior_last; clamp ratio to [0.1, 10.0]; prediction = last_value * ratio. 7. Fallback (v_prior_last == 0, or either prior-year row not found): prediction = last_value. 8. Clip to max(0, prediction). Ensure finite; if not, set 0.0. 9. Write {\"prediction\": prediction} to ./working/prediction.json.",
+    "rationale": "The parent's additive seasonal anchor (MAE 667.29) replaces the current observation entirely with a prior-year value, discarding information about the current season's intensity. A multiplicative ratio retains the current season's level while adjusting for the seasonal position shift, offering a different forecast mechanism from both pure persistence and the parent's additive anchor.",
+    "title": "Seasonal ratio: scale last value by prior-year seasonal change",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2023-11-18",
+        "2023-04-29"
+      ],
+      "expected": "Last obs 2024-04-27 (266). Prior-year target: 2023-11-18 (652). Prior-year last-obs: 2023-04-29 (137). Ratio = 652/137 ≈ 4.76 (within [0.1,10]). Prediction ≈ 266 × 4.76 ≈ 1265.9."
+    }
+  },
+  "direction_sha256": "b4167c28b0bd77e3180f62ad397c1ac7b9f74b8186ff977f6669c90be48fc647",
+  "planning_parent_id": "n006",
+  "planning_sha256": "39ae5c2073159855de25bdcef95d0ff60cded1a16327ddb2ef6b95b14a4306f3"
+}

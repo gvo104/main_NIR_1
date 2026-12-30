@@ -1,0 +1,59 @@
+{
+  "parent_id": "n043",
+  "context_sha256": "47b2ef8d8e74b2c94f397e33032c8ef19f304bf9560d4c9288e668b0f8da3412",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n043-d000",
+      "hypothesis": "Removing the cross-season YoY ratio eliminates the systematic over-prediction on long-lag origins. The seasonal median alone (last year's same-period value) should be closer to the true November value than the ratio-inflated prediction, because spring-to-November intensity ratios are unstable year-to-year.",
+      "implementation_instructions": "1. Read ./input/history.csv (parse dates, sort) and ./input/task.json. 2. Compute lag_days = (target_end_date - last_observed_date).days. 3. If lag_days <= 28: prediction = last_val (persistence, unchanged from parent). 4. If lag_days > 28 (long-lag branch): (a) seasonal_date = target_end_date - 364 days. (b) Find all rows with |date - seasonal_date| <= 21 days. If any exist, prediction = median of their admissions. (c) Fallback: expand window to ±35 days. If still none, prediction = last_val. 5. Clamp: if prediction is not finite or < 0, set to 0.0. 6. Write {\"prediction\": prediction} to ./working/prediction.json. Required inputs: history.csv, task.json. No learned model; deterministic. Fallback for empty history: prediction = 0.0.",
+      "rationale": "Parent MAE is 484.03 vs. the persistence baseline's 407.74. The 76-point degradation is concentrated on the 7 long-lag origins where the spring-based ratio (288/137≈2.1, capped at 2.0) inflates the November seasonal value from ~652 to ~1304, producing large over-predictions.",
+      "title": "Pure seasonal analogue for long-lag",
+      "check": {
+        "case_id": "long_lag",
+        "observation_dates": [
+          "2023-11-18"
+        ],
+        "expected": "Long-lag branch taken (lag=203>28). Prediction equals the median of rows within ±21 days of 2023-11-18, which includes the value 652; no ratio multiplication is applied, so prediction is approximately 652 rather than 1304."
+      }
+    },
+    {
+      "direction_id": "n043-d001",
+      "hypothesis": "Using the ratio of last year's November value to two years ago's November value (same-season trend) provides a more reliable year-to-year adjustment than the parent's cross-season spring ratio, because it directly measures the seasonal trajectory in the same month rather than assuming spring intensity transfers proportionally to November.",
+      "implementation_instructions": "1. Read ./input/history.csv (parse dates, sort) and ./input/task.json. 2. Compute lag_days = (target_end_date - last_observed_date).days. 3. If lag_days <= 28: prediction = last_val (persistence). 4. If lag_days > 28 (long-lag branch): (a) seasonal_date = target_end_date - 364 days. (b) Find rows within ±21 days of seasonal_date; seasonal_median = their median. Fallback: ±35 days, else last_val. (c) Find the row closest to seasonal_date within ±14 days; call its value val_1yr. (d) Find the row closest to (seasonal_date - 364 days) within ±14 days; call its value val_2yr. (e) If both found and val_2yr > 0: ratio = val_1yr / val_2yr, capped to [0.5, 2.0]. Else ratio = 1.0. (f) prediction = seasonal_median * ratio. 5. Clamp: if not finite or < 0, set to 0.0. 6. Write {\"prediction\": prediction} to ./working/prediction.json. Required inputs: history.csv, task.json. Fallback for missing two-year-ago row: ratio = 1.0 (reduces to pure seasonal analogue). Fallback for empty history: prediction = 0.0.",
+      "rationale": "The parent computes the ratio from April data (mean 288 this year vs ~137 last year, ratio capped at 2.0) and applies it to the November seasonal value. A same-season ratio (Nov 2023 / Nov 2022) captures the actual November trend without the cross-seasonal transfer assumption that causes the parent's over-prediction.",
+      "title": "Same-season trend ratio for long-lag",
+      "check": {
+        "case_id": "long_lag",
+        "observation_dates": [
+          "2023-11-18",
+          "2023-04-29"
+        ],
+        "expected": "Long-lag branch taken. The ratio is computed as 652 / (value near 2022-11-19) using same-season November data, not the spring ratio 288/137. Prediction = seasonal_median * same_season_ratio, which will be closer to 652 than the parent's 1304."
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "47b2ef8d8e74b2c94f397e33032c8ef19f304bf9560d4c9288e668b0f8da3412",
+      "response_sha256": "241aa5dded01825cde36c69f4d8335b4cdc4dd119c1a2a39ecdc186dbb7da5b2",
+      "result_sha256": "c26f7563f1df543b8ff4c77ce8e58971a202675cee7d9d09bdca63d297e589a5"
+    }
+  ]
+}

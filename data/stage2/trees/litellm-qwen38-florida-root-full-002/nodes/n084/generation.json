@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 18.711843085999135,
+  "input_tokens": 2677,
+  "output_tokens": 2492,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n084",
+  "data_overview_sha256": "0654cac3a83e79517a447ddeb75212f15d04354714918b13f8093d85a6b6a570",
+  "plan": "Multi-year month-week-of-month seasonal for long lag (n041-d000).\n\nMechanism:\n- Compute gap = (target_end_date - last_observation_date).days\n- If gap <= 28: use the last observation's admissions value (persistence).\n- If gap > 28:\n    M = target_end_date.month, W = ceil(target_end_date.day / 7)\n    Filter history to rows where month == M and week_of_month == W.\n    If count > 0: prediction = mean of those admissions.\n    This uses multi-year averaging of the same month and week-of-month,\n    which provides a more stable seasonal estimate than single-year\n    same-month averaging, reducing year-to-year flu intensity variation.\n    Fallback: if no rows match, use overall mean of df['admissions'].\n- If history is empty: prediction = 0.0.\n- Ensure prediction is finite and nonnegative.\n\nDeviation from parent: The parent (n041, MAE 420.44) used single-year\nsame-month average for long lag, which regressed by 17.15 MAE compared to\nn008's multi-year seasonal component (MAE 403.29). This implementation\nrestores the multi-year approach by averaging across all years that have\nobservations for the same month and week-of-month, smoothing over years\nwith different peak intensities. This is more robust when predicting\n161-203 days ahead where the most recent year's seasonal pattern may not\nyet be fully observed.",
+  "prompt_sha256": "0cff7c1111bf1f70b5ff1f780f9ed6c7c651bd455b7c1fbe189f9b3fa4e03696",
+  "response_sha256": "a5459b3416f23945d11954e490b44ad2ae04e1ffea2dbbad212732b418e46076",
+  "code_sha256": "165ec496e09322bab77df36c34ffb12b6fe678d1b27bf29904b4dce9229a49b8",
+  "direction": {
+    "direction_id": "n041-d000",
+    "hypothesis": "Multi-year averaging of the same month and week-of-month provides a more stable seasonal estimate than single-year same-month averaging, reducing year-to-year flu intensity variation. Expected to recover approximately 17 MAE points (from 420.44 back toward 403.29) on the 7 long-lag origins.",
+    "implementation_instructions": "Read task.json and history.csv as before. Compute gap = (target_end_date - last_obs_date).days. If gap <= 28: use persistence (last observation value) unchanged. If gap > 28: compute M = target_end_date.month, W = ceil(target_end_date.day / 7). Add columns month and week_of_month to df. Filter to rows where month == M and week_of_month == W. If count > 0: prediction = mean of those admissions. Fallback: if no rows match, use overall mean of df['admissions']. If history is empty: prediction = 0.0. Ensure prediction is finite and nonnegative. Write to ./working/prediction.json.",
+    "rationale": "n008 (MAE 403.29) used a multi-year seasonal component for long lag. The parent (n041, MAE 420.44) replaced it with single-year same-month average, regressing by 17.15 MAE. The multi-year approach smooths over years with different peak intensities, which is more robust when predicting 161-203 days ahead.",
+    "title": "Multi-year month-week-of-month seasonal for long lag",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2023-11-18",
+        "2024-04-27"
+      ],
+      "expected": "Prediction equals the mean of all rows in history where month=11 and week_of_month=3; this set must include 2023-11-18 (admissions=652). The result should be a value in the range [652, 701] if a 2022 November week-3 row also exists, or exactly 652 if it is the only match."
+    }
+  },
+  "direction_sha256": "ebb5e0adb6cdb456f398e377d4eca02cebab8b7d8dab31d81f67b9751653596b",
+  "planning_parent_id": "n041",
+  "planning_sha256": "9d6a9a76e749239d8ebb44d69ee00cd9ca5858ccba2e9e7103f60acbb99a894b"
+}

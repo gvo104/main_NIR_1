@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 68.38939169399964,
+  "input_tokens": 3545,
+  "output_tokens": 8920,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n029",
+  "data_overview_sha256": "0654cac3a83e79517a447ddeb75212f15d04354714918b13f8093d85a6b6a570",
+  "plan": "Smoothed 2-observation seasonal scale for short-lag origins in weekly Florida influenza hospital admissions forecasting.\n\nMechanism:\n1. Read task.json and history.csv.\n2. Compute lookup_date = target_end_date - 364 days (52 weeks, preserves Saturday).\n3. Find annual analogue A at lookup_date (exact match, then ±14-day nearest, then median fallback).\n4. Determine lag: lag_diff = (target_end_date - last_obs_date).days.\n5. For short-lag (lag_diff <= 42):\n   a. Take the last 2 observations: (d1, v1) and (d2, v2) where d2 is the most recent.\n   b. Compute d1_ly = d1 - 364, d2_ly = d2 - 364.\n   c. Find E1 at d1_ly and E2 at d2_ly using find_value_at_date (exact, ±14-day nearest).\n   d. If both E1 and E2 found and > 0:\n      V_avg = (v1 + v2) / 2\n      E_avg = (E1 + E2) / 2\n      scale = V_avg / E_avg, clamped to [0.2, 5.0]\n      forecast = A * scale\n   e. If only one E found and > 0, use that single ratio (v_for_that_one / E) clamped to [0.2, 5.0].\n   f. If neither found or both zero: forecast = A.\n6. For long-lag (lag_diff > 42): forecast = A (no adjustment).\n7. Clamp to max(0, forecast).\n8. Fallback: if history < 4 rows, use median as A and skip scaling.\n\nApplicability: Averaging the last 2 observations and their 364-day-prior equivalents\nreduces variance in the scale factor compared to using a single observation,\nproducing a more stable forecast when the most recent week may be noisy.\n\nDeviation from parent: The parent used (L - lookup_date).days to classify short vs long lag,\nwhich conflates the observation-to-target gap with the annual cycle position. This\nimplementation uses (target_end_date - L).days, which directly measures how recent the\ndata is relative to the forecast target, matching the direction's intent.\n\nDeterministic. No training required. Runs in well under 1 second per origin.",
+  "prompt_sha256": "cb190d937b5ff237c172061b983729bf313ebf069bfaa624ed4b53092dc3ca74",
+  "response_sha256": "d8b20f2fba79654246994b58571ed479673cd68ca8a0505efcc0ae4679e752ed",
+  "code_sha256": "71b072231b2f806eb7a47be95e235b1cbb395afb774cdabc2e0de4d3abb68bd6",
+  "direction": {
+    "direction_id": "n013-d001",
+    "hypothesis": "Using a single observation V for the scale factor (V/E) is sensitive to weekly noise (e.g., a spike week inflates the scale). Averaging the last 2 observations and their 364-day-prior equivalents reduces variance in the scale, producing a more stable forecast for the 28 short-lag origins.",
+    "implementation_instructions": "1. Read task.json and history.csv as before.\n2. Compute lookup_date = target_end_date - 364 days.\n3. Find A at lookup_date (exact, ±14-day nearest, median fallback).\n4. For short-lag (lag_diff <= 42):\n   a. Take the last 2 observations: (d1, v1) and (d2, v2) where d2 is the most recent.\n   b. Compute d1_ly = d1 - 364, d2_ly = d2 - 364.\n   c. Find E1 at d1_ly and E2 at d2_ly using find_value_at_date (exact, ±14-day nearest).\n   d. If both E1 and E2 are found and both > 0:\n      V_avg = (v1 + v2) / 2\n      E_avg = (E1 + E2) / 2\n      scale = V_avg / E_avg, clamped to [0.2, 5.0]\n      forecast = A * scale\n   e. If only one E is found and > 0, use that single ratio (v_for_that_one / E) as fallback.\n   f. If neither found or both zero: forecast = A.\n5. For long-lag (lag_diff > 42): forecast = A (no adjustment).\n6. Clamp to max(0, forecast).\n7. Fallback: if history < 4 rows, use median as A and skip scaling.\nRequired inputs: task.json, history.csv. No additional data needed.",
+    "rationale": "In the short_lag case, the last observation is 347 while the prior week is 101 — a 3.4x jump. The current parent uses 347/462 = 0.751 as the scale. If 347 is partly noise, the true scale is lower. Averaging the last two (mean=224) with their last-year equivalents would produce a more robust scale factor.",
+    "title": "Smooth short-lag scale with 2-observation average",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-02",
+        "2024-11-09",
+        "2023-11-11"
+      ],
+      "expected": "scale is computed as mean(101, 347) / mean(E_at_2023-11-04, 462) rather than the single ratio 347/462; forecast = 701 * that smoothed scale"
+    }
+  },
+  "direction_sha256": "9cef84b94b35925a9bfddae8c42f165ab3588d40489d1755c8c19f504d0c3724",
+  "planning_parent_id": "n013",
+  "planning_sha256": "7b4b4f5977af06cc3e496291538a2c436765773c6810d8796b6b90986c1c8f5b"
+}

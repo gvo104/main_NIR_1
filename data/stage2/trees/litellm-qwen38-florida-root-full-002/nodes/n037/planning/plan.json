@@ -1,0 +1,84 @@
+{
+  "parent_id": "n037",
+  "context_sha256": "2f064ae3b3596c2f4ebe6a0d36ae25ca141e42b60b041d57b3b55db1913105e2",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n037-d000",
+      "hypothesis": "The multi-point median anchor reduces noise versus a single point, but weight 0.4 over-corrects toward the seasonal anchor. Reverting to 0.25 (as in n017) while retaining the median should recover n017's MAE advantage (404.76) without the single-point noise, improving the 7 long-lag origins.",
+      "implementation_instructions": "In the long-lag branch (lag_days > 28), change the blend from 0.6*last_value + 0.4*anchor to 0.75*last_value + 0.25*anchor. Keep the multi-point median anchor construction (all history dates within 28 days of target_end_date - 364 days). Fallback unchanged: if no prior-year dates found within the window, use pure persistence (last_value). Required inputs: history.csv, task.json (target_end_date). No new dependencies.",
+      "rationale": "n017 (weight 0.25, single-point anchor) achieved MAE 404.76; the parent (weight 0.4, multi-point median) achieved 404.93. The weight increase from 0.25 to 0.4 degraded overall MAE by 0.17, indicating the seasonal anchor is being over-weighted relative to the current level.",
+      "title": "Revert long-lag anchor weight to 0.25",
+      "check": {
+        "case_id": "long_lag",
+        "observation_dates": [
+          "2024-04-27",
+          "2023-11-18"
+        ],
+        "expected": "Long-lag branch taken (lag=203>28); anchor=652 from 2023-11-18 (within 28d of target_prior 2023-11-18); prediction = 0.75*266 + 0.25*652 = 362.5"
+      }
+    },
+    {
+      "direction_id": "n037-d001",
+      "hypothesis": "For the 28 short-lag origins, pure persistence discards the prior-year seasonal level. A small blend (0.85 last / 0.15 prior-year median) should reduce MAE when the influenza season follows a similar trajectory to the prior year, which is typical during the ramp-up phase where the level is rising and the prior year provides a directional reference.",
+      "implementation_instructions": "In the short-lag branch (lag_days <= 28), compute target_prior = target_end_date - 364 days. Find all history dates within 28 days of target_prior. If at least one exists, compute anchor = median of their admission values, then prediction = 0.85 * last_value + 0.15 * anchor. Fallback: if no prior-year dates within the window, use pure persistence (last_value). Clip to nonnegative. Required inputs: history.csv, task.json (target_end_date). No new dependencies. Keep the long-lag branch unchanged from the parent.",
+      "rationale": "The parent uses pure persistence for all 28 short-lag origins (identical to the n000 baseline), so the entire 2.8 MAE improvement over baseline comes from the 7 long-lag origins. The prior-year data is available in history (83+ rows span over a year) and provides a seasonal reference the parent discards. In the short_lag case, last_value=347 while the prior-year same-week median is 581.5, indicating the season is at a different level but the prior year anchors the expected trajectory.",
+      "title": "Short-lag prior-year seasonal blend",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09",
+          "2023-11-25",
+          "2023-11-11"
+        ],
+        "expected": "Short-lag branch taken (lag=14<=28); prior-year anchor found (2023-11-25:701, 2023-11-11:462, median=581.5); prediction = 0.85*347 + 0.15*581.5 ≈ 382.2"
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "2f064ae3b3596c2f4ebe6a0d36ae25ca141e42b60b041d57b3b55db1913105e2",
+      "response_sha256": "9917b765e01f7a0f951102db8438d6131068f2b104dea4b1210710a35118e854",
+      "result_sha256": "14d6bafb0e852add5c9c6ff13eb95afaaf7f482e7b97a0a9ed615165f66a3453"
+    },
+    {
+      "directory": "attempts/0002",
+      "role": "primary",
+      "trigger": "primary_retry",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "diagnostic": {
+        "reason": "response_format"
+      },
+      "prompt_sha256": "2f064ae3b3596c2f4ebe6a0d36ae25ca141e42b60b041d57b3b55db1913105e2",
+      "response_sha256": "6698e1ea2e3bd3ba4a2755f7e9cb1afcc40933ab3b58a5c82bda3116bfc32afa",
+      "result_sha256": "fb8a520d961b20dee4ca56755e7742993785326d30653d79a8a7be33f70a82cb"
+    }
+  ]
+}

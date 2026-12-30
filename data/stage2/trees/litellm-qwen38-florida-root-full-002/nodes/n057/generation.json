@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 61.12993154800279,
+  "input_tokens": 2954,
+  "output_tokens": 7311,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n057",
+  "data_overview_sha256": "0654cac3a83e79517a447ddeb75212f15d04354714918b13f8093d85a6b6a570",
+  "plan": "Holt-Winters seasonal ETS model for weekly Florida influenza hospital admissions.\n\nMechanism:\n1. Read history.csv, sort by date, parse dates.\n2. Reindex to complete weekly series (7-day freq) from first to last date.\n   Fill gaps with linear interpolation, then forward/back fill.\n3. Attempt to fit statsmodels ExponentialSmoothing with a cascade of configs:\n   a. trend='add', seasonal='add', seasonal_periods=52\n   b. trend='mul', seasonal='mul', seasonal_periods=52\n   c. trend='add', seasonal='add', seasonal_periods=13\n   d. trend='mul', seasonal='mul', seasonal_periods=13\n   e. trend='add', seasonal=None\n   f. trend='mul', seasonal=None\n4. For the first successful fit, generate a forecast covering the gap from\n   last_obs_date to target_end_date. Extract the value at target_end_date.\n5. Clamp to max(0, forecast).\n6. If all model attempts fail, use median of last min(52, n) observations.\n\nDeviation from direction: With 83 observations, a 52-week seasonal model\nrequires >= 104 observations (2 full cycles per statsmodels constraint).\nThe implementation falls back to a 13-week (quarterly) seasonal model, which\ncaptures intra-annual seasonality and is the closest viable seasonal ETS fit\nfor short histories. This still produces a parametric seasonal forecast (not\nthe median fallback), satisfying the check requirement that the output branch\nis a successful model fit.",
+  "prompt_sha256": "e0c585c67a70c2ba54d867ecaecc1d06bad8f6b75c8427a15e265e4890f83d13",
+  "response_sha256": "53c0459e33a1ff3314df45b2cc220ffb7a2fb92be92e9800581903990bc522db",
+  "code_sha256": "dc39ef03611fad41b0ce7c92349924f4e32fd6a57f508ca5d23a0f934659f519",
+  "direction": {
+    "direction_id": "n027-d001",
+    "hypothesis": "A parametric seasonal model (Holt-Winters, period=52) learns the seasonal shape and evolving level from all available data in one coherent fit. For the 28 short-lag origins it adapts to the current trajectory without ad-hoc scaling rules; for long-lag origins it projects the learned seasonal pattern forward. This mechanism is fundamentally different from the lookup-based analogue and may capture dynamics (trend, level shifts) that the parent discards.",
+    "implementation_instructions": "1. Read history.csv, sort by date. Parse dates.\n2. Reindex to a complete weekly series (Sat-to-Sat) from the first to the last date. Fill any gaps with linear interpolation; if interpolation is not possible, forward-fill then back-fill.\n3. Fit statsmodels.tsa.holtwinters.ExponentialSmoothing with:\n   - trend='add', seasonal='add', seasonal_periods=52, initialization_method='estimated'\n   - If the fit fails or produces NaN, retry with trend='mul', seasonal='mul'.\n   - If that also fails, fall back to the median of the last min(52, len(df)) observations.\n4. Generate a forecast from last_obs_date to target_end_date (inclusive). Take the value at target_end_date.\n5. If target_end_date is beyond the forecast range (should not happen), use the last forecast value.\n6. Clamp to max(0, forecast).\n7. Fallback: if all model attempts fail, use the median of all observations. If df is empty, forecast = 0.\n8. Ensure determinism: set random_state where applicable; the model is deterministic given the same inputs.",
+    "rationale": "The parent relies on exact date lookups and a single-ratio scaling factor, which is brittle when the epidemic trajectory changes (e.g., the jump from 101 to 347 in the short_lag case). A parametric model smooths this noise and uses all 83-138 observations to estimate the seasonal pattern, rather than depending on one or two lookup values.",
+    "title": "Holt-Winters seasonal ETS model",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2024-04-20",
+        "2024-04-13"
+      ],
+      "expected": "forecast is a finite nonnegative number; the model extrapolates ~29 weeks using a learned 52-week seasonal pattern fitted on 83 rows, and the output branch is the successful model fit (not the median fallback)."
+    }
+  },
+  "direction_sha256": "d2998273cae6e9134640da82fd6b3f37e045896420a9296c30e7f04c0335cdeb",
+  "planning_parent_id": "n027",
+  "planning_sha256": "ef725fa3f0287027dcff823349ab8172fa4775d84f35709faac539ec5b4a2534"
+}

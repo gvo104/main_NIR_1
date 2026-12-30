@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 25.53382572799819,
+  "input_tokens": 2536,
+  "output_tokens": 3446,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n082",
+  "data_overview_sha256": "0654cac3a83e79517a447ddeb75212f15d04354714918b13f8093d85a6b6a570",
+  "plan": "Short-lag seasonal-drift persistence (n040-d000).\n\nMechanism:\n- Compute gap = (target_end_date - last_observation_date).days\n- If gap <= 28:\n  - Define analog(d) as the row in history nearest to (d - 364 days) within 7 days,\n    tie-break to earlier date.\n  - tp = analog(target_end_date), ap = analog(last_date)\n  - If both tp and ap exist: prediction = last_val + (tp_admissions - ap_admissions)\n  - Otherwise: prediction = last_val (persistence fallback)\n- If gap > 28:\n  - Compute M = target_end_date.month, W = ceil(target_end_date.day / 7)\n  - Find all history rows where month == M and week_of_month == W\n  - If any exist, prediction = mean of their admissions\n  - If no matches, prediction = mean of all history admissions\n- If history is empty, output 0.0\n- Ensure prediction is finite and nonnegative.\n\nRationale: For short-lag origins (gap <= 28), the parent uses simple persistence.\nThis modification adds the prior-year seasonal drift (the change over the 14-day\nhorizon observed in the previous year) to the latest observation, capturing\nwithin-season movement that persistence discards. The long-lag branch is\nunchanged from the parent (multi-year month+week-of-month average).",
+  "prompt_sha256": "1c31a0e5e4de7e2b32d50d3b2abf625706cbab7c96c5f995fbadecc1f1788230",
+  "response_sha256": "f39bc41bf192ea2c119bf77d77d7846b82b9236e3bd23ba7a46e62856bf2ac9a",
+  "code_sha256": "7d5d7de3af9890443d8b4b3103abb7819efc8be6bb8b3ae8cc1fcc2db405f79c",
+  "direction": {
+    "direction_id": "n040-d000",
+    "hypothesis": "For gap <=28 origins, adding the prior-year drift from the 52-week-lagged anchor to the 52-week-lagged target to the latest observation should reduce MAE when both prior-year rows exist, because it captures the within-season change over the 14-day horizon that parent persistence discards. It changes the short branch that currently repeats n008.",
+    "implementation_instructions": "Read task.json and history.csv; sort by date and keep only rows <= issue_date. If history is empty write 0. Let last_date and last_val be the final row and gap=(target_end_date-last_date).days. Define analog(d) as the row nearest to d-364 days within 7 days, tie-break earlier date. If gap >28, keep the parent long-lag month+week-of-month mean and its fallbacks. If gap <=28, set tp=analog(target_end_date) and ap=analog(last_date). If both exist, prediction=last_val+(tp-admissions-ap-admissions); otherwise prediction=last_val. If prediction is nonfinite, use the mean of all admissions when available else 0, then clip negative to 0. No division is used, so no zero-denominator case.",
+    "rationale": "short_lag provides 2024-11-09=347, 2023-11-11=462, and 2023-11-25=701, so the available 52-week drift is 701-462=239 and can be applied to the latest value.",
+    "title": "Short-lag seasonal-drift persistence",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2023-11-11",
+        "2023-11-25"
+      ],
+      "expected": "gap=14 uses the short branch; analog(target) is 2023-11-25=701 and analog(last_date) is 2023-11-11=462, so prediction=347+(701-462)=586."
+    }
+  },
+  "direction_sha256": "f6c961263121de73f8c7bf24788780caaea552c120e007b8db835aff6ccec9d6",
+  "planning_parent_id": "n040",
+  "planning_sha256": "67fa2b4b0fe3bdb6fea70e4ddbe8bc7176749b0b5bc4956771ed1891db4a4e21"
+}

@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 24.69049094699949,
+  "input_tokens": 2266,
+  "output_tokens": 3368,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n050",
+  "data_overview_sha256": "0654cac3a83e79517a447ddeb75212f15d04354714918b13f8093d85a6b6a570",
+  "plan": "Multi-year same-week median for long gaps in Florida flu admissions forecasting.\n\nMechanism:\n- Read task.json for target_end_date and issue_date.\n- Read history.csv, parse dates, sort, keep rows with date <= issue_date and\n  finite nonnegative admissions.\n- If no valid rows remain, prediction = 0.\n- Compute gap = (target_end_date - last_date).days.\n- If gap <= 90: use persistence (last observed value).\n- If gap > 90: build a seasonal candidate set by looking at anchors\n  target_end_date - 364*k days for k=1..4, and collecting all observations\n  within ±7 days (inclusive) of each anchor. If any candidates exist,\n  prediction = median of candidates; otherwise fall back to persistence.\n- Final safety: if prediction is not finite or negative, set to 0.\n\nRationale:\n- When the last released observation lags the target by more than 90 days,\n  the target is in a different seasonal phase. A median across prior-year\n  same-week observations provides a more robust seasonal level than a single\n  annual analogue or raw persistence.\n- Short-lag origins (gap <= 90) retain the proven persistence behavior.\n\nDeviations from parent:\n- Added the seasonal-branch for long gaps (gap > 90 days) using a multi-year\n  same-week median, replacing the parent's uniform persistence for all lags.",
+  "prompt_sha256": "2dceed296a7c982189d1ec0c0508d742d251f91cbdfe29b1f239ce5db48fbbcc",
+  "response_sha256": "f26dc5114476131a45ec06a3f1d267a531dcba524d81d1d8781b4c5fe64ae61e",
+  "code_sha256": "01171237ad30402bc70bd70b38b258f05808379fe50c9c79fd4b20c8e50bd566",
+  "direction": {
+    "direction_id": "n024-d000",
+    "hypothesis": "When the latest released observation is more than 90 days before target_end_date, the target is in a different seasonal phase from the last row. A median of all available prior-year same-week (±7 days) admissions should provide a more robust seasonal level than a single annual analogue or persistence, expected to reduce MAE on the seven long-lag origins while leaving short-lag origins as persistence.",
+    "implementation_instructions": "Read task.json for target_end_date and issue_date. Read history.csv, parse date, sort by date, keep rows with date <= issue_date and finite nonnegative admissions. If no rows remain, write 0. Let last_val be the last admissions value and last_date the last date. Let gap=(target_end_date-last_date).days. If gap > 90, build a seasonal candidate set: for k=1 to 4, set anchor=target_end_date-364*k days and include every row whose date is within 7 days inclusive of anchor. If the candidate set count is greater than 0, prediction=median(candidate admissions); otherwise prediction=last_val. If gap <= 90, prediction=last_val. If prediction is not finite or negative, set prediction=0. Fallbacks: empty candidate set -> persistence; no rows -> 0; median denominator is guarded by the count > 0 check.",
+    "rationale": "The diagnostic shows the parent repeats n000 persistence; long_lag exposes the discarded signal: last 2024-04-27=266, target 2024-11-16, and prior-year same-week 2023-11-18=652 is available, a large seasonal contrast the parent does not use.",
+    "title": "Multi-year same-week median for long gaps",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2023-11-18"
+      ],
+      "expected": "gap=203>90, so the long-gap branch is selected; the ±7d window around 2023-11-18 is nonempty because it contains 652, so the prediction is the seasonal-branch median, not the persistence fallback."
+    }
+  },
+  "direction_sha256": "cdd83beb97887c6779e13a75dfcf9aead6855ed21adcf4c7dbca5b9048148bda",
+  "planning_parent_id": "n024",
+  "planning_sha256": "76b0283f265df09dbad6bf56b686efb170edc45a0f7c394f92fc74baf244579f"
+}

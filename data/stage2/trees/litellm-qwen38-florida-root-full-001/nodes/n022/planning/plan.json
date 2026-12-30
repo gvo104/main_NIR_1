@@ -1,0 +1,62 @@
+{
+  "parent_id": "n022",
+  "context_sha256": "6c76d492f15c4eaff1fd64d3653d4f3aace1a514af70a6427074a2c6b0b3d0b7",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n022-d000",
+      "hypothesis": "When the target is in peak flu season (Oct-Mar) but the last observation is in the off-season (Apr-Sep), the recent level is a poor predictor of peak values. Increasing the analogue weight from 0.4 to 0.7 in this phase-mismatch scenario should reduce systematic under-prediction on the 7 long-lag origins, lowering overall MAE by roughly 5-15 points.",
+      "implementation_instructions": "Read history.csv and task.json as in parent. Compute target_lag_days. If target_lag_days > 14 (long-lag branch): (1) Determine target month from target_end_date. If month in {10,11,12,1,2,3} mark target_phase='peak', else 'off'. (2) Determine last_obs month from last observation date. If month in {4,5,6,7,8,9} mark obs_phase='off', else 'peak'. (3) If target_phase=='peak' and obs_phase=='off': weight_recent=0.3, weight_analogue=0.7. Otherwise keep weight_recent=0.6, weight_analogue=0.4. (4) Compute analogue as closest observation to target_end_date - 364 days (same as parent). (5) prediction = weight_recent * last_obs_value + weight_analogue * analogue_value. Fallback: if n_rows < 53 or analogue more than 21 days off, use persistence (last_obs_value). Safety: if prediction not finite or negative, use median of all observations. Short-lag branch unchanged from parent.",
+      "rationale": "The long_lag fixed input shows last_obs on 2024-04-27 (266, off-season) targeting 2024-11-16 (peak season). The parent's 0.6*266+0.4*652=420.4 is pulled down by the spring value. The annual analogue (652) is far more representative of a November target. The n010→n022 improvement (404.93→364.00) came entirely from short-lag changes, leaving long-lag suboptimal.",
+      "title": "Seasonal-phase-aware long-lag blend",
+      "check": {
+        "case_id": "long_lag",
+        "observation_dates": [
+          "2024-04-27",
+          "2023-11-18",
+          "2023-04-29"
+        ],
+        "expected": "Target 2024-11-16 is peak (Nov), last obs 2024-04-27 is off-season (Apr), so branch uses 0.3*266+0.7*652=536.2, which is greater than parent's 420.4"
+      }
+    },
+    {
+      "direction_id": "n022-d001",
+      "hypothesis": "During the rising phase of flu season, the seasonal ratio captures the year-over-year intensity but not the within-season acceleration. Adding half the 3-week linear trend to the ratio forecast should reduce under-prediction on short-lag origins during sharp rises (like Oct-Nov), improving MAE by 5-20 points on the 28 short-lag origins.",
+      "implementation_instructions": "Read history.csv and task.json as in parent. For short-lag (target_lag_days <= 14): (1) Compute the seasonal ratio forecast exactly as the parent does (find last_year_recent, last_year_target, compute ratio, prediction_ratio = ratio * last_year_target). If ratio guards fail, fall back to persistence as in parent. (2) Find the observation closest to (last_obs_date - 21 days) as obs_3wk_ago. If within 14 days of that anchor, compute trend = (last_obs_value - obs_3wk_ago_value) / 3.0. (3) Compute trend_adjustment = 0.5 * trend, capped at 0.3 * prediction_ratio (to prevent over-correction when ratio is small). (4) prediction = prediction_ratio + trend_adjustment. (5) If obs_3wk_ago not found within 14 days, use prediction_ratio unchanged (parent behavior). Long-lag branch: use seasonal-phase-aware blend from direction 1 (0.3/0.7 when phase-mismatch, else 0.6/0.4). Fallback: if prediction not finite or negative, use median. Safety: clamp prediction to [0, infinity].",
+      "rationale": "In the short_lag fixed input, admissions jumped from 101 (2024-11-02) to 347 (2024-11-09), a 3.4x increase in one week. The ratio forecast (≈526) captures the seasonal shape but the 3-week trend of +70.7/week suggests the target week (2024-11-23) may be even higher. The parent's pure ratio does not account for this acceleration.",
+      "title": "Trend-augmented seasonal ratio for short-lag",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09",
+          "2024-10-19",
+          "2023-11-25"
+        ],
+        "expected": "Last obs 347 (2024-11-09), obs 3wk ago 135 (2024-10-19), trend=(347-135)/3≈70.7. Ratio forecast≈526.5. Trend adjustment=0.5*70.7≈35.3. Final≈561.8, which exceeds parent's ratio-only forecast of ≈526.5"
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "6c76d492f15c4eaff1fd64d3653d4f3aace1a514af70a6427074a2c6b0b3d0b7",
+      "response_sha256": "1d16361c8bee1c59b6c92f644292e9ec7f518fca6042dad3082c5ec78bef775b",
+      "result_sha256": "6ebd518ac8f57aa6c83a468d61d4e6eaa894a84d59c01a04dd6e37dabf6259c3"
+    }
+  ]
+}

@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 19.5401584680003,
+  "input_tokens": 3044,
+  "output_tokens": 2548,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n058",
+  "data_overview_sha256": "0654cac3a83e79517a447ddeb75212f15d04354714918b13f8093d85a6b6a570",
+  "plan": "Repair short-lag branch to use scaled seasonal analogue for weekly Florida influenza\nhospital admissions forecasting.\n\nMechanism:\n1. Read task.json and history.csv.\n2. Compute lookup_date = target_end_date - 364 days (52 weeks, preserves Saturday).\n3. Find annual analogue A at lookup_date (exact match, then ±14-day nearest, then median fallback).\n4. Determine short-lag vs long-lag using data_lag = (target_end_date - L).days,\n   where L is the last observation date.\n   - If data_lag > 42: long-lag, forecast = A directly.\n   - If data_lag <= 42: short-lag, use scaled seasonal analogue.\n5. For short-lag origins:\n   a. L_ly = L - 364 days. Find E at L_ly (exact, ±14-day nearest).\n   b. If E found, E > 0, and |L_ly - lookup_date| <= 42:\n      scale = V / E, clamped to [0.2, 5.0]; forecast = A * scale.\n   c. Else: forecast = A.\n6. Clamp forecast to max(0, forecast).\n7. Fallback: if history has fewer than 8 rows, use median of all values as A.\n\nDeviation from parent: The parent computed lag_diff = (L - lookup_date).days, which for\nshort-lag origins yields ~350 days (since L is near target_end_date and lookup_date is\n364 days before target_end_date). This caused the > 42 test to always classify short-lag\norigins as long-lag, reverting to raw A and inflating MAE from 369.16 to 667.29. The fix\nuses data_lag = (target_end_date - L).days, which correctly measures how stale the last\nobservation is relative to the target week.\n\nDeterministic. No training required. Runs in well under 1 second per origin.",
+  "prompt_sha256": "eca831cb9be7695217d3ecf39354cb60c258d63ee8123be87ff1a02043995183",
+  "response_sha256": "983a3ca3878cf23678ae5a9417c8ce39dac5be1933e94b08ebde03d9389d6c82",
+  "code_sha256": "8932dd1f6ea2cbe4cd0cb5b851cb6a9dc455b0920f34516412d346b57ef1c56d",
+  "direction": {
+    "direction_id": "n028-d000",
+    "hypothesis": "When the last released observation is within 42 days of target_end_date, the recent value V relative to its last-year value E should adjust the annual analogue; fixing the lag test should recover n005's better behavior and reduce MAE on the 28 short-lag origins whenever V/E differs from 1.",
+    "implementation_instructions": "Read ./input/task.json and ./input/history.csv; parse dates and keep only date <= issue_date. If df is empty, write 0.0; if fewer than 8 rows, write max(0, median admissions). Compute lookup = target_end_date - 364 days. Find A by exact date, else nearest within 14 days, else median. Let L be last date and V last admissions; data_lag = (target_end_date - L).days. If data_lag <= 42, compute L_ly = L - 364 days and find E exact or nearest within 14 days. If E found, E > 0, and abs(L_ly - lookup) <= 42, forecast = A * clamp(V/E, 0.2, 5.0); else forecast = A. If data_lag > 42, forecast = A. Clamp to nonnegative and write {'prediction': forecast} to ./working/prediction.json. No training, no network.",
+    "rationale": "Parent code computes L - lookup_date = 350 days for short_lag, so its >42 test always chooses raw A; this makes its MAE 667.2857 repeat n001 instead of n005's 369.158.",
+    "title": "Repair short-lag branch to use scaled seasonal analogue",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2023-11-11",
+        "2023-11-25"
+      ],
+      "expected": "data_lag=14 so short branch; A=701 from 2023-11-25, E=462 from 2023-11-11, V=347 from 2024-11-09, scale=347/462, forecast about 526.5, not raw 701."
+    }
+  },
+  "direction_sha256": "7b7395fc0cacfef43434dde9afb73fcff86048187340dc17bb8a4dfc0b6a82c3",
+  "planning_parent_id": "n028",
+  "planning_sha256": "2c966b48cfee09053611ac6a50d27f2b5b2d6ed6a740994389a1df69b387c123"
+}

@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 37.69560768299925,
+  "input_tokens": 3058,
+  "output_tokens": 5164,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n093",
+  "data_overview_sha256": "0654cac3a83e79517a447ddeb75212f15d04354714918b13f8093d85a6b6a570",
+  "plan": "Capped multi-point seasonal ratio for long-gap origins.\n\nMechanism:\n1. Read task.json for target_end_date; read history.csv, parse dates, sort by date.\n2. If history empty, write 0.0.\n3. Compute gap = (target_end_date - last_obs_date).days.\n4. If gap <= 28: prediction = last_obs_value (persistence).\n5. If gap > 28:\n   a) Find A = value closest to (target_end_date - 364 days) within ±7 days.\n      If A not found: prediction = last_obs_value.\n   b) Take the last min(4, len(df)) observations.\n      For each observation obs_i at date d_i, find B_i = value closest to\n      (d_i - 364 days) within ±7 days.\n      Collect ratios r_i = obs_i / B_i for all valid pairs where B_i > 0.\n   c) If at least 1 valid ratio:\n      mean_ratio = mean of valid ratios\n      damped = clip(1 + 0.3*(mean_ratio - 1), 0.7, 1.4)\n      prediction = A * damped\n   d) If 0 valid ratios: prediction = 0.5*A + 0.5*last_obs_value.\n6. Clamp to [0, inf], ensure finite. Write to ./working/prediction.json.\n\nThe key improvement over the parent (single-point ratio) is averaging the ratio\nover the last 4 observations to reduce noise in the year-to-year severity estimate,\nand capping the damped multiplier to [0.7, 1.4] to prevent extreme extrapolation.\nThis preserves the ratio's directional signal (current season stronger/weaker than\nlast year) while bounding the maximum per-origin error.",
+  "prompt_sha256": "7b9965a3b069c449b64e0c8c5f2ee1f8be3621651db7edb0232a79a8ee273e3d",
+  "response_sha256": "0f4812281aa58b310367489a7153e7b1e8699dc9f7e2304847e50af7d26309c7",
+  "code_sha256": "3e39e28b259b3c6df2c1f99ed0387dc5595581e1f925ffdb6292a08ae7f330be",
+  "direction": {
+    "direction_id": "n045-d001",
+    "hypothesis": "Averaging the ratio over the last 4 observations (rather than a single point) reduces noise in the year-to-year severity estimate, and capping the damped multiplier to [0.7, 1.4] prevents extreme extrapolation. This preserves the ratio's directional signal (current season stronger/weaker than last year) while bounding the maximum per-origin error.",
+    "implementation_instructions": "1. Read task.json for target_end_date; read history.csv, parse dates, sort by date. 2. If history empty, write 0.0. 3. Compute gap = (target_end_date - last_obs_date).days. 4. If gap <= 28: prediction = last_obs_value. 5. If gap > 28: find A = value closest to (target_end_date - 364 days) within ±7 days. If A not found: prediction = last_obs_value. 6. Otherwise: take the last min(4, len(df)) observations. For each observation obs_i at date d_i, find B_i = value closest to (d_i - 364 days) within ±7 days. Collect ratios r_i = obs_i / B_i for all valid pairs where B_i > 0. 7. If at least 2 valid ratios: mean_ratio = mean(r_i); damped = clip(1 + 0.3*(mean_ratio - 1), 0.7, 1.4); prediction = A * damped. 8. If exactly 1 valid ratio: use single-point ratio with same cap. 9. If 0 valid ratios (all B_i missing or zero): prediction = 0.5*A + 0.5*last_obs_value. 10. Clamp to [0, inf], ensure finite. Write to ./working/prediction.json.",
+    "rationale": "On the long_lag case, the parent's single-point ratio is 266/137=1.94, giving a damped factor of 1.28 and prediction of 836. If the last observation is an outlier (e.g., a spike week), the ratio is misleading. Using the mean of 4 ratios and capping at 1.4 limits the prediction to at most 1.4*652=913, and the multi-point average is less sensitive to any single anomalous week.",
+    "title": "Capped multi-point seasonal ratio",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-20",
+        "2024-04-27",
+        "2023-11-18"
+      ],
+      "expected": "prediction is in the range [456, 913] (i.e., between 0.7*A and 1.4*A where A=652 from 2023-11-18) and strictly greater than 652, since the 2024 spring observations (243, 266) substantially exceed the 2023 spring analogue (137 at 2023-04-29), ensuring mean_ratio > 1 and damped > 1"
+    }
+  },
+  "direction_sha256": "4641e6a6050694d0388060c171f8ac9a4a895c7f9a43cb87eceb16687481c4cc",
+  "planning_parent_id": "n045",
+  "planning_sha256": "db10e7d2d7feaead31ce61fa72d523b71fc3987bf7b78c6e3262d2792b9a28a9"
+}

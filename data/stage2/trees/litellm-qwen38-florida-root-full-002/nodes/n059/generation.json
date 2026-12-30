@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 35.24997577600152,
+  "input_tokens": 3017,
+  "output_tokens": 4548,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n059",
+  "data_overview_sha256": "0654cac3a83e79517a447ddeb75212f15d04354714918b13f8093d85a6b6a570",
+  "plan": "Bounded 10% recency correction for long-lag annual analogue for weekly Florida influenza hospital admissions forecasting.\n\nMechanism:\n1. Read task.json and history.csv. Filter history to date <= issue_date.\n2. Compute lookup_date = target_end_date - 364 days (52 weeks, preserves Saturday).\n3. Find annual analogue A at lookup_date (exact match, then ±14-day nearest, then median fallback).\n4. Determine data_lag = (target_end_date - L).days where L is the last observation date.\n5. If data_lag <= 42 (short-lag): use the scaled seasonal analogue with proximity guard.\n   - L_ly = L - 364 days; find E at L_ly (exact, ±14-day nearest).\n   - If E found, E > 0, and |L_ly - lookup_date| <= 42: forecast = A * clamp(V/E, 0.2, 5.0).\n   - Else: forecast = A.\n6. If data_lag > 42 (long-lag): apply bounded 10% recency correction.\n   - forecast = A + 0.10 * (V - A) = 0.9*A + 0.1*V.\n   - If V is missing/NaN, use A.\n7. Clamp forecast to nonnegative. Write JSON.\n\nRationale: The parent uses raw A for all origins where the last observation is more than 42 days\nafter the lookup date. This direction redefines the long-lag condition as data_lag > 42 (last\nobservation more than 42 days before target) and applies a small 10% pull toward the latest\nobservation V. This reduces level bias for the ~7 long-lag origins where the last data is from\nspring (March-April) and the target is in autumn/winter, while keeping the seasonal anchor A\ndominant (90% weight). The 10% weight is small enough to avoid n013's large spring-ratio errors.\n\nDeterministic. No training required. Runs in well under 1 second per origin.",
+  "prompt_sha256": "c39d3cffa2069c2ddb8ae2c9634369b3468589b19085c7dba06120e0938cb255",
+  "response_sha256": "6099ce47fcbb7bf7426817c21a955a3ee92ea73d4b461c5156216cc0f7790583",
+  "code_sha256": "027e41a2ed79d16492247ab4454b427faed429550c19a2d38f0c8689ec4ef1ea",
+  "direction": {
+    "direction_id": "n028-d001",
+    "hypothesis": "For long-lag origins with data_lag > 42, a small 10% pull toward the latest observation V can reduce level bias while keeping the seasonal anchor A dominant; this should improve or at least safely diversify the 7 long-lag origins without n013's large spring-ratio errors.",
+    "implementation_instructions": "Read inputs and filter to date <= issue_date. Compute A by exact lookup = target_end_date - 364 days, else nearest within 14 days, else median. Let L be last date, V last admissions, data_lag = (target_end_date - L).days. If data_lag <= 42, use the intended scaled analogue: L_ly = L - 364 days; find E exact or nearest within 14 days; if E > 0 and abs(L_ly - lookup) <= 42, forecast = A * clamp(V/E, 0.2, 5.0), else A. If data_lag > 42 and V is finite, forecast = A + 0.10 * (V - A); if V is missing, use A. If A cannot be formed, use max(0, median admissions) or V if A is absent. Clamp to nonnegative and write JSON. Deterministic, no training.",
+    "rationale": "n013's long-lag last-4 versus last-year ratio increased MAE from 369.158 to 580.438, showing aggressive current-season scaling is unsafe, while the parent discards V entirely for long-lag.",
+    "title": "Bounded 10% recency correction for long-lag annual analogue",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2023-11-18"
+      ],
+      "expected": "data_lag=203 so long branch; A=652 from 2023-11-18, V=266 from 2024-04-27, forecast=0.9*652+0.1*266=613.4, finite and between 266 and 652."
+    }
+  },
+  "direction_sha256": "b663e0566b78dd4d95381584698d19b82f5007c95b553af5fd6f369efe4b4b06",
+  "planning_parent_id": "n028",
+  "planning_sha256": "2c966b48cfee09053611ac6a50d27f2b5b2d6ed6a740994389a1df69b387c123"
+}

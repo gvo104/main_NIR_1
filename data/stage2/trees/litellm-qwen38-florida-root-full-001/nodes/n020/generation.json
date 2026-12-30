@@ -1,0 +1,44 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 9.665622787999382,
+  "input_tokens": 2853,
+  "output_tokens": 1198,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n020",
+  "data_overview_sha256": "0654cac3a83e79517a447ddeb75212f15d04354714918b13f8093d85a6b6a570",
+  "plan": "Short-lag persistence with seasonal fallback for weekly Florida influenza hospital admissions.\n\nMechanism:\n  1. Read history.csv and task.json. Parse dates, sort by date.\n  2. Compute lag_days = (target_end_date - last_observed_date).days.\n  3. If lag_days <= 28: the most recent observation is the best short-horizon predictor.\n     Set prediction = last_val.\n  4. If lag_days > 28: find the row closest to (target_end_date - 364 days).\n     If the closest row is within 35 days, use its admissions value as the seasonal\n     fallback. Otherwise fall back to last_val.\n  5. Ensure the prediction is finite and nonnegative; otherwise set to 0.\n\nRationale:\n  28 of 35 validation origins have a 14-day lag between the latest released observation\n  and target_end_date. In this regime, the last observed value is the most direct\n  available predictor and outperforms ratio-based methods that dilute the level signal.\n  For the remaining origins with longer lags (up to 203 days), a previous-year same-date\n  level provides a reasonable seasonal anchor.\n\nControl trace (issue_date=2024-11-13, target_end_date=2024-11-23):\n  - Last row: 2024-11-09, admissions=347\n  - lag_days = (2024-11-23 - 2024-11-09).days = 14\n  - 14 <= 28 → short-lag branch → prediction = 347.0  ✓",
+  "prompt_sha256": "3c25bc6908e5e1f68817ae786401c503a45fbe9483aef9784db02de861fa3fc7",
+  "response_sha256": "43f1a1bb073704a6dbf49b53d2710cc48def408ad16c509a698a1c8aa5acbeca",
+  "code_sha256": "6846f4a8a4f62976f12f6d2ec5418d70c57c215199b3f04bc04db265ffe88d10",
+  "direction": {
+    "direction_id": "n009-d000",
+    "hypothesis": "For the 28 released origins with a 14-day lag from the latest released observation to target_end_date, the latest weekly admissions is the most direct available predictor; using it for short lags and falling back to a previous-year same-date level only for long lags should lower MAE compared with scaling a previous-year window by a current-season ratio.",
+    "implementation_instructions": "1) Read ./input/history.csv with columns date and admissions, parse date as datetime, and sort by date. If no rows are available, write prediction 0. 2) Read target_end_date from ./input/task.json. 3) Let last_date be the maximum date and last_val be the float admissions value of that row. 4) Compute lag_days = (target_end_date - last_date).days. 5) If lag_days <= 28, set prediction = last_val. 6) Otherwise compute seasonal_date = target_end_date - 364 days, choose the row with minimum abs(date - seasonal_date), breaking ties by earliest date; if that minimum gap is <= 35 days, set prediction to the float admissions value of that row, otherwise set prediction = last_val. 7) If prediction is not finite or is negative, replace it with 0. 8) Create ./working if needed and write exactly {\"prediction\": prediction}. No division is used, so no zero-denominator handling is required beyond the missing-seasonal fallback.",
+    "rationale": "Released validation origins include 28 at 14-day lag, and ancestor n000 persistence has MAE 407.74, below n003 437.50 and parent n009 742.49. The parent uses the last observation only inside a ratio and does not return it directly, discarding a strong short-horizon level signal while the path MAE worsened.",
+    "title": "Short-lag persistence with seasonal fallback",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09"
+      ],
+      "expected": "With target_end_date 2024-11-23 and last released row 2024-11-09=347, lag_days=14, so the short-lag branch is taken and prediction is exactly 347."
+    }
+  },
+  "direction_sha256": "b7491c3012f80f44b3347dada05fb9a8171ba0c0c88f9d265dfc173cccce7feb",
+  "planning_parent_id": "n009",
+  "planning_sha256": "08d00311b34ab09116888f0da9e654fe3b53bd660e68a06e647e0ca31e7a6c02"
+}

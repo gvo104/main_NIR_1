@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 11.778313142000115,
+  "input_tokens": 2676,
+  "output_tokens": 1491,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n011",
+  "data_overview_sha256": "0654cac3a83e79517a447ddeb75212f15d04354714918b13f8093d85a6b6a570",
+  "plan": "Max(persistence, analogue) for long-lag origins: weekly Florida influenza hospital admissions.\n\nMechanism:\n1. Read task.json for target_end_date; read history.csv, sort by date.\n2. If history empty, write 0.0 and exit.\n3. Compute last_obs_date, last_obs, gap_days = (target_end_date - last_obs_date).days.\n4. If gap_days <= 28: forecast = last_obs (persistence, unchanged from parent).\n5. If gap_days > 28:\n   a) lookup_date = target_end_date - 364 days (preserves Saturday).\n   b) Search history for exact date match on lookup_date.\n   c) If not found, search within +/-14 days for nearest date.\n   d) If found: forecast = max(last_obs, found_admissions).\n   e) If not found: forecast = last_obs (persistence fallback).\n6. Clamp forecast to max(0.0, forecast).\n7. Write {\"prediction\": forecast} to ./working/prediction.json.\n\nRationale:\nThe parent's pure-analogue strategy for long-lag origins makes overall MAE worse\nthan baseline (416.54 vs 407.74), meaning the analogue sometimes underestimates\nthe target. Taking max(persistence, analogue) captures the seasonal peak when\nthe annual analogue is higher (e.g., spring value 266 predicting November peak 652),\nwhile never going below the most recent observation. This repairs the long-lag\ncomponent without risking short-lag performance (which is unchanged).\n\nDeviation from parent: The parent used the raw analogue value (or median fallback)\nfor long-lag cases. This implementation uses max(last_obs, analogue) so the\nforecast is floored at the most recent observation, preventing underestimation\nwhen the analogue is lower than current levels.",
+  "prompt_sha256": "7b4d54f3adc9030beef42fad52ebf41290e1c40593d674e6bf8442b0cc1e93f3",
+  "response_sha256": "8a8c6e57807842ff91ade6ac68e91ef6cd544a715bd351c36f74c31e3be5b52e",
+  "code_sha256": "073dc044d48e752d07d751b4e5c5e89d167f802b96799d71b2e6383abb7469c6",
+  "direction": {
+    "direction_id": "n004-d001",
+    "hypothesis": "For long-lag origins where the last observation is 4-9 months stale (spring value predicting November), taking max(persistence, analogue) captures the seasonal peak when the annual analogue is higher while never going below the most recent observation. This repairs the parent's failing long-lag component without risking the short-lag performance.",
+    "implementation_instructions": "1. Read ./input/task.json for target_end_date; read ./input/history.csv, sort by date. 2. If history empty, write 0.0 and exit. 3. Compute last_obs_date = last row date, last_obs = last row admissions, gap_days = (target_end_date - last_obs_date).days. 4. If gap_days <= 28: forecast = last_obs (persistence, unchanged from baseline). 5. If gap_days > 28: a) lookup = target_end_date - 364 days; b) search history for exact match on lookup date; c) if not found, search within +/-14 days for nearest date; d) if found: forecast = max(last_obs, found_admissions); e) if not found: forecast = last_obs. 6. forecast = max(0.0, forecast). 7. Write {\"prediction\": forecast} to ./working/prediction.json. Fallback: if no analogue date found within search window, use persistence (last_obs). This preserves the parent's interface and intended seasonal method while adding a floor.",
+    "rationale": "The parent's pure-analogue strategy for long-lag origins makes overall MAE worse than baseline (416.54 vs 407.74), meaning the analogue sometimes underestimates. The long_lag case shows persistence=266 (2024-04-27, April) vs analogue=652 (2023-11-18, November), where max correctly selects 652 to reflect the seasonal peak. For origins where the analogue is lower than persistence, max retains the persistence value, avoiding the parent's underestimation.",
+    "title": "Max(persistence, analogue) for long-lag only",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2023-11-18"
+      ],
+      "expected": "Max branch selects analogue: forecast = max(266, 652) = 652, matching the 2023-11-18 calendar_row value"
+    }
+  },
+  "direction_sha256": "666092bd45b20584b359b3486a0df555b2ee5163f7adba42389c8bdbeaf0d5d2",
+  "planning_parent_id": "n004",
+  "planning_sha256": "4e2d796fe4e50187e17c0d002e602198daeae748279dc0ccb4bcf68addbac89b"
+}

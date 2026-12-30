@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 41.68344566999804,
+  "input_tokens": 3320,
+  "output_tokens": 5412,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n072",
+  "data_overview_sha256": "0654cac3a83e79517a447ddeb75212f15d04354714918b13f8093d85a6b6a570",
+  "plan": "Long-lag relative-seasonal persistence for weekly Florida influenza hospital admissions.\n\nMechanism:\n- Compute lag_days = (target_end_date - last_observed_date).days\n- If lag_days <= 28 (short-lag regime):\n  - Damped seasonal-ratio persistence (same as parent)\n- If lag_days > 28 (long-lag regime):\n  - Filter history to dates <= issue_date\n  - L = last finite nonnegative admissions, last_date = its date\n  - target_52 = target_end_date - 364 days, last_52 = last_date - 364 days\n  - If no history date within 7 days of either target, retry that one with 365 days\n  - Find A_t (value at target_52) and A_l (value at last_52)\n  - If A_t finite nonnegative and A_l finite positive:\n    s = A_t / A_l, clip to [0.5, 4.0], prediction = L * (1.0 + 0.25 * (s - 1.0))\n  - If A_t finite nonnegative but A_l missing or zero:\n    prediction = 0.5 * L + 0.5 * A_t\n  - If A_t missing:\n    prediction = median of last 8 finite nonnegative admissions (or L if none)\n  - Clip to nonnegative, ensure finite\n\nApplicability: For long lead times (161-203 days), the 52-week ETS can collapse to\na nearly constant multi-week forecast. This approach uses the prior-year relative\nmovement from the last-observed season to the target season to produce a\ndate-dependent forecast that varies with the target date rather than repeating\na stale long-lag prediction.\n\nDeviation: None. The implementation follows the direction exactly.",
+  "prompt_sha256": "b7bcd7ed87ff4c7412a164821d22ad299dc7ffe61bf6ba72f8450d0afd1efc75",
+  "response_sha256": "ea8dc41a03c34ec11fd2202b16dbe8a4e2ee4192fcf3fcb39d46de5074c9512b",
+  "code_sha256": "aa95e5d6443ca31329e72cf0ad2a4e8b10c2ccdbd7a7b09cb6e1bb2c1a7ae924",
+  "direction": {
+    "direction_id": "n035-d000",
+    "hypothesis": "For the seven 161-203-day origins, a 52-week additive ETS fitted on only about 83 weekly rows can collapse to a nearly constant multi-week forecast; scaling the last released level by the prior-year relative movement from the last-date season to the target-date season should make each long-lag target date produce a different finite forecast and reduce repeated stale long-lag predictions.",
+    "implementation_instructions": "Keep the same file input/output interface and preserve the parent short-lag branch for lag_days <= 28. For lag_days > 28: filter history to dates <= issue_date, let L be the last finite nonnegative admissions and last_date its date. Set target_52 = target_end_date - 364 days and last_52 = last_date - 364 days; if no history date is within 7 days, retry with 365 days. Find A_t at target_52 and A_l at last_52. If A_t is finite nonnegative and A_l is finite positive: s = A_t / A_l; clip s to [0.5, 4.0]; prediction = L * (1.0 + 0.25 * (s - 1.0)). If A_t is finite nonnegative but A_l is missing or zero, prediction = 0.5 * L + 0.5 * A_t. If A_t is missing, prediction = median of the last 8 finite nonnegative admissions; if that median is missing, use L. Clip to nonnegative and ensure finite. This uses only released rows and deterministic operations only.",
+    "rationale": "The fixed long_lag case contains last_value 266 on 2024-04-27, target-prior 652 on 2023-11-18, and last-prior 137 on 2023-04-29, so a target-date-dependent long-lag signal is available from released history even when the 52-week ETS cannot resolve the season.",
+    "title": "Long-lag relative-seasonal persistence",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2023-11-18",
+        "2023-04-29"
+      ],
+      "expected": "long-lag branch: A_t=652 from 2023-11-18, A_l=137 from 2023-04-29, L=266; s=4.76 clipped to 4, prediction=266*(1+0.25*(4-1))=465.5, a finite value not equal to the repeated last value 266."
+    }
+  },
+  "direction_sha256": "0d252b5010eeb2f48763b104267dc84ccb8a54075e3bdb9773ea91940f045d4e",
+  "planning_parent_id": "n035",
+  "planning_sha256": "745a84d99b319b4056f6c974e70a63c63cfde6c764e341a6eae7be22c605309e"
+}

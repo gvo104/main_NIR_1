@@ -1,0 +1,99 @@
+{
+  "parent_id": "n006",
+  "context_sha256": "8b928c97cd2aa04375a5fb57415210662c66217b23c796f6646fa2266eaa055e",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n006-d000",
+      "hypothesis": "The 28 short-lag origins (14-day gap) are better forecast by the last observed value because the current season's trajectory is captured by recent data. The 7 long-lag origins (161–203 day gap) benefit from the prior-year seasonal anchor because the last observation is months stale. A discrete switch on the staleness gap should recover the persistence baseline's accuracy on short-lag origins while retaining the seasonal benefit on long-lag origins, reducing overall MAE well below the parent's 667.29.",
+      "implementation_instructions": "1. Read ./input/history.csv and ./input/task.json. Parse dates and coerce admissions to float. Sort by date, drop non-finite rows. 2. If history is empty, write prediction=0.0 and exit. 3. Compute last_date = max(date), last_value = admissions at last_date. 4. Compute gap = (target_end_date - last_date).days. 5. If gap <= 28: prediction = last_value. 6. If gap > 28: candidate = target_end_date - 365 days; find the history row whose date minimizes |date - candidate| (break ties by earlier date); prediction = that row's admissions. 7. Clip prediction to max(0, prediction). Ensure finite; if not, set to 0.0. 8. Write {\"prediction\": prediction} to ./working/prediction.json.",
+      "rationale": "The persistence baseline (n002) achieves MAE 407.74 while the parent's uniform seasonal anchor achieves 667.29. Since 28 of 35 origins have a 14-day gap, the parent's uniform application of the seasonal anchor is clearly hurting the majority of origins where recency is the stronger signal.",
+      "title": "Lag-aware hybrid: persistence for short-lag, seasonal anchor for long-lag",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09",
+          "2024-11-02",
+          "2024-10-26"
+        ],
+        "expected": "Gap is 14 days (2024-11-09 to 2024-11-23), which is <= 28, so the persistence branch is taken. Prediction equals 347.0 (the last observed value on 2024-11-09)."
+      }
+    },
+    {
+      "direction_id": "n006-d001",
+      "hypothesis": "The ratio of the prior-year target-week value to the prior-year value at the last observation's calendar position captures the expected multiplicative seasonal change between the two time points. Multiplying the last observed value by this ratio adapts the current season's level to the target's seasonal position. For short-lag origins the ratio is near 1 (reducing to persistence); for long-lag origins it captures the seasonal amplification from low to peak season. This preserves the current season's relative intensity, which the parent's additive anchor discards.",
+      "implementation_instructions": "1. Read ./input/history.csv and ./input/task.json. Parse dates, coerce admissions to float, sort by date, drop non-finite rows. 2. If history is empty, write prediction=0.0 and exit. 3. Let (last_date, last_value) be the most recent row. 4. Find prior-year target: candidate_t = target_end_date - 365 days; locate the history row minimizing |date - candidate_t| (ties: earlier date). Let its value be v_prior_target. 5. Find prior-year last-obs: candidate_l = last_date - 365 days; locate the history row minimizing |date - candidate_l| (ties: earlier date). Let its value be v_prior_last. 6. If v_prior_last > 0 and v_prior_target is found: ratio = v_prior_target / v_prior_last; clamp ratio to [0.1, 10.0]; prediction = last_value * ratio. 7. Fallback (v_prior_last == 0, or either prior-year row not found): prediction = last_value. 8. Clip to max(0, prediction). Ensure finite; if not, set 0.0. 9. Write {\"prediction\": prediction} to ./working/prediction.json.",
+      "rationale": "The parent's additive seasonal anchor (MAE 667.29) replaces the current observation entirely with a prior-year value, discarding information about the current season's intensity. A multiplicative ratio retains the current season's level while adjusting for the seasonal position shift, offering a different forecast mechanism from both pure persistence and the parent's additive anchor.",
+      "title": "Seasonal ratio: scale last value by prior-year seasonal change",
+      "check": {
+        "case_id": "long_lag",
+        "observation_dates": [
+          "2024-04-27",
+          "2023-11-18",
+          "2023-04-29"
+        ],
+        "expected": "Last obs 2024-04-27 (266). Prior-year target: 2023-11-18 (652). Prior-year last-obs: 2023-04-29 (137). Ratio = 652/137 ≈ 4.76 (within [0.1,10]). Prediction ≈ 266 × 4.76 ≈ 1265.9."
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "expert",
+      "trigger": "stagnation",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 32768,
+        "temperature": 1.0,
+        "reasoning_effort": "xhigh",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "diagnostic": {
+        "reason": "mae_stagnation",
+        "path": [
+          {
+            "node_id": "n000",
+            "mae": 407.74285714285713
+          },
+          {
+            "node_id": "n002",
+            "mae": 407.74285714285713
+          },
+          {
+            "node_id": "n006",
+            "mae": 667.2857142857143
+          }
+        ]
+      },
+      "prompt_sha256": "097c339f01d34b6761ee00ac24bec7abba9dd98381c5caabd9ec2c8f2450ea5d",
+      "response_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "result_sha256": "b48f8997ea915e1119c1e95fd7ecdbbb3b3d4a173bbc2a69203406ac14cc8cb8"
+    },
+    {
+      "directory": "attempts/0002",
+      "role": "primary",
+      "trigger": "manual",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "8b928c97cd2aa04375a5fb57415210662c66217b23c796f6646fa2266eaa055e",
+      "response_sha256": "c417e96d47f97bf6dded2b04df70283833c671c1d29063222895f65303a5ae61",
+      "result_sha256": "f939dbcdd0ce57846e2a9dd367691530fbf1dc886d4087d74926fa60f9201aaf"
+    }
+  ]
+}

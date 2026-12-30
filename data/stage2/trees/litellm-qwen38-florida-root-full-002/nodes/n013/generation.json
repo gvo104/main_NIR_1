@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 64.46860936599933,
+  "input_tokens": 3008,
+  "output_tokens": 8467,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n013",
+  "data_overview_sha256": "0654cac3a83e79517a447ddeb75212f15d04354714918b13f8093d85a6b6a570",
+  "plan": "Season-intensity ratio adjustment for long-lag origins in weekly Florida influenza hospital admissions forecasting.\n\nMechanism:\n1. Read task.json and history.csv.\n2. Compute lookup_date = target_end_date - 364 days (52 weeks, preserves Saturday).\n3. Find annual analogue A at lookup_date (exact match, then ±14-day nearest, then median fallback).\n4. Determine if this is a long-lag origin: let L = last observation date.\n   If (L - lookup_date).days > 42, proceed with season-intensity adjustment;\n   otherwise use parent logic (scaled seasonal analogue with proximity guard).\n5. For long-lag origins:\n   a. Take the last 4 observations (c1..c4, v1..v4).\n   b. Compute last-year-equivalent dates: ci_ly = ci - 364 days.\n   c. For each ci_ly, find value Ei in history (exact, ±14-day nearest).\n   d. If at least 3 of 4 Ei are found and all found Ei > 0:\n      season_ratio = mean(v1..v4) / mean(found_Ei), clamped to [0.5, 2.0].\n      forecast = A * season_ratio.\n   e. Else: forecast = A (raw annual analogue).\n6. For short-lag origins (parent logic):\n   a. L_ly = L - 364 days. Find E at L_ly (exact, ±14-day nearest).\n   b. If E found, E > 0, and |L_ly - lookup_date| <= 42:\n      scale = V / E, clamped to [0.2, 5.0]; forecast = A * scale.\n   c. Else: forecast = A.\n7. Clamp forecast to max(0, forecast).\n8. Fallback: if history has fewer than 8 rows, use median of all values as A and skip adjustment.\n\nApplicability: The season-intensity adjustment captures year-over-year epidemic strength\ndifferences for long-lag origins where the parent's proximity guard would discard the\nscaling entirely. The clamped ratio hedges between underforecasting (stronger current\nseason) and overforecasting (weaker current season).\n\nDeterministic. No training required. Runs in well under 1 second per origin.",
+  "prompt_sha256": "5c7a120c22e7b8df75faecfd281b9234f10786d4f65a28fe03b162a9ab35e6a3",
+  "response_sha256": "3a000f763bbec935e642f1a2a3bcd8a9a774fb45d49f8a019aafa110c56b72e0",
+  "code_sha256": "0eec7309b3d445c9c8a0a65401b8e6477c414ee24c61d768ddb7487e29b09a50",
+  "direction": {
+    "direction_id": "n005-d001",
+    "hypothesis": "For long-lag origins (161-203 day gap, 7/35) the parent uses the raw annual analogue, discarding the current season's trajectory. Comparing the current season's recent 4-week average to the same calendar window last year provides a season-intensity ratio that can mildly adjust the analogue, capturing year-over-year epidemic strength differences.",
+    "implementation_instructions": "1. Read task.json and history.csv. 2. Compute lookup_date = target_end_date - 364 days. 3. Find annual analogue A at lookup_date (exact, ±14-day nearest, median fallback). 4. Determine if this is a long-lag origin: let L = last observation date. If (L - lookup_date).days > 42, proceed with season-intensity adjustment; otherwise use parent logic. 5. Define current_season_window: the last 4 observations in history (dates c1..c4, values v1..v4). 6. Compute their last-year-equivalent dates: ci_ly = ci - 364 days. 7. For each ci_ly, find value Ei in history (exact, ±14-day nearest). 8. If at least 3 of the 4 Ei values are found and all > 0: season_ratio = mean(vi) / mean(Ei), clamped to [0.5, 2.0]. 9. forecast = A * season_ratio. 10. If fewer than 3 Ei found or any Ei = 0: forecast = A (raw analogue, same as parent). 11. Clamp forecast to max(0, forecast). 12. Write to ./working/prediction.json. Fallback: if history has fewer than 8 rows, use median of all values as A and skip adjustment.",
+    "rationale": "In the long_lag case, spring 2024 values (428, 404, 314, 328, 243, 266; last-4 avg ≈ 288) are far above the comparable 2023 spring point (2023-04-29 = 137). The raw annual analogue (~652 from 2023-11-18) may underforecast if the 2024 epidemic is generally stronger, or may be fine if seasons are independent. A clamped adjustment hedges both cases.",
+    "title": "Season-intensity ratio adjustment for long-lag origins",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2024-04-13",
+        "2023-04-29"
+      ],
+      "expected": "Last-4 observations (328, 243, 266, and one more) have mean ≈ 288; their last-year-equivalents include 2023-04-29=137. The season_ratio = 288/mean(Es) > 1 (likely ~1.5-2.0, clamped to 2.0), so forecast = A * ratio > 652, exceeding the parent's raw-analogue forecast of ~652."
+    }
+  },
+  "direction_sha256": "b4cf236d8f81880e6ed9291ed17950a3cf535b1692c864acc912968e72daa601",
+  "planning_parent_id": "n005",
+  "planning_sha256": "b702505707ceca1571ad0f755c4c228f783bb6b82bb7533c909ecee22a52388f"
+}

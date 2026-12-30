@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 16.031172627999695,
+  "input_tokens": 2604,
+  "output_tokens": 2167,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n018",
+  "data_overview_sha256": "0654cac3a83e79517a447ddeb75212f15d04354714918b13f8093d85a6b6a570",
+  "plan": "Lag-aware hybrid with exponentially weighted recent average for short gap.\n\nMechanism:\n- Compute gap = (target_end_date - last_observation_date).days\n- If gap <= 28: use an exponentially weighted average of the last min(3, n)\n  observations. Weights [1, 2, 4] are assigned from oldest to newest among\n  the selected observations, so the most recent value gets the highest weight\n  while still smoothing single-week spikes.\n  - n >= 3: prediction = (v1*1 + v2*2 + v3*4) / 7\n  - n == 2: prediction = (v1*1 + v2*2) / 3\n  - n == 1: prediction = v1\n  - n == 0: prediction = 0.0\n- If gap > 28: the series is in a different seasonal phase, so a\n  same-period-last-year signal is needed. Find all history rows matching\n  (month == target_month) AND (week_of_month == target_wom) where\n  week_of_month = ceil(day_of_month / 7). Prediction = mean of matches.\n  If no matches, find the observation closest to (target_end_date - 364 days)\n  within ±14 days and use its value. If still no match, use overall mean.\n\nDeviation from parent: The short-lag branch (gap <= 28) is changed from pure\npersistence to an exponentially weighted average of the last up to 3\nobservations, reducing over-reaction to single-week spikes.\n\nFallback: if history is empty, output 0.0. Ensure prediction is finite and\nnonnegative.",
+  "prompt_sha256": "e58c5a955c4af6a50ba334f9f47fd5dd5c7373e1345b4b2245d10365f7fb4c55",
+  "response_sha256": "dbd6aff98a88b14bc1c838e2653dc470077aa2f205662038ae6001546a72f87d",
+  "code_sha256": "a4a767659771565ce07346c5682ce3bcccbb72f5c29ca3dff6bd14127ffdb975",
+  "direction": {
+    "direction_id": "n008-d000",
+    "hypothesis": "The last observation can be a single-week spike (e.g., 347 following 101 in the short_lag case). An exponentially weighted average of the last 3 observations smooths single-week noise while still respecting the recent trend. Expected effect: reduce MAE on the 28 short-lag origins by avoiding over-reaction to one anomalous week.",
+    "implementation_instructions": "When gap <= 28: take the last min(3, n) observations in chronological order (oldest to newest). Assign weights [1, 2, 4] (or [1, 2] if only 2 observations, or [1] if only 1). Compute prediction = sum(value_i * weight_i) / sum(weights). Fallback: if n == 0, output 0.0. If n == 1, output that single value. Ensure prediction is finite and nonnegative.",
+    "rationale": "In the short_lag fixed input, the last 3 values are 113, 101, 347. Pure persistence predicts 347, but the preceding two weeks were 113 and 101, suggesting 347 is a spike. A weighted average (weights 4:2:1 for most-to-least recent) gives (347*4+101*2+113*1)/7 = 245, a more stable estimate.",
+    "title": "Exponentially weighted recent average for short lag",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-10-26",
+        "2024-11-02",
+        "2024-11-09"
+      ],
+      "expected": "Prediction is strictly less than 347 (the last observation value) and strictly greater than 101, confirming the weighted-average branch is taken rather than pure persistence."
+    }
+  },
+  "direction_sha256": "cca7a40268420485605f490be10fb94b4a1bc1642b1a83e1396aee098291a78f",
+  "planning_parent_id": "n008",
+  "planning_sha256": "56e6bc2cff3d2685634e4c0ed5c4f5208ef87df61b05ae5dcd13f11c01c67d3a"
+}

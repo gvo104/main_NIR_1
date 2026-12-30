@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 12.286743391000527,
+  "input_tokens": 2753,
+  "output_tokens": 1627,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n033",
+  "data_overview_sha256": "0654cac3a83e79517a447ddeb75212f15d04354714918b13f8093d85a6b6a570",
+  "plan": "Lag-adaptive seasonal ratio forecast for weekly Florida influenza hospital admissions.\n\nMechanism:\n- Compute lag_days = (target_end_date - last_obs_date).days\n- If lag_days <= 28: use the seasonal ratio mechanism.\n  ratio = v_prior_target / v_prior_last\n  where v_prior_target is the admissions value at the history date closest to\n  (target_end_date - 365 days), and v_prior_last is the admissions value at the\n  history date closest to (last_obs_date - 365 days).\n  prediction = last_value * ratio (ratio clamped to [0.1, 10.0])\n- If lag_days > 28: use persistence (prediction = last_value).\n  Rationale: for large gaps the ratio extrapolates across an entire season\n  and is unreliable; the last observed value is a safer default.\n\nFallbacks:\n- Empty history or missing file: prediction = 0\n- Prior-year references missing or v_prior_last <= 0 (short-lag case): persistence\n- All predictions clipped to nonnegative and checked for finiteness.\n\nNo training, randomness, or network access required. Runtime is trivial.",
+  "prompt_sha256": "663ec60d14ac13c827d9801fa31f92814f81b7aa1e8601a6a131907ee8f7a677",
+  "response_sha256": "e23a2518a9afcd6bb8e6fa230a76ea3b56fbb2909e70d06ab1f7d3f715e64cff",
+  "code_sha256": "708e71642110e3faa125581f381196bbe0bda40157d59de76cde2a69621321f7",
+  "direction": {
+    "direction_id": "n015-d001",
+    "hypothesis": "The seasonal ratio is informative when the gap between last observation and target is small (≤28 days) because the prior-year seasonal trend over that short interval is likely to repeat. For large gaps (160+ days), the ratio extrapolates across an entire season and is unreliable; persistence (last observed value) is a safer default. Switching to persistence for lag > 28 days should reduce MAE on the 7 long-lag origins without affecting the 28 short-lag origins.",
+    "implementation_instructions": "Read history.csv and task.json as in parent. Compute last_date, last_value, and lag_days = (target_end_date - last_date).days. If lag_days <= 28: compute the seasonal ratio as in the parent (v_prior_target / v_prior_last, clamped to [0.1, 10.0]) and prediction = last_value * ratio. If lag_days > 28: prediction = last_value (persistence). Fallback: if history is empty, prediction = 0. If prior-year references are missing and lag_days <= 28, fall back to persistence. Clip to nonnegative.",
+    "rationale": "28 of 35 validation origins have a 14-day lag where the ratio is near 1 and adds little. The 7 long-lag origins (161-203 days) are where the ratio diverges most from persistence and likely contributes the most error. In the long_lag case, the ratio predicts 1266 vs persistence's 266; the true value is almost certainly closer to 266 than to 1266.",
+    "title": "Lag-adaptive ratio: persistence for long gaps",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2023-11-25",
+        "2023-11-11"
+      ],
+      "expected": "Lag = 14 days ≤ 28, so ratio branch is taken. Ratio = 701/462 ≈ 1.517, prediction = 347 * 1.517 ≈ 526.4"
+    }
+  },
+  "direction_sha256": "258da0dd822e603402220424a884c6c3b066e3e9c5a62d444bceab14d95da34d",
+  "planning_parent_id": "n015",
+  "planning_sha256": "6a5301248bc547a15c7654bdcda6c5994788da065b4d469e0d58191057dddb94"
+}

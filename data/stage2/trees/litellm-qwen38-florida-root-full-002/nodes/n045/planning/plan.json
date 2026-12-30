@@ -1,0 +1,61 @@
+{
+  "parent_id": "n045",
+  "context_sha256": "e42f73073cdb6429ea7158dff79bafcc6a208de319d4c815463bad808e30e1cf",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n045-d000",
+      "hypothesis": "The multiplicative ratio amplifies single-point noise in the last observation, inflating or deflating the prediction beyond what the seasonal analogue supports. A simple 50/50 additive blend of the target's 364-day analogue and the last observation is more robust and achieved lower MAE (405.94) in the ancestor path (n021).",
+      "implementation_instructions": "1. Read task.json for target_end_date; read history.csv, parse dates, sort by date. 2. If history empty, write 0.0. 3. Compute gap = (target_end_date - last_obs_date).days. 4. If gap <= 28: prediction = last_obs_value (persistence). 5. If gap > 28: find A = value in history closest to (target_end_date - 364 days) within ±7 days. If A found: prediction = 0.5*A + 0.5*last_obs_value. If A not found: prediction = last_obs_value. 6. Clamp to [0, inf], ensure finite. Write to ./working/prediction.json. Fallback for missing A: persistence. No zero-denominator risk since this is purely additive.",
+      "rationale": "Parent MAE is 437.59, which is 31.7 points worse than n021's 405.94. The entire regression is attributable to the 7 long-gap origins where the ratio mechanism is active. The ratio (266/137=1.94 on the long_lag case) produces a damped factor of 1.28, scaling the analogue to 836, which likely overshoots the true value.",
+      "title": "Additive blend of 364-day analogue and persistence",
+      "check": {
+        "case_id": "long_lag",
+        "observation_dates": [
+          "2024-04-27",
+          "2023-11-18"
+        ],
+        "expected": "prediction equals 459.0, computed as 0.5*652 + 0.5*266 where 652 is the value at 2023-11-18 (target's 364-day analogue) and 266 is the last observation at 2024-04-27"
+      }
+    },
+    {
+      "direction_id": "n045-d001",
+      "hypothesis": "Averaging the ratio over the last 4 observations (rather than a single point) reduces noise in the year-to-year severity estimate, and capping the damped multiplier to [0.7, 1.4] prevents extreme extrapolation. This preserves the ratio's directional signal (current season stronger/weaker than last year) while bounding the maximum per-origin error.",
+      "implementation_instructions": "1. Read task.json for target_end_date; read history.csv, parse dates, sort by date. 2. If history empty, write 0.0. 3. Compute gap = (target_end_date - last_obs_date).days. 4. If gap <= 28: prediction = last_obs_value. 5. If gap > 28: find A = value closest to (target_end_date - 364 days) within ±7 days. If A not found: prediction = last_obs_value. 6. Otherwise: take the last min(4, len(df)) observations. For each observation obs_i at date d_i, find B_i = value closest to (d_i - 364 days) within ±7 days. Collect ratios r_i = obs_i / B_i for all valid pairs where B_i > 0. 7. If at least 2 valid ratios: mean_ratio = mean(r_i); damped = clip(1 + 0.3*(mean_ratio - 1), 0.7, 1.4); prediction = A * damped. 8. If exactly 1 valid ratio: use single-point ratio with same cap. 9. If 0 valid ratios (all B_i missing or zero): prediction = 0.5*A + 0.5*last_obs_value. 10. Clamp to [0, inf], ensure finite. Write to ./working/prediction.json.",
+      "rationale": "On the long_lag case, the parent's single-point ratio is 266/137=1.94, giving a damped factor of 1.28 and prediction of 836. If the last observation is an outlier (e.g., a spike week), the ratio is misleading. Using the mean of 4 ratios and capping at 1.4 limits the prediction to at most 1.4*652=913, and the multi-point average is less sensitive to any single anomalous week.",
+      "title": "Capped multi-point seasonal ratio",
+      "check": {
+        "case_id": "long_lag",
+        "observation_dates": [
+          "2024-04-20",
+          "2024-04-27",
+          "2023-11-18"
+        ],
+        "expected": "prediction is in the range [456, 913] (i.e., between 0.7*A and 1.4*A where A=652 from 2023-11-18) and strictly greater than 652, since the 2024 spring observations (243, 266) substantially exceed the 2023 spring analogue (137 at 2023-04-29), ensuring mean_ratio > 1 and damped > 1"
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "e42f73073cdb6429ea7158dff79bafcc6a208de319d4c815463bad808e30e1cf",
+      "response_sha256": "9cace564eb44095de0e04e55899c8dd9484c307589656040d2880596423eda06",
+      "result_sha256": "1fced829ffb1781e19d0e1e93764b1ccd5c9e067b47d5d5006c77b2776793341"
+    }
+  ]
+}

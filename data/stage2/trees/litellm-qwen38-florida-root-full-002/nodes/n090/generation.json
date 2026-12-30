@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 13.608290882999427,
+  "input_tokens": 2902,
+  "output_tokens": 1774,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n090",
+  "data_overview_sha256": "0654cac3a83e79517a447ddeb75212f15d04354714918b13f8093d85a6b6a570",
+  "plan": "Pure 364-day analogue for long-gap origins with damped trend for short-gap origins.\n\nMechanism:\n1. Read task.json for target_end_date; read history.csv sorted by date.\n2. Compute gap = (target_end_date - last_obs_date).days.\n3. If gap <= 28 (short-gap branch):\n   a) Take the last min(4, len(df)) observations.\n   b) If count >= 3: fit OLS slope (x=0..n-1, y=values). prediction = last_obs + 0.5 * slope.\n   c) If count < 3: prediction = last_obs (persistence fallback).\n4. If gap > 28 (long-gap branch):\n   a) Compute analogue_date = target_end_date - 364 days.\n   b) Find all history rows within ±14 days of analogue_date.\n   c) If one or more found: prediction = mean of their admissions values.\n   d) If none found within ±14 days: widen to ±21 days.\n   e) If still none: fallback to last_obs_value (persistence).\n5. Clamp to nonnegative, ensure finite. Write to ./working/prediction.json.\nFallback for empty history: output 0.0.\n\nDeviation from parent: The parent blended the 364-day analogue with the last observation\nat 0.5 weight in the long-gap branch. This removes that blend and uses the pure 364-day\nanalogue (or ±1 week average around it) to avoid cross-season contamination when the last\nobservation is from a different influenza season (e.g., spring peak vs. fall/winter peak).",
+  "prompt_sha256": "9ba53ca4e5b3ac1e21d42b176cb4ed3c87356c6806c60ed6b1ffb9442c2afac8",
+  "response_sha256": "159a6654a26296892a436be89b82b597244048eb9414cca0c17bd23becb606f2",
+  "code_sha256": "5de0af87eee99a8f509d18b13a422ad1599d70cf8cc84e9f1866b9e87292ed58",
+  "direction": {
+    "direction_id": "n044-d000",
+    "hypothesis": "The last_obs in long-gap origins (161-203 days before target) is from a different influenza season (spring vs. fall/winter peak). Blending it at 0.5 weight introduces systematic downward bias. Using the 364-day analogue alone (or a ±1 week average around it) should reduce MAE on the 7 long-gap origins by removing cross-season contamination.",
+    "implementation_instructions": "1. Read task.json for target_end_date; read history.csv sorted by date. 2. Compute gap = (target_end_date - last_obs_date).days. 3. If gap <= 28: keep the parent's damped trend logic unchanged (last 4 obs, OLS slope, 0.5 damping). 4. If gap > 28: compute analogue_date = target_end_date - 364 days. Find all history rows within ±14 days of analogue_date. If one or more found: prediction = mean of their admissions values. If none found within ±14 days: widen to ±21 days. If still none: fallback to last_obs_value (persistence). 5. Clamp to nonnegative, ensure finite. Write to ./working/prediction.json. Fallback for empty history: output 0.0.",
+    "rationale": "In the long_lag case, last_obs is 2024-04-27 (value 266, spring) while the target 2024-11-16 is in peak flu season. The 364-day analogue 2023-11-18 has value 652. The current blend gives 0.5*652+0.5*266=459, which is 193 below the analogue. Given the 2023 seasonal trajectory (462 on 11-11, 652 on 11-18, 701 on 11-25), the true 2024-11-16 value is likely near 600-700, making the current blend significantly too low.",
+    "title": "Pure 364-day analogue for long-gap origins",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2023-11-18",
+        "2023-04-29"
+      ],
+      "expected": "Long-gap branch taken (gap=203>28). The 364-day analogue for 2024-11-16 is 2023-11-18 (value 652). Prediction should equal 652 (or the mean of rows within ±14 days of 2023-11-18), not the parent's 459."
+    }
+  },
+  "direction_sha256": "6a862c5b0c291e554864a6d6d53ead76769a74bb8717da191cd5b8747af495bc",
+  "planning_parent_id": "n044",
+  "planning_sha256": "d35e2c2e4b35233332d36a21f1ce479fad74076becb6463edd68bc9cb296d5c2"
+}

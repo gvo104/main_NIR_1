@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 8.77893504199892,
+  "input_tokens": 2517,
+  "output_tokens": 1154,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n052",
+  "data_overview_sha256": "0654cac3a83e79517a447ddeb75212f15d04354714918b13f8093d85a6b6a570",
+  "plan": "Short-lag persistence for weekly Florida influenza hospital admissions.\n\nMechanism:\n1. Read ./input/task.json for target_end_date; read ./input/history.csv, sort by date.\n2. If history is empty, write 0.0 and exit.\n3. Compute last_obs_date, last_obs, gap_days = (target_end_date - last_obs_date).days.\n4. If gap_days <= 28: forecast = last_obs (pure persistence).\n5. If gap_days > 28: forecast = mean of last min(8, n) observations.\n6. Clamp forecast to max(0.0, forecast).\n7. Write {\"prediction\": forecast} to ./working/prediction.json.\n\nRationale:\nThe parent used a 0.7/0.3 two-week blend for short-lag origins. The planner\ndirection n025-d000 hypothesizes that pure persistence (last value only) is\nstronger when the target is only 14-28 days ahead, because the most recent\nweek's admission level is the best predictor of the next week's level in\nflu hospitalization data. Ancestor n000 (pure persistence, MAE 407.74)\noutperformed the parent (MAE 466.11), supporting this direction.\n\nDeviation from parent: Replaced the 0.7*last + 0.3*second_last blend with\npure last-value persistence for the short-lag branch. Long-lag branch is\nunchanged (trailing 8-week mean).",
+  "prompt_sha256": "c009e3de0bf5f450764ffef686fe65eb2c448dfd791c5c76e2d1d51c021636fe",
+  "response_sha256": "e12371a234aff44f33950b1a12aa25d2862a4bab8a25b2b28e9008d9c73e65c9",
+  "code_sha256": "ceaaa3c9a15ec8ef333538c65641153165e88091d64f18749d06f3555d7c5a62",
+  "direction": {
+    "direction_id": "n025-d000",
+    "hypothesis": "When the target is only 14-28 days ahead, week-to-week persistence is the strongest available signal; predicting with the last published admission value instead of a 70/30 two-week blend should reduce MAE on the 28 short-lag validation origins.",
+    "implementation_instructions": "Read ./input/task.json and ./input/history.csv; sort by date and create ./working if needed. If the history is empty, write 0.0. Let last_date and last be the final row and n be the row count. Compute gap_days = (target_end_date - last_date).days. If gap_days <= 28, set prediction = last; if n == 1, prediction = last. If gap_days > 28, preserve the parent long-lag behavior: prediction = mean of the last min(8, n) admissions, with n >= 1 in that branch so the denominator is nonzero. Clamp prediction to at least 0.0 and write the prediction key as a finite number to ./working/prediction.json.",
+    "rationale": "Ancestor n000 persistence baseline (MAE 407.74) and n004 lag-adaptive persistence (416.54) both outperform the parent (466.11), while seasonal-only n001 is much worse (667.29); this supports recent persistence over the parent's 0.7/0.3 blend for the dominant short-lag origins.",
+    "title": "Short-lag persistence",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2024-11-02"
+      ],
+      "expected": "For short_lag, last_date 2024-11-09 has gap 14 to 2024-11-23, so the short-lag branch is taken and prediction is 347.0, the admissions value on 2024-11-09, not the parent 0.7*347 + 0.3*101 blend."
+    }
+  },
+  "direction_sha256": "98a8f708ccfecc3f69b0161d493a705628ad93d38c22ac6eb3c8abe085052ff3",
+  "planning_parent_id": "n025",
+  "planning_sha256": "49554e3a70756872518c62a77dbe8eb07750f7ca9164f4382eaa4b031670845b"
+}

@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 19.43473376900147,
+  "input_tokens": 2416,
+  "output_tokens": 2513,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n010",
+  "data_overview_sha256": "0654cac3a83e79517a447ddeb75212f15d04354714918b13f8093d85a6b6a570",
+  "plan": "Damped seasonal blend for long-lag origins in weekly Florida influenza hospital admissions.\n\nMechanism:\n- Short-lag (target_lag_days <= 14): Pure persistence (last observation), unchanged from parent.\n- Long-lag (target_lag_days > 14): Convex blend of the recent level (last observation)\n  and the annual analogue (closest observation to target_end_date - 364 days),\n  with weights 0.6 (recent) and 0.4 (analogue). This damps the extreme seasonal jump\n  that the parent's pure analogue approach produces on long-lag origins.\n\nFallbacks:\n- If n_rows < 53 or the closest analogue observation is more than 21 days from the\n  target analogue date, fall back to persistence (last observation).\n- If prediction is not finite or negative, use the median of all observations.\n\nDeviation from parent: The parent used the raw annual analogue for long-lag origins.\nThis version blends it with the recent level to reduce over-prediction when the\nanalogue is in a different seasonal regime than the recent data suggests.",
+  "prompt_sha256": "7f0be77098f5713f5765afa9fae753e975b34cc39c003ef6bf6c2d0fea16919c",
+  "response_sha256": "59f43c04973ea232cee38219e91cb943ee384d32250d0d128479216b89fa4c55",
+  "code_sha256": "7bc086991db98c6e943cfb770d15cce6d72866f9930863a65547f30cb0d8cd44",
+  "direction": {
+    "direction_id": "n004-d000",
+    "hypothesis": "The annual analogue over-predicts on long-lag origins relative to pure persistence (parent MAE 416.54 > persistence baseline 407.74, difference attributable to 7 long-lag origins). A convex blend of the recent level and the annual analogue reduces the variance of the extreme seasonal jump while retaining the seasonal signal, expected to lower MAE on those 7 origins.",
+    "implementation_instructions": "1. Read task.json for target_end_date and history.csv as in parent. 2. Compute target_lag_days = (target_end_date - last_obs_date).days. 3. If target_lag_days <= 14: prediction = last observation (unchanged from parent). 4. If target_lag_days > 14: (a) Find the annual analogue date = target_end_date - 364 days; locate the closest observation in history to that date (same as parent). (b) Compute recent_level = last observation value. (c) prediction = 0.6 * recent_level + 0.4 * analogue_value. 5. Fallback: if n_rows < 53 or analogue date has no match within 21 days, fall back to persistence (last observation). 6. Safety: if prediction is not finite or negative, use median. 7. Write to ./working/prediction.json.",
+    "rationale": "Ancestor n000 (pure persistence, MAE 407.74) outperforms the parent (MAE 416.54) by ~9 points. Since the only difference is the long-lag branch (7 origins), the annual analogue must be systematically worse than persistence on those origins. In the long_lag fixed case, the analogue (2023-11-18, value 652) is 2.5x the recent level (266), suggesting the raw analogue is too extreme.",
+    "title": "Damped seasonal blend for long-lag",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2024-04-20",
+        "2023-11-18"
+      ],
+      "expected": "Prediction is a convex combination of recent value 266 and analogue ~652, yielding a value strictly between 266 and 652 (approximately 422 with 0.6/0.4 weights)."
+    }
+  },
+  "direction_sha256": "791c42008e71f4e61cf5b3eb9e068e67106dee3cc8e5f281f37afdf75cb5a95b",
+  "planning_parent_id": "n004",
+  "planning_sha256": "c6e89a4c0c26839ac81fdaa034073d8a9c21ee95b57c001dce66676d8b646b41"
+}

@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 43.41767669100227,
+  "input_tokens": 3308,
+  "output_tokens": 6139,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n070",
+  "data_overview_sha256": "0654cac3a83e79517a447ddeb75212f15d04354714918b13f8093d85a6b6a570",
+  "plan": "Additive Holt-Winters + Seasonal Ratio Ensemble with Improved Long-Lag Handling.\n\nMechanism:\n- Short lag (gap <= 60 days):\n  (a) If n_obs >= 104, fit statsmodels ExponentialSmoothing with trend='add',\n      seasonal='add', seasonal_periods=52, initialization_method='estimated'.\n      Get hw_forecast = fitted.forecast(h)[-1] where h = max(1, round(gap/7)).\n  (b) Compute seasonal_ratio: find row_a closest to last_date-364 (max_diff=14d),\n      row_b closest to target_end_date-364 (max_diff=14d);\n      ratio = val_b/val_a if val_a>0 else 1.0;\n      ratio_forecast = last_value * ratio.\n  (c) If both hw_forecast and ratio_forecast are finite and positive:\n      prediction = 0.5 * hw_forecast + 0.5 * ratio_forecast.\n  (d) If only one available, use it.\n  (e) Fallback: last_value.\n- Long lag (gap > 60 days):\n  (a) recent_mean = mean of last min(4, n_obs) values.\n  (b) Find row_a closest to last_date-364, row_b closest to target_end_date-364 (max_diff=14d).\n  (c) If both found and val_a > 0: prediction = recent_mean * (val_b / val_a).\n  (d) Else fallback to raw annual analogue (value at target_end_date - 364).\n  (e) Else fallback to median.\n- Clamp: prediction = max(0.0, prediction).\n\nRationale: The parent (multiplicative HW, MAE 441.57) regressed significantly from\nadditive HW (369.87), indicating multiplicative seasonality is inappropriate.\nBoth additive HW and seasonal ratio score ~370, suggesting their errors are\npartially uncorrelated and an ensemble could improve. The long-lag origins use\nraw annual analogue in the parent, which doesn't track the current epidemic level;\nscaling the recent mean by the seasonal ratio is expected to reduce MAE there.\n\nDeviation from direction: None. The implementation follows the direction exactly.",
+  "prompt_sha256": "299615e69c51deb717dafe8c405daeeddb3626cec98826d4a08a48090f0b7883",
+  "response_sha256": "faf1e91cda69c5beb4fbb5384816ff56c22ac9e4cb9ebbf79554e447dff1f4d9",
+  "code_sha256": "f39869c495485e4fbb981c929ae7590af5d253b0c95f608c270e28f26d5a9bb1",
+  "direction": {
+    "direction_id": "n034-d000",
+    "hypothesis": "Blending additive HW (n016, MAE 369.87) with the seasonal ratio (n007, MAE 370.82) reduces forecast variance on short-lag origins. For long-lag origins, scaling the current level by the seasonal ratio (instead of using raw annual analogue) better tracks the current epidemic level, expected to reduce MAE on the 7 long-lag origins.",
+    "implementation_instructions": "1. Read ./input/task.json for target_end_date; read ./input/history.csv, sort by date. 2. Compute gap = (target_end_date - last_date).days, h = max(1, round(gap/7)). 3. If gap <= 60: (a) If n_obs >= 104, fit statsmodels ExponentialSmoothing with trend='add', seasonal='add', seasonal_periods=52, initialization_method='estimated'; get hw_forecast = fitted.forecast(h)[-1]. (b) Compute seasonal_ratio: find row_a closest to last_date-364 (max_diff=14d), row_b closest to target_end_date-364 (max_diff=14d); ratio = val_b/val_a if val_a>0 else 1.0; ratio_forecast = last_value * ratio. (c) If both hw_forecast and ratio_forecast are finite and positive: prediction = 0.5*hw_forecast + 0.5*ratio_forecast. (d) If only one available, use it. (e) Fallback: last_value. 4. If gap > 60: (a) recent_mean = mean of last min(4, n_obs) values. (b) Find row_a closest to last_date-364, row_b closest to target_end_date-364 (max_diff=14d). (c) If both found and val_a>0: prediction = recent_mean * (val_b/val_a). (d) Else fallback to raw annual analogue (value at target-364). (e) Else fallback to median. 5. Clamp prediction = max(0.0, prediction). Write to ./working/prediction.json.",
+    "rationale": "The parent (multiplicative HW, MAE 441.57) regressed 72 points from additive HW (369.87), indicating multiplicative seasonality is inappropriate. Both additive HW and seasonal ratio score ~370, suggesting their errors are partially uncorrelated and an ensemble could improve. The 7 long-lag origins use raw annual analogue in both n016 and n034, a clear weakness.",
+    "title": "Additive HW + Seasonal Ratio Ensemble with Improved Long-Lag",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-02",
+        "2024-11-09",
+        "2024-10-26"
+      ],
+      "expected": "Seasonal ratio component = 347 * (701/462) ≈ 526.5 using calendar_rows 2023-11-25 and 2023-11-11; final prediction is a positive finite number blending HW and this ratio value."
+    }
+  },
+  "direction_sha256": "887bf57922d4df0c08aad1557dd7376a80c22f1d328f517dff778d314333597d",
+  "planning_parent_id": "n034",
+  "planning_sha256": "c562e323d557221e2aa9a32c28111cb3f38ecc8940d5a64e311484d1fead7194"
+}

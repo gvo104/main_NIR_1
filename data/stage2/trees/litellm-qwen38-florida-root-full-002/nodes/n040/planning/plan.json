@@ -1,0 +1,66 @@
+{
+  "parent_id": "n040",
+  "context_sha256": "464e729064d1e92b70e9a4cc72c644d38d8549ac1deaba245dcc4765e46ae303",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n040-d000",
+      "hypothesis": "For gap <=28 origins, adding the prior-year drift from the 52-week-lagged anchor to the 52-week-lagged target to the latest observation should reduce MAE when both prior-year rows exist, because it captures the within-season change over the 14-day horizon that parent persistence discards. It changes the short branch that currently repeats n008.",
+      "implementation_instructions": "Read task.json and history.csv; sort by date and keep only rows <= issue_date. If history is empty write 0. Let last_date and last_val be the final row and gap=(target_end_date-last_date).days. Define analog(d) as the row nearest to d-364 days within 7 days, tie-break earlier date. If gap >28, keep the parent long-lag month+week-of-month mean and its fallbacks. If gap <=28, set tp=analog(target_end_date) and ap=analog(last_date). If both exist, prediction=last_val+(tp-admissions-ap-admissions); otherwise prediction=last_val. If prediction is nonfinite, use the mean of all admissions when available else 0, then clip negative to 0. No division is used, so no zero-denominator case.",
+      "rationale": "short_lag provides 2024-11-09=347, 2023-11-11=462, and 2023-11-25=701, so the available 52-week drift is 701-462=239 and can be applied to the latest value.",
+      "title": "Short-lag seasonal-drift persistence",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09",
+          "2023-11-11",
+          "2023-11-25"
+        ],
+        "expected": "gap=14 uses the short branch; analog(target) is 2023-11-25=701 and analog(last_date) is 2023-11-11=462, so prediction=347+(701-462)=586."
+      }
+    },
+    {
+      "direction_id": "n040-d001",
+      "hypothesis": "For gap >28 origins, adding the offset between the latest current-season value and its 52-week-lagged counterpart to the prior-year target should reduce MAE when both bridge rows exist, because it uses the current season's level change that the parent's unweighted month+week-of-month average discards. It changes the long branch that currently repeats n008.",
+      "implementation_instructions": "Read task.json and history.csv; sort by date and keep only rows <= issue_date. If empty write 0. Let last_date/last_val be final row and gap=(target_end_date-last_date).days. Define analog(d) as row nearest to d-364 days within 7 days, tie-break earlier date. If gap <=28, keep parent persistence. If gap >28, set tp=analog(target_end_date) and ap=analog(last_date). If both exist, prediction=tp-admissions+(last_val-ap-admissions). Else if tp exists, prediction=tp-admissions. Else use parent month+week-of-month mean for target month and ceil(day/7), falling back to overall mean. If no history, 0. Clip negative to 0 and replace nonfinite with the most specific available fallback. No division is used.",
+      "rationale": "long_lag provides 2023-11-18=652, 2024-04-27=266, and 2023-04-29=137, giving current-season offset 266-137=129 and a prior-year target available for the November target.",
+      "title": "Long-lag seasonal bridge with current-season offset",
+      "check": {
+        "case_id": "long_lag",
+        "observation_dates": [
+          "2024-04-27",
+          "2023-04-29",
+          "2023-11-18"
+        ],
+        "expected": "gap=203 uses the long bridge; analog(target) is 2023-11-18=652 and analog(last_date) is 2023-04-29=137, so prediction=652+(266-137)=781."
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "expert",
+      "trigger": "stagnation",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 32768,
+        "temperature": 1.0,
+        "reasoning_effort": "xhigh",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "diagnostic": {
+        "reason": "repeated_predictions",
+        "ancestor_id": "n008"
+      },
+      "prompt_sha256": "9ce6800212f43fa66799a4a4b82b7d0946de135d47d555c27d44cd56484d2b5a",
+      "response_sha256": "c8e3531de03ec3c11c16dd10baa7d1dbb90d6567b119a5d00fb7ec67b2dd5336",
+      "result_sha256": "856cc5a0b57770dddfe0a4201879d396e04912cb1317817866a897214473d48d"
+    }
+  ]
+}

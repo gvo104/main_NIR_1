@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 41.51074151600187,
+  "input_tokens": 3174,
+  "output_tokens": 5638,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n061",
+  "data_overview_sha256": "0654cac3a83e79517a447ddeb75212f15d04354714918b13f8093d85a6b6a570",
+  "plan": "Calendar seasonal anchor with same-season adjustment gate for weekly Florida influenza hospital admissions.\n\nMechanism:\n1. Read ./input/task.json for issue_date and target_end_date. Read ./input/history.csv, parse dates,\n   keep rows with date <= issue_date, and sort ascending. If empty, write 0.0.\n2. Set anchor_date = target_end_date - 364 days. Choose A as the row closest to anchor_date within\n   21 days (earliest on a tie). If none, try anchor_date - 364 days (two years prior) within 21 days.\n   If still none, set A = median of all admissions and has_anchor = False.\n3. Compute lag_days = max(0, (target_end_date - last_date).days).\n4. If has_anchor and lag_days <= 70: compute same-season adjustment.\n   - current_recent = median of last up to 8 rows\n   - prior_recent = median of rows within 7 days of the anchor row's date\n   - If prior_recent > 0 and finite: adj = cap(1 + 0.5*(current_recent/prior_recent - 1), 0.6, 1.6)\n   - Otherwise: adj = 1.0\n5. If lag_days <= 28: prediction = 0.5 * last_value + 0.5 * A * adj (renormalized over finite terms).\n   If no finite term exists, prediction = 0.0.\n   Otherwise: prediction = A * adj if A is finite, else last_value if finite, else median, else 0.0.\n6. Replace nonfinite or negative values with 0.0. Write {\"prediction\": float} to ./working/prediction.json.\n\nApplicability: This approach uses the prior-year value at the target calendar week as the primary anchor,\nwhich is appropriate when the latest observation is far from the target (long-lag origins). For short-lag\norigins where recent same-season data exist, a damped same-season ratio refines the anchor. This avoids\nthe parent's flaw of scaling by a spring-to-winter ratio that uses an inappropriate denominator when the\nseasonal position changes dramatically.\n\nNo material deviation from the assigned direction.",
+  "prompt_sha256": "ff3905007bb7c3766b4fd6a420e319b4b6e3f5fb39b72c52bdf89fae31494408",
+  "response_sha256": "f1e66a85c454843d6c6876392426f46b13f8787a44a62acaea18a709a284c5cc",
+  "code_sha256": "aceb44c3d0c325aefad5a1b8b4ef02b4089d9eca38020dff8ab5816fc013f55b",
+  "direction": {
+    "direction_id": "n029-d001",
+    "hypothesis": "When the latest observation is far from target_end_date, the appropriate level is the prior-year value at the target calendar week, not the current seasonal level scaled by a spring-to-winter ratio. Using that anchor should reduce MAE on the 7 long-lag origins, while a damped same-season adjustment can refine short-lag origins when recent same-season data exist.",
+    "implementation_instructions": "Read ./input/task.json and ./input/history.csv; parse dates, keep rows with date <= issue_date, and sort ascending. If empty, write 0.0. Set anchor_date = target_end_date - 364 days; choose A as the row closest to anchor_date within 21 days, earliest on a tie. If none, choose the row closest to anchor_date - 364 days within 21 days; if none, set A = median and has_anchor=False. Let last_date be the final row and lag_days = max(0, (target_end_date - last_date).days). Set adj=1.0. If has_anchor and lag_days <= 70: current_recent = median of the last up to 8 rows; prior_recent = median of rows within 7 days of the selected anchor row date; if prior_recent is finite and > 0, adj = cap(1 + 0.5 * (current_recent / prior_recent - 1), 0.6, 1.6); if prior_recent is zero or missing, keep adj=1.0. If lag_days <= 28: prediction = 0.5 * last_value + 0.5 * A * adj using only finite terms; if no finite term exists, prediction=0.0. Otherwise: prediction = A * adj if A is finite, else last_value if finite, else median, else 0.0. Replace nonfinite or negative values with 0.0 and write a finite nonnegative float.",
+    "rationale": "In long_lag the latest observation is 2024-04-27=266, target_end_date is 2024-11-16, and the prior-year target-week row is 2023-11-18=652, whereas the parent's ratio denominator is 2023-04-29=137.",
+    "title": "Calendar seasonal anchor with same-season adjustment gate",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2023-11-18",
+        "2023-04-29"
+      ],
+      "expected": "lag_days=203 disables the same-season adjustment; the anchor nearest target_end_date - 364 days is 2023-11-18=652, so the forecast is 652 and 2023-04-29=137 is not used as a denominator."
+    }
+  },
+  "direction_sha256": "00660f172c928e2b6879e80edf56452033f23e766f307d0c0b646293adefd875",
+  "planning_parent_id": "n029",
+  "planning_sha256": "a4b057caff868a707ffa0de13e2a99026242039fcfd5352375b135e53dc0ffcb"
+}

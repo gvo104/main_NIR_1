@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 11.624892423002166,
+  "input_tokens": 3304,
+  "output_tokens": 1643,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n072",
+  "data_overview_sha256": "0654cac3a83e79517a447ddeb75212f15d04354714918b13f8093d85a6b6a570",
+  "plan": "Raw annual analogue for long-lag Florida influenza hospital admissions forecasting.\n\nMechanism:\n- If gap <= 60 days AND we have >= 104 observations (2 full seasonal cycles):\n  - Fit statsmodels ExponentialSmoothing with trend='add', seasonal='add',\n    seasonal_periods=52, initialization_method='estimated'.\n  - Compute h = max(1, round(gap / 7)) as the number of weekly steps ahead.\n  - Call fitted.forecast(h) and take the last element.\n  - Fallback to seasonal ratio logic if HW fails.\n- If gap > 60 days (long-lag branch):\n  a. Compute analogue_target = target_end_date - 364 days.\n  b. Use find_closest with max_diff_days=14 to locate the analogue observation.\n  c. If found, set prediction = value at that observation (raw annual analogue, no scaling).\n  d. If not found, set prediction = median of all admissions.\n  e. If history has fewer than 52 rows, use median.\n- Clamp: prediction = max(0.0, prediction).\n\nApplicability: For long-lag origins (gap > 60 days), the raw annual analogue\nvalue from the same calendar position last year is used directly. The parent's\nsqrt-damped year-to-year ratio over-adjusted because the reference week\n(last_date - 364) sits in a different flu-season phase than the target week,\ninflating the ratio. Reverting to the raw analogue restores n016-level\nperformance on the 7 long-lag origins.\n\nNo material deviation from the planner direction.",
+  "prompt_sha256": "b15c63d5fb7ef6aa8f31531bd1fbb1afc8a07c731464567ab2c30b98e385ef46",
+  "response_sha256": "fb0e0e0fc62d2c5f470b4803c9da4e41549c625f4028ed3e915638166f165bd3",
+  "code_sha256": "dcd62dd27e3eae3d483a9b8f5dbf1a72bd2cd1f3bd5dec43fa79fa2c450682b9",
+  "direction": {
+    "direction_id": "n035-d000",
+    "hypothesis": "The sqrt-damped year-to-year ratio over-adjusts the long-lag forecast because the reference week (last_date - 364) sits in a different flu-season phase than the target week, inflating the ratio. Reverting to the raw annual analogue value should restore the n016-level performance on the 7 long-lag origins (gaps 161-203 days) and reduce overall MAE.",
+    "implementation_instructions": "In the long-lag branch (gap > 60 days): (1) Compute analogue_target = target_end_date - 364 days. (2) Use find_closest with max_diff_days=14 to locate the analogue observation. (3) If found, set prediction = value at that observation (raw annual analogue, no scaling). (4) If not found, set prediction = median of all admissions. (5) Clamp to max(0, prediction). Remove the ref_idx lookup and the sqrt-ratio computation entirely. Keep the short-lag branch (HW with seasonal-ratio fallback) unchanged. Required inputs: history.csv, task.json. Fallback: if no analogue within 14 days, use median of all admissions; if history has fewer than 52 rows, use median.",
+    "rationale": "The parent regressed from 369.87 (n016) to 399.18 (n035) after introducing the sqrt-damped ratio in the long-lag branch. For the long_lag fixed input, the ratio is 266/137 ≈ 1.94, damped to 1.39, producing a prediction of ~907 vs. the raw analogue of 652. The 7 long-lag origins contribute 7/35 of total MAE, so a ~250-point reduction on those origins would lower overall MAE by ~50 points.",
+    "title": "Raw annual analogue for long-lag (revert sqrt-damping)",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2023-11-18",
+        "2023-04-29"
+      ],
+      "expected": "Prediction equals 652.0 (the raw value at 2023-11-18, the annual analogue of target_end_date 2024-11-16), with no year-to-year ratio applied. The value at 2023-04-29 (137) is NOT used in the computation."
+    }
+  },
+  "direction_sha256": "ec4eb3e36be6b5b19b69875fd27e2b1392794f21b02f22e0e0511c6cf97b7050",
+  "planning_parent_id": "n035",
+  "planning_sha256": "b27fd60058f8f0a42c1e2a68a7f44743ffd2ec485df75d629950791e5234e190"
+}

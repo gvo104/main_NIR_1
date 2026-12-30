@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 35.25442322399613,
+  "input_tokens": 3311,
+  "output_tokens": 4928,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n081",
+  "data_overview_sha256": "0654cac3a83e79517a447ddeb75212f15d04354714918b13f8093d85a6b6a570",
+  "plan": "Multi-week seasonal analogue averaging for weekly Florida influenza hospital admissions.\n\nMechanism:\n  1. Read history.csv and task.json.\n  2. Compute lag_days = (target_end_date - last_obs_date).days.\n  3. Compute seasonal_target = target_end_date - 364 days.\n  4. Multi-week seasonal analogue: select all rows with dates in\n     [seasonal_target - 14 days, seasonal_target + 14 days].\n     - If count >= 2: seasonal_analogue = mean of their admissions.\n     - If count == 1: seasonal_analogue = that single value.\n     - If count == 0: find the single closest row; if gap > 21 days,\n       set seasonal_gap_exceeded flag.\n  5. For short-lag (lag_days <= 28):\n     a. Take last min(4, len(df)) admissions values.\n     b. If fewer than 3 observations, use pure persistence (last_obs_val).\n     c. Fit linear regression y = a + b*x via np.polyfit.\n     d. Evaluate at x_eval = (n-1) + lag_weeks.\n     e. trend_forecast = a + b * x_eval, clipped to >= 0.\n     f. Compute CV of the n values; if CV > 0.5, alpha=0.5, else alpha=0.8.\n     g. forecast = alpha*trend_forecast + (1-alpha)*seasonal_analogue\n        (or pure trend if seasonal_gap_exceeded).\n  6. For long-lag (lag_days > 28):\n     forecast = 0.2*last_obs_val + 0.8*seasonal_analogue\n     (or pure last_obs if seasonal_gap_exceeded).\n  7. Clip to [0, inf). Write to ./working/prediction.json.\n\nDeviation from parent: Instead of using a single closest row as the seasonal\nanalogue, this implementation averages all rows within a +/-14-day window\naround the year-ago target date. This reduces variance in the seasonal\ncomponent, especially beneficial for long-lag origins where the seasonal\nanalogue dominates the forecast (weight 0.8).",
+  "prompt_sha256": "5fd4d5c757f385f179b977a8c6f01c8e1669e8bae226495e82045506acb05c1d",
+  "response_sha256": "0cbc38a4ce44cf4bc48855ca147f92c5944d28a74097a174ef629da058406813",
+  "code_sha256": "b2154a853a0db55d02d5a9182bede4c7e75499504c261a720211d4dce9dcc30e",
+  "direction": {
+    "direction_id": "n039-d001",
+    "hypothesis": "Averaging admissions over a +/-2-week window around the year-ago target date reduces variance in the seasonal component compared to using a single closest row. This is especially beneficial for long-lag origins where the seasonal analogue dominates the forecast (weight 0.8). Expected effect: lower MAE on the 7 long-lag origins by smoothing out week-to-week noise in the seasonal reference.",
+    "implementation_instructions": "1. Read history.csv and task.json. Compute lag_days and last_obs_val as in the parent.\n2. Compute seasonal_target = target_end_date - 364 days.\n3. Multi-week seasonal analogue: select all rows with dates in [seasonal_target - 14 days, seasonal_target + 14 days]. If count >= 2, seasonal_analogue = mean of their admissions. If count == 1, use that single value. If count == 0, find the single closest row (current behavior) and use its value; if gap > 21 days, set seasonal_gap > 21 flag.\n4. For short-lag (lag_days <= 28): compute trend_forecast via OLS on last 4 (as in parent). CV-based alpha (0.5 or 0.8). forecast = alpha*trend_forecast + (1-alpha)*seasonal_analogue (or pure trend if seasonal_gap > 21).\n5. For long-lag (lag_days > 28): forecast = 0.2*last_obs_val + 0.8*seasonal_analogue (or pure last_obs if seasonal_gap > 21).\n6. Fallback: if len(df) == 0, forecast = 0. If len(df) < 3 and short-lag, use persistence.\n7. Clip to [0, inf), write to ./working/prediction.json.",
+    "rationale": "In the long_lag check case, the seasonal analogue is a single point (2023-11-18: 652) that carries 80% weight in the forecast. The full history (83 rows spanning Oct 2022 to Apr 2024) contains multiple weeks around mid-November 2023, so averaging over a +/-2-week window is feasible and would reduce the impact of any single-week anomaly in the reference season.",
+    "title": "Multi-week seasonal analogue averaging",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2023-11-18"
+      ],
+      "expected": "The seasonal_analogue used in the forecast should equal the mean of all history rows with dates in [2023-11-03, 2023-12-01] (i.e., +/-14 days around 2023-11-17), which includes 2023-11-18:652 and any adjacent weeks present in the 83-row history. This multi-week mean should differ from the single-point value 652 unless only one row falls in the window."
+    }
+  },
+  "direction_sha256": "e0a0cc0e30505f5eaaf9d349b06053320ca163a5bfbbf532ade210428d407bce",
+  "planning_parent_id": "n039",
+  "planning_sha256": "f6c322d8aadda64187f8829d45c2edffcb7a2be7e9ff532ec45fda54cf043264"
+}

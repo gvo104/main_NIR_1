@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 42.47186202800003,
+  "input_tokens": 3240,
+  "output_tokens": 5583,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n029",
+  "data_overview_sha256": "0654cac3a83e79517a447ddeb75212f15d04354714918b13f8093d85a6b6a570",
+  "plan": "Exponentially-weighted level with seasonal position ratio for weekly Florida influenza hospital admissions.\n\nMechanism:\n1. Read ./input/task.json for target_end_date. Read ./input/history.csv, parse dates, sort ascending.\n2. If fewer than 10 rows, write median of admissions as prediction and exit.\n3. Estimate current_level via exponential weighted average of all admissions with half-life = 28 days.\n   Weight for observation i: w_i = 0.5^((last_date - date_i).days / 28).\n   current_level = sum(w_i * admissions_i) / sum(w_i).\n4. Estimate seasonal position ratio:\n   a. target_analogue_date = target_end_date - 364 days. Find the history row closest to this date (within 21 days). Call its value target_seasonal.\n   b. current_analogue_date = last_obs_date - 364 days. Find the history row closest to this date (within 21 days). Call its value current_seasonal.\n   c. If both found and current_seasonal > 0: seasonal_ratio = target_seasonal / current_seasonal.\n   d. If current_seasonal == 0 or not found: seasonal_ratio = 1.0.\n   e. Cap seasonal_ratio at [0.2, 5.0] to prevent extreme values.\n5. prediction = current_level * seasonal_ratio.\n6. Fallback: if prediction is not finite or negative, use median of all admissions.\n7. Write {\"prediction\": float(prediction)} to ./working/prediction.json.\n\nApplicability: This approach captures both the current trajectory (via EWMA) and the expected seasonal shift\n(via the ratio of target season level to current season level from prior years). Unlike the parent's damped\nratio approach which under-corrects in strong seasonal transitions (e.g., April-to-November), this method\ndirectly scales the current level by the full seasonal ratio, providing better correction when the seasonal\nposition changes dramatically.\n\nNo material deviation from the assigned direction.",
+  "prompt_sha256": "239e002b4b857363e2cda847f39b02b7e86771643c987bdd3b4ac2aad92c4754",
+  "response_sha256": "156672219ad1aea1072f7c493e10bfa276694ea8cc48e4fb2039825c794319a7",
+  "code_sha256": "1e19ced8b58564edeffaaa80cd3efd9e98f7eed0a89e6bb5d7bfd3a443b38900",
+  "direction": {
+    "direction_id": "n013-d001",
+    "hypothesis": "The parent scales a seasonal reference by a damped ratio of recent-to-baseline level. An alternative is to start from the current level (exponentially weighted to capture trend) and multiply by a seasonal position ratio (target season level / current season level estimated from all available years). This captures both the current trajectory and the expected seasonal shift without the crude 0.5+0.5 damping that under-corrects in strong seasonal transitions.",
+    "implementation_instructions": "1. Read ./input/task.json for target_end_date. Read ./input/history.csv, parse dates, sort ascending.\n2. If fewer than 10 rows, write median of admissions as prediction and exit.\n3. Estimate current_level via exponential weighted average of all admissions with half-life = 28 days. Weight for observation i: w_i = 0.5^((last_date - date_i).days / 28). current_level = sum(w_i * admissions_i) / sum(w_i).\n4. Estimate seasonal position ratio:\n   a. target_analogue_date = target_end_date - 364 days. Find the history row closest to this date (within 21 days). Call its value target_seasonal.\n   b. current_analogue_date = last_obs_date - 364 days. Find the history row closest to this date (within 21 days). Call its value current_seasonal.\n   c. If both found and current_seasonal > 0: seasonal_ratio = target_seasonal / current_seasonal.\n   d. If current_seasonal == 0 or not found: seasonal_ratio = 1.0.\n   e. Cap seasonal_ratio at [0.2, 5.0] to prevent extreme values.\n5. prediction = current_level * seasonal_ratio.\n6. Fallback: if prediction is not finite or negative, use median of all admissions.\n7. Write {\"prediction\": float(prediction)} to ./working/prediction.json.",
+    "rationale": "The parent's damped ratio (0.5 + 0.5*ratio) caps the scaling at 1.0*(1+ratio)/2, which under-corrects when the seasonal transition is large (e.g., April-to-November ratio of ~4.8 in the long_lag case). The n005 result (MAE 529) shows the ratio approach has promise, but the parent's window averaging around analogue dates (n013, MAE 592) degraded performance, indicating that exact seasonal positions are more reliable than smoothed windows.",
+    "title": "Exponentially-weighted level with seasonal position ratio",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2023-11-18",
+        "2023-04-29"
+      ],
+      "expected": "current_level ≈ 280-300 (EWMA of recent April values). target_seasonal = 652 (2023-11-18), current_seasonal = 137 (2023-04-29), ratio ≈ 4.76 capped to 4.76. prediction ≈ 290*4.76 ≈ 1380. Prediction should be > 500, well above the last observation of 266, reflecting the April-to-November seasonal increase."
+    }
+  },
+  "direction_sha256": "2617b14da9ebd1f984060277cd4f2ed69d192e2595bf57e6a5db6260f3594503",
+  "planning_parent_id": "n013",
+  "planning_sha256": "ff1f7647f602489d699cb54dd134daa1369c664ba872cd3d03fca5c23cc20cd8"
+}

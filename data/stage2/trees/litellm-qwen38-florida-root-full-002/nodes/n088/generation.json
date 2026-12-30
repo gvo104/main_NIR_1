@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 24.370368439998856,
+  "input_tokens": 2895,
+  "output_tokens": 3326,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n088",
+  "data_overview_sha256": "0654cac3a83e79517a447ddeb75212f15d04354714918b13f8093d85a6b6a570",
+  "plan": "Blend seasonal ratio with raw annual analogue for short-gap origins,\nusing a 2-week smoothed current level to reduce variance from noisy spikes.\n\nMechanism:\n1. Read task.json for target_end_date; read history.csv and sort by date.\n2. Compute gap = (target_end_date - last_obs_date).days.\n3. If gap <= 28 (short-gap branch):\n   a) smoothed_level = mean of the last min(2, len(df)) admissions values.\n   b) target_analogue_date = target_end_date - 364 days; find A (±7 days).\n   c) lastobs_analogue_date = last_obs_date - 364 days; find B (±7 days).\n   d) If A and B found and B > 0: ratio_pred = smoothed_level * (A / B);\n      prediction = 0.7 * ratio_pred + 0.3 * A.\n   e) Fallback if B not found or B == 0: prediction = 0.5 * A + 0.5 * smoothed_level\n      (if A found), else smoothed_level.\n   f) Fallback if A not found: prediction = smoothed_level.\n4. If gap > 28 (long-gap branch):\n   a) analogue_date = target_end_date - 364 days; find A (±7 days).\n   b) If A found: prediction = 0.5 * A + 0.5 * last_obs_value.\n   c) Fallback if A not found: use persistence (last_obs_value).\n5. Clamp to nonnegative, ensure finite. Write to ./working/prediction.json.\nFallback for empty history: output 0.0.\n\nDeviation from parent: The short-gap branch uses a 2-week smoothed level\ninstead of the raw last observation, reducing the impact of single-week spikes\non the ratio multiplier. This stabilizes predictions when the most recent week\nis an outlier relative to the preceding week.",
+  "prompt_sha256": "556dfb70927d68fff15b1dbb6ad409b57e57de083b72fdb69bace8ce0dca1888",
+  "response_sha256": "06f7bec4a10d9f5d45a7145151651a1c148d7a6f8bb90fb157355e52da5b2e2b",
+  "code_sha256": "af9fa8960621620e60a768e6b9ac0b415bc22fe4590aee8b2661c5711a9b53f2",
+  "direction": {
+    "direction_id": "n043-d000",
+    "hypothesis": "The last single observation can be a noisy spike (e.g., 347 following 101 in the short_lag case). Replacing it with a 2-week mean reduces variance in the ratio multiplier, yielding a more stable prediction when the most recent week is an outlier relative to the preceding week.",
+    "implementation_instructions": "1. Read task.json and history.csv as in the parent. 2. In the short-gap branch (gap<=28), compute smoothed_level = mean of the last min(2, len(df)) admissions values instead of last_obs_value. 3. Compute A and B as before (target_analogue_date and lastobs_analogue_date, ±7 days). 4. If A and B found and B>0: ratio_pred = smoothed_level * (A/B); prediction = 0.7*ratio_pred + 0.3*A. 5. Fallbacks unchanged from parent (if B missing/zero: 0.5*A+0.5*smoothed_level; if A missing: smoothed_level). 6. Long-gap branch unchanged. 7. Clamp nonnegative, write prediction.json.",
+    "rationale": "In the short_lag fixed input, the last two observations are 101 (2024-11-02) and 347 (2024-11-09), a 3.4x jump. The parent uses only 347 as the current level, amplifying this spike through the ratio 347*(701/462)≈527. A 2-week mean of 224 gives ratio 224*(701/462)≈340, a more moderate estimate.",
+    "title": "2-week smoothed current level for short-gap ratio",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-02",
+        "2024-11-09"
+      ],
+      "expected": "smoothed_level=(101+347)/2=224; ratio_pred=224*(701/462)≈340.3; prediction=0.7*340.3+0.3*701≈448.5, which is lower than the parent's ≈579."
+    }
+  },
+  "direction_sha256": "1fe8fa108a7edd50ecd7cbf972c871ee890e330d61aab21f8fc0dda513b1cfd5",
+  "planning_parent_id": "n043",
+  "planning_sha256": "e9c56931a417a6249ea6467f372feed0a1a48a424d30c5df6c24ccc866980fce"
+}

@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 23.1492631229994,
+  "input_tokens": 2325,
+  "output_tokens": 3265,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n051",
+  "data_overview_sha256": "0654cac3a83e79517a447ddeb75212f15d04354714918b13f8093d85a6b6a570",
+  "plan": "Gated seasonal blend for short gaps in Florida influenza hospital admissions.\n\nMechanism:\n- For short gaps (<= 14 days between last observation and target_end_date),\n  check if the last observation materially disagrees with the prior-year\n  same-week value (anchor = target_end_date - 364 days). If it does\n  (last_val < 0.75*ref or last_val > 1.25*ref), blend: 0.7*last_val + 0.3*ref.\n  Otherwise, use pure persistence (last_val).\n- For long gaps (> 14 days), use pure persistence.\n\nApplicability:\n- Designed to correct persistence during seasonal onset/decay when the last\n  observation is a transitional value but the prior-year same week is\n  available and materially different.\n\nDeviations from parent:\n- Added a gated seasonal blend for short-lag cases where the prior-year\n  same-week reference disagrees with the last observation.\n- Parent used pure persistence for all cases.\n\nFallbacks:\n- No valid rows -> 0.\n- Missing seasonal reference or ref = 0 -> persistence (last_val).\n- Non-finite or negative prediction -> 0.",
+  "prompt_sha256": "72727ba912cf6cc712f5ba6ad7452e466ec3cffc06b62859d691f5a4f118f9ac",
+  "response_sha256": "53cfcaa1daa13c006234b2ecb99855353607dec8c652fc8055b469b92cf9a68d",
+  "code_sha256": "78bb836ef5a34adf40cd7b4a386f69883e16157b89574fb79af3b7be4f3d62c5",
+  "direction": {
+    "direction_id": "n024-d001",
+    "hypothesis": "When gap <= 14 and the last observation is materially below or above the exact prior-year same-week value, a conservative 0.7/0.3 blend toward that seasonal reference can correct persistence during seasonal onset or decay. Unlike n011's recency-weighted 3-week average, this triggers only when the prior-year same week disagrees with the last observation, expected to help short-lag cases such as the supplied one without changing ordinary persistence.",
+    "implementation_instructions": "Read task.json for target_end_date and issue_date. Read history.csv, parse date, sort by date, keep rows with date <= issue_date and finite nonnegative admissions. If no rows remain, write 0. Let last_val be the last admissions value and gap=(target_end_date-last_date).days. If gap <= 14, set anchor=target_end_date-364 days. Find ref: use the exact row at anchor if present; otherwise use the nearest row within 7 days, choosing minimum absolute day difference and, on ties, the earlier date. If ref exists, ref > 0, and last_val < 0.75*ref or last_val > 1.25*ref, prediction=0.7*last_val + 0.3*ref; otherwise prediction=last_val. If gap > 14, prediction=last_val. If prediction is not finite or negative, set prediction=0. Fallbacks: missing seasonal reference or ref=0 -> persistence; no rows -> 0; no division by zero because ref > 0 is required.",
+    "rationale": "The diagnostic shows the parent repeats n000 persistence; short_lag shows 2024-11-09=347 is a jump from 101 while the exact prior-year same-week 2023-11-25=701 is available, so the parent may understate the seasonal level.",
+    "title": "Gated seasonal blend for short gaps",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2023-11-25"
+      ],
+      "expected": "gap=14, exact prior-year same-week 2023-11-25=701 exists; since 347 < 0.75*701=525.75, the gated blend is selected and prediction is 0.7*347 + 0.3*701 = 453.2."
+    }
+  },
+  "direction_sha256": "a97167134bc21b16c95e4b924799e347675fb04f522ae8f898bcc2a782013da4",
+  "planning_parent_id": "n024",
+  "planning_sha256": "76b0283f265df09dbad6bf56b686efb170edc45a0f7c394f92fc74baf244579f"
+}

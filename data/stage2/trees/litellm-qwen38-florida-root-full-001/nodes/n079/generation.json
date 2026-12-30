@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 47.757947068996145,
+  "input_tokens": 3477,
+  "output_tokens": 6747,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n079",
+  "data_overview_sha256": "0654cac3a83e79517a447ddeb75212f15d04354714918b13f8093d85a6b6a570",
+  "plan": "Season-over-season peak ratio scaling for long-lag origins, combined with seasonal window average blend.\n\nMechanism:\n  1. Read history.csv and task.json.\n  2. Compute lag_days = (target_end_date - last_obs_date).days.\n  3. If lag_days <= 28: use parent logic (seasonal window average blend with volatility-adaptive alpha).\n  4. If lag_days > 28 (long-lag):\n     a) Season 2 window: [target_end_date - 546 days, target_end_date - 182 days]\n     b) Season 1 window: [target_end_date - 910 days, target_end_date - 546 days]\n     c) peak2 = max admissions in Season 2 rows; peak1 = max admissions in Season 1 rows.\n     d) If both seasons have >= 4 rows and peak1 > 0: ratio = clip(peak2/peak1, 0.5, 2.0)\n        Else: ratio = 1.0 (fallback to parent behavior).\n     e) seasonal_target = target_end_date - 364 days. Find rows within ±14 days.\n        seasonal_analogue_val = their mean (or closest row if none in window).\n     f) adjusted_analogue = ratio * seasonal_analogue_val.\n     g) forecast = 0.2 * last_obs_val + 0.8 * adjusted_analogue.\n  5. If seasonal_gap > 21: forecast = last_obs_val (persistence fallback).\n  6. Clip to [0, inf), write to ./working/prediction.json.\n\nRationale:\n  For long-lag origins where the last observation is many months before the target,\n  the seasonal analogue may come from a season of different intensity than the upcoming\n  one. Scaling by the ratio of the most recent season's peak to the prior season's peak\n  accounts for year-over-year intensity shifts.\n\nControl check trace (target_end_date=2024-11-16, last_obs=2024-04-27, lag=203):\n  Season 2: [2023-06-18, 2024-05-18] → includes 2023-11-18 (652), 2024-03-23 (428), etc.\n  Season 1: [2021-10-24, 2023-06-18] → includes 2023-04-29 (137), etc.\n  peak2 >= 652, peak1 likely << 652 → ratio > 1 (clipped to max 2.0)\n  seasonal_target = 2023-11-18, exact match → seasonal_analogue_val ≈ 652\n  adjusted_analogue = ratio * 652 > 652\n  forecast = 0.2*266 + 0.8*(ratio*652) > 574.8 (parent value)",
+  "prompt_sha256": "4cb4ad0edb60493ac1dad426ff5493bc9732f393235765f4c87948b657e9475f",
+  "response_sha256": "d855fcaa551814212d4a75cff97263f5dfb600b675d8dbce8f7274a359779db2",
+  "code_sha256": "3788ed191bd4d7b57e6453cc242c8676f41a0f10f31250b920fc4cb8d64559ff",
+  "direction": {
+    "direction_id": "n038-d001",
+    "hypothesis": "For long-lag origins, scaling the seasonal analogue by the ratio of the most recent season's peak to the previous season's peak accounts for year-over-year intensity shifts. Expected effect: better calibration on the 7 long-lag origins where the seasonal analogue may come from a different-intensity year.",
+    "implementation_instructions": "1. Read history.csv and task.json as in parent. 2. Compute lag_days. If lag_days<=28: use parent logic unchanged. 3. If lag_days>28 (long-lag): a) Define Season 2 window: dates in [target_end_date - 546 days, target_end_date - 182 days] (the ~26-week season ending 26 weeks before target). b) Define Season 1 window: dates in [target_end_date - 910 days, target_end_date - 546 days] (the ~26-week season before that). c) peak2 = max admissions in Season 2 rows; peak1 = max admissions in Season 1 rows. d) If both seasons have >=4 rows and peak1>0: ratio = clip(peak2/peak1, 0.5, 2.0). Else: ratio=1.0 (fallback to parent). e) seasonal_target = target_end_date - 364 days. Find rows within ±14 days; seasonal_analogue_val = their mean (or closest row if none). f) adjusted_analogue = ratio * seasonal_analogue_val. g) forecast = 0.2*last_obs_val + 0.8*adjusted_analogue. 4. If seasonal_gap>21: forecast = last_obs_val (persistence fallback). 5. Clip to [0,inf), write to ./working/prediction.json.",
+    "rationale": "In the long_lag fixed input, 2023-11-18 (652) is in the most recent season (Oct 2023–May 2024) while 2023-04-29 (137) is in the prior season's tail (Oct 2022–May 2023). The recent season is clearly stronger, suggesting November 2024 admissions may exceed November 2023's 652.",
+    "title": "Season-over-season peak ratio for long-lag scaling",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2023-11-18",
+        "2024-03-23",
+        "2023-04-29"
+      ],
+      "expected": "Season 2 (Oct 2023–May 2024) contains 2023-11-18 (652) and 2024-03-23 (428), so peak2>=652. Season 1 (Oct 2022–May 2023) contains 2023-04-29 (137) at its tail. Since peak2>=652 and Season 1's tail is only 137, ratio=peak2/peak1 is very likely >1, so adjusted_analogue>652 and forecast>574.8 (parent value)."
+    }
+  },
+  "direction_sha256": "7d3923751a2f4193b3ef61e01a225ff793270c81e82e72ccce046ecd9220bbc5",
+  "planning_parent_id": "n038",
+  "planning_sha256": "0fa4efbf3c944eb225b4d909be6565f775e570b8bc225223ffb48e7f70338845"
+}

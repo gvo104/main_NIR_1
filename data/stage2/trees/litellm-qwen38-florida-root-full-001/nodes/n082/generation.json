@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 22.526284744002623,
+  "input_tokens": 3609,
+  "output_tokens": 3260,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n082",
+  "data_overview_sha256": "0654cac3a83e79517a447ddeb75212f15d04354714918b13f8093d85a6b6a570",
+  "plan": "Undamped short-horizon trend with seasonal anchor for weekly Florida influenza hospital admissions.\n\nMechanism:\n  1. Read history.csv and task.json; sort by date and align all calculations to target_end_date.\n  2. Compute lag_days = (target_end_date - last_obs_date).days.\n  3. Find the seasonal anchor as the row closest to (target_end_date - 364 days);\n     if the date gap exceeds 21 days, set anchor = None.\n  4. For lag_days <= 28:\n     a. n = min(6, len(df)); if n < 3, use fallback: last_obs if anchor is None,\n        otherwise 0.8*last_obs + 0.2*anchor.\n     b. Fit OLS on the last n admissions with x = 0..n-1.\n     c. If Sxx == 0, SS_tot == 0, slope is nonfinite, or slope <= 0, or R2 < 0.3:\n        use the same fallback.\n     d. h = lag_days / 7.0. trend = intercept + slope * ((n-1) + h).\n        NOTE: h is used directly (undamped), not a geometrically damped increment.\n     e. forecast = 0.5*trend + 0.5*anchor when anchor exists, else trend.\n  5. For lag_days > 28: forecast = 0.2*last_obs + 0.8*anchor, or last_obs if anchor is None.\n  6. Clip to finite nonnegative and write ./working/prediction.json.\n\nDeviation from parent (n040): The parent used a geometric damping factor phi=0.9 on the\nextrapolation distance, giving damped_increment = phi*(1-phi^h)/(1-phi) instead of h.\nThe undamped ancestor n019 (MAE 345.53) outperformed the damped parent (MAE 355.24) by\n~10 MAE points, indicating the recent trend is persistent enough that full extrapolation\nis preferable. This version removes the damping entirely, using h directly.",
+  "prompt_sha256": "e7fb2551ee6d32e4e31e81be380a22c91a008b2c07ca2fd5b262df4b6cc0955e",
+  "response_sha256": "c26535546534aef94244c6f53322b912b125e99f3c824d13cf8301a2b2f08297",
+  "code_sha256": "dc4e72dda6cfeef4c66ef62a627b2761223add73eae67aa4e9e47b230497ab6b",
+  "direction": {
+    "direction_id": "n040-d000",
+    "hypothesis": "The geometric damping (phi=0.9) reduces effective extrapolation from h=2.0 to ~1.71 weeks, under-predicting when the recent trend is persistent. Removing damping should recover the ~10 MAE points lost relative to the undamped ancestor n019 (345.53 vs 355.24), primarily on the 28 short-lag origins where the trend branch is active.",
+    "implementation_instructions": "1. Read history.csv and task.json; sort by date; align to target_end_date. 2. Compute lag_days = (target_end_date - last_obs_date).days. 3. Find seasonal anchor (row closest to target_end_date - 364 days; if gap > 21 days, anchor = None). 4. For lag_days <= 28: a. n = min(6, len(df)); if n < 3, use fallback: last_obs if anchor is None else 0.8*last_obs + 0.2*anchor. b. Fit OLS on last n admissions with x = 0..n-1. c. If Sxx == 0, SS_tot == 0, slope nonfinite, or slope <= 0, or R2 < 0.3: use fallback (same as 4a). d. h = lag_days / 7.0. trend = intercept + slope * ((n-1) + h). NOTE: use h directly, NOT damped. e. forecast = 0.5*trend + 0.5*anchor if anchor exists, else trend. 5. For lag_days > 28: forecast = 0.2*last_obs + 0.8*anchor (or last_obs if anchor is None). 6. Clip to finite nonnegative; write prediction.json. Fallback for missing prerequisites: if len(df) == 0, forecast = 0.0; if len(df) == 1, forecast = last value.",
+    "rationale": "Ancestor n019 (undamped OLS trend, MAE 345.53) outperformed parent n040 (damped trend, MAE 355.24) by 9.7 MAE points. The damping was introduced to prevent overshoot on transient spikes, but the aggregate evidence shows it net-hurts, indicating the trend is persistent enough that full extrapolation is preferable.",
+    "title": "Undamped trend with seasonal anchor",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2024-11-02",
+        "2024-10-26"
+      ],
+      "expected": "With the 6 recent values (53,17,135,113,101,347), OLS gives slope≈48.6, R²≈0.62, so the trend branch activates. Undamped h=2.0 yields trend≈346; damped h=1.71 yields trend≈332. Forecast (0.5*trend+0.5*701) is higher than parent's damped forecast by ≈7 units."
+    }
+  },
+  "direction_sha256": "1bc717831a5463a182eb40691562a1431eb0a108f80b513a52174b5e5583b6c8",
+  "planning_parent_id": "n040",
+  "planning_sha256": "cf446325b6c29bbf06aaee7d892d1c1c5e46095f0b0f5955d69faca2c8ab3ed9"
+}

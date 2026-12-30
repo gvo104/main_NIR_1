@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 33.91462740100178,
+  "input_tokens": 3170,
+  "output_tokens": 4518,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n048",
+  "data_overview_sha256": "0654cac3a83e79517a447ddeb75212f15d04354714918b13f8093d85a6b6a570",
+  "plan": "Multi-week seasonal ratio for short-lag origins in weekly Florida influenza\nhospital admissions forecasting.\n\nMechanism:\n1. Read task.json for target_end_date; read history.csv, sort by date.\n2. If history is empty, write 0.0 and exit.\n3. Compute last_obs_date, last_obs, and gap_days = (target_end_date - last_obs_date).days.\n4. Short lag (gap_days <= 28):\n   - at = find_analogue(target_end_date)  (last year's value at target week)\n   - For each of the last min(3, len(df)) observations at date d_i with value v_i:\n     - al_i = find_analogue(d_i)\n     - If at is not None, al_i is not None, and al_i > 0:\n       record ratio_pred_i = v_i * (at / al_i)\n   - If at least one valid ratio_pred exists: forecast = mean of valid ratio_preds\n   - If none valid: forecast = last_obs (persistence fallback)\n5. Long lag (gap_days > 28):\n   - analogue_date = target_end_date - 364 days\n   - Find all history rows with dates within +/-21 days of analogue_date\n   - If found: proximity weights w_i = 1/(1 + |date_i - analogue_date|.days / 7.0)\n     forecast = sum(w_i * obs_i) / sum(w_i)\n   - If not found: forecast = last_obs\n6. Clamp to max(0, forecast).\n7. Write prediction.json.\n\nRationale: Averaging ratio-adjusted predictions from the last 3 weeks reduces\nsingle-observation noise in the seasonal ratio, lowering MAE on the 28 short-lag\norigins where the last observation is volatile. The parent used only the last\nobservation in the ratio, making the forecast sensitive to one week's outlier.\n\nDeviation from parent: The short-lag branch now uses the last 3 observations\ninstead of just the last 1, computing a ratio-adjusted prediction for each and\naveraging them. The long-lag branch is unchanged from the parent.\n\nDeterministic, no training. Well under 120 seconds.",
+  "prompt_sha256": "59fbe550d89402722c747b1e8b98e00c63075799c8fe212b471a0ca581e8dfd7",
+  "response_sha256": "56f6fc937854e04b0f9babb1a35ae65a79d3d9b6a5e113db0647388fa43cd326",
+  "code_sha256": "ad53ad0914ea19341e07a3bf2f556c98942dc87170d30c17d370d4ff85a2ea84",
+  "direction": {
+    "direction_id": "n023-d000",
+    "hypothesis": "Averaging ratio-adjusted predictions from the last 3 weeks reduces single-observation noise in the seasonal ratio, lowering MAE on the 28 short-lag origins where the last observation is volatile.",
+    "implementation_instructions": "1. Read task.json and history.csv as in parent. 2. For short lag (gap_days <= 28): compute at = find_analogue(target_end_date) once. For each of the last min(3, len(df)) observations at date d_i with value v_i, compute al_i = find_analogue(d_i). If al_i is not None and al_i > 0, record ratio_pred_i = v_i * (at / al_i). 3. If at least one valid ratio_pred exists, forecast = mean of valid ratio_preds. If none valid, forecast = last_obs (persistence fallback). 4. For long lag (gap_days > 28): keep parent logic unchanged (proximity-weighted average around analogue_date, fallback to last_obs). 5. Clamp to max(0, forecast). 6. Write prediction.json. Fallback: if history is empty, write 0.0. If find_analogue returns None for all 3 weeks, fall back to last_obs.",
+    "rationale": "The short_lag recent_rows show high week-to-week variability (53, 17, 135, 113, 101, 347), confirming that a single last observation is noisy. The parent uses only that one value in the ratio, making the forecast sensitive to one week's outlier.",
+    "title": "Multi-week seasonal ratio",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2024-11-02",
+        "2024-10-26"
+      ],
+      "expected": "Prediction equals the mean of 3 ratio-adjusted values (v_i * at / al_i for the last 3 weeks where al_i > 0), is finite and nonnegative, and differs from the single-week ratio prediction of approximately 526."
+    }
+  },
+  "direction_sha256": "a056499f2f1481139a028fd43f29e4c76b5db5c6746b1c4a2734ce66dd248088",
+  "planning_parent_id": "n023",
+  "planning_sha256": "918cecaae619a18735c118b76606328b5b7d09f75b39b98a715dc0ef70aff6ca"
+}

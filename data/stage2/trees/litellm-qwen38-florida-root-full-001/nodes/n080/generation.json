@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 43.83043094500317,
+  "input_tokens": 3331,
+  "output_tokens": 6117,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n080",
+  "data_overview_sha256": "0654cac3a83e79517a447ddeb75212f15d04354714918b13f8093d85a6b6a570",
+  "plan": "Holt's linear trend method blended with seasonal analogue for weekly Florida influenza hospital admissions.\n\nMechanism:\n  1. Read history.csv and task.json.\n  2. Compute lag_days = (target_end_date - last_obs_date).days.\n  3. Fit Holt's linear trend method on the full admissions series (sorted by date).\n     Initialize level_0 = y[0], trend_0 = y[1] - y[0].\n     For t=1..T-1:\n       level_t = alpha*y[t] + (1-alpha)*(level_{t-1} + trend_{t-1})\n       trend_t = beta*(level_t - level_{t-1}) + (1-beta)*trend_{t-1}\n     Use alpha=0.3, beta=0.1.\n  4. For short-lag (lag_days <= 28):\n     h = lag_days / 7\n     trend_forecast = level_T + h * trend_T, clipped to >= 0.\n     Compute CV of last 4 values; if CV > 0.5, alpha_blend=0.5 else 0.8.\n     forecast = alpha_blend * trend_forecast + (1-alpha_blend) * seasonal_analogue.\n  5. For long-lag (lag_days > 28):\n     damped_level = level_T (trend attenuated over long horizon).\n     forecast = 0.2 * damped_level + 0.8 * seasonal_analogue.\n  6. Seasonal analogue: row closest to target_end_date - 364 days.\n     If gap > 21 days, use pure trend_forecast or damped_level respectively.\n  7. Fallback: if len(df) < 3, use pure persistence (last_obs_val).\n  8. Clip to [0, inf), write to ./working/prediction.json.\n\nDeviation from plan: None material. The plan's formula \"h = lag_days/7\" is used directly\nas the number of weeks to extrapolate beyond the last fitted observation. The Holt's\nmethod processes the full history so that a single spike (e.g., 347) only partially\nenters the trend component, producing a more conservative extrapolation than OLS on\nthe last 4 points.",
+  "prompt_sha256": "3bd0c4e04f22567dd7fdeb53e67380667fab551d6ac1678b28458e68883e96bf",
+  "response_sha256": "234d73c70a4c73601185f7eb3fb2c85623df556663e836bef8a14ab0be0470ff",
+  "code_sha256": "bd155e6539c9addaa58eddb1f27c239f5b4eccd3d31e23aa9dfbe0a22c83e608",
+  "direction": {
+    "direction_id": "n039-d000",
+    "hypothesis": "Replacing OLS on the last 4 points with Holt's recursive level+trend estimation over the full history produces a more conservative (dampened) trend in the presence of a single spike, reducing over-extrapolation on short-lag origins where a recent outlier inflates the slope. Expected effect: lower MAE on the 28 short-lag origins by avoiding the steep slope driven by one anomalous week.",
+    "implementation_instructions": "1. Read history.csv and task.json as before. Compute lag_days = (target_end_date - last_obs_date).days.\n2. Fit Holt's linear trend method on the full admissions series (sorted by date). Initialize level_0 = y[0], trend_0 = y[1]-y[0]. For t=1..T-1: level_t = alpha*y[t] + (1-alpha)*(level_{t-1}+trend_{t-1}); trend_t = beta*(level_t - level_{t-1}) + (1-beta)*trend_{t-1}. Use alpha=0.3, beta=0.1.\n3. For short-lag (lag_days <= 28): h = lag_days/7. trend_forecast = level_T + h*trend_T, clipped to >=0. Compute CV of last 4 values; if CV>0.5 alpha_blend=0.5 else 0.8. forecast = alpha_blend*trend_forecast + (1-alpha_blend)*seasonal_analogue.\n4. For long-lag (lag_days > 28): damped_level = level_T (trend attenuated over long horizon). forecast = 0.2*damped_level + 0.8*seasonal_analogue.\n5. Seasonal analogue: row closest to target_end_date - 364 days. If gap > 21 days, use pure trend_forecast or damped_level respectively.\n6. Fallback: if len(df) < 3, use pure persistence (last_obs_val). If seasonal_gap > 21, skip seasonal blend.\n7. Clip to [0, inf), write to ./working/prediction.json.",
+    "rationale": "In the short_lag check case, the last 4 values are [135, 113, 101, 347]. The OLS slope is 62.4/week, heavily influenced by the single spike to 347. Holt's method with typical parameters (alpha=0.3, beta=0.1) would produce a much smaller trend estimate because the level and trend are recursively updated and the spike only partially enters the trend component.",
+    "title": "Holt's exponential smoothing for trend estimation",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2024-10-26",
+        "2024-10-19"
+      ],
+      "expected": "The Holt's trend_forecast (level + 2*trend) should be strictly less than the parent's OLS trend_forecast of ~392.4, because the exponential smoothing dampens the effect of the single spike to 347 on the trend estimate, yielding a more moderate extrapolation."
+    }
+  },
+  "direction_sha256": "8129869c4bfcf754f85abf100eceba4bdf0322da58bb12523a245493c7bfc1d3",
+  "planning_parent_id": "n039",
+  "planning_sha256": "f6c322d8aadda64187f8829d45c2edffcb7a2be7e9ff532ec45fda54cf043264"
+}

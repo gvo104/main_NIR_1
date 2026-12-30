@@ -1,0 +1,44 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 21.679397915002482,
+  "input_tokens": 2967,
+  "output_tokens": 3022,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n060",
+  "data_overview_sha256": "0654cac3a83e79517a447ddeb75212f15d04354714918b13f8093d85a6b6a570",
+  "plan": "Short-lead persistence with stale seasonal fallback for weekly Florida influenza hospital admissions.\n\nMechanism:\n1. Read ./input/task.json for issue_date and target_end_date. Read ./input/history.csv, parse dates,\n   keep only rows with date <= issue_date, and sort ascending.\n2. If no rows remain, write 0.0 and exit.\n3. Let last_date and last_value be the final row. Compute lag_days = max(0, (target_end_date - last_date).days).\n4. If lag_days <= 28 (short-lead branch): prediction = last_value (persistence).\n   If last_value is not finite or negative, use the median of admissions.\n5. Otherwise (stale branch): find the history row closest to target_end_date - 364 days within 21 days\n   (earliest date on a tie). If none, try target_end_date - 728 days within 21 days (same tie rule).\n   If still none, use the median of admissions.\n6. Final guard: if prediction is not finite or negative, replace with median if available, else 0.0.\n7. Write {\"prediction\": float} to ./working/prediction.json.\n\nRationale: The validation set contains 28 origins with a 14-day latest-observation-to-target lag where\npersistence (last_value) is the strongest signal. For the remaining 7 stale origins (lag up to 203 days),\nthe prior-year same-calendar-week value provides a reasonable seasonal anchor. This avoids the smoothing\nbias of EWMA/seasonal-ratio approaches that under-predict abrupt seasonal onsets.\n\nNo material deviation from the assigned direction.",
+  "prompt_sha256": "3c0fcd58beeeb5b12090bf114a73801dad99784aadd48a5c4b57813ff61ab438",
+  "response_sha256": "836c826b8d5b34023eb91898070763e690715c3ce4dcf2530a7db41705c12102",
+  "code_sha256": "497185034bda7ba5bb62e0306f97bad80a9516627df2e63a867c173878dcdde3",
+  "direction": {
+    "direction_id": "n029-d000",
+    "hypothesis": "The latest released weekly admissions is the strongest one-week-ahead signal when the target is only 14 days after the last observation. Using it directly should lower MAE on the 28 short-lag origins by preserving abrupt seasonal starts that the parent's 28-day EWMA and seasonal ratio smooth away. For stale origins, fall back to the prior-year same-calendar week.",
+    "implementation_instructions": "Read ./input/task.json and ./input/history.csv; parse dates, keep rows with date <= issue_date, and sort ascending. If empty, write 0.0. Let last_date and last_value be the final row. Compute lag_days = max(0, (target_end_date - last_date).days). If lag_days <= 28: prediction = last_value; if last_value is not finite or negative, use the median of admissions. Otherwise: choose the row closest to target_end_date - 364 days within 21 days, earliest on a tie; if none, choose the row closest to target_end_date - 728 days within 21 days; if none, use the median of admissions. If prediction is not finite or negative, replace it by the median if available, else 0.0. Write a finite nonnegative float to ./working/prediction.json.",
+    "rationale": "The validation set contains 28 origins with a 14-day latest-observation-to-target lag, and the persistence baseline n000 has MAE 407.74, below the parent's 929.82.",
+    "title": "Short-lead persistence with stale seasonal fallback",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09"
+      ],
+      "expected": "With last row 2024-11-09=347 and target_end_date 2024-11-23, lag_days=14, so the short-lead branch is taken and the forecast is exactly 347."
+    }
+  },
+  "direction_sha256": "68d8541682229eec9f6d0ad516645395a0bae96eb56ce53cba7856d548ca2943",
+  "planning_parent_id": "n029",
+  "planning_sha256": "a4b057caff868a707ffa0de13e2a99026242039fcfd5352375b135e53dc0ffcb"
+}

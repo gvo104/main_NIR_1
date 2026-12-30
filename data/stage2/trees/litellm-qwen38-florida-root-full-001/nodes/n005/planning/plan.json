@@ -1,0 +1,62 @@
+{
+  "parent_id": "n005",
+  "context_sha256": "d7b2072bf77e167bff190bad62e3aa633597e5fb392d97135a3dfbb3ebd1a5c7",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n005-d000",
+      "hypothesis": "The persistence baseline (MAE 407.74) outperforms the ratio-scaled annual analogue (MAE 529.01) by 121 points, indicating recent level is a dominant signal especially in short-lag. Blending persistence with the annual analogue, weighted toward persistence for short-lag and toward the analogue for long-lag, should reduce overall MAE by leveraging each signal where it is strongest.",
+      "implementation_instructions": "1. Read task.json for target_end_date; read history.csv, sort by date.\n2. Compute last_obs_date = df['date'].iloc[-1]; lag_days = (target_end_date - last_obs_date).days.\n3. persistence = float(df['admissions'].iloc[-1]).\n4. analogue_date = target_end_date - pd.Timedelta(days=364). Find the row in df with date closest to analogue_date; analogue = its admissions value.\n5. If lag_days <= 28: prediction = 0.7 * persistence + 0.3 * analogue.\n   If lag_days > 28: prediction = 0.3 * persistence + 0.7 * analogue.\n6. Fallback: if no row within 21 days of analogue_date exists, set prediction = persistence.\n7. Fallback: if len(df) < 2, prediction = 0.0.\n8. Clip: prediction = max(0.0, prediction). Ensure finite.\n9. Write {'prediction': prediction} to ./working/prediction.json.",
+      "rationale": "Ancestor n000 (persistence) achieves MAE 407.74 while parent n005 achieves 529.01. The 28 short-lag origins (14-day lag) likely drive the gap: when the last observation is only 2 weeks before the target, the last value is a strong predictor, and the annual analogue introduces noise from year-to-year variation.",
+      "title": "Lag-adaptive persistence-analogue blend",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09",
+          "2023-11-25",
+          "2024-11-02"
+        ],
+        "expected": "lag_days=14 so branch is short-lag: prediction = 0.7*347 + 0.3*701 = 453.2, which is closer to persistence (347) than to the raw analogue (701)"
+      }
+    },
+    {
+      "direction_id": "n005-d001",
+      "hypothesis": "Averaging admissions over a +/-14-day window around the 1-year analogue date (and blending with a 2-year analogue if available) reduces week-to-week noise in the seasonal reference. This should lower variance in the seasonal estimate compared to the parent's single-point analogue, particularly when the exact analogue date has an atypical value.",
+      "implementation_instructions": "1. Read task.json for target_end_date; read history.csv, sort by date.\n2. analogue_date_1 = target_end_date - 364 days. Find all rows with |date - analogue_date_1| <= 14 days; local_1 = mean of their admissions. If no rows found, local_1 = NaN.\n3. analogue_date_2 = target_end_date - 728 days. Find all rows with |date - analogue_date_2| <= 14 days; local_2 = mean of their admissions. If no rows found, local_2 = NaN.\n4. If both local_1 and local_2 are valid: seasonal_ref = 0.6*local_1 + 0.4*local_2.\n   If only local_1 valid: seasonal_ref = local_1.\n   If only local_2 valid: seasonal_ref = local_2.\n   If neither valid: seasonal_ref = median of all admissions.\n5. Compute level_ratio: recent_mean = mean of last 4 admissions; ref_date = last_obs_date - 364 days; baseline_mean = mean of up to 4 rows closest to ref_date. If baseline_mean > 0: damped = 0.5 + 0.5*(recent_mean/baseline_mean). Else damped = 1.0.\n6. prediction = seasonal_ref * damped.\n7. Fallback: if prediction not finite or < 0, use median of all admissions.\n8. Fallback: if len(df) < 10, prediction = median.\n9. Write {'prediction': prediction} to ./working/prediction.json.",
+      "rationale": "The parent uses a single point estimate at target_end_date - 364 days. In the long_lag fixed input, calendar rows show 2023-11-18=652 and 2023-11-11=462, a 40% swing between adjacent weeks. Averaging over a local window smooths this noise and provides a more stable seasonal baseline.",
+      "title": "Multi-reference seasonal local-mean ensemble",
+      "check": {
+        "case_id": "long_lag",
+        "observation_dates": [
+          "2024-04-27",
+          "2023-11-18",
+          "2024-04-20"
+        ],
+        "expected": "Analogue date = 2023-11-18 (value 652 in calendar_rows). Local window +/-14d includes 2023-11-11 (462) and 2023-11-18 (652), so local_1 is their mean (~557). Prediction should exceed 266 (last obs, a spring value) because the seasonal reference reflects November-level admissions"
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "d7b2072bf77e167bff190bad62e3aa633597e5fb392d97135a3dfbb3ebd1a5c7",
+      "response_sha256": "aab6c298803d31b4f9c6a9270dd675042feedd5658febcfb69bd9e6e042de453",
+      "result_sha256": "7e1a7f2a9c934986e5947129fbd332be1720ab528269899a2ef7639da849b133"
+    }
+  ]
+}

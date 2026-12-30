@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 23.20868263599914,
+  "input_tokens": 2840,
+  "output_tokens": 3045,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n013",
+  "data_overview_sha256": "0654cac3a83e79517a447ddeb75212f15d04354714918b13f8093d85a6b6a570",
+  "plan": "Multi-reference seasonal local-mean ensemble for weekly Florida influenza hospital admissions.\n\nMechanism:\n1. Compute the 1-year analogue date (target_end_date - 364 days) and the 2-year\n   analogue date (target_end_date - 728 days).\n2. For each analogue date, find all history rows within a +/-14-day window and\n   average their admissions to form a local seasonal reference. This smooths\n   week-to-week noise compared to a single-point analogue.\n3. Blend the two local references: 0.6*local_1 + 0.4*local_2 if both available.\n4. Scale the seasonal reference by a damped ratio of this year's recent level\n   to last year's same-period level (ref_date = last_obs_date - 364 days).\n   The damped ratio = 0.5 + 0.5*(recent_mean/baseline_mean) prevents extreme\n   scaling while capturing year-to-year intensity shifts.\n5. prediction = seasonal_ref * damped_ratio.\n\nApplicability: Works in both short-lag and long-lag regimes. In long-lag where\nrecent data is stale (up to 203 days), the seasonal position from last year is\nthe dominant signal, and the ratio adjustment captures whether the current season\nis running stronger or weaker than the prior year. The local window averaging\nreduces variance when the exact analogue date has an atypical value.\n\nFallbacks:\n- If history has fewer than 10 rows, use the median of all observations.\n- If no rows found in either analogue window, use median of all admissions as seasonal_ref.\n- If baseline_mean == 0, damped ratio = 1.0.\n- If prediction is not finite or negative, use median.\n\nNo material deviation from the assigned direction.",
+  "prompt_sha256": "8251d1c4e68795066ab9502527cff3372e7d2b619bdebce88d30e22acd72c2b6",
+  "response_sha256": "e5936af57971e8a98c9efaa0a0c81d490ebfda856692985f093bd3658bf416eb",
+  "code_sha256": "03a1996561d23a32de9a65bb2e61e6f70b4bee6bd29d1d31997ed57088dc8906",
+  "direction": {
+    "direction_id": "n005-d001",
+    "hypothesis": "Averaging admissions over a +/-14-day window around the 1-year analogue date (and blending with a 2-year analogue if available) reduces week-to-week noise in the seasonal reference. This should lower variance in the seasonal estimate compared to the parent's single-point analogue, particularly when the exact analogue date has an atypical value.",
+    "implementation_instructions": "1. Read task.json for target_end_date; read history.csv, sort by date.\n2. analogue_date_1 = target_end_date - 364 days. Find all rows with |date - analogue_date_1| <= 14 days; local_1 = mean of their admissions. If no rows found, local_1 = NaN.\n3. analogue_date_2 = target_end_date - 728 days. Find all rows with |date - analogue_date_2| <= 14 days; local_2 = mean of their admissions. If no rows found, local_2 = NaN.\n4. If both local_1 and local_2 are valid: seasonal_ref = 0.6*local_1 + 0.4*local_2.\n   If only local_1 valid: seasonal_ref = local_1.\n   If only local_2 valid: seasonal_ref = local_2.\n   If neither valid: seasonal_ref = median of all admissions.\n5. Compute level_ratio: recent_mean = mean of last 4 admissions; ref_date = last_obs_date - 364 days; baseline_mean = mean of up to 4 rows closest to ref_date. If baseline_mean > 0: damped = 0.5 + 0.5*(recent_mean/baseline_mean). Else damped = 1.0.\n6. prediction = seasonal_ref * damped.\n7. Fallback: if prediction not finite or < 0, use median of all admissions.\n8. Fallback: if len(df) < 10, prediction = median.\n9. Write {'prediction': prediction} to ./working/prediction.json.",
+    "rationale": "The parent uses a single point estimate at target_end_date - 364 days. In the long_lag fixed input, calendar rows show 2023-11-18=652 and 2023-11-11=462, a 40% swing between adjacent weeks. Averaging over a local window smooths this noise and provides a more stable seasonal baseline.",
+    "title": "Multi-reference seasonal local-mean ensemble",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2023-11-18",
+        "2024-04-20"
+      ],
+      "expected": "Analogue date = 2023-11-18 (value 652 in calendar_rows). Local window +/-14d includes 2023-11-11 (462) and 2023-11-18 (652), so local_1 is their mean (~557). Prediction should exceed 266 (last obs, a spring value) because the seasonal reference reflects November-level admissions"
+    }
+  },
+  "direction_sha256": "b9fa7774d83f73bc6b31ef564672c2c63c38d6b56ea9ea44a1c40e9e12a6a1f4",
+  "planning_parent_id": "n005",
+  "planning_sha256": "864449020d9380f07e61b8ab92d0d7660cb940a52ccd17ce557acb99bd52cd99"
+}

@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 35.75151174600251,
+  "input_tokens": 3269,
+  "output_tokens": 4732,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n073",
+  "data_overview_sha256": "0654cac3a83e79517a447ddeb75212f15d04354714918b13f8093d85a6b6a570",
+  "plan": "Short-lag seasonal-ratio fallback to target prior-year level.\n\nMechanism:\n- Compute lag_days = (target_end_date - last_observed_date).days\n- If lag_days <= 28 (short-lag regime):\n  - A_t: nearest history value to (target_end_date - 364 days) within 7 days,\n    retry with 365 days if not found\n  - A_l: nearest history value to (last_date - 364 days) within 7 days,\n    retry with 365 days if not found\n  - L: last finite nonnegative value\n  - If A_l is finite positive and A_t is not None and 0.5 <= A_t/A_l <= 2.0:\n    prediction = L * (1 + 0.5 * (A_t/A_l - 1))\n  - Else if A_t is finite nonnegative:\n    prediction = 0.5 * L + 0.5 * A_t  (fallback for zero denominator,\n    missing A_l, or ratio outside bounds)\n  - Else:\n    prediction = L\n- If lag_days > 28 (long-lag regime):\n  - 52-week Holt-Winters with prior-year anchor fallback (same as parent)\n\nApplicability: The fallback blend 0.5*L + 0.5*A_t replaces the parent's\nrepeated last-value forecast when the seasonal ratio is invalid, providing\na target-date-specific signal that should reduce MAE on the 28 short-lag\norigins where the prior-year denominator is missing, zero, or the ratio\nfalls outside [0.5, 2.0].\n\nDeviation: None. The implementation follows the direction exactly.",
+  "prompt_sha256": "4867225f23635cd4eb06bfedb92f5164c61c3c63f5ebf79e9622a8166d5489b1",
+  "response_sha256": "0710d0bcd02780afdac86a09eaf023e70372c85970afe7bc3fb213cb29d06070",
+  "code_sha256": "bf6fda960e8c71aadb5523af0543eecd902f031fa43b1e0f1f234deb4368d6ae",
+  "direction": {
+    "direction_id": "n035-d001",
+    "hypothesis": "For the 28 14-day origins, the parent short branch returns the last value whenever the prior-year denominator is missing, zero, or the ratio is outside [0.5, 2.0], which can repeat the same persistence forecast; using the target's own prior-year admissions as a fallback, or as a blended component, should reduce repeated last-value forecasts while retaining persistence for the one-week-ahead horizon.",
+    "implementation_instructions": "Preserve the parent long-lag branch and the parent primary short-lag ratio when it is valid. For lag_days <= 28: filter history to dates <= issue_date, compute A_t as the nearest history value to target_end_date - 364 days within 7 days (retry 365 days if needed) and A_l as the nearest value to last_date - 364 days within 7 days; let L be the last finite nonnegative value. If A_l is finite positive and 0.5 <= A_t / A_l <= 2.0, use the parent forecast L * (1 + 0.5 * (A_t / A_l - 1)). Otherwise, if A_t is finite nonnegative, use the fallback forecast 0.5 * L + 0.5 * A_t; this covers zero denominators, missing A_l, and ratios outside the original bounds. If A_t is missing, use L. Clip to nonnegative and ensure finite. No fitted model is required, so runtime is negligible.",
+    "rationale": "The fixed short_lag case shows the needed dates and values are available: last_value 347 on 2024-11-09, target-prior 701 on 2023-11-25, and last-prior 462 on 2023-11-11, so a target-date-specific fallback can be checked without future rows.",
+    "title": "Short-lag seasonal-ratio fallback to target prior-year level",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2023-11-25",
+        "2023-11-11"
+      ],
+      "expected": "short-lag primary ratio branch is active: A_t=701 and A_l=462 give ratio 1.517 within [0.5, 2], so prediction=347*(1+0.5*(701/462-1))=436.4 approx, not the fallback and not the raw last value 347."
+    }
+  },
+  "direction_sha256": "988c5cd1c129139377565dfbc2a4ab5131079631519d72c97cbf7b3ab7b073b2",
+  "planning_parent_id": "n035",
+  "planning_sha256": "745a84d99b319b4056f6c974e70a63c63cfde6c764e341a6eae7be22c605309e"
+}

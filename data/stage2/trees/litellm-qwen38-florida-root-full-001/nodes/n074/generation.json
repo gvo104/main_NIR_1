@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 11.186664009001106,
+  "input_tokens": 2852,
+  "output_tokens": 1596,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n074",
+  "data_overview_sha256": "0654cac3a83e79517a447ddeb75212f15d04354714918b13f8093d85a6b6a570",
+  "plan": "Short-lag: blend seasonal ratio with absolute annual analogue for weekly\nFlorida influenza hospital admissions forecasting.\n\nMechanism:\n- If gap (last observation date to target_end_date) <= 60 days (short-lag):\n  - row_a = closest observation to (last_date - 364 days) within 14 days.\n  - row_b = closest observation to (target_end_date - 364 days) within 14 days.\n  - If both found and row_a admissions > 0:\n      ratio_pred = last_value * (row_b_admissions / row_a_admissions)\n      abs_pred = row_b_admissions\n      prediction = 0.7 * ratio_pred + 0.3 * abs_pred\n  - Else: prediction = last_value (fallback).\n- If gap > 60 days (long-lag):\n  - For k=1,2,3: find closest observation to (target_end_date - 364*k) within\n    14 days.\n  - Prediction = mean of all found analogue values.\n  - Fallback: median of all observations if none found.\n- Clamp to max(0, prediction).\n\nRationale: The pure seasonal ratio can overshoot when the current season's\ntrajectory is atypical relative to last year. Blending 70% ratio with 30%\nabsolute annual analogue hedges against ratio noise while preserving the\nlevel-adjustment signal. This reduces sensitivity to a single noisy week\nwhile still tracking the current season's elevated level.\n\nNo material deviation from the planner direction.",
+  "prompt_sha256": "50fed2e4d4ffdc6e24f03863329bc7003db0efb9c0adff2d5fcea8f401b46d79",
+  "response_sha256": "68da2d619bd20992f449508606b3ccee6ebcd70ac44bc52e2bc60916113dd375",
+  "code_sha256": "fdd4b893874483d7e220305e4983764e0bc8db3317d7b5730645546ab8aa3a1f",
+  "direction": {
+    "direction_id": "n036-d000",
+    "hypothesis": "The pure seasonal ratio (last_value * row_b/row_a) can overshoot when the current season's trajectory is atypical relative to last year. Blending 70% ratio with 30% absolute annual analogue (row_b) hedges against ratio noise while preserving the level-adjustment signal. Expected benefit: reduced MAE on short-lag origins where the year-over-year ratio is extreme or row_a is small.",
+    "implementation_instructions": "In the short-lag branch (gap <= 60 days): 1) Compute row_a and row_b as in the parent (closest observation to last_date-364d and target_end_date-364d within 14 days). 2) If both found and row_a > 0: ratio_pred = last_value * (row_b_value / row_a_value); abs_pred = row_b_value; prediction = 0.7 * ratio_pred + 0.3 * abs_pred. 3) Fallback if row_a or row_b not found or row_a == 0: prediction = last_value. 4) Clamp to max(0, prediction). No change to the long-lag branch. Required inputs: history.csv, task.json (same as parent).",
+    "rationale": "On the short_lag fixed input, last_value=347 (2024-11-09) is a large jump from 101 (2024-11-02), suggesting a flu surge onset. The ratio 701/462=1.517 amplifies this jump to 526.5, while the absolute analogue is 701. A blend at 578.85 sits between them, reducing sensitivity to a single noisy week while still tracking the current season's elevated level.",
+    "title": "Short-lag: blend seasonal ratio with absolute annual analogue",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2023-11-11",
+        "2023-11-25"
+      ],
+      "expected": "Enters short-lag branch (gap=14<=60). row_a=462 (2023-11-11), row_b=701 (2023-11-25). Prediction = 0.7*347*(701/462) + 0.3*701 ≈ 578.8, which is between the pure ratio (526.5) and pure absolute (701)."
+    }
+  },
+  "direction_sha256": "4890fa3b21fddabdb52b484e4b5e73018d79a5a881af511df83c658abe8c9ef2",
+  "planning_parent_id": "n036",
+  "planning_sha256": "00ac555617802876e4ee99de91e9aeb6926d58526e8952d2dcec51373d27f598"
+}

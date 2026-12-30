@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 35.27808647300117,
+  "input_tokens": 3099,
+  "output_tokens": 4619,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n056",
+  "data_overview_sha256": "0654cac3a83e79517a447ddeb75212f15d04354714918b13f8093d85a6b6a570",
+  "plan": "Pure scaled analogue with season-peak scaling for long-lag origins.\n\nMechanism:\n1. Read history.csv and task.json. Compute lookup_date = target_end_date - 364 days.\n2. Find A at lookup_date using exact match, then ±14-day nearest, then median fallback.\n3. Compute lag_days = (target_end_date - last_obs_date).days.\n4. If lag_days <= 56 (short-lag):\n   a. d1_ly = last_obs_date - 364 days.\n   b. Find E at d1_ly with ±14-day window.\n   c. If E > 0: forecast = A * clamp(last_obs_val / E, 0.2, 5.0).\n   d. Else: forecast = A.\n5. If lag_days > 56 (long-lag):\n   a. Define current_season_window = last 30 weeks ending at last_obs_date.\n   b. current_peak = max(admissions) in that window.\n   c. Define ly_season_window = same 30-week window shifted back 364 days.\n   d. ly_peak = max(admissions) in ly_season_window (use ±14-day nearest for each date, skip missing).\n   e. If ly_peak > 0: forecast = A * clamp(current_peak / ly_peak, 0.2, 5.0).\n   f. Else: forecast = A.\n6. Clamp forecast to max(0, forecast).\n7. Fallback: if df is empty, forecast = 0. If A not found, A = median of all admissions.\n   If current_peak or ly_peak cannot be computed, use unscaled A.\n\nRationale: The parent's persistence blend (weighting last observation at 75% for\n14-day lag) under-predicted during rising phases. The pure scaled analogue (n005,\nMAE 369.16) outperformed the parent blend (MAE 402.48). For long-lag origins\n(7 of 35), the parent's proximity check always fails so it outputs raw A with no\nscaling; the season-peak-ratio scaler captures year-to-year intensity differences.",
+  "prompt_sha256": "f109d8bc3000c0719d45504282d5406bf97280dafba2fbdffa312c962c0a23ca",
+  "response_sha256": "ee926f30abc85d95e7148bad8bc8cc69d5b2c3ad81f9594f9b75e148c18ff928",
+  "code_sha256": "02f18a684cb7578650e0b6d82805ce900ee3fed5d7f888e9aa04c1477e9c1472",
+  "direction": {
+    "direction_id": "n027-d000",
+    "hypothesis": "Removing the persistence blend (which pulled short-lag forecasts toward the last observation and under-predicted during the rising phase) and adding a season-peak-ratio scaler for long-lag origins should reduce MAE. The pure scaled analogue (n005, MAE 369.16) already outperformed the parent blend (402.48). For long-lag, scaling by current/last-year peak ratio captures year-to-year intensity differences the parent ignores.",
+    "implementation_instructions": "1. Read history.csv and task.json. Compute lookup_date = target_end_date - 364 days.\n2. Find A at lookup_date using exact match, then ±14-day nearest, then median fallback.\n3. Compute lag_days = (target_end_date - last_obs_date).days.\n4. If lag_days <= 56 (short-lag):\n   a. d1_ly = last_obs_date - 364 days.\n   b. Find E at d1_ly with ±14-day window.\n   c. If E > 0: forecast = A * clamp(last_obs_val / E, 0.2, 5.0).\n   d. Else: forecast = A.\n5. If lag_days > 56 (long-lag):\n   a. Define current_season_window = last 30 weeks ending at last_obs_date.\n   b. current_peak = max(admissions) in that window.\n   c. Define ly_season_window = same 30-week window shifted back 364 days.\n   d. ly_peak = max(admissions) in ly_season_window (use ±14-day nearest for each date, skip missing).\n   e. If ly_peak > 0: forecast = A * clamp(current_peak / ly_peak, 0.2, 5.0).\n   f. Else: forecast = A.\n6. Clamp forecast to max(0, forecast).\n7. Fallback: if df is empty, forecast = 0. If A not found, A = median of all admissions. If current_peak or ly_peak cannot be computed, use unscaled A.",
+    "rationale": "n005 (pure scaled analogue, MAE 369.16) outperformed the parent n027 (persistence blend, MAE 402.48), showing the 75% persistence weight is harmful for short-lag. For long-lag origins (7 of 35), the parent's proximity check (|d1_ly - lookup_date| <= 42) always fails, so it outputs the raw annual analogue A with no scaling, discarding all information about relative season intensity.",
+    "title": "Pure scaled analogue with season-peak scaling for long-lag",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2023-11-25",
+        "2023-11-11"
+      ],
+      "expected": "forecast = 701 * (347/462) ≈ 526; specifically forecast > 500 and < 560, confirming the pure scaled-analogue branch is taken (no persistence blend)."
+    }
+  },
+  "direction_sha256": "ae598564304bd18dcc36c92ae6c82c51c9a9e496690e16511d095536e9ab36b3",
+  "planning_parent_id": "n027",
+  "planning_sha256": "ef725fa3f0287027dcff823349ab8172fa4775d84f35709faac539ec5b4a2534"
+}

@@ -1,0 +1,108 @@
+{
+  "parent_id": "n019",
+  "context_sha256": "d87059d7454d0ced3ada784efde639b262ccaa10418fa562c596eb21d1aa39af",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n019-d000",
+      "hypothesis": "For 14-day origins, recent slope is informative but the parent's undamped OLS extrapolation can overshoot a transient weekly spike. Damping the slope increment while retaining the 52-week seasonal anchor should lower MAE when the last week jumps sharply but the jump is not yet a sustained level.",
+      "implementation_instructions": "Read ./input/history.csv and ./input/task.json; sort by date and align all calculations to target_end_date. Let last_obs be the last row and lag_days=(target_end_date-last_obs_date).days. Find the seasonal anchor as the row closest to target_end_date-364 days; if the date gap exceeds 21 days set anchor=None. For lag_days<=28: n=min(6,len(df)); if n<3, use the parent fallback: last_obs if anchor is None, otherwise 0.8*last_obs+0.2*anchor. Otherwise fit OLS on the last n admissions with x=0..n-1. If Sxx==0, SS_tot==0, slope is nonfinite, or slope<=0, use the same parent fallback. If R2>=0.3, compute h=lag_days/7.0; if h>0 use damped_increment=0.9*(1-0.9**h)/(1-0.9), else 0; if nonfinite, use h. trend=intercept+slope*((n-1)+damped_increment); forecast=0.5*trend+0.5*anchor when anchor exists, else trend. For lag_days>28, keep the parent long branch: 0.2*last_obs+0.8*anchor, or last_obs if anchor is None. Clip the result to finite nonnegative and write ./working/prediction.json. Fallbacks: empty history writes 0; one row writes that row; zero denominators or nonfinite regression fall back to persistence/anchor blend; missing anchor removes the seasonal term.",
+      "rationale": "Parent code extrapolates with x_target=(n-1)+lag_days/7 and then blends 50/50 with the 364-day analogue. The short_lag recent rows 53, 17, 135, 113, 101, 347 give OLS slope 49 and R2 about 0.62, so the current method pushes a two-week ahead trend far beyond the last observation.",
+      "title": "Damped short-horizon trend with seasonal anchor",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09",
+          "2023-11-25"
+        ],
+        "expected": "Damped short branch active: last obs 2024-11-09=347 and 364-day anchor 2023-11-25=701; damped_increment<2.0, so forecast=0.5*damped_trend+0.5*701, finite nonnegative and below the undamped parent."
+      }
+    },
+    {
+      "direction_id": "n019-d001",
+      "hypothesis": "For 161-203-day origins, the current year's level relative to the same calendar date last year indicates season intensity that the parent's fixed blend discards. A shrunk, capped ratio applied to the 52-week target anchor should improve MAE on long-lag origins when same-calendar anchors are available and nonzero.",
+      "implementation_instructions": "Read ./input/history.csv and ./input/task.json; sort by date and compute last_obs and lag_days=(target_end_date-last_obs_date).days. For lag_days<=28, retain the parent's short-lag trend/anchor logic unchanged. For lag_days>28: find target anchor a as the row closest to target_end_date-364 days; if the gap exceeds 21 days set a=None. Find s as the row closest to last_obs_date-364 days; if gap>21 or s<=0 set ratio=1. Otherwise ratio=last_obs/s, clip ratio to [0.5, 2.0], and if nonfinite set ratio=1. Compute shrunk=1+(ratio-1)/3.0. If a is None, forecast=last_obs. Otherwise forecast=0.2*last_obs+0.8*(shrunk*a). Fallbacks: empty history writes 0; one row writes that row; zero denominator s<=0 forces ratio=1; missing target anchor falls back to last_obs; clip final forecast to finite nonnegative and write ./working/prediction.json.",
+      "rationale": "long_lag supplies last obs 2024-04-27=266, same-calendar prior 2023-04-29=137, and target-364 anchor 2023-11-18=652. Current spring is about 1.9x prior spring, while the parent uses only 0.2*266+0.8*652=574.8.",
+      "title": "Shrunk year-over-year scaling for long-lag anchor",
+      "check": {
+        "case_id": "long_lag",
+        "observation_dates": [
+          "2024-04-27",
+          "2023-04-29",
+          "2023-11-18"
+        ],
+        "expected": "Long scaled branch active: 2024-04-27=266, 2023-04-29=137, 2023-11-18=652; ratio=266/137>1 so shrunk>1, forecast=0.2*266+0.8*(shrunk*652), finite nonnegative and >574.8."
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "d87059d7454d0ced3ada784efde639b262ccaa10418fa562c596eb21d1aa39af",
+      "response_sha256": "942b1913abfce2fa68e97a6e550bb8cadbb2ec5a810d2c742b1e83e8ab469d69",
+      "result_sha256": "c0f67ae5a5ba976f2bf0a1c3326b166babe496249dea09a03c4f476df12f0f07"
+    },
+    {
+      "directory": "attempts/0002",
+      "role": "primary",
+      "trigger": "primary_retry",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "diagnostic": {
+        "reason": "response_format"
+      },
+      "prompt_sha256": "d87059d7454d0ced3ada784efde639b262ccaa10418fa562c596eb21d1aa39af",
+      "response_sha256": "b0043304714d59a8eef9d579ae269eaff7bbef1de3e8fe4ccb5e1f06dffd4a4b",
+      "result_sha256": "21029ec369b98f9391e16871f2ad912b8d7895dcb717d460f8a239ab44ea0e4e"
+    },
+    {
+      "directory": "attempts/0003",
+      "role": "expert",
+      "trigger": "planning_failure",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 32768,
+        "temperature": 1.0,
+        "reasoning_effort": "xhigh",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "diagnostic": {
+        "reason": "response_format",
+        "message": "planner must return a directions object"
+      },
+      "prompt_sha256": "904bf58e240268b6bcb22f4f5d21249e3c6eb5a2eeba89eea806724f858d5c99",
+      "response_sha256": "22f1ab38abe6dc00fe64da2fc7d480633a51e66a8fc478a9336cef821d422813",
+      "result_sha256": "ab720da0bbc2906a414e3fcd566cb32e65d2f73f9fcc84c5e0beee82df8e6b67"
+    }
+  ]
+}

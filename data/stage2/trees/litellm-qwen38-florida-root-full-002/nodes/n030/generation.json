@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 32.96512918699955,
+  "input_tokens": 2728,
+  "output_tokens": 4464,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n030",
+  "data_overview_sha256": "0654cac3a83e79517a447ddeb75212f15d04354714918b13f8093d85a6b6a570",
+  "plan": "Season-over-season ratio adjustment for long-lag Florida influenza forecasts.\n\nMechanism:\n  - If gap (target_end_date - last_observed_date) <= 28 days: use persistence\n    (last observed value), because the current season's trajectory is captured\n    by recent data.\n  - If gap > 28 days:\n    1. Assign each observation to a flu season (Oct-Apr grouping):\n       season = year of (date if month >= 9 else date - 1 year)\n    2. Find the two most recent distinct seasons present in the data.\n    3. Compute peak_current = max admissions in the most recent season;\n       peak_prior = max admissions in the prior season.\n    4. ratio = peak_current / peak_prior.\n    5. Find the nearest prior-year value to target_end_date (seasonal anchor).\n    6. forecast = seasonal_anchor * ratio.\n\nRationale: The parent's raw prior-year seasonal anchor (e.g., 652) can\nover- or under-predict when the current season is running at a different\nintensity than the prior one. Multiplying by the ratio of consecutive\nseason peaks adjusts for this year-over-year change in flu severity.\n\nFallbacks:\n  - Fewer than 2 rows: output 0.0.\n  - Fewer than 2 distinct seasons: use persistence.\n  - peak_prior == 0: use persistence.\n\nNo training, randomness, or network access required. Runtime is trivial.",
+  "prompt_sha256": "abd3a31f721aa25bfdcd5b2f656c7cffbce355850ab902af8daecf2f5c2a003a",
+  "response_sha256": "e3490a7a0f67b836ddb2a21e4475b499e2e800ed9dbba913a89cf00bd19d445f",
+  "code_sha256": "b2e1df6ba6a009700766293444523f036601d85d5d6a16f09d7e890819c0cdd9",
+  "direction": {
+    "direction_id": "n014-d000",
+    "hypothesis": "The ratio of consecutive season peaks captures the year-over-year change in flu severity. Multiplying the prior-year seasonal anchor by this ratio should produce a more accurate long-lag forecast than the raw prior-year value, because it accounts for whether the current season is running stronger or weaker than the prior one. Expected to reduce MAE on the 7 long-lag origins where the parent's unadjusted seasonal anchor (e.g., 652) over- or under-predicts relative to the actual November 2024 level.",
+    "implementation_instructions": "1. Read history.csv and task.json as in the parent.\n2. Compute gap = (target_end_date - last_observed_date).days.\n3. If gap <= 28: forecast = last observed value (persistence, same as parent).\n4. If gap > 28:\n   a. Assign each row to a flu season: season = year of (date if month >= 9 else date - 1 year). This groups Oct-Apr into one season.\n   b. Identify the two most recent distinct seasons present in the data. If fewer than 2 seasons exist, fall back to persistence (last observed value).\n   c. Compute peak_current = max(admissions) in the most recent season; peak_prior = max(admissions) in the prior season.\n   d. If peak_prior == 0, fall back to persistence.\n   e. ratio = peak_current / peak_prior.\n   f. Find the nearest prior-year value to target_end_date (same logic as parent: target_end_date - 365 days, nearest date in history).\n   g. forecast = seasonal_anchor * ratio.\n5. Clip forecast to max(0, forecast). Ensure finite.\n6. Write to ./working/prediction.json.\nFallback: if history has fewer than 2 rows, output 0.0. If season identification yields fewer than 2 seasons or peak_prior is 0, use last observed value.",
+    "rationale": "The parent's seasonal anchor (nearest prior-year value) produces MAE 416.54 overall, worse than pure persistence (407.74). This indicates the raw prior-year value is a poor estimate for long-lag origins. The history for long-lag cases contains two full seasons (2022-23 and 2023-24), enabling a direct comparison of season severity that the parent discards.",
+    "title": "Season-over-season ratio adjustment for long lags",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2023-11-18",
+        "2023-04-29"
+      ],
+      "expected": "The forecast should be a positive finite value that differs from both the last observed value (266 on 2024-04-27) and the raw seasonal anchor (652 on 2023-11-18), reflecting a multiplicative season-ratio adjustment applied to 652."
+    }
+  },
+  "direction_sha256": "9d52a712b9f050742d7fc939ac08a1ef817c22c108b0d041b3a6a2d5a1353d0d",
+  "planning_parent_id": "n014",
+  "planning_sha256": "bae33a1f4b8cbf3e95dd15058f7268d031ab62283e6fa8c22469ec3101013cea"
+}

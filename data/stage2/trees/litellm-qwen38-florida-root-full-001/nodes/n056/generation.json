@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 18.464908112000558,
+  "input_tokens": 2772,
+  "output_tokens": 2428,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n056",
+  "data_overview_sha256": "0654cac3a83e79517a447ddeb75212f15d04354714918b13f8093d85a6b6a570",
+  "plan": "Multi-week smoothed annual analogue blend for weekly Florida influenza hospital admissions.\n\nMechanism:\n1. Read history.csv and task.json.\n2. Compute analogue_date = target_end_date - 364 days (preserving day-of-week).\n3. Find all rows in history where |date - analogue_date| <= 14 days.\n   - If 2+ rows: smoothed_analogue = mean of their admissions values.\n   - If exactly 1 row: smoothed_analogue = that row's value.\n   - If 0 rows within 14 days, expand to 21 days and use the closest row.\n   - If 0 rows within 21 days: fall back to persistence.\n4. Compute lag_days = (target_end_date - last_obs_date).days.\n5. Blend based on lag:\n   - Short lag (<= 28 days): 0.7 * persistence + 0.3 * smoothed_analogue\n   - Long lag (> 28 days): 0.1 * persistence + 0.9 * smoothed_analogue\n6. Clip to >= 0, check finite.\n\nApplicability: Averaging 2-3 weeks centered on the analogue date reduces variance\nin the seasonal signal. When a single week is an outlier (spike or dip), the\nsmoothed analogue provides a more representative seasonal level. This is expected\nto lower MAE primarily in short-lag origins where the analogue contributes 30%\nof the forecast, and in long-lag origins where it contributes 90%.\n\nDeviation from parent: Replaced the single-point analogue with a multi-week\nsmoothed analogue (mean of rows within 14 days of analogue_date), which reduces\nsensitivity to single-week outliers in the prior year's data.",
+  "prompt_sha256": "30953f685c3b8ca09da36df5f3d6ddf54ba84afa2c101f74fe0f3cacde88be7e",
+  "response_sha256": "62b206c84e0bc55fb4699b7abe28c77007830754c4f405cdfc3a0461d70cb802",
+  "code_sha256": "8f824664a95d1acbe034a5311386b44b42869093d479a22a2cf54907666420fb",
+  "direction": {
+    "direction_id": "n027-d000",
+    "hypothesis": "Averaging admissions over 2-3 weeks centered on the analogue date (target_end_date - 364d) reduces the variance of the seasonal signal. When a single week is an outlier (e.g., a spike or dip), the smoothed analogue provides a more representative seasonal level. Expected benefit: lower MAE primarily in short-lag origins where the analogue contributes 30% of the forecast, and in long-lag origins where it contributes 90%.",
+    "implementation_instructions": "1. Read history.csv and task.json as in the parent. 2. Compute analogue_date = target_end_date - 364 days. 3. Find all rows in history where |date - analogue_date| <= 14 days. 4. If 2+ rows found: smoothed_analogue = mean of their admissions values. If exactly 1 row: smoothed_analogue = that row's value. If 0 rows within 21 days: fall back to persistence (same as parent). 5. Compute lag_days and persistence as in parent. 6. Apply the same blend weights: short lag (<=28d): 0.7*persistence + 0.3*smoothed_analogue; long lag (>28d): 0.1*persistence + 0.9*smoothed_analogue. 7. Clip to >= 0, check finite. Fallback: if fewer than 2 rows in history, output 0.0.",
+    "rationale": "The raw annual analogue alone achieves MAE 667.29, far worse than persistence (407.74), indicating high variance in the single-point analogue. The blend (357.78) benefits from the analogue's seasonal signal but inherits its noise. In the short_lag fixed input, the analogue at 2023-11-25 is 701 while the adjacent week 2023-11-11 is 462—a 34% difference that a single point captures arbitrarily.",
+    "title": "Multi-week smoothed annual analogue",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2023-11-25",
+        "2023-11-11"
+      ],
+      "expected": "Smoothed analogue = mean(701, 462) = 581.5 (both within 14d of analogue_date 2023-11-25). Prediction = 0.7*347 + 0.3*581.5 ≈ 417.3, lower than parent's 453.2."
+    }
+  },
+  "direction_sha256": "cbc993958e4e9ac2445974ce1a8984c166fc8ff922512b7665cb2cb3074291ee",
+  "planning_parent_id": "n027",
+  "planning_sha256": "c65d8ea7309502634cde9f7c5beeb9385d012c5bc8051f5fdb4e472c4e73acfe"
+}

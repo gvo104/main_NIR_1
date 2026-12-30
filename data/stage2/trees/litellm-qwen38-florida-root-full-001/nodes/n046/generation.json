@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 24.09956103300283,
+  "input_tokens": 3129,
+  "output_tokens": 3491,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n046",
+  "data_overview_sha256": "0654cac3a83e79517a447ddeb75212f15d04354714918b13f8093d85a6b6a570",
+  "plan": "Seasonal-phase-aware long-lag blend for weekly Florida influenza hospital admissions.\n\nMechanism:\n- Short-lag (target_lag_days <= 14): Seasonal-ratio adjusted forecast (same as parent).\n  Find the observation closest to (last_obs_date - 364 days) as last_year_recent,\n  and the observation closest to (target_end_date - 364 days) as last_year_target.\n  If both are within 21 days of their anchors and last_year_recent > 0,\n  compute ratio = last_obs_value / last_year_recent and prediction = ratio * last_year_target.\n  Fallback: if ratio out of [0.2, 5.0] or anchors too far, use persistence.\n\n- Long-lag (target_lag_days > 14): Seasonal-phase-aware convex blend.\n  Determine target_phase from target_end_date month:\n    - peak if month in {10, 11, 12, 1, 2, 3}\n    - off otherwise\n  Determine obs_phase from last_obs_date month:\n    - off if month in {4, 5, 6, 7, 8, 9}\n    - peak otherwise\n  If target_phase == 'peak' and obs_phase == 'off' (phase mismatch):\n    weight_recent = 0.3, weight_analogue = 0.7\n  Otherwise:\n    weight_recent = 0.6, weight_analogue = 0.4\n  Analogue = closest observation to (target_end_date - 364 days).\n  prediction = weight_recent * last_obs_value + weight_analogue * analogue_value.\n  Fallback: if n_rows < 53 or analogue more than 21 days off, use persistence.\n\n- Safety: if prediction not finite or negative, use median of all observations.\n\nDeviation from parent: The long-lag branch now uses phase-aware weights.\nWhen the target is in peak flu season but the last observation is from the\noff-season, the recent level is a poor predictor of peak values. Increasing\nthe analogue weight from 0.4 to 0.7 in this scenario should reduce systematic\nunder-prediction on the long-lag origins.",
+  "prompt_sha256": "e291b0ed30ca7cfa5549290c8f855a8abdbf4e7c92ba0044b0cb4c8da58fddd1",
+  "response_sha256": "3f096803a629017e623f5a617de93b5f57bb58843e647904543156ffc06a6dfb",
+  "code_sha256": "9c0f2451aa353cf02e9fbaa1b346872ac34a3281c8d943713b89fc86df1ce198",
+  "direction": {
+    "direction_id": "n022-d000",
+    "hypothesis": "When the target is in peak flu season (Oct-Mar) but the last observation is in the off-season (Apr-Sep), the recent level is a poor predictor of peak values. Increasing the analogue weight from 0.4 to 0.7 in this phase-mismatch scenario should reduce systematic under-prediction on the 7 long-lag origins, lowering overall MAE by roughly 5-15 points.",
+    "implementation_instructions": "Read history.csv and task.json as in parent. Compute target_lag_days. If target_lag_days > 14 (long-lag branch): (1) Determine target month from target_end_date. If month in {10,11,12,1,2,3} mark target_phase='peak', else 'off'. (2) Determine last_obs month from last observation date. If month in {4,5,6,7,8,9} mark obs_phase='off', else 'peak'. (3) If target_phase=='peak' and obs_phase=='off': weight_recent=0.3, weight_analogue=0.7. Otherwise keep weight_recent=0.6, weight_analogue=0.4. (4) Compute analogue as closest observation to target_end_date - 364 days (same as parent). (5) prediction = weight_recent * last_obs_value + weight_analogue * analogue_value. Fallback: if n_rows < 53 or analogue more than 21 days off, use persistence (last_obs_value). Safety: if prediction not finite or negative, use median of all observations. Short-lag branch unchanged from parent.",
+    "rationale": "The long_lag fixed input shows last_obs on 2024-04-27 (266, off-season) targeting 2024-11-16 (peak season). The parent's 0.6*266+0.4*652=420.4 is pulled down by the spring value. The annual analogue (652) is far more representative of a November target. The n010→n022 improvement (404.93→364.00) came entirely from short-lag changes, leaving long-lag suboptimal.",
+    "title": "Seasonal-phase-aware long-lag blend",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2023-11-18",
+        "2023-04-29"
+      ],
+      "expected": "Target 2024-11-16 is peak (Nov), last obs 2024-04-27 is off-season (Apr), so branch uses 0.3*266+0.7*652=536.2, which is greater than parent's 420.4"
+    }
+  },
+  "direction_sha256": "8fde5c56efd3785806db73632d0b3dc56c83286dca0fd93a89a9236adc78b720",
+  "planning_parent_id": "n022",
+  "planning_sha256": "c05701cd6454e00e55ccc88348c7407712a10ee865ec37c921a712313790beea"
+}

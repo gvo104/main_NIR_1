@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 28.23383974799981,
+  "input_tokens": 2992,
+  "output_tokens": 3860,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n039",
+  "data_overview_sha256": "0654cac3a83e79517a447ddeb75212f15d04354714918b13f8093d85a6b6a570",
+  "plan": "Lag-aware hybrid with exponentially weighted recent average for short gap\nand most-recent-year seasonal match for long gap.\n\nMechanism:\n- Compute gap = (target_end_date - last_observation_date).days\n- If gap <= 28: use an exponentially weighted average of the last min(3, n)\n  observations. Weights [1, 2, 4] are assigned from oldest to newest among\n  the selected observations, so the most recent value gets the highest weight\n  while still smoothing single-week spikes.\n  - n >= 3: prediction = (v1*1 + v2*2 + v3*4) / 7\n  - n == 2: prediction = (v1*1 + v2*2) / 3\n  - n == 1: prediction = v1\n  - n == 0: prediction = 0.0\n- If gap > 28: the series is in a different seasonal phase, so a\n  same-period-last-year signal is needed. Find all history rows matching\n  (month == target_month) AND (week_of_month == target_wom) where\n  week_of_month = ceil(day_of_month / 7). Then filter to keep only rows\n  from the maximum year present in the matches. Prediction = mean of\n  recent_matches['admissions'] (typically a single value).\n  Fallback: if no matches exist after the year filter (should not happen if\n  original matches were non-empty, but guard anyway), fall through to the\n  closest-to-364-days logic, then overall mean.\n\nDeviation from parent: In the long-gap branch, instead of averaging all\nsame-period matches across all years, we anchor to the most recent year's\nobservation. This is based on the hypothesis that influenza season patterns\nshift year to year due to strain evolution and population immunity changes,\nmaking the most recent year's same-period observation a more relevant\npredictor than a multi-year average that dilutes the signal with older,\nless comparable seasons.\n\nFallback: if history is empty, output 0.0. Ensure prediction is finite and\nnonnegative.",
+  "prompt_sha256": "7d6a268c5c6beb6a7c723803d23dfe643f4aa17aeb3d896a32dd6c9be41f2ce4",
+  "response_sha256": "1311b99b384ec0281f8dddacf8fdfb7194dd93881d3017508b373252730cb291",
+  "code_sha256": "e9ba7778949ae4eab212ff8603ee0f4de3b427f28f26ff73aa64d2772ba8f002",
+  "direction": {
+    "direction_id": "n018-d001",
+    "hypothesis": "Influenza season patterns shift year to year due to strain evolution and population immunity changes. The most recent year's same-period observation is a more relevant predictor than a multi-year average that dilutes the signal with older, less comparable seasons. Expected effect: reduce long-lag MAE by anchoring to the most recent seasonal pattern rather than averaging across potentially very different years.",
+    "implementation_instructions": "In the gap > 28 branch, after identifying matches where (month==M) AND (wom==W), add a filter to keep only rows from the maximum year present in the matches: max_year = matches['date'].dt.year.max(); recent_matches = matches[matches['date'].dt.year == max_year]. Use the mean of recent_matches['admissions'] as the prediction (typically a single value). Fallback: if no matches exist after the year filter (should not happen if the original matches were non-empty, but guard anyway), fall through to the existing closest-to-364-days logic, then overall mean. Required inputs: ./input/task.json, ./input/history.csv.",
+    "rationale": "The long_lag case (target 2024-11-16, month=11, wom=3) has two matching observations: 2022-11-19 and 2023-11-18 (value 652). The current parent averages both, blending a 2022 value with the more relevant 2023 value. Since the 2023 season is the most recent complete flu season before the target, its same-period value better reflects current circulating strains and immunity levels.",
+    "title": "Most-recent-year seasonal match for long gap",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2023-11-18",
+        "2024-04-27"
+      ],
+      "expected": "Prediction equals 652, the value at 2023-11-18, which is the only observation in the most recent year (2023) matching month=11 and wom=3 for target 2024-11-16."
+    }
+  },
+  "direction_sha256": "8eb189c0f9cea9d7659b7e065c46618b83b3fd1c1047efc17f9f4e46af080cd4",
+  "planning_parent_id": "n018",
+  "planning_sha256": "75e5dd1c3873760222055356a1e93500fb1f7c37af47ecd34989734394e1a746"
+}

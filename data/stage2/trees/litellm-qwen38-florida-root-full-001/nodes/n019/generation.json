@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 39.229077715999665,
+  "input_tokens": 2830,
+  "output_tokens": 5302,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n019",
+  "data_overview_sha256": "0654cac3a83e79517a447ddeb75212f15d04354714918b13f8093d85a6b6a570",
+  "plan": "Trend-extrapolated persistence component for weekly Florida influenza hospital admissions.\n\nMechanism:\n  1. Read history.csv and task.json.\n  2. Compute lag_days = (target_end_date - last_obs_date).days.\n  3. Find seasonal_analogue = row closest to (target_end_date - 364 days).\n     If the gap exceeds 21 days, set seasonal_analogue = None.\n  4. For short-lag (lag_days <= 28):\n     a. Take last n = min(6, len(df)) observations.\n     b. Fit OLS linear regression (x = 0..n-1, y = admissions).\n     c. Compute R².\n     d. If n < 3, fall back to parent blend (alpha=0.8).\n     e. If R² < 0.3 or slope < 0, fall back to parent blend (alpha=0.8).\n     f. Else: x_target = (n-1) + lag_days/7.0; trend_forecast = intercept + slope * x_target.\n     g. Blend: forecast = 0.5 * trend_forecast + 0.5 * seasonal_analogue_val.\n     h. If seasonal_analogue is None: forecast = trend_forecast.\n  5. For long-lag (lag_days > 28): use parent's approach (alpha=0.2 blend).\n  6. Clip to [0, inf). Write to ./working/prediction.json.\n\nApplicability: All 35 rolling forecast origins. The trend component is only active\nfor short-lag origins where recent momentum is informative.\n\nDeviation from parent: The parent used a uniform alpha blend (0.8/0.2 for short-lag).\nThis direction replaces the persistence-only component with a linear trend extrapolation\nwhen the recent trend is strong (R² >= 0.3, positive slope), blending it 50/50 with\nthe seasonal analogue. This captures seasonal ramp-up/ramp-down momentum that level-only\npersistence discards.",
+  "prompt_sha256": "088f2cf237880f16a9f4c65577f2fa1916a285f35a55efa9dda578ffa057fa1c",
+  "response_sha256": "c7d8ffbe04b035715a19e11956d4f0039cceb67dc83da181c84adcd790e7fe8b",
+  "code_sha256": "5a4666b951bba6c54f8e53ca13845b3002e1e912225e85e70355c14f27ee5e30",
+  "direction": {
+    "direction_id": "n008-d001",
+    "hypothesis": "For short-lag origins, the recent trend (direction and speed of change) contains predictive information that level-only persistence discards. When admissions are accelerating, a linear trend extrapolated to the target date outperforms the raw last observation. Expected effect: better forecasts during seasonal ramp-up or ramp-down phases where momentum is strong.",
+    "implementation_instructions": "1. Read history.csv and task.json as in parent. 2. Compute lag_days. 3. For short-lag (lag_days <= 28): take last n = min(6, len(df)) observations. Fit OLS linear regression (x = 0..n-1, y = admissions). Compute R². If n < 3, fall back to parent (alpha=0.8, last_obs_val). If R² < 0.3 or slope < 0, fall back to parent. Else: x_target = (n-1) + lag_days/7.0; trend_forecast = intercept + slope * x_target. Blend: forecast = 0.5 * trend_forecast + 0.5 * seasonal_analogue_val. 4. For long-lag: use parent's approach (alpha=0.2, last_obs_val). 5. Find seasonal_analogue as in parent (closest to target-364, gap ≤ 21). If seasonal_analogue is None: use trend_forecast alone (or last_obs_val in fallback). 6. Clip to [0, inf). Write to ./working/prediction.json.",
+    "rationale": "In the short_lag case, the last 4 observations (135, 113, 101, 347) show a sharp acceleration in the final week. The parent uses only the level (347), discarding the upward momentum. A linear trend (slope ≈ 62/week, R² ≈ 0.48) extrapolated 2 weeks forward gives ≈392, and a 50/50 blend with the seasonal analogue (701) gives ≈547, better capturing the seasonal ramp than the parent's 417.8.",
+    "title": "Trend-extrapolated persistence component",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-10-19",
+        "2024-11-02",
+        "2024-11-09"
+      ],
+      "expected": "Positive slope (≈62/week) and R² ≈ 0.48 > 0.3; trend extrapolation ≈392 at target; 50/50 blend with seasonal 701 gives ≈547"
+    }
+  },
+  "direction_sha256": "e5c8c54b67995cae4bd214744717da499a4e1b1a076ecd8e429621e891b0f90d",
+  "planning_parent_id": "n008",
+  "planning_sha256": "0dcc5aaff8b0266f0cb74ec5fa0efebd8ebd05cbbfcebaaf05e4254f3caef76f"
+}

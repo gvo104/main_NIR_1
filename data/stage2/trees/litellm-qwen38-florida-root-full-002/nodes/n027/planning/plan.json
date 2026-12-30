@@ -1,0 +1,169 @@
+{
+  "parent_id": "n027",
+  "context_sha256": "2a6832ac3013a9cf8d20d9c58e46d778bf0aeb2c2dbfdaa8db54cdbfb6df029d",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n027-d000",
+      "hypothesis": "Removing the persistence blend (which pulled short-lag forecasts toward the last observation and under-predicted during the rising phase) and adding a season-peak-ratio scaler for long-lag origins should reduce MAE. The pure scaled analogue (n005, MAE 369.16) already outperformed the parent blend (402.48). For long-lag, scaling by current/last-year peak ratio captures year-to-year intensity differences the parent ignores.",
+      "implementation_instructions": "1. Read history.csv and task.json. Compute lookup_date = target_end_date - 364 days.\n2. Find A at lookup_date using exact match, then ±14-day nearest, then median fallback.\n3. Compute lag_days = (target_end_date - last_obs_date).days.\n4. If lag_days <= 56 (short-lag):\n   a. d1_ly = last_obs_date - 364 days.\n   b. Find E at d1_ly with ±14-day window.\n   c. If E > 0: forecast = A * clamp(last_obs_val / E, 0.2, 5.0).\n   d. Else: forecast = A.\n5. If lag_days > 56 (long-lag):\n   a. Define current_season_window = last 30 weeks ending at last_obs_date.\n   b. current_peak = max(admissions) in that window.\n   c. Define ly_season_window = same 30-week window shifted back 364 days.\n   d. ly_peak = max(admissions) in ly_season_window (use ±14-day nearest for each date, skip missing).\n   e. If ly_peak > 0: forecast = A * clamp(current_peak / ly_peak, 0.2, 5.0).\n   f. Else: forecast = A.\n6. Clamp forecast to max(0, forecast).\n7. Fallback: if df is empty, forecast = 0. If A not found, A = median of all admissions. If current_peak or ly_peak cannot be computed, use unscaled A.",
+      "rationale": "n005 (pure scaled analogue, MAE 369.16) outperformed the parent n027 (persistence blend, MAE 402.48), showing the 75% persistence weight is harmful for short-lag. For long-lag origins (7 of 35), the parent's proximity check (|d1_ly - lookup_date| <= 42) always fails, so it outputs the raw annual analogue A with no scaling, discarding all information about relative season intensity.",
+      "title": "Pure scaled analogue with season-peak scaling for long-lag",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09",
+          "2023-11-25",
+          "2023-11-11"
+        ],
+        "expected": "forecast = 701 * (347/462) ≈ 526; specifically forecast > 500 and < 560, confirming the pure scaled-analogue branch is taken (no persistence blend)."
+      }
+    },
+    {
+      "direction_id": "n027-d001",
+      "hypothesis": "A parametric seasonal model (Holt-Winters, period=52) learns the seasonal shape and evolving level from all available data in one coherent fit. For the 28 short-lag origins it adapts to the current trajectory without ad-hoc scaling rules; for long-lag origins it projects the learned seasonal pattern forward. This mechanism is fundamentally different from the lookup-based analogue and may capture dynamics (trend, level shifts) that the parent discards.",
+      "implementation_instructions": "1. Read history.csv, sort by date. Parse dates.\n2. Reindex to a complete weekly series (Sat-to-Sat) from the first to the last date. Fill any gaps with linear interpolation; if interpolation is not possible, forward-fill then back-fill.\n3. Fit statsmodels.tsa.holtwinters.ExponentialSmoothing with:\n   - trend='add', seasonal='add', seasonal_periods=52, initialization_method='estimated'\n   - If the fit fails or produces NaN, retry with trend='mul', seasonal='mul'.\n   - If that also fails, fall back to the median of the last min(52, len(df)) observations.\n4. Generate a forecast from last_obs_date to target_end_date (inclusive). Take the value at target_end_date.\n5. If target_end_date is beyond the forecast range (should not happen), use the last forecast value.\n6. Clamp to max(0, forecast).\n7. Fallback: if all model attempts fail, use the median of all observations. If df is empty, forecast = 0.\n8. Ensure determinism: set random_state where applicable; the model is deterministic given the same inputs.",
+      "rationale": "The parent relies on exact date lookups and a single-ratio scaling factor, which is brittle when the epidemic trajectory changes (e.g., the jump from 101 to 347 in the short_lag case). A parametric model smooths this noise and uses all 83-138 observations to estimate the seasonal pattern, rather than depending on one or two lookup values.",
+      "title": "Holt-Winters seasonal ETS model",
+      "check": {
+        "case_id": "long_lag",
+        "observation_dates": [
+          "2024-04-27",
+          "2024-04-20",
+          "2024-04-13"
+        ],
+        "expected": "forecast is a finite nonnegative number; the model extrapolates ~29 weeks using a learned 52-week seasonal pattern fitted on 83 rows, and the output branch is the successful model fit (not the median fallback)."
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "2a6832ac3013a9cf8d20d9c58e46d778bf0aeb2c2dbfdaa8db54cdbfb6df029d",
+      "response_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "result_sha256": "25a1593e5eabef83fd461f826227e09172c399e24958fc9e1e0301e52fdf2a0e"
+    },
+    {
+      "directory": "attempts/0002",
+      "role": "primary",
+      "trigger": "primary_retry",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "diagnostic": {
+        "reason": "output_truncated"
+      },
+      "prompt_sha256": "2a6832ac3013a9cf8d20d9c58e46d778bf0aeb2c2dbfdaa8db54cdbfb6df029d",
+      "response_sha256": "69a1b3b4e22a6f2add15f31f382fab73801137fdaf2cac5f46f8c94f6c2b9605",
+      "result_sha256": "4550937069947710c3b68b795557c4015fcebf5606186c5d83a09c7856bc244c"
+    },
+    {
+      "directory": "attempts/0003",
+      "role": "expert",
+      "trigger": "planning_failure",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 32768,
+        "temperature": 1.0,
+        "reasoning_effort": "xhigh",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "diagnostic": {
+        "reason": "response_format",
+        "message": "planner must return exactly 2 directions"
+      },
+      "prompt_sha256": "25b1caf66ea7950b11afc2e649188bfc3988b620cf68bf6f03770202de5e001c",
+      "response_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "result_sha256": "6604a12e7a346dfbbb9bf691f6ca809a86d93669c09ba5fcd4ffd9ebdd7ac1fa"
+    },
+    {
+      "directory": "attempts/0004",
+      "role": "primary",
+      "trigger": "manual",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "2a6832ac3013a9cf8d20d9c58e46d778bf0aeb2c2dbfdaa8db54cdbfb6df029d",
+      "response_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "result_sha256": "ea61a6edf3b7fe037b502d9dd4c4f216aeac587c2c7e8f4c7900d9871f6a5bf5"
+    },
+    {
+      "directory": "attempts/0005",
+      "role": "primary",
+      "trigger": "manual",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "2a6832ac3013a9cf8d20d9c58e46d778bf0aeb2c2dbfdaa8db54cdbfb6df029d",
+      "response_sha256": "b96296684bc72b70ba28a7621048e7a9eee687065ef645429f0110759d5785a3",
+      "result_sha256": "dea553af1007e88ed36faaac3105b2b25c9ec97dd2bef978e7b6800a58e0989c"
+    },
+    {
+      "directory": "attempts/0006",
+      "role": "primary",
+      "trigger": "manual",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "2a6832ac3013a9cf8d20d9c58e46d778bf0aeb2c2dbfdaa8db54cdbfb6df029d",
+      "response_sha256": "0955581d8c433f4dc03ee17a5efbd94d50cf05e35f75c8a7612dc884a975fff8",
+      "result_sha256": "e96fbab73458423a2279d4131959e266b712600c47fdb12e03cd514ca12baa05"
+    }
+  ]
+}

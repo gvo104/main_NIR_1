@@ -1,0 +1,61 @@
+{
+  "parent_id": "n033",
+  "context_sha256": "da4ccc8c29f381bb1465df1e962a7a57f32feddf33ee9e1c39652c0f2b03b6ba",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n033-d000",
+      "hypothesis": "For the 28 short-lag origins (14-day gap), scaling the annual analogue by the ratio of the current last value to the same week last year captures both the current season's intensity and the seasonal shape, reducing MAE versus pure persistence which discards all seasonal context. Expected effect: moderate improvement on short-lag origins where the flu season is in progress and the seasonal shape is informative.",
+      "implementation_instructions": "Read task.json and history.csv as in the parent. Compute gap = (target_end_date - last_date).days. If gap <= 60 (short-lag): (1) Compute last_year_last_target = last_date - 364 days. Find the row in df whose date is closest to last_year_last_target; if within 14 days, call its value ly_last, else fallback to pure persistence (prediction = last_value). (2) Compute last_year_target = target_end_date - 364 days. Find the row closest to last_year_target; if within 14 days, call its value ly_target, else fallback to pure persistence. (3) If ly_last > 0: ratio = last_value / ly_last; prediction = ly_target * ratio. If ly_last == 0: prediction = last_value (avoid division by zero). (4) Clamp prediction to >= 0. If gap > 60 (long-lag): keep the parent's logic unchanged (0.3*last + 0.7*analogue with 14-day tolerance, median fallback). Write prediction to ./working/prediction.json.",
+      "rationale": "The parent uses pure persistence for short-lag, discarding the annual analogue which is available in history (e.g., 2023-11-25=701 for a November target). The ancestor path shows n006 (405.94) improved over n000 (407.74) by using the analogue for long-lag, confirming the analogue signal has value. The seasonal ratio method uses a different mechanism than blending: it preserves the shape of last year's season while scaling to the current level.",
+      "title": "Seasonal ratio scaling for short-lag origins",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09",
+          "2023-11-11",
+          "2023-11-25"
+        ],
+        "expected": "Both analogue lookups succeed: 2023-11-11 (462) matches last_year_last_target exactly, 2023-11-25 (701) matches last_year_target exactly. Branch taken: ratio=347/462, prediction=701*(347/462)≈526.5"
+      }
+    },
+    {
+      "direction_id": "n033-d001",
+      "hypothesis": "For the 7 long-lag origins (161-203 day gap), averaging the 2-3 observations within ±14 days of the annual analogue date reduces variance from single-week anomalies, and the 50/50 weight (validated in n006 at 405.94 vs n033 at 410.15) better balances the irrelevant spring last-value with the fall seasonal signal. Expected effect: 2-5 MAE point improvement on the 7 long-lag origins.",
+      "implementation_instructions": "Read task.json and history.csv. Compute gap = (target_end_date - last_date).days. If gap <= 60 (short-lag): prediction = last_value (unchanged from parent). If gap > 60 (long-lag): (1) Compute analogue_target = target_end_date - 364 days. (2) Select all rows in df where |date - analogue_target| <= 14 days. (3) If at least one row is found: analogue_value = mean of their admissions. If none found: analogue_value = median of all admissions in df (fallback). (4) prediction = 0.5 * last_value + 0.5 * analogue_value. (5) Clamp to >= 0. Write to ./working/prediction.json. Required inputs: history.csv, task.json. Fallback: if df is empty, output 0.0. If no rows within 14 days of analogue_target, use median of all admissions as analogue_value.",
+      "rationale": "n006 (50/50 blend) scored 405.94 while n033 (30/70 blend, the parent) scored 410.15, a 4.2 MAE difference attributable entirely to the long-lag weight change since both use pure persistence for short-lag. A single-point analogue is also noisy; the calendar_rows for long_lag show 2023-11-18=652, and adjacent weeks (2023-11-11, 2023-11-25) are within the 83-row history range (2022-10-01 to 2024-04-27), making multi-week averaging feasible.",
+      "title": "Multi-week seasonal analogue with 50/50 blend for long-lag",
+      "check": {
+        "case_id": "long_lag",
+        "observation_dates": [
+          "2024-04-27",
+          "2023-11-18"
+        ],
+        "expected": "Analogue target is 2023-11-18; calendar_rows confirms 2023-11-18=652 is in history. Branch: multi-week window finds at least this row (and likely 2023-11-11, 2023-11-25 within ±14 days). Prediction = 0.5*266 + 0.5*(mean of found values) ≈ 0.5*266 + 0.5*~650 ≈ 458"
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "da4ccc8c29f381bb1465df1e962a7a57f32feddf33ee9e1c39652c0f2b03b6ba",
+      "response_sha256": "0e27ba63c7c0f846d93bd6f8773743f42969c70e13e48bb502ab6b9340220c8d",
+      "result_sha256": "6ddfd9417d4aabf342c342880cbc54c4c48043878f26d80f86af2fda4bd63387"
+    }
+  ]
+}

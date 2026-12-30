@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 30.787345913002355,
+  "input_tokens": 3129,
+  "output_tokens": 3922,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n055",
+  "data_overview_sha256": "0654cac3a83e79517a447ddeb75212f15d04354714918b13f8093d85a6b6a570",
+  "plan": "Long-lag shrunk cross-season intensity ratio for weekly Florida influenza hospital admissions.\n\nMechanism:\n1. Compute lookup_date = target_end_date - 364 days (52 weeks, preserves Saturday).\n2. Find A = value at lookup_date (exact match, then ±14-day nearest with ties to earlier date,\n   else median of all admissions as fallback).\n3. Let (v, d) = last observation and lag = (target_end_date - d).days.\n4. If lag <= 42 (short-lag branch):\n   - e = find(d - 364 days)\n   - if e found and e > 0: pred = A * clamp(v/e, 0.2, 5.0)\n   - else: pred = A\n5. If lag > 42 (long-lag branch):\n   - e = find(d - 364 days)\n   - if e found and e > 0:\n     - raw = v / e\n     - scale = 0.5 + 0.5 * raw   (shrunk 50/50 blend toward neutral 1.0)\n     - scale = clamp(scale, 0.5, 2.0)\n     - pred = A * scale\n   - else: pred = A\n6. Clamp to nonnegative and finite, write JSON.\n\nDeviation from parent: The parent discards all ratio information when the last observation's\nyear-ago equivalent is >42 days from the lookup date (its proximity guard). This implementation\nretains a shrunk version of the cross-season ratio for long-lag origins, blending the raw ratio\nwith the neutral value 1.0 at 50/50 and clamping to [0.5, 2.0]. This captures systematic level\nshifts between seasons (e.g., a season running ~2x higher than last year) without overreacting\nto single-observation noise. The short-lag branch is simpler than the parent (uses only the last\nobservation rather than a median of 3 ratios) to keep the mechanism focused on the long-lag\nimprovement hypothesis.",
+  "prompt_sha256": "2b8e2a089d88c5536bb1fb171ec4b1259f024f1f7000bc358fea113961d753a6",
+  "response_sha256": "401ca077b8a87d193804eb22b1a5e5c942d04a0357513c7af1a03f59a00a692c",
+  "code_sha256": "01f3e580092770aefc7a2a0c45ec7a0b14e7950206792bb07f006b6d3888e650",
+  "direction": {
+    "direction_id": "n026-d001",
+    "hypothesis": "For long-lag origins the parent's 42-day guard discards the current season's YoY level. If the latest available season is systematically higher or lower than the same date last year, a shrunk cross-season ratio applied to the prior-year target analogue should improve the 161-203 day origins.",
+    "implementation_instructions": "Read task.json and history.csv; parse dates, sort ascending. Use calendar days. If no rows, write 0.0. find(x)=exact admissions at x, else nearest within 14 days (ties earlier), else None. A=find(T-364 days); if None, A=median(admissions), if no history 0.0. Let (v,d)=last row and lag=(T-d).days. If lag<=42: e=find(d-364 days); if e is not None and e>0: pred=A*clamp(v/e,0.2,5.0); else pred=A. If lag>42: e=find(d-364 days); if e is not None and e>0: raw=v/e; scale=0.5+0.5*raw; scale=clamp(scale,0.5,2.0); pred=A*scale; otherwise pred=A. Make pred finite and nonnegative, then write JSON with key prediction and value pred.",
+    "rationale": "long_lag has target 2024-11-16 with last observation 2024-04-27=266 while 2023-04-29=137, but the parent's proximity guard would return plain A=652; the roughly 2x spring level shift is available information the parent discards.",
+    "title": "Long-lag shrunk cross-season intensity ratio",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2023-04-29",
+        "2023-11-18"
+      ],
+      "expected": "T=2024-11-16; lookup 2023-11-18 gives A=652; last 2024-04-27=266 maps to 2023-04-29=137; lag=203 so shrunk cross-season branch outputs 652*0.5*(1+266/137) ~959."
+    }
+  },
+  "direction_sha256": "17a569b7ffc684a7d1a5169631ee8ec572424d4e2074131e415e222106ffa227",
+  "planning_parent_id": "n026",
+  "planning_sha256": "57d5ec7aedc56788b9c41db5bbbdb641676857d9e9cb19270d44490cbc4864e4"
+}

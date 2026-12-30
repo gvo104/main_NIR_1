@@ -1,0 +1,84 @@
+{
+  "parent_id": "n036",
+  "context_sha256": "f476308f6c215ab5d6aaf7b6b548e118986291a5d83dd1bfbff4c641d42ca8a9",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n036-d000",
+      "hypothesis": "The pure seasonal ratio (last_value * row_b/row_a) can overshoot when the current season's trajectory is atypical relative to last year. Blending 70% ratio with 30% absolute annual analogue (row_b) hedges against ratio noise while preserving the level-adjustment signal. Expected benefit: reduced MAE on short-lag origins where the year-over-year ratio is extreme or row_a is small.",
+      "implementation_instructions": "In the short-lag branch (gap <= 60 days): 1) Compute row_a and row_b as in the parent (closest observation to last_date-364d and target_end_date-364d within 14 days). 2) If both found and row_a > 0: ratio_pred = last_value * (row_b_value / row_a_value); abs_pred = row_b_value; prediction = 0.7 * ratio_pred + 0.3 * abs_pred. 3) Fallback if row_a or row_b not found or row_a == 0: prediction = last_value. 4) Clamp to max(0, prediction). No change to the long-lag branch. Required inputs: history.csv, task.json (same as parent).",
+      "rationale": "On the short_lag fixed input, last_value=347 (2024-11-09) is a large jump from 101 (2024-11-02), suggesting a flu surge onset. The ratio 701/462=1.517 amplifies this jump to 526.5, while the absolute analogue is 701. A blend at 578.85 sits between them, reducing sensitivity to a single noisy week while still tracking the current season's elevated level.",
+      "title": "Short-lag: blend seasonal ratio with absolute annual analogue",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09",
+          "2023-11-11",
+          "2023-11-25"
+        ],
+        "expected": "Enters short-lag branch (gap=14<=60). row_a=462 (2023-11-11), row_b=701 (2023-11-25). Prediction = 0.7*347*(701/462) + 0.3*701 ≈ 578.8, which is between the pure ratio (526.5) and pure absolute (701)."
+      }
+    },
+    {
+      "direction_id": "n036-d001",
+      "hypothesis": "For long-lag origins (gap > 60 days), the most recent year's value at the target time (k=1) is the strongest single predictor. Averaging with k=2 and k=3 analogues from older, potentially different flu seasons introduces noise and dilutes the signal. Expected benefit: reduced MAE on the 7 long-lag origins by removing variance from older-year analogues.",
+      "implementation_instructions": "In the long-lag branch (gap > 60 days): 1) Find the closest observation to (target_end_date - 364 days) within 14 days. 2) If found: prediction = that observation's admissions value. 3) Fallback if not found: median of all observations in history. 4) Clamp to max(0, prediction). No change to the short-lag branch. Required inputs: history.csv, task.json (same as parent).",
+      "rationale": "The ancestor path demonstrates that k=1 outperformed multi-year averaging for short-lag (n036 MAE 359.89 vs n017 MAE 391.08). The same principle applies to long-lag: the parent's equal-weight mean of k=1,2,3 analogues gives undue weight to older seasons that may have different intensity or timing. On the long_lag fixed input, only k=1 (2023-11-18, value 652) and k=2 (2022-11-18) are available; k=3 is before the history start.",
+      "title": "Long-lag: use only k=1 annual analogue",
+      "check": {
+        "case_id": "long_lag",
+        "observation_dates": [
+          "2024-04-27",
+          "2023-11-18"
+        ],
+        "expected": "Enters long-lag branch (gap=203>60). k=1 target = 2024-11-16 - 364d = 2023-11-18, found with value 652. Prediction = 652 (single value, not a mean with k=2)."
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "f476308f6c215ab5d6aaf7b6b548e118986291a5d83dd1bfbff4c641d42ca8a9",
+      "response_sha256": "5a2919bd168cd555fd2d14c47fdf1c8d80701f5c57653cbeb9cb4a7d5e202b06",
+      "result_sha256": "0f157a90fbbcdbdb18f8b3687c6518f745299b2485f33ea79a7e5b4a972ec4b3"
+    },
+    {
+      "directory": "attempts/0002",
+      "role": "primary",
+      "trigger": "primary_retry",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "diagnostic": {
+        "reason": "response_format"
+      },
+      "prompt_sha256": "f476308f6c215ab5d6aaf7b6b548e118986291a5d83dd1bfbff4c641d42ca8a9",
+      "response_sha256": "a21a5a9ce89569cc4ae5fe1e59b14506397b1bf5d4eaa44627767f23ca7ffe79",
+      "result_sha256": "3b1f5334b2b6f89d1107a7d9a35c0c6f49eeadf4b4c3bc6dd876fa78e36254f0"
+    }
+  ]
+}

@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 11.787821736999831,
+  "input_tokens": 2730,
+  "output_tokens": 1554,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n040",
+  "data_overview_sha256": "0654cac3a83e79517a447ddeb75212f15d04354714918b13f8093d85a6b6a570",
+  "plan": "Multi-year month+week-of-month average for long lag (n019-d000).\n\nMechanism:\n- Compute gap = (target_end_date - last_observation_date).days\n- If gap <= 28: use the last observation's admissions value (persistence).\n- If gap > 28: compute M = target_end_date.month, W = ceil(target_end_date.day / 7).\n  Find all history rows where month == M and week_of_month == W.\n  If any exist, prediction = mean of their admissions (multi-year seasonal average).\n  If no matches, prediction = mean of all history admissions.\n- If history is empty, output 0.0.\n- Ensure prediction is finite and nonnegative.\n\nRationale: Averaging across multiple years for the same calendar position (month +\nweek-of-month) reduces variance from year-to-year flu intensity fluctuations compared\nto selecting a single same-week-last-year observation. This reverts to n008's long-lag\nmechanism which achieved MAE 403.29 vs n019's 416.54.",
+  "prompt_sha256": "1ee7ee0ab8cdd55bd4081040a78a96ab6347748da6f61f40076ac43b6f22c9ad",
+  "response_sha256": "75184999207b8c8fd775c7d67bd41842196d36efa5602015478af57c8620eb4e",
+  "code_sha256": "0097a54108f6dafec760df7d48e459c598b07e5af663b04060efa566acc5842b",
+  "direction": {
+    "direction_id": "n019-d000",
+    "hypothesis": "The multi-year month+week-of-month average (n008's long-lag mechanism) outperforms single same-week-last-year because averaging across multiple years reduces variance from year-to-year flu intensity fluctuations. Expected to recover the ~13 MAE points lost in the n008→n019 regression on the 7 long-lag origins.",
+    "implementation_instructions": "Read task.json for target_end_date and history.csv. Compute gap = (target_end_date - last_observation_date).days. If gap <= 28: prediction = last observation's admissions (persistence, unchanged). If gap > 28: compute M = target_end_date.month, W = ceil(target_end_date.day / 7). Add columns month and wom to history. matches = rows where month==M and wom==W. If len(matches) > 0: prediction = mean of matches['admissions']. Else (zero matches, i.e., zero denominator): prediction = mean of all history admissions. If history is empty: prediction = 0.0. Ensure prediction is finite and nonnegative. Write to ./working/prediction.json.",
+    "rationale": "n008 (MAE 403.29) used multi-year month+week-of-month average for long lag and outperformed n019 (MAE 416.54) which switched to selecting the single closest observation to target-364 days. The regression is attributable entirely to the long-lag branch since the short-lag persistence branch is identical in both.",
+    "title": "Revert long-lag to multi-year month+week average",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2023-11-18",
+        "2024-04-27"
+      ],
+      "expected": "Gap=203>28 triggers seasonal branch. 2023-11-18 has month=11, wom=ceil(18/7)=3, matching target month=11 wom=ceil(16/7)=3. Prediction equals mean of all rows with month=11 and wom=3 (at minimum 652 from 2023-11-18, possibly averaged with 2022 Nov week-3 if present in 83-row history)."
+    }
+  },
+  "direction_sha256": "555be22f575decb3a87b0ce302eacbb61b0792fd7c71e4d16065eef614f44add",
+  "planning_parent_id": "n019",
+  "planning_sha256": "f17460e89da1bd57c7caf3054962abccc7de658feae4344e91e613a88fa403b0"
+}

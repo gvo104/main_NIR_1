@@ -1,0 +1,85 @@
+{
+  "parent_id": "n005",
+  "context_sha256": "1b1257c3ffde02c43185bcbadb0bc864a008e3611f95ab9650f45a5d5338224b",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n005-d000",
+      "hypothesis": "The parent's single-observation ratio V/E is high-variance when the last observation is an outlier (e.g., 347 after a run of 53-135). Using a recency-weighted mean of the last 3 YoY ratios reduces scale variance and should lower MAE on short-lag origins (28/35) where the guard passes.",
+      "implementation_instructions": "1. Read task.json and history.csv as in parent. 2. Compute lookup_date = target_end_date - 364 days. 3. Find annual analogue A at lookup_date (exact, then ±14-day nearest, then median fallback). 4. For the last 3 observations (dates d1>d2>d3, values v1>v2>v3), compute each one's last-year-equivalent date di_ly = di - 364 days. 5. For each di_ly, find value Ei in history using find_value_at_date with window_days=14. 6. For each i where Ei is found and Ei > 0, compute ratio_i = vi / Ei. 7. If at least 2 ratios are available: scale = (0.5*ratio_1 + 0.3*ratio_2 + 0.2*ratio_3) / (sum of available weights), clamped to [0.2, 5.0]. If only 1 ratio: use it directly. If 0 ratios: forecast = A. 8. Apply seasonal-proximity guard: the most recent di_ly must be within 42 days of lookup_date; otherwise forecast = A. 9. forecast = A * scale, clamped to max(0, forecast). 10. Write to ./working/prediction.json. Fallback: if fewer than 2 ratios available, fall back to parent's single-ratio logic. If no ratios at all, use raw A.",
+      "rationale": "In the short_lag case, recent values are 53, 17, 135, 113, 101, 347. The last value 347 is 3x the prior three-week average (~90), so the single-ratio scale (347/462≈0.75) is inflated relative to what the 3-observation mean ratio would produce (~0.4-0.5 range), likely overforecasting the target week.",
+      "title": "Multi-observation recency-weighted scale factor",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09",
+          "2024-11-02",
+          "2024-10-26"
+        ],
+        "expected": "Scale is weighted mean of 3 ratios (347/E1, 101/E2, 113/E3) rather than single 347/E1; since 101 and 113 are well below 347, the multi-obs scale is lower than the parent's single-ratio scale, yielding a forecast below the parent's ~526."
+      }
+    },
+    {
+      "direction_id": "n005-d001",
+      "hypothesis": "For long-lag origins (161-203 day gap, 7/35) the parent uses the raw annual analogue, discarding the current season's trajectory. Comparing the current season's recent 4-week average to the same calendar window last year provides a season-intensity ratio that can mildly adjust the analogue, capturing year-over-year epidemic strength differences.",
+      "implementation_instructions": "1. Read task.json and history.csv. 2. Compute lookup_date = target_end_date - 364 days. 3. Find annual analogue A at lookup_date (exact, ±14-day nearest, median fallback). 4. Determine if this is a long-lag origin: let L = last observation date. If (L - lookup_date).days > 42, proceed with season-intensity adjustment; otherwise use parent logic. 5. Define current_season_window: the last 4 observations in history (dates c1..c4, values v1..v4). 6. Compute their last-year-equivalent dates: ci_ly = ci - 364 days. 7. For each ci_ly, find value Ei in history (exact, ±14-day nearest). 8. If at least 3 of the 4 Ei values are found and all > 0: season_ratio = mean(vi) / mean(Ei), clamped to [0.5, 2.0]. 9. forecast = A * season_ratio. 10. If fewer than 3 Ei found or any Ei = 0: forecast = A (raw analogue, same as parent). 11. Clamp forecast to max(0, forecast). 12. Write to ./working/prediction.json. Fallback: if history has fewer than 8 rows, use median of all values as A and skip adjustment.",
+      "rationale": "In the long_lag case, spring 2024 values (428, 404, 314, 328, 243, 266; last-4 avg ≈ 288) are far above the comparable 2023 spring point (2023-04-29 = 137). The raw annual analogue (~652 from 2023-11-18) may underforecast if the 2024 epidemic is generally stronger, or may be fine if seasons are independent. A clamped adjustment hedges both cases.",
+      "title": "Season-intensity ratio adjustment for long-lag origins",
+      "check": {
+        "case_id": "long_lag",
+        "observation_dates": [
+          "2024-04-27",
+          "2024-04-13",
+          "2023-04-29"
+        ],
+        "expected": "Last-4 observations (328, 243, 266, and one more) have mean ≈ 288; their last-year-equivalents include 2023-04-29=137. The season_ratio = 288/mean(Es) > 1 (likely ~1.5-2.0, clamped to 2.0), so forecast = A * ratio > 652, exceeding the parent's raw-analogue forecast of ~652."
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "1b1257c3ffde02c43185bcbadb0bc864a008e3611f95ab9650f45a5d5338224b",
+      "response_sha256": "2b9a929d74cd29954566afe61a2234037f1cbecbbfb0dc69ff6fe0306cbc333f",
+      "result_sha256": "07e24a7b93d6fb3d2135ec475f2a8f2de74563a63f5159c8c2dacc36987fcae4"
+    },
+    {
+      "directory": "attempts/0002",
+      "role": "primary",
+      "trigger": "primary_retry",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "diagnostic": {
+        "reason": "response_format"
+      },
+      "prompt_sha256": "1b1257c3ffde02c43185bcbadb0bc864a008e3611f95ab9650f45a5d5338224b",
+      "response_sha256": "77a057991bd91332b74ccb5eac18a4cb8fb715c93dbf2c4db8260e9e025dd047",
+      "result_sha256": "a17e9dff9a3a4f694429dfb6a222c3bef4f0d46382a8f113c2f06e204dbf96b8"
+    }
+  ]
+}

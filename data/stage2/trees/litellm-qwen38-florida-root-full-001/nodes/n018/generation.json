@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 26.293299835999278,
+  "input_tokens": 2783,
+  "output_tokens": 3607,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n018",
+  "data_overview_sha256": "0654cac3a83e79517a447ddeb75212f15d04354714918b13f8093d85a6b6a570",
+  "plan": "Volatility-adaptive blend of persistence and seasonal analogue for weekly Florida influenza hospital admissions.\n\nMechanism:\n  1. Read history.csv and task.json.\n  2. Compute lag_days = (target_end_date - last_obs_date).days.\n  3. For short-lag (lag_days <= 28): take the last min(4, len(df)) admissions values.\n     Compute CV = np.std(values) / np.mean(values) (population std).\n     If CV > 0.5, set alpha = 0.5; else alpha = 0.8.\n     Fallback: if fewer than 2 values or mean is zero, default alpha = 0.8.\n  4. For long-lag (lag_days > 28): alpha = 0.2 (unchanged from parent).\n  5. Find seasonal_analogue = row closest to (target_end_date - 364 days).\n     If gap > 21 days, set seasonal_analogue = None.\n  6. If seasonal_analogue is None: forecast = last_obs_val (pure persistence fallback).\n  7. Else: forecast = alpha * last_obs_val + (1 - alpha) * seasonal_analogue_val.\n  8. Clip to [0, inf). Write to ./working/prediction.json.\n\nApplicability: Both short-lag (14-day gap) and long-lag (up to 203-day gap) origins.\nThe key improvement over the parent is that when recent observations are highly volatile\n(CV > 0.5), the last observation is a less reliable predictor and the seasonal analogue\nshould carry more weight (alpha reduced from 0.8 to 0.5).\n\nDeviation from parent: The parent used a fixed alpha=0.8 for all short-lag origins.\nThis direction adapts alpha based on the coefficient of variation of the last 4 observations,\nreducing the weight on the last observation when it appears to be an outlier relative\nto the recent level.",
+  "prompt_sha256": "2108b0f2e041c00c7ba9c3f4bed23c51709a84309d78655086369618c0ade716",
+  "response_sha256": "01ea49d22cce245d4221b178a0e24509ab3a0e4fbf23f34203a4ecd1637aa32a",
+  "code_sha256": "6c72df108b9e9460054f9c9768d59cfbeca783c0508f9914ab442973de29f23f",
+  "direction": {
+    "direction_id": "n008-d000",
+    "hypothesis": "When recent observations are highly volatile (CV > 0.5), the last observation is a less reliable predictor and the seasonal analogue should carry more weight. Expected effect: reduces MAE on short-lag origins where the last week is an outlier relative to the recent level, by shifting weight toward the more stable seasonal reference.",
+    "implementation_instructions": "1. Read history.csv and task.json as in parent. 2. Compute lag_days = (target_end_date - last_obs_date).days. 3. For short-lag (lag_days <= 28): take the last min(4, len(df)) admissions values. Compute CV = np.std(values) / np.mean(values) (population std). If CV > 0.5, set alpha = 0.5; else alpha = 0.8. Fallback: if fewer than 2 values or mean is zero, default alpha = 0.8. 4. For long-lag: alpha = 0.2 (unchanged from parent). 5. Find seasonal_analogue = row closest to (target_end_date - 364 days). If gap > 21 days, set seasonal_analogue = None. 6. If seasonal_analogue is None: forecast = last_obs_val (pure persistence fallback). 7. Else: forecast = alpha * last_obs_val + (1 - alpha) * seasonal_analogue_val. 8. Clip to [0, inf). Write to ./working/prediction.json.",
+    "rationale": "In the short_lag case, the last observation (347) is 3.1× the median of the prior three weeks (113), indicating high volatility. The parent's fixed 80% weight on this anomalous value yields 417.8, which may underpredict given the strong seasonal context (last year same period: 701).",
+    "title": "Volatility-adaptive blend weight",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-10-19",
+        "2024-10-26",
+        "2024-11-02"
+      ],
+      "expected": "CV of last 4 values (135,113,101,347) ≈ 0.58 > 0.5 threshold, so alpha=0.5; forecast = 0.5×347 + 0.5×701 = 524"
+    }
+  },
+  "direction_sha256": "6b637e06b722d7d2449a47a84250a153c801799f052a401c62a487b088bc4ca5",
+  "planning_parent_id": "n008",
+  "planning_sha256": "0dcc5aaff8b0266f0cb74ec5fa0efebd8ebd05cbbfcebaaf05e4254f3caef76f"
+}

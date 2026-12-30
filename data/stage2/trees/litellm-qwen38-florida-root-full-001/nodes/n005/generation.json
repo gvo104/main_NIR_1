@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 25.37684848400022,
+  "input_tokens": 2556,
+  "output_tokens": 3348,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n005",
+  "data_overview_sha256": "0654cac3a83e79517a447ddeb75212f15d04354714918b13f8093d85a6b6a570",
+  "plan": "Damped ratio-scaled annual analogue for weekly Florida influenza hospital admissions.\n\nMechanism:\n1. Compute the annual analogue: find the admissions value at the calendar position\n   one year before target_end_date (target_end_date - 364 days, preserving day-of-week).\n2. Scale the analogue by a damped ratio of this year's recent level to last year's\n   same-period level. The damped ratio = 0.5 + 0.5 * (recent_mean / baseline_mean),\n   which prevents extreme scaling while still capturing year-to-year intensity shifts.\n\nApplicability: Works in both short-lag and long-lag regimes. In long-lag where\nrecent data is stale, the seasonal position from last year is the dominant signal,\nand the ratio adjustment captures whether the current season is running stronger\nor weaker than the prior year.\n\nFallbacks:\n- If history has fewer than 53 rows, use the median of all observations.\n- If baseline_mean == 0 (no meaningful prior-year baseline), use raw analogue.\n- If prediction is not finite or negative, use median.\n\nNo material deviation from the assigned direction.",
+  "prompt_sha256": "1422b44ae108d81cf596f600de3a0c9f6b076c629f27c93ec840b050ebf46db1",
+  "response_sha256": "2b5cb998f823c75dfccb9ed739c4b31a3a8a2a7b0b161bf523e1ee15bd80c26a",
+  "code_sha256": "5f394ef843e5e07c7fc98ff50991a922c657b88016e155483d2e1e3a252469c4",
+  "direction": {
+    "direction_id": "n001-d001",
+    "hypothesis": "The raw annual analogue assumes this year's flu intensity at a given calendar position equals last year's. Scaling the analogue by a damped ratio of this year's recent level to last year's same-period level captures year-to-year intensity shifts. Expected effect: improves forecast accuracy in both lag regimes by adjusting for whether the current season is running stronger or weaker than the prior year, without the aggressive scaling that a raw ratio might introduce.",
+    "implementation_instructions": "1. Read ./input/task.json for target_end_date. Read ./input/history.csv, parse dates, sort by date. 2. If len(df) < 53: prediction = median; write and exit. 3. Compute analogue_date = target_end_date − 364 days. Find closest row → analogue_value. 4. Compute recent_mean = mean of the last 4 admissions values (or all if fewer than 4). 5. Compute ref_date = df['date'].iloc[-1] − 364 days. Find the 4 rows in history with dates closest to ref_date; compute baseline_mean = their mean. 6. If baseline_mean > 0: ratio = recent_mean / baseline_mean; damped_ratio = 0.5 + 0.5 * ratio; prediction = max(0.0, analogue_value * damped_ratio). 7. Else (baseline_mean == 0 or no rows found near ref_date): prediction = analogue_value (fallback to raw analogue). 8. Safety: if not finite or < 0, use median. 9. Write {'prediction': prediction} to ./working/prediction.json. Required inputs: task.json, history.csv. No external data.",
+    "rationale": "The parent's annual analogue (MAE 667.29) uses a single point from last year without any adjustment for the current season's trajectory. In the long_lag fixed input, the last 4 observations (April 2024) average 287.75, while the prior April (2023-04-29) shows only 137, indicating this year's season is running substantially stronger. A raw analogue of 652 for mid-November 2024 likely underestimates the true value.",
+    "title": "Damped ratio-scaled annual analogue",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2024-04-20",
+        "2023-11-18"
+      ],
+      "expected": "Analogue date = 2024-11-16 − 364d = 2023-11-18 resolves to 652 (calendar_rows). recent_mean = mean(314,328,243,266) = 287.75. ref_date = 2024-04-27 − 364d ≈ 2023-04-28; the 4 nearest rows include 2023-04-29 (137). Since baseline_mean < recent_mean, damped_ratio > 1, so forecast > 652 (ratio-scaled branch taken, not fallback)."
+    }
+  },
+  "direction_sha256": "83318889d75183c8aece7513fc17824fb9fd933f6e6f6c3a052fc5170572a5b6",
+  "planning_parent_id": "n001",
+  "planning_sha256": "79c43a4585390209fcb924577b03c43ff60d9a1b07e16d7cc2a2eaf1bcf78c6b"
+}

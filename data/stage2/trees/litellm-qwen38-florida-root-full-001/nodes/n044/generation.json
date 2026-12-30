@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 9.787515048999921,
+  "input_tokens": 2935,
+  "output_tokens": 1347,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n044",
+  "data_overview_sha256": "0654cac3a83e79517a447ddeb75212f15d04354714918b13f8093d85a6b6a570",
+  "plan": "Pure seasonal anchor for long lags - weekly Florida influenza hospital admissions.\n\nMechanism:\n  1. Read and sort history.csv by date.\n  2. Read target_end_date from task.json.\n  3. Compute lag_days = (target_end_date - last_date).days.\n  4. If lag_days <= 28: prediction = last_val (latest observation, persistence).\n  5. Otherwise (long lag):\n     a. Find the row closest to (target_end_date - 364d) within 35 days,\n        breaking ties by earliest date.\n     b. If found, prediction = that row's admissions value (pure seasonal anchor).\n     c. If not found, prediction = last_val (persistence fallback).\n  6. Clamp to nonnegative finite.\n\nRationale: The parent's additive offset (D) computed from the last observation's\nprevious-year counterpart is unreliable across seasonal boundaries (e.g., an April\nobservation used to adjust a November target). Removing the offset and forecasting\nonly the previous-year same-date value should reduce MAE on the 7 long-lag origins\nwhere the parent regresses relative to persistence.\n\nControl trace (issue_date=2024-11-06, target_end_date=2024-11-16):\n  - last_date = 2024-04-27, last_val = 266\n  - lag_days = 203 > 28 -> long lag branch\n  - seasonal_date = 2024-11-16 - 364d = 2023-11-18 -> T = 652\n  - prediction = 652 (no offset applied)",
+  "prompt_sha256": "785e3c6a27d54d1bb156575f58dcef3b4f297bc18d9fbac04daabfc4b2c920e8",
+  "response_sha256": "c44031b8887ccae476846c56bc668540942f84f55f6d237e78faf8811494b1c8",
+  "code_sha256": "f5ac99c900d8fca8a0524e1f77011bbf9c4bafcaebc27bb3f36c162af89fdc32",
+  "direction": {
+    "direction_id": "n021-d000",
+    "hypothesis": "The additive offset computed from the last observation's previous-year counterpart is unreliable across seasonal boundaries (e.g., April observation used to adjust a November target). Removing the offset and forecasting only the previous-year same-date value should reduce MAE on the 7 long-lag origins where the parent currently regresses relative to persistence.",
+    "implementation_instructions": "1. Read history.csv and task.json as in the parent. 2. Compute lag_days = (target_end_date - last_date).days. 3. If lag_days <= 28: prediction = last_val (unchanged). 4. If lag_days > 28: find the row closest to (target_end_date - 364d) within 35 days (ties broken by earliest date). If found, prediction = that row's admissions value. If not found, prediction = last_val. 5. Clamp to nonnegative finite. Fallback: if no row within 35 days of the seasonal target date, use last_val (persistence).",
+    "rationale": "The parent's overall MAE (429.44) is 21.7 points worse than the persistence baseline (407.74). Since 28 of 35 origins use identical persistence logic in both methods, the entire regression is attributable to the 7 long-lag origins (lags 161-203 days) where the offset D adds noise rather than signal.",
+    "title": "Pure seasonal anchor for long lags",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2023-11-18"
+      ],
+      "expected": "Long-lag branch taken (lag=203>28); seasonal anchor at 2023-11-18 gives T=652; prediction equals 652 (no offset applied)"
+    }
+  },
+  "direction_sha256": "e2e1fa681738decef9563925c65ca2bfe9400239cd6069b78f63ba76dfdf268c",
+  "planning_parent_id": "n021",
+  "planning_sha256": "8717ee1188f478aa2721840b6504784d901544b2cd5465e5fa14eb6aa831413c"
+}

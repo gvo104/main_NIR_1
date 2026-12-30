@@ -1,0 +1,62 @@
+{
+  "parent_id": "n011",
+  "context_sha256": "96a02a9d1b6e2f05672249dcb95357b53f9e05e35a10d71a6be01a12d5af78e6",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n011-d000",
+      "hypothesis": "The last observed admissions value is the strongest single 1-week-ahead predictor for Florida flu admissions. The parent's weighted 3-week average and 0.6/0.4 seasonal blend introduced bias that increased MAE from 407.74 (n000) to 512.27. Reverting to pure persistence recovers the best-performing ancestor's behavior across all 35 origins.",
+      "implementation_instructions": "1. Read ./input/task.json to obtain target_end_date. 2. Read ./input/history.csv, parse the date column, and sort by date ascending. 3. Take the admissions value from the last row (most recent observation) as the prediction. 4. Fallback: if history.csv is empty or has no valid rows, write prediction 0.0. 5. Ensure the prediction is finite and nonnegative; if not, use 0.0. 6. Write {\"prediction\": <value>} to ./working/prediction.json. No additional inputs or parameters are required.",
+      "rationale": "n000 (persistence) achieved MAE 407.74, the lowest in the ancestor path. Every subsequent modification—annual analogue (n001, 667.29), lag-adaptive switch (n004, 416.54), and the parent's weighted/blend approach (n011, 512.27)—performed worse, indicating that mixing in additional signals degrades rather than improves the forecast.",
+      "title": "Pure persistence (last observation)",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-10-05",
+          "2024-10-12",
+          "2024-11-09"
+        ],
+        "expected": "Prediction equals 347, the admissions value on 2024-11-09 (the last row in history for this origin)."
+      }
+    },
+    {
+      "direction_id": "n011-d001",
+      "hypothesis": "On long-lag origins (target_lag_days > 14), the last observation is 5–6 months old and from a different flu season. A very light seasonal reference (weight 0.08) provides a small correction toward the seasonal norm without the large bias seen in heavier blends. Expected effect: marginal improvement on the 7 long-lag origins with no change on the 28 short-lag origins.",
+      "implementation_instructions": "1. Read ./input/task.json for target_end_date. 2. Read ./input/history.csv, parse dates, sort ascending. 3. Compute target_lag_days = (target_end_date - last_obs_date).days. 4. If target_lag_days <= 14: prediction = last_observation (pure persistence). 5. If target_lag_days > 14: compute analogue_date = target_end_date - 364 days. Find the row in history whose date is closest to analogue_date (minimum absolute date difference). If found and n_rows >= 53: prediction = 0.92 * last_obs + 0.08 * analogue_value. If not found or n_rows < 53: prediction = last_obs (fallback to persistence). 6. Ensure prediction is finite and nonnegative; if not, use the median of all admissions. 7. Write {\"prediction\": <value>} to ./working/prediction.json.",
+      "rationale": "n004 (full annual analogue on long-lag) increased MAE from 407.74 to 416.54, implying the analogue carries some signal but is too strong at weight 1.0. The parent's 0.4 weight was still too heavy (MAE 512.27). A weight of 0.08 reduces the analogue's influence by 5× relative to the parent, keeping the prediction close to persistence while allowing a small seasonal adjustment.",
+      "title": "Persistence with minimal seasonal nudge (long-lag only)",
+      "check": {
+        "case_id": "long_lag",
+        "observation_dates": [
+          "2024-03-23",
+          "2024-04-20",
+          "2024-04-27"
+        ],
+        "expected": "Prediction = 0.92*266 + 0.08*652 = 296.88, where 266 is the last observation (2024-04-27) and 652 is the value on 2023-11-18 (closest to target_end_date - 364d = 2023-11-17)."
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "96a02a9d1b6e2f05672249dcb95357b53f9e05e35a10d71a6be01a12d5af78e6",
+      "response_sha256": "06215547876b94a496cd1709f2456645c59f7cf802563148d58f316aa16c49b2",
+      "result_sha256": "26693352f87fd95755cb28f1ad7dcda58f756c156139b0f2c8c4b667d5f32261"
+    }
+  ]
+}

@@ -1,0 +1,61 @@
+{
+  "parent_id": "n042",
+  "context_sha256": "0116a26e91ca233ff51029d9cde0f5c341761e193ba6c6d55ebf9d5a455aa043",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n042-d000",
+      "hypothesis": "The seasonal branch adds ~44 MAE per long-lag origin (parent 416.54 vs n000 persistence 407.74). Removing it and using the last observed value for all 35 origins should recover MAE to ~407.74. The last April value is closer to the true November target than last year's November median, indicating year-to-year seasonal amplitude varies more than the within-season level shift.",
+      "implementation_instructions": "1. Read ./input/history.csv (columns: date, admissions) and ./input/task.json (issue_date, reference_date, target_end_date).\n2. Parse dates, sort by date ascending.\n3. If df is empty, write {\"prediction\": 0.0} and return.\n4. Set prediction = float(df.iloc[-1]['admissions']).\n5. If prediction is not finite or < 0, set to 0.0.\n6. Write {\"prediction\": prediction} to ./working/prediction.json.\n\nNo seasonal lookup, no lag computation, no branching. The single rule is: forecast = most recent observed admissions.",
+      "rationale": "n000 (pure persistence, MAE 407.74) outperforms the parent (MAE 416.54) by 8.8 points. The parent's long-lag seasonal median branch is the sole difference, and it is harmful on all 7 long-lag origins.",
+      "title": "Pure persistence for all origins",
+      "check": {
+        "case_id": "long_lag",
+        "observation_dates": [
+          "2024-04-27",
+          "2024-04-20",
+          "2024-04-13"
+        ],
+        "expected": "prediction equals 266.0 (the last observed value on 2024-04-27), confirming the seasonal branch is removed and persistence is used regardless of lag."
+      }
+    },
+    {
+      "direction_id": "n042-d001",
+      "hypothesis": "A full seasonal switch is harmful (adds 44 MAE per long-lag origin), but a small seasonal component may capture partial year-to-year level shift. Blending 0.8*persistence + 0.2*seasonal_median reduces the seasonal error contribution by ~80%, yielding expected MAE ~409-410 (between n000's 407.74 and parent's 416.54).",
+      "implementation_instructions": "1. Read ./input/history.csv and ./input/task.json. Parse dates, sort by date.\n2. If df is empty, write {\"prediction\": 0.0} and return.\n3. last_date = df.iloc[-1]['date']; last_val = float(df.iloc[-1]['admissions']).\n4. lag_days = (target_end_date - last_date).days.\n5. If lag_days <= 28: prediction = last_val.\n6. If lag_days > 28:\n   a. seasonal_date = target_end_date - pd.Timedelta(days=364).\n   b. mask = (df['date'] - seasonal_date).abs() <= pd.Timedelta(days=21).\n   c. If no rows match, expand to ±35 days.\n   d. If still no rows, prediction = last_val (fallback).\n   e. Else: seasonal_val = float(np.median(matched admissions)); prediction = 0.8 * last_val + 0.2 * seasonal_val.\n7. If prediction is not finite or < 0, set to 0.0.\n8. Write {\"prediction\": prediction} to ./working/prediction.json.\n\nRequired inputs: history.csv, task.json. Fallback: if no seasonal rows in ±35 days, use last_val (pure persistence for that origin).",
+      "rationale": "The parent's seasonal median (e.g., ~652 for 2023-11-18) is far from the last April value (266). Pure persistence wins, suggesting the true November value is closer to the April level. A 20% seasonal weight limits the maximum seasonal bias to 0.2*(652-266)≈77, reducing the average excess error from 44 to roughly 8-10 per long-lag origin.",
+      "title": "Damped seasonal blend for long-lag",
+      "check": {
+        "case_id": "long_lag",
+        "observation_dates": [
+          "2024-04-27",
+          "2023-11-18"
+        ],
+        "expected": "prediction is strictly between 266 and 652 (exclusive), approximately 0.8*266 + 0.2*652 = 343.2 ± 20, confirming the damped blend branch is active with the seasonal component contributing ~20% weight."
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "0116a26e91ca233ff51029d9cde0f5c341761e193ba6c6d55ebf9d5a455aa043",
+      "response_sha256": "c749ced5ceb0478349547ea264d7db9ec3989f709af6ce0b2c76dd48a80626ce",
+      "result_sha256": "a0e6051de48999f5daa4ea8a78aef3b41ed676c38516ed5877b90c73c24a1149"
+    }
+  ]
+}

@@ -1,0 +1,62 @@
+{
+  "parent_id": "n022",
+  "context_sha256": "3459eee1bf40658da978291e4728877df6f2a72582dbf66ae94956042c81d396",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n022-d000",
+      "hypothesis": "The year-over-year ratio is non-stationary within a flu season (it evolves as the epidemic progresses). The most recent ratio best captures the current level shift between this year and last year. The parent's median of 8 ratios introduces stale early-season information, explaining the regression from n010 (MAE 373) to n022 (MAE 645).",
+      "implementation_instructions": "1. Read task.json for target_end_date; read history.csv, sort by date. 2. If history empty, write 0.0 and exit. 3. Compute last_obs_date, last_obs, gap_days = (target_end_date - last_obs_date).days. 4. Helper find_analogue(date): lookup = date - 364 days; search exact match, else nearest within +/-14 days; return value or None. 5. If gap_days <= 28 (short-lag): at = find_analogue(target_end_date); al = find_analogue(last_obs_date). If at is not None and al is not None and al > 0: forecast = last_obs * (at / al). Elif at is not None: forecast = at. Else: forecast = last_obs. 6. If gap_days > 28 (long-lag): at = find_analogue(target_end_date). If at is not None: forecast = max(last_obs, at). Else: forecast = last_obs. 7. Clamp forecast to max(0.0, forecast). 8. Write {\"prediction\": forecast} to ./working/prediction.json. Fallback: if find_analogue returns None for both at and al, use last_obs (persistence).",
+      "rationale": "n010 (MAE 373.31) uses a single most-recent ratio and is the best-performing ancestor; n022 (MAE 645.33) widened the ratio window to 8 weeks and regressed by ~270 points, indicating the broader window is harmful.",
+      "title": "Single most-recent YoY ratio",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09",
+          "2024-11-02",
+          "2024-10-26"
+        ],
+        "expected": "Enters short-lag branch (gap=14<=28); at=701 (analogue of 2024-11-23 is 2023-11-25), al=462 (analogue of 2024-11-09 is 2023-11-11); forecast = 347*(701/462) ≈ 526.5"
+      }
+    },
+    {
+      "direction_id": "n022-d001",
+      "hypothesis": "For long-lag origins (gap > 28 days), the last observation is from a different seasonal phase (late spring) and is not a reliable indicator of the target season (autumn). The annual analogue is the most relevant predictor. Using max(last_obs, at) can over-predict when the spring value exceeds the autumn analogue, since the spring level has no direct relevance to the November forecast.",
+      "implementation_instructions": "1. Read task.json for target_end_date; read history.csv, sort by date. 2. If history empty, write 0.0 and exit. 3. Compute last_obs_date, last_obs, gap_days. 4. Helper find_analogue(date): lookup = date - 364 days; search exact match, else nearest within +/-14 days; return value or None. 5. If gap_days <= 28 (short-lag, unchanged from parent): at = find_analogue(target_end_date); collect ratios from last min(8,len(df)) weeks where al_i > 0; if at not None and >=2 valid ratios: forecast = at * median(ratios); elif at not None and 1 valid ratio: forecast = last_obs*(at/al); else: forecast = last_obs. 6. If gap_days > 28 (long-lag, CHANGED): at = find_analogue(target_end_date). If at is not None: forecast = at (use analogue directly, do NOT take max with last_obs). Else: forecast = last_obs. 7. Clamp forecast to max(0.0, forecast). 8. Write {\"prediction\": forecast} to ./working/prediction.json. Fallback: if no analogue found for target, fall back to last_obs (persistence).",
+      "rationale": "In the long_lag case, last_obs=266 (2024-04-27, end of flu season) is from a completely different seasonal phase than the target (2024-11-16, start of flu season); the spring value should not floor the November forecast.",
+      "title": "Analogue-only for long-lag",
+      "check": {
+        "case_id": "long_lag",
+        "observation_dates": [
+          "2024-04-27",
+          "2024-04-20",
+          "2024-04-13"
+        ],
+        "expected": "Enters long-lag branch (gap=203>28); forecast = at = 652 (from 2023-11-18) used directly, not max(last_obs=266, at=652); in this case both yield 652 but the branch differs when at < last_obs"
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "3459eee1bf40658da978291e4728877df6f2a72582dbf66ae94956042c81d396",
+      "response_sha256": "9b053d834cc6768a622617917efa2dbfdee7bea033f8eab9b142a2cfae22e41e",
+      "result_sha256": "a16c454e0690424bbab093bc4790450409b8445c35f5797be54ed9492563e012"
+    }
+  ]
+}

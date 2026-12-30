@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 10.255823042999964,
+  "input_tokens": 2304,
+  "output_tokens": 1268,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n004",
+  "data_overview_sha256": "0654cac3a83e79517a447ddeb75212f15d04354714918b13f8093d85a6b6a570",
+  "plan": "Lag-adaptive persistence/analogue switch for weekly Florida influenza hospital admissions.\n\nMechanism:\n1. Compute gap_days = (target_end_date - last_observation_date).days.\n2. If gap_days <= 28 (short lag, last observation is within ~4 weeks of target):\n   forecast = last observation's admissions (persistence).\n3. If gap_days > 28 (long lag, significant gap between last obs and target):\n   Compute lookup_date = target_end_date - 364 days (52 weeks, preserves Saturday).\n   Search history for exact date match. If found, use that value.\n   If not found, search ±14 days for nearest available date and use its value.\n   If still not found, use median of all history admissions.\n4. Clamp forecast to max(0, forecast).\n\nRationale: For 28 of 35 origins the gap is only 14 days, meaning the last\nobservation is just 1 week before the target. In that regime, the most recent\nvalue is a far better predictor than the same-week-last-year value. For the\n7 long-lag origins (up to 203 days gap), the annual analogue is the best\navailable signal since recent values are too stale.\n\nDeterministic, no training. Well under 120 seconds.",
+  "prompt_sha256": "e3236005440ad033b4c5b0ece8e65b9cc972f3fc0df0839e436e80e56c3a4c5b",
+  "response_sha256": "61859000af4e609f70cab93019fd03f1cd2f3a1c476e78544a6dee030079450b",
+  "code_sha256": "0a9cd2cdda68e66caf6e4896a8e20fe4f5a00beaad8adc8d9ae86d9ef3e5917c",
+  "direction": {
+    "direction_id": "n001-d000",
+    "hypothesis": "For the 28 short-lag origins (14-day gap), the last observation is 1 week before target and is a far better predictor than the same-week-last-year value. Switching to persistence for short lag while retaining the annual analogue for long lag should reduce MAE substantially below 667 by exploiting recent data where it is available.",
+    "implementation_instructions": "1. Read task.json to get target_end_date. Read history.csv, sort by date. 2. Compute gap_days = (target_end_date - last_observation_date).days. 3. If gap_days <= 28: forecast = last observation's admissions value (persistence). 4. Else: compute lookup_date = target_end_date - 364 days. Search history for exact match on lookup_date; if found, forecast = that value. If not found, search ±14 days for nearest date and use its value. If still not found, use median of all history admissions. 5. Clamp forecast to max(0, forecast). 6. Write {\"prediction\": forecast} to ./working/prediction.json. Fallback: if history is empty, write 0.0.",
+    "rationale": "The persistence baseline (n000) achieved MAE 407.74, well below the annual analogue's 667.29, indicating that recent values outperform year-over-year repetition overall. Since 28 of 35 origins have only a 14-day gap, the parent's uniform annual-analogue approach discards the most informative signal (the latest observation) for the majority of origins.",
+    "title": "Lag-adaptive persistence/analogue switch",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2024-11-02",
+        "2024-10-26"
+      ],
+      "expected": "Forecast equals 347 (the last observation on 2024-11-09) because target_lag_days=14 is ≤ 28, triggering the persistence branch."
+    }
+  },
+  "direction_sha256": "0ba14e6440a25170c9219ce4926ca7fd75c4cc1cbda50dc65909e6c867a177fb",
+  "planning_parent_id": "n001",
+  "planning_sha256": "973bcb194a0f6c261290de6e3932cbf87c31af36b37da70612367fc2bf39f4f7"
+}

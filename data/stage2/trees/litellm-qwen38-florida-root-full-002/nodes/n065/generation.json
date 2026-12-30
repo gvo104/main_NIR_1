@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 10.170540551000158,
+  "input_tokens": 2506,
+  "output_tokens": 1312,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n065",
+  "data_overview_sha256": "0654cac3a83e79517a447ddeb75212f15d04354714918b13f8093d85a6b6a570",
+  "plan": "Two-point weighted average for short-lag origins, persistence for long-lag origins.\n\nMechanism:\n  - Compute the staleness gap (days between last observed date and target_end_date).\n  - If gap > 28: use the last observed value (persistence). With a large gap,\n    the last observation is stale and the seasonal anchor is unreliable, so\n    persistence is the safest fallback.\n  - If gap <= 28: use a fixed weighted average of the last two observations:\n    0.7 * last_value + 0.3 * second_last_value. This captures the current\n    trajectory while providing minimal noise damping. Unlike exponential\n    smoothing which uses all history with geometric decay, this uses exactly\n    2 points with fixed weights, making it more responsive to regime changes\n    in the current season.\n\nApplicability: For short-lag origins (14-day gap typical), the two-point blend\nis more responsive than the parent's ES(alpha=0.5) which over-smooths when\nthe last value is a genuine level shift rather than a spike. The 0.7 weight\non the most recent observation keeps the forecast close to the current level\nwhile the 0.3 weight on the prior observation provides a small stabilizing\neffect.\n\nDeviation from direction: None. Implemented exactly as specified.",
+  "prompt_sha256": "864f03db06757acd8472bb79d590359339ad176aea35df68f0dae01c7ef15835",
+  "response_sha256": "53d5a9e26c7b112cc2c9c090ab5c80da0febfc5ab9ad213113c363800343cc53",
+  "code_sha256": "82fd4bdb709a3d9235ec20692d2ed74e03ec0e372eccb7a38f9f22e09ef0ab37",
+  "direction": {
+    "direction_id": "n031-d001",
+    "hypothesis": "A fixed weighted average of only the last two observations (0.7*last + 0.3*second-to-last) captures the current trajectory while providing minimal noise damping. Unlike ES which uses all history with geometric decay, this uses exactly 2 points with fixed weights, making it more responsive to regime changes in the current season. Expected MAE comparable to or slightly better than persistence.",
+    "implementation_instructions": "Read history.csv and task.json. Parse dates, coerce admissions to float, sort chronologically, drop non-finite rows. Compute gap = (target_end_date - last_date).days. If gap > 28: prediction = last_value (persistence). If gap <= 28: if len(df) >= 2, prediction = 0.7*last_value + 0.3*second_last_value; if len(df)==1, prediction = last_value. Clip to max(0, prediction). Fallback: if history empty, output 0. If no finite values, output 0.",
+    "rationale": "In the short_lag case, the last two values are 347 and 101. The ES with alpha=0.5 gives ~223 (over-smoothed), while persistence gives 347 (potentially over-fitting a spike). A 0.7/0.3 blend gives 273, a middle ground that may better track the true next-week level if 347 is partially a spike and partially a trend.",
+    "title": "Two-point weighted average for short-lag",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2024-11-02"
+      ],
+      "expected": "Forecast = 0.7*347 + 0.3*101 = 242.9 + 30.3 = 273.2. This is between persistence (347) and the parent's ES (~223), testing whether a 2-point blend outperforms both."
+    }
+  },
+  "direction_sha256": "d6db5a4693ca23d294ed50291cfad43e48f2a740f966ef52ef3c333ff0606f41",
+  "planning_parent_id": "n031",
+  "planning_sha256": "bddd07ec1fe63be9cbad20f6d468a8e452bcc8d8c1bf1d3c2b9db4dc400e9106"
+}

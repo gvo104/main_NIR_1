@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 20.845863256001394,
+  "input_tokens": 3377,
+  "output_tokens": 2797,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n041",
+  "data_overview_sha256": "0654cac3a83e79517a447ddeb75212f15d04354714918b13f8093d85a6b6a570",
+  "plan": "Shrunk year-over-year scaling for long-lag anchor in weekly Florida influenza hospital admissions.\n\nMechanism:\n  1. Read history.csv and task.json; sort by date.\n  2. Compute lag_days = (target_end_date - last_obs_date).days.\n  3. For short-lag (lag_days <= 28): retain the parent's trend-extrapolated persistence logic.\n     - Fit OLS on last min(6, n) observations.\n     - If R² >= 0.3 and slope > 0, blend 50/50 with seasonal analogue.\n     - Otherwise fall back to 0.8*last_obs + 0.2*seasonal_analogue.\n  4. For long-lag (lag_days > 28): apply shrunk year-over-year scaling.\n     - Find target anchor a = row closest to (target_end_date - 364 days).\n       If gap > 21 days, a = None.\n     - Find s = row closest to (last_obs_date - 364 days).\n       If gap > 21 days or s <= 0, set ratio = 1.\n     - Otherwise ratio = last_obs_val / s, clipped to [0.5, 2.0].\n     - shrunk = 1 + (ratio - 1) / 3.0\n     - If a is None: forecast = last_obs_val.\n     - Else: forecast = 0.2 * last_obs_val + 0.8 * (shrunk * a).\n  5. Clip final forecast to finite nonnegative. Write ./working/prediction.json.\n\nApplicability: All 35 rolling forecast origins. The shrunk YoY scaling is only active\nfor long-lag origins (lag_days > 28) where same-calendar anchors are available.\n\nDeviation from parent: The parent used a fixed 0.2/0.8 blend of last_obs and seasonal\nanalogue for long-lag origins. This direction adds a data-driven scaling factor derived\nfrom the ratio of the current observation to its same-calendar-date prior-year value,\nshrunk toward 1 by a factor of 1/3, and applied multiplicatively to the seasonal anchor.\nThis captures season intensity changes that the fixed blend discards.",
+  "prompt_sha256": "6339dad9e1e2e5b0c89d18f989970630eafd68b0049b99d86456ac9b01ebcf61",
+  "response_sha256": "a01bb206180fabddae36fbe16ffe5464e1caf9cbb35af33e59a38620085611d0",
+  "code_sha256": "701c4075d922b42999858db1b3e8651bb857788930f5ecceb3586bd359ffe2ff",
+  "direction": {
+    "direction_id": "n019-d001",
+    "hypothesis": "For 161-203-day origins, the current year's level relative to the same calendar date last year indicates season intensity that the parent's fixed blend discards. A shrunk, capped ratio applied to the 52-week target anchor should improve MAE on long-lag origins when same-calendar anchors are available and nonzero.",
+    "implementation_instructions": "Read ./input/history.csv and ./input/task.json; sort by date and compute last_obs and lag_days=(target_end_date-last_obs_date).days. For lag_days<=28, retain the parent's short-lag trend/anchor logic unchanged. For lag_days>28: find target anchor a as the row closest to target_end_date-364 days; if the gap exceeds 21 days set a=None. Find s as the row closest to last_obs_date-364 days; if gap>21 or s<=0 set ratio=1. Otherwise ratio=last_obs/s, clip ratio to [0.5, 2.0], and if nonfinite set ratio=1. Compute shrunk=1+(ratio-1)/3.0. If a is None, forecast=last_obs. Otherwise forecast=0.2*last_obs+0.8*(shrunk*a). Fallbacks: empty history writes 0; one row writes that row; zero denominator s<=0 forces ratio=1; missing target anchor falls back to last_obs; clip final forecast to finite nonnegative and write ./working/prediction.json.",
+    "rationale": "long_lag supplies last obs 2024-04-27=266, same-calendar prior 2023-04-29=137, and target-364 anchor 2023-11-18=652. Current spring is about 1.9x prior spring, while the parent uses only 0.2*266+0.8*652=574.8.",
+    "title": "Shrunk year-over-year scaling for long-lag anchor",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2023-04-29",
+        "2023-11-18"
+      ],
+      "expected": "Long scaled branch active: 2024-04-27=266, 2023-04-29=137, 2023-11-18=652; ratio=266/137>1 so shrunk>1, forecast=0.2*266+0.8*(shrunk*652), finite nonnegative and >574.8."
+    }
+  },
+  "direction_sha256": "abf4bdb720186f4c5e05d75c1a7cfb8035b1d2359a1fd6e9f61d7fe9c2a080ba",
+  "planning_parent_id": "n019",
+  "planning_sha256": "278bd99af045b0df73caa88320b9c45b03d4bf7eeb378ebeb349773bb67e2f5d"
+}

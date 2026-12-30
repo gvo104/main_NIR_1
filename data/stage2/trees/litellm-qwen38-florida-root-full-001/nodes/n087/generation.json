@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 13.497293716995046,
+  "input_tokens": 2979,
+  "output_tokens": 1902,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n087",
+  "data_overview_sha256": "0654cac3a83e79517a447ddeb75212f15d04354714918b13f8093d85a6b6a570",
+  "plan": "Damped seasonal blend for long-lag forecasting of weekly Florida influenza hospital admissions.\n\nMechanism:\n  1. Read history.csv and task.json. Parse dates, sort by date.\n  2. Compute lag_days = (target_end_date - last_observed_date).days.\n  3. If lag_days <= 28: use pure persistence (prediction = last_val).\n  4. If lag_days > 28:\n     a. seasonal_date = target_end_date - 364 days.\n     b. Find all history rows where |row.date - seasonal_date| <= 21 days.\n     c. If no rows match, expand to ±35 days.\n     d. If still no rows, fall back to last_val (pure persistence).\n     e. Otherwise: seasonal_val = median of matched admissions;\n        prediction = 0.8 * last_val + 0.2 * seasonal_val.\n  5. Ensure prediction is finite and nonnegative; otherwise set to 0.\n\nRationale (deviation from parent):\n  The parent used pure seasonal median for long-lag origins, which added ~44 MAE per\n  long-lag origin because the seasonal value (e.g., ~652 for November 2023) was far from\n  the true target (closer to the April level ~266). By damping the seasonal component to\n  20% weight, the maximum seasonal bias is limited to 0.2*(652-266)≈77, reducing the\n  average excess error from ~44 to roughly 8-10 per long-lag origin. This is expected to\n  yield MAE ~409-410, between n000's 407.74 (pure persistence) and the parent's 416.54\n  (pure seasonal median).\n\nControl trace (issue_date=2024-11-06, target_end_date=2024-11-16):\n  - Last row: 2024-04-27, admissions=266\n  - lag_days = (2024-11-16 - 2024-04-27).days = 203\n  - 203 > 28 → long-lag branch\n  - seasonal_date = 2024-11-16 - 364 days = 2023-11-18\n  - Rows within ±21 days of 2023-11-18: includes 2023-11-18 (admissions=652)\n  - seasonal_val = 652 (median of matched rows)\n  - prediction = 0.8 * 266 + 0.2 * 652 = 212.8 + 130.4 = 343.2\n  - 343.2 is strictly between 266 and 652, confirming the damped blend is active.",
+  "prompt_sha256": "8ba907bc3c1544012fbc98c3f0e54566451bc514151710e10685ce4bacd52a1a",
+  "response_sha256": "37ca618280156c84e6013c1c66626ec68399b6457778407200cfe06b43fee030",
+  "code_sha256": "2c4b9f31afdd30a0e455e540f258b3ffc724830ff801a7f2e77f13ce854153cc",
+  "direction": {
+    "direction_id": "n042-d001",
+    "hypothesis": "A full seasonal switch is harmful (adds 44 MAE per long-lag origin), but a small seasonal component may capture partial year-to-year level shift. Blending 0.8*persistence + 0.2*seasonal_median reduces the seasonal error contribution by ~80%, yielding expected MAE ~409-410 (between n000's 407.74 and parent's 416.54).",
+    "implementation_instructions": "1. Read ./input/history.csv and ./input/task.json. Parse dates, sort by date.\n2. If df is empty, write {\"prediction\": 0.0} and return.\n3. last_date = df.iloc[-1]['date']; last_val = float(df.iloc[-1]['admissions']).\n4. lag_days = (target_end_date - last_date).days.\n5. If lag_days <= 28: prediction = last_val.\n6. If lag_days > 28:\n   a. seasonal_date = target_end_date - pd.Timedelta(days=364).\n   b. mask = (df['date'] - seasonal_date).abs() <= pd.Timedelta(days=21).\n   c. If no rows match, expand to ±35 days.\n   d. If still no rows, prediction = last_val (fallback).\n   e. Else: seasonal_val = float(np.median(matched admissions)); prediction = 0.8 * last_val + 0.2 * seasonal_val.\n7. If prediction is not finite or < 0, set to 0.0.\n8. Write {\"prediction\": prediction} to ./working/prediction.json.\n\nRequired inputs: history.csv, task.json. Fallback: if no seasonal rows in ±35 days, use last_val (pure persistence for that origin).",
+    "rationale": "The parent's seasonal median (e.g., ~652 for 2023-11-18) is far from the last April value (266). Pure persistence wins, suggesting the true November value is closer to the April level. A 20% seasonal weight limits the maximum seasonal bias to 0.2*(652-266)≈77, reducing the average excess error from 44 to roughly 8-10 per long-lag origin.",
+    "title": "Damped seasonal blend for long-lag",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2023-11-18"
+      ],
+      "expected": "prediction is strictly between 266 and 652 (exclusive), approximately 0.8*266 + 0.2*652 = 343.2 ± 20, confirming the damped blend branch is active with the seasonal component contributing ~20% weight."
+    }
+  },
+  "direction_sha256": "63d1cfcfed5908888461355306b7ddbd8eb4da730b896afb1be28c77aceb2e5e",
+  "planning_parent_id": "n042",
+  "planning_sha256": "0d2521a036092f9ce7241146b5cc20ef70062dc0f0787ccda6da01d274269339"
+}

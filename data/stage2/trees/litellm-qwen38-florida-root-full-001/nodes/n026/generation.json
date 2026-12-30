@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 38.06352929100103,
+  "input_tokens": 2644,
+  "output_tokens": 5029,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n026",
+  "data_overview_sha256": "0654cac3a83e79517a447ddeb75212f15d04354714918b13f8093d85a6b6a570",
+  "plan": "Multi-week seasonal window analogue for weekly Florida influenza hospital admissions.\n\nMechanism:\n1. Compute the lag: lag_days = (target_end_date - last_obs_date).days\n2. Compute persistence: the last observed admissions value.\n3. Compute the annual analogue date: target_end_date - 364 days (preserving day-of-week).\n4. Find all rows in history with |date - analogue_date| <= 14 days.\n   - If 2 or more rows found: analogue_value = mean of their admissions.\n   - If exactly 1 row found: analogue_value = that row's admissions.\n   - If 0 rows within 14 days but some within 21 days: use the closest row (parent behavior).\n   - If 0 rows within 21 days: fallback to persistence.\n5. Blend based on lag:\n   - Short lag (<= 28 days): 0.7 * persistence + 0.3 * analogue\n   - Long lag (> 28 days): 0.3 * persistence + 0.7 * analogue\n6. Clip to 0.0, check finiteness.\n\nRationale: Averaging 2-3 weeks around the analogue date reduces single-week noise\nin the seasonal reference, producing a more stable analogue estimate. This is\nmost impactful for short-lag origins where the analogue contributes 30% of the\nprediction and the closest single point may be an outlier relative to neighbors.\n\nNo material deviation from the assigned direction.",
+  "prompt_sha256": "2ffdd9b8654be859018fc375eae53d2c96c804755f09becde78c985ed080daae",
+  "response_sha256": "6be7f36c2a574fb954464301ccd286202f39ff5fc9fc94e9454e715a86777329",
+  "code_sha256": "fb20bc9a872f25c952efd3fbbf8a91a08fa0e3df9601cf99c03fe38befa61472",
+  "direction": {
+    "direction_id": "n012-d000",
+    "hypothesis": "Averaging 2-3 weeks around the analogue date reduces single-week noise in the seasonal reference, producing a more stable analogue estimate. Expected to reduce variance in predictions especially when the closest single point is an outlier relative to its neighbors. Most impactful for the 28 short-lag origins where the analogue contributes 30% of the prediction.",
+    "implementation_instructions": "1. Read task.json and history.csv as in the parent.\n2. Compute analogue_date = target_end_date - 364 days.\n3. Find all rows in history with |date - analogue_date| <= 14 days.\n4. If 2 or more rows found: analogue_value = mean of their admissions.\n5. If exactly 1 row found: analogue_value = that row's admissions (same as parent).\n6. If 0 rows within 21 days: fallback to persistence (same as parent).\n7. Blend weights unchanged: 0.7*persistence + 0.3*analogue for lag<=28; 0.3*persistence + 0.7*analogue for lag>28.\n8. Clip to 0.0, check finiteness. Write prediction.json.",
+    "rationale": "In the short_lag case, the two calendar rows (2023-11-25: 701, 2023-11-11: 462) differ by 239 admissions. The parent uses only the closest point (701), which may overstate the seasonal level. A window average of 581.5 is more representative of the period's typical activity and reduces sensitivity to which single week happens to be closest to the target date.",
+    "title": "Multi-week seasonal window analogue",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2023-11-25",
+        "2023-11-11"
+      ],
+      "expected": "Both calendar rows fall within 14 days of analogue_date 2023-11-23, so analogue = (701+462)/2 = 581.5; prediction = 0.7*347 + 0.3*581.5 = 417.35 (vs parent's 453.2 using single point 701)."
+    }
+  },
+  "direction_sha256": "fc2a24388c2c81218023f06d5ea451e217121143c5dedbff63491746e48caa30",
+  "planning_parent_id": "n012",
+  "planning_sha256": "4b8ff70d0fea0551cc976173b8ff324b076b93d3ffc9822fddeee04e214ee385"
+}

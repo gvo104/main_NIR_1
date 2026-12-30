@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 28.374974225998812,
+  "input_tokens": 3104,
+  "output_tokens": 3792,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n034",
+  "data_overview_sha256": "0654cac3a83e79517a447ddeb75212f15d04354714918b13f8093d85a6b6a570",
+  "plan": "Multiplicative Holt-Winters seasonal exponential smoothing for weekly Florida\ninfluenza hospital admissions forecasting.\n\nMechanism:\n- If gap <= 60 days AND n_obs >= 104 (2 full seasonal cycles):\n  - Fit statsmodels ExponentialSmoothing with trend='mul', seasonal='mul',\n    seasonal_periods=52, initialization_method='estimated'.\n  - Compute h = max(1, round(gap / 7)) as the number of weekly steps ahead.\n  - prediction = fitted.forecast(h)[-1].\n  - If prediction is not finite or <= 0, fall back to additive HW.\n  - If additive HW also fails, fall back to seasonal ratio.\n- If gap <= 60 days AND n_obs < 104: use seasonal ratio directly.\n- If gap > 60 days: use raw annual analogue.\n- Clamp: prediction = max(0.0, prediction).\n\nApplicability: Multiplicative seasonality is more appropriate for influenza\nadmissions where peak amplitude scales with the overall level. The seasonal\namplitude grows with the level, which is characteristic of multiplicative\nseasonality. This should better capture the seasonal amplification toward\nthe November peak compared to additive HW.\n\nDeviation: Added a check for zero/negative values before attempting\nmultiplicative HW (which requires strictly positive data). If zeros are\npresent, we skip directly to additive HW.",
+  "prompt_sha256": "fbb96c564de78de28b1c613a6e1c78f7a942ad0c7dfd4398e10e07c4ab7e1e08",
+  "response_sha256": "f073ed8a08e6753839b2a2d9ca26fdff4d53b6bec548c7f37552d23f7a12a63d",
+  "code_sha256": "dbe6679f1c815e4a7c03dd6a4a3649d582c83a98d197cc6e719619ce011df8b6",
+  "direction": {
+    "direction_id": "n016-d000",
+    "hypothesis": "Influenza admissions exhibit multiplicative seasonality (peak amplitude scales with level). Switching from additive to multiplicative seasonal and trend components should better capture the seasonal amplification toward the November peak, reducing MAE on the 28 short-lag origins where the target falls near the seasonal maximum.",
+    "implementation_instructions": "1. Read task.json and history.csv as in the parent.\n2. Compute gap = (target_end_date - last_date).days.\n3. If gap <= 60 and n_obs >= 104: Fit statsmodels ExponentialSmoothing with trend='mul', seasonal='mul', seasonal_periods=52, initialization_method='estimated'. Compute h = max(1, round(gap/7)). prediction = fitted.forecast(h)[-1]. If prediction is not finite or <= 0, fall back to additive HW (trend='add', seasonal='add') exactly as in the parent. If that also fails, fall back to the seasonal ratio (last_value * row_b/row_a where row_a is closest to last_date-364 and row_b is closest to target_end_date-364, both within 14 days).\n4. If gap <= 60 and n_obs < 104: use seasonal ratio directly (same as parent fallback).\n5. If gap > 60: use raw annual analogue (same as parent).\n6. Clamp: prediction = max(0.0, prediction). Write to ./working/prediction.json.\n\nRequired inputs: ./input/history.csv, ./input/task.json. Fallback chain: multiplicative HW -> additive HW -> seasonal ratio -> last value.",
+    "rationale": "The parent's additive HW (MAE 369.87) only marginally beats the purely multiplicative seasonal ratio (MAE 370.82, node n007), suggesting the additive seasonal assumption limits the model. The short_lag case shows recent values rising from 17 to 347 over 5 weeks—a pattern consistent with multiplicative growth toward the peak rather than a fixed additive offset.",
+    "title": "Multiplicative Holt-Winters",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2023-11-25",
+        "2023-11-11"
+      ],
+      "expected": "The multiplicative HW branch is taken (gap=14<=60, n_obs=111>=104). Forecast is a positive finite number; the multiplicative seasonal component at the late-November peak phase should yield a value above the last observation (347)."
+    }
+  },
+  "direction_sha256": "ea7295264c017ee11dc7b48684dcee978520099d2b92775a22a6fd86f5981a3d",
+  "planning_parent_id": "n016",
+  "planning_sha256": "64a48324dac2843850d778711adcdca848ea6948b00f6b587de4c09e2b0b16c9"
+}

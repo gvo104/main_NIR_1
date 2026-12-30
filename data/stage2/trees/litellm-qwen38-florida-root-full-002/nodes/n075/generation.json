@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 27.701759190000303,
+  "input_tokens": 3015,
+  "output_tokens": 3712,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n075",
+  "data_overview_sha256": "0654cac3a83e79517a447ddeb75212f15d04354714918b13f8093d85a6b6a570",
+  "plan": "Stronger prior-year anchor for very long lags.\n\nMechanism:\n- Compute lag_days = (target_end_date - last_observed_date).days\n- If lag_days > 150 (very long-lag):\n  Find nearest history date to (target_end_date - 364 days);\n  if within 14 days, use 0.4 * last_value + 0.6 * anchor; else persistence.\n- If 28 < lag_days <= 150 (long-lag):\n  Find nearest history date to (target_end_date - 364 days);\n  if within 14 days, use 0.75 * last_value + 0.25 * anchor; else persistence.\n- If lag_days <= 28 (short-lag):\n  a) Find nearest history date to (last_observed_date - 364 days) -> prior_last_val\n  b) Find nearest history date to (target_end_date - 364 days) -> prior_target_val\n  c) If both within 14 days and prior_last_val > 0:\n     r = last_value / prior_last_val\n     seasonal_forecast = r * prior_target_val\n     prediction = 0.8 * last_value + 0.2 * seasonal_forecast\n  d) Fallback to persistence (last_value) if conditions not met.\n\nApplicability: For very long-lag origins (>150 days), the last observation is\nfrom a different influenza season (e.g., spring tail vs. winter peak) and has\nvery limited predictive value. The prior-year anchor is the only seasonally-\nmatched reference, so it should dominate more heavily (weight 0.6 vs 0.4).\n\nDeviation: None from the selected direction.",
+  "prompt_sha256": "36672f018f0ab2650d9376d280958dcac079648bd119163094c25e013dc5ab90",
+  "response_sha256": "3eb8facfcbe09fa3fbb390e46e24a4d90968f800d11225b79287202b30977c3b",
+  "code_sha256": "ce1236239b075bec7d35fe10d4e9ae1a85e27c1ace8b9b638a22a9b6f1999521",
+  "direction": {
+    "direction_id": "n036-d001",
+    "hypothesis": "For lags exceeding 150 days the last observation is from a different influenza season (e.g., spring tail vs. winter peak) and has very limited predictive value for the target period. Increasing the prior-year anchor weight from 0.25 to 0.60 (and reducing the stale value weight from 0.75 to 0.40) should reduce MAE on the 7 long-lag origins by anchoring the forecast more firmly to the seasonally-relevant prior-year level.",
+    "implementation_instructions": "Read history.csv and task.json. Compute lag_days = (target_end_date - last_date).days. If lag_days > 150: find nearest history date to (target_end_date - 364d); if within 14 days, prediction = 0.4 * last_value + 0.6 * anchor. If anchor not available within 14 days, fall back to persistence (last_value). If 28 < lag_days <= 150: keep the parent's 0.75*last + 0.25*anchor logic. If lag_days <= 28: keep the parent's seasonal ratio logic unchanged. Clip to nonnegative. Ensure finite. Fallback for missing anchor: persistence.",
+    "rationale": "In the long_lag case, the last observation (266 on 2024-04-27) is from the tail of the spring season, 203 days before the November target. The prior-year anchor (652 on 2023-11-18) is the only seasonally-matched reference. The parent's 0.75 weight on the stale April value produces 362.5, which is 44% below the prior-year level. Given that influenza winter peaks are driven by the winter season dynamics (not the prior spring tail), the anchor should dominate more heavily.",
+    "title": "Stronger prior-year anchor for very long lags",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2023-11-18"
+      ],
+      "expected": "prediction = 0.4*266 + 0.6*652 = 497.6, which is substantially closer to the prior-year anchor (652) than the parent's 362.5"
+    }
+  },
+  "direction_sha256": "431b9191d0cab865fb9302f57696fbf5856f44d1e75f775457d5a4008371f9a0",
+  "planning_parent_id": "n036",
+  "planning_sha256": "91ad62db124d02ffecc7a370a597a7bf072c576f344fc9e6aa5d362c966099b8"
+}

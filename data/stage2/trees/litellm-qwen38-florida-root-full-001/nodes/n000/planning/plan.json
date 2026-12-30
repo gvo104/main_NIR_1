@@ -1,0 +1,77 @@
+{
+  "parent_id": "n000",
+  "context_sha256": "54842e4dc53c9327aa63a867c1bd3e5175699dbba8ba34a932ddf1b31f7a2de1",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n000-d000",
+      "hypothesis": "Primary signal: admissions at the same calendar period one year prior. Expected effect: captures the seasonal peak/trough pattern. Plausible in both lag regimes, especially long_lag where recent data is stale and the seasonal position is the dominant signal.",
+      "implementation_instructions": "1) Read history.csv, parse dates. 2) Compute analogue_date = target_end_date - 364 days (keeps same day-of-week). 3) Find the row in history with date closest to analogue_date (within 14 days). 4) Forecast = admissions at that row. 5) Fallback: if no row within 14 days of analogue_date, use the row with minimum absolute date difference. 6) If history has fewer than 53 rows, fall back to median of all observations. Calendar alignment: always use target_end_date from task.json, never row offsets.",
+      "rationale": "In short_lag, target 2024-11-23 aligns to 2023-11-25 (701); in long_lag, target 2024-11-16 aligns to 2023-11-18 (652). Both are in the rising phase of flu season, matching the expected seasonal shape.",
+      "title": "Annual Analogue (same week last year)",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2023-11-25",
+          "2023-11-11"
+        ],
+        "expected": "Target 2024-11-23 minus 364d = 2023-11-24, nearest Saturday in history is 2023-11-25 with admissions=701. Forecast=701. Invariant: output equals the admissions value at the history date closest to target_end_date minus 364 days."
+      }
+    },
+    {
+      "direction_id": "n000-d001",
+      "hypothesis": "Primary signal: the most recent observed admissions. Expected effect: captures current level and short-term momentum. Plausible in short_lag (14-day gap) where the last observation is very recent; unreliable in long_lag where the last observation is ~7 months old and in a different seasonal phase.",
+      "implementation_instructions": "1) Read history.csv. 2) Compute gap = (target_end_date - last_observation_date).days. 3) If gap <= 60: forecast = admissions of the last row. 4) If gap > 60: fall back to annual analogue (find date closest to target_end_date - 364d in history, use its value). 5) Fallback for fallback: if no row within 14 days of the analogue date, use median of all observations. This ensures the model never outputs a stale April value for a November target.",
+      "rationale": "In short_lag, the last value 347 (2024-11-09) reflects the active uptick into flu season. In long_lag, the last value 266 (2024-04-27) is in the post-peak decline and would badly under-predict the November peak.",
+      "title": "Naive Last Value (recent level)",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09",
+          "2024-11-02"
+        ],
+        "expected": "Last row is 2024-11-09 with admissions=347. Gap from 2024-11-09 to target 2024-11-23 is 14 days (<=60), so forecast=347. Invariant: when gap<=60, output equals the admissions of the last row in history.csv."
+      }
+    },
+    {
+      "direction_id": "n000-d002",
+      "hypothesis": "Primary signal: ratio of current season's recent level to last year's same period, applied to last year's target value. Expected effect: adjusts the annual analogue for year-to-year intensity differences. Plausible in both regimes; in long_lag the ratio is computed from the seasonal peak already observed in the available data.",
+      "implementation_instructions": "1) Read history.csv. 2) Find last_obs = last row. 3) Find last_year_same = row in history closest to (last_obs.date - 364d). 4) ratio = last_obs.admissions / last_year_same.admissions (guard: if last_year_same.admissions==0, use 1.0). 5) Cap ratio to [0.3, 3.0]. 6) Find last_year_target = row in history closest to (target_end_date - 364d). 7) forecast = last_year_target.admissions * ratio. 8) Fallback: if last_year_same or last_year_target not found within 21 days, fall back to pure annual analogue (step 6 value). For long_lag, the 'last_obs' is the seasonal peak (~January), so the ratio reflects overall season intensity.",
+      "rationale": "In short_lag, 2024-11-09=347 vs 2023-11-11=462 gives ratio 0.75, suggesting a milder season. Scaled target: 701*0.75=526. In long_lag, peak 2024-01-06=1414 vs 2023-01-07=1297 gives ratio 1.09, suggesting a stronger season: 652*1.09=711.",
+      "title": "Seasonal Ratio (scaled annual analogue)",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09",
+          "2023-11-11",
+          "2023-11-25"
+        ],
+        "expected": "ratio=347/462=0.751. last_year_target=701 (2023-11-25). forecast=701*0.751=526.5, rounded to 527 (or 526). Invariant: forecast=(last_value/last_year_same_period)*last_year_target, with ratio capped to [0.3,3.0]."
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "54842e4dc53c9327aa63a867c1bd3e5175699dbba8ba34a932ddf1b31f7a2de1",
+      "response_sha256": "c2cef2a99d563e33fbc904ef2a87bd77fccc577eacb81451d5e53ba9678a8ab0",
+      "result_sha256": "d43e651ea539a5973519e4a6d0dc0f0fe92ae5146d8f98009e7af03f6321d916"
+    }
+  ],
+  "data_analysis": "Observed: Two full flu seasons show strong annual seasonality with Dec-Jan peaks (1200-1400) and Jul-Aug troughs (40-160). Short-lag (28/35 origins, 14-day gap): recent uptick visible (Nov 9=347 after Oct 12=17), mirroring Nov 2023 (462 to 701). Long-lag (7/35 origins, 161-203 day gap): data ends ~April, must predict Nov peak from stale data. Hypotheses (untested): (1) year-over-year similarity suffices for pure analogue; (2) current season intensity differs from last year, making ratio scaling useful; (3) recent momentum dominates in short-lag. The two released histories differ slightly in values (revisions), confirming independent snapshots."
+}

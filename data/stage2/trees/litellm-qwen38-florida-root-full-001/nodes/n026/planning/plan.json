@@ -1,0 +1,62 @@
+{
+  "parent_id": "n026",
+  "context_sha256": "5d58dfd927fe09f788b3ed97e09dc76b7280972b911ca072f87e6d341308f1da",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n026-d000",
+      "hypothesis": "When recent admissions are highly volatile (high CV), the persistence component is unreliable and the seasonal analogue should carry more weight. Shifting the blend toward the analogue when CV of the last 4 weeks exceeds 0.5 should reduce MAE on the 28 short-lag origins where the parent uses a fixed 0.7/0.3 split.",
+      "implementation_instructions": "1. Read task.json and history.csv as in the parent.\n2. Compute lag_days as before.\n3. If lag_days <= 28 (short-lag path):\n   a. Take the last min(4, n_rows) observations.\n   b. Compute mean and std of those values. If std == 0 or n < 2, set cv = 0.\n   c. Otherwise cv = std / max(mean, 1).\n   d. Compute weight_persistence = 0.8 - 0.4 * min(cv, 1.0). This ranges from 0.8 (cv=0) to 0.4 (cv>=1).\n   e. Compute analogue_value using the parent's 14-day window logic (mean of rows within 14 days of target_end_date - 364 days; fallback to closest within 21 days; fallback to persistence if none).\n   f. prediction = weight_persistence * persistence + (1 - weight_persistence) * analogue_value.\n4. If lag_days > 28 (long-lag path): keep parent's logic (0.3*persistence + 0.7*analogue).\n5. Clip to 0, check finiteness, write output.\nFallback: if fewer than 2 rows, predict 0.0.",
+      "rationale": "In the short_lag case, the last 6 values are [53,17,135,113,101,347] with CV≈0.97, indicating extreme volatility. The parent's fixed 0.7 weight on persistence (347) underweights the analogue (701 at 2023-11-25), which is likely a better anchor for the peak-season target. The parent (n026, MAE 354.92) is nearly identical to n012 (353.51), suggesting the blend weights are not optimally calibrated to data conditions.",
+      "title": "Variance-adaptive blend weight for short-lag",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09",
+          "2024-11-02",
+          "2024-10-26"
+        ],
+        "expected": "CV of last 4 values [135,113,101,347] is ~0.53, so weight_persistence = 0.8 - 0.4*0.53 ≈ 0.59 (< 0.7). Prediction = 0.59*347 + 0.41*701 ≈ 532, which is greater than the parent's 453."
+      }
+    },
+    {
+      "direction_id": "n026-d001",
+      "hypothesis": "For long-lag origins (>28 days), this year's flu intensity may differ from last year's. Scaling the annual analogue by a damped year-over-year ratio (damping factor 0.3) observed at the last common calendar position captures intensity shifts without the overcorrection that caused n005 (full ratio, MAE 529) to fail on short-lag origins.",
+      "implementation_instructions": "1. Read task.json and history.csv as in the parent.\n2. Compute lag_days as before.\n3. If lag_days > 28 (long-lag path):\n   a. Compute analogue_date = target_end_date - 364 days.\n   b. Find the analogue_value using the parent's 14-day window logic.\n   c. Compute ratio_anchor_date = last_obs_date - 364 days.\n   d. Find the row in history closest to ratio_anchor_date (within 14 days). If found and its value > 0:\n      ratio = persistence / that_value\n      damped_ratio = 1.0 + 0.3 * (ratio - 1.0)\n      damped_ratio = max(0.5, min(damped_ratio, 2.0))  # safety clip\n      scaled_analogue = analogue_value * damped_ratio\n   e. If no anchor row found or anchor value is 0: scaled_analogue = analogue_value (fallback to parent).\n   f. prediction = 0.3 * persistence + 0.7 * scaled_analogue.\n4. If lag_days <= 28 (short-lag path): keep parent's logic unchanged (0.7*persistence + 0.3*analogue with 14-day window).\n5. Clip to 0, check finiteness, write output.\nFallback: if fewer than 2 rows, predict 0.0. If anchor lookup fails, use unscaled analogue.",
+      "rationale": "In the long_lag case, the last observation (2024-04-27, value 266) is at a calendar position where last year (2023-04-29) had only 137. This 1.94x ratio suggests a stronger 2024 season. The parent's unadjusted analogue of 652 (from 2023-11-18) may underpredict if the season is indeed stronger. n005 showed full ratio scaling is too aggressive overall, but a 0.3-damped ratio applied only to long-lag origins avoids the short-lag degradation.",
+      "title": "Damped seasonal ratio scaling for long-lag",
+      "check": {
+        "case_id": "long_lag",
+        "observation_dates": [
+          "2024-04-27",
+          "2023-04-29",
+          "2023-11-18"
+        ],
+        "expected": "Anchor: 2023-04-29 value=137, persistence=266, ratio=1.94, damped_ratio=1+0.3*0.94=1.282. Analogue=652, scaled=652*1.282≈836. Prediction=0.3*266+0.7*836≈665, which is greater than the parent's 536."
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "5d58dfd927fe09f788b3ed97e09dc76b7280972b911ca072f87e6d341308f1da",
+      "response_sha256": "1f653a77e13489618004632bc72239067dfbf85f41a096b236941ea6df78f02a",
+      "result_sha256": "ab8fba81b7747cb30da318a1fb0a311ff8af1995a2dcab0b00508e98ad3e79a2"
+    }
+  ]
+}

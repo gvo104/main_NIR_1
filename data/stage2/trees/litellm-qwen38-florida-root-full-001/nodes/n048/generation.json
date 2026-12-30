@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 25.130427156000223,
+  "input_tokens": 2807,
+  "output_tokens": 3660,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n048",
+  "data_overview_sha256": "0654cac3a83e79517a447ddeb75212f15d04354714918b13f8093d85a6b6a570",
+  "plan": "Seasonal ratio-scaled analogue for long-lag forecasting of weekly Florida influenza\nhospital admissions.\n\nMechanism:\n- Short-lag (target_lag_days <= 14): Pure persistence (last observation).\n- Long-lag (target_lag_days > 14):\n  1. Find observation closest to target_end_date - 364 days → analogue_value.\n  2. Find observation closest to last_obs_date - 364 days → same_period_last_year.\n  3. If same_period_last_year exists, is within 21 days of its target date, and > 0:\n     - ratio = recent_level / same_period_last_year\n     - damped_ratio = 1.0 + 0.3 * (ratio - 1.0)\n     - scaled_analogue = analogue_value * damped_ratio\n     - prediction = 0.6 * recent_level + 0.4 * scaled_analogue\n  4. Fallback: if same_period_last_year is missing, zero, or > 21 days from its\n     target date, fall back to the parent's adaptive blend (relative_diff threshold\n     logic with weight 0.5 if agreement, 0.2 if disagreement).\n  5. Safety: if prediction is not finite or negative, use median of all observations.\n\nThis adapts the annual analogue by scaling it with a damped inter-annual ratio,\ncapturing whether this year's season is running stronger or weaker than last year's.",
+  "prompt_sha256": "86f283adf3dd13c406038d2a3ea582425fdf75f35c213b6c5575821654f17f32",
+  "response_sha256": "f50eddca04af99b005c88919aade751bc33837d97601a1cdf259f02093852917",
+  "code_sha256": "f6a7e026ebcb04fc313e67bc1e05cb34564957bf52104013aeefaee83f038c6d",
+  "direction": {
+    "direction_id": "n023-d000",
+    "hypothesis": "The ratio of the recent level to the same-calendar-week-last-year captures inter-annual season intensity. Scaling the annual analogue by a damped version of this ratio produces a more accurate long-lag forecast than a fixed-weight level blend, because it adapts to whether this year's season is running stronger or weaker than last year's.",
+    "implementation_instructions": "Short-lag (target_lag_days <= 14): pure persistence (last observation), unchanged from parent. Long-lag (target_lag_days > 14): (1) Find the observation closest to target_end_date - 364 days; call it analogue_value. (2) Find the observation closest to last_obs_date - 364 days; call it same_period_last_year. (3) If same_period_last_year exists, is within 21 days of its target date, and is > 0: compute ratio = recent_level / same_period_last_year; damped_ratio = 1.0 + 0.3 * (ratio - 1.0); scaled_analogue = analogue_value * damped_ratio; prediction = 0.6 * recent_level + 0.4 * scaled_analogue. (4) Fallback: if same_period_last_year is missing, zero, or > 21 days from its target date, fall back to the parent's adaptive blend (relative_diff threshold logic). (5) Safety: if prediction is not finite or negative, use median of all observations. Required inputs: history.csv, task.json. No additional packages beyond stdlib, numpy, pandas.",
+    "rationale": "In the long_lag case, the recent level (266 on 2024-04-27) is approximately 1.94x the same period last year (137 on 2023-04-29), indicating a stronger season. The parent's level blend (0.8*266 + 0.2*652 = 343) discards this inter-annual signal entirely and under-weights the analogue.",
+    "title": "Seasonal ratio-scaled analogue for long-lag",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2023-11-18",
+        "2023-04-29"
+      ],
+      "expected": "prediction > 400: ratio=266/137=1.94, damped=1.28, scaled_analogue=652*1.28=835, pred=0.6*266+0.4*835=494 (vs parent 343)"
+    }
+  },
+  "direction_sha256": "0a9339ef57282bb704eec03f0d42ebcf9d2c91c0ddd10b99ee58108f1f5ae1ea",
+  "planning_parent_id": "n023",
+  "planning_sha256": "9eba7eaca468c07aa47d356779d693c0069c588732dcca9fa3faee198cf1d471"
+}

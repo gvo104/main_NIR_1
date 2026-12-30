@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 15.500651173999358,
+  "input_tokens": 3418,
+  "output_tokens": 2057,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n028",
+  "data_overview_sha256": "0654cac3a83e79517a447ddeb75212f15d04354714918b13f8093d85a6b6a570",
+  "plan": "Revert long-lag to raw annual analogue for weekly Florida influenza hospital admissions forecasting.\n\nMechanism:\n1. Read task.json and history.csv.\n2. Compute lookup_date = target_end_date - 364 days (52 weeks, preserves Saturday).\n3. Find annual analogue A at lookup_date (exact match, then ±14-day nearest, then median fallback).\n4. Determine if this is a long-lag origin: let L = last observation date.\n   If (L - lookup_date).days > 42, this is long-lag: forecast = A directly (no season-intensity ratio).\n   Otherwise (short-lag, lag_diff <= 42): use the scaled seasonal analogue with proximity guard.\n5. For short-lag origins:\n   a. L_ly = L - 364 days. Find E at L_ly (exact, ±14-day nearest).\n   b. If E found, E > 0, and |L_ly - lookup_date| <= 42:\n      scale = V / E, clamped to [0.2, 5.0]; forecast = A * scale.\n   c. Else: forecast = A.\n6. Clamp forecast to max(0, forecast).\n7. Fallback: if history has fewer than 8 rows, use median of all values as A.\n\nRationale: The parent (n013) added a season-intensity ratio for long-lag origins which caused\na 211-point MAE regression (580.44 vs 369.16 for n005). The 4 most recent observations at\nlong-lag origins are from spring (March-April), and their last-year equivalents may not represent\nthe same epidemic phase. Reverting to raw annual analogue A for long-lag origins recovers n005's\nbehavior and is expected to reduce overall MAE.\n\nDeterministic. No training required. Runs in well under 1 second per origin.",
+  "prompt_sha256": "c7083e51193db4ab37e5a026557a5f0b8a06137724d650421bf213ebb2a25463",
+  "response_sha256": "42bf6019f4c4f2a44269e79a843f020c9ec1b68317aabdb04ce20c91372a2da0",
+  "code_sha256": "9a016766a689533c791f2e1d154cb2b0e78d762100ad590572fc3770e463417d",
+  "direction": {
+    "direction_id": "n013-d000",
+    "hypothesis": "The season-intensity ratio (last-4 vs last-year-4) introduces large error for long-lag origins (161-203 day gap) because the 4 most recent observations are from spring (March-April) and their last-year equivalents may not represent the same epidemic phase. Removing the ratio and using the raw annual analogue A recovers n005's behavior for long-lag, reducing overall MAE from 580 back toward 369.",
+    "implementation_instructions": "1. Read task.json and history.csv as before.\n2. Compute lookup_date = target_end_date - 364 days.\n3. Find A at lookup_date using find_value_at_date (exact, then ±14-day nearest, then median fallback).\n4. Determine long-lag: if (last_obs_date - lookup_date).days > 42, set forecast = A directly (no season-intensity ratio, no scaling).\n5. For short-lag (lag_diff <= 42): keep the existing parent logic unchanged (find E at L-364, if proximity <= 42 and E > 0 then forecast = A * clamp(V/E, 0.2, 5.0), else forecast = A).\n6. Clamp to max(0, forecast).\n7. Fallback: if history < 8 rows, use median of all values as A.\nRequired inputs: task.json, history.csv. No additional data needed.",
+    "rationale": "n005 (MAE 369.16) uses the proximity guard which fails for long-lag origins, defaulting to raw A. n013 (MAE 580.44) added the season-intensity ratio for long-lag, causing a 211-point regression. Since the short-lag logic is identical between n005 and n013, the entire regression is attributable to the 7 long-lag origins.",
+    "title": "Revert long-lag to raw annual analogue",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-03-23",
+        "2024-04-20",
+        "2024-04-27"
+      ],
+      "expected": "forecast equals A (the value at lookup_date 2023-11-18, which is 652 from calendar_rows); no season-intensity ratio is computed or applied"
+    }
+  },
+  "direction_sha256": "81e5f132f989bbee4c9ff71d45961d6aa32b7b9b18745f89f1533e8903d7b3b7",
+  "planning_parent_id": "n013",
+  "planning_sha256": "7b4b4f5977af06cc3e496291538a2c436765773c6810d8796b6b90986c1c8f5b"
+}

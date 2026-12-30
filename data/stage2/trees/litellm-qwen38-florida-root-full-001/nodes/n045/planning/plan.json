@@ -1,0 +1,60 @@
+{
+  "parent_id": "n045",
+  "context_sha256": "63d4334701e9e2342d44e4afc057a6d7178d7192394ba9f1495513656b0e3107",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n045-d000",
+      "hypothesis": "Averaging the last two weekly observations reduces single-week noise in the 28 short-lag origins (lag=14d) that dominate the MAE, yielding a more stable forecast than pure persistence when week-to-week variability is high.",
+      "implementation_instructions": "1. Read ./input/history.csv, parse dates, sort ascending. 2. Read target_end_date from ./input/task.json. 3. Compute lag_days = (target_end_date - last_date).days. 4. If lag_days <= 28: if len(df) >= 2, prediction = (df['admissions'].iloc[-1] + df['admissions'].iloc[-2]) / 2.0; else prediction = df['admissions'].iloc[-1]. 5. If lag_days > 28: use parent logic (0.7*T + 0.3*last_val with seasonal anchor). 6. Clamp to nonnegative finite. Fallback: if fewer than 2 rows, use the single available value.",
+      "rationale": "In the short_lag case the last observation (347 on 2024-11-09) is a 3.4x jump from the prior week (101 on 2024-11-02), illustrating the high week-to-week variability where a 2-week mean is more robust than a single point.",
+      "title": "Two-week smoothed persistence",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-02",
+          "2024-11-09"
+        ],
+        "expected": "Enters short-lag branch (lag=14d); prediction = (101 + 347) / 2 = 224.0"
+      }
+    },
+    {
+      "direction_id": "n045-d001",
+      "hypothesis": "Shifting the blend from 0.7*seasonal + 0.3*last to 0.3*seasonal + 0.7*last reduces overestimation on the 7 long-lag origins where the current season is weaker than last year, narrowing the gap to the persistence baseline (MAE 407.74 vs parent 410.15).",
+      "implementation_instructions": "1. Read ./input/history.csv, parse dates, sort ascending. 2. Read target_end_date from ./input/task.json. 3. Compute lag_days = (target_end_date - last_date).days. 4. If lag_days <= 28: prediction = last_val (persistence). 5. If lag_days > 28: find seasonal anchor T = admissions of closest row to (target_end_date - 364d) within 35 days (ties broken by earliest date); if no row found, T = last_val. prediction = 0.3 * T + 0.7 * last_val. 6. Clamp to nonnegative finite. Fallback: if no seasonal row within 35 days, T = last_val so prediction = last_val.",
+      "rationale": "The parent's overall MAE (410.15) exceeds the pure persistence baseline (407.74) by 2.41 points, attributable entirely to the 7 long-lag origins where the 0.7-weighted seasonal anchor (e.g., 652) overestimates relative to the last observation (266).",
+      "title": "Rebalanced long-lag blend",
+      "check": {
+        "case_id": "long_lag",
+        "observation_dates": [
+          "2024-04-27",
+          "2023-11-18"
+        ],
+        "expected": "Enters long-lag branch (lag=203d); seasonal anchor T=652 (2023-11-18); prediction = 0.3*652 + 0.7*266 = 381.8"
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "63d4334701e9e2342d44e4afc057a6d7178d7192394ba9f1495513656b0e3107",
+      "response_sha256": "17643e4e1fad3f2d19c75594fc4bb2f33ae9c83b986e35d800b98a1754d1497a",
+      "result_sha256": "81406ffff078b52901e40b62127c1304dd699fdcfabb9bf5ffb2985e13adc065"
+    }
+  ]
+}

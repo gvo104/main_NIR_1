@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 8.3533658439992,
+  "input_tokens": 2536,
+  "output_tokens": 1127,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n032",
+  "data_overview_sha256": "0654cac3a83e79517a447ddeb75212f15d04354714918b13f8093d85a6b6a570",
+  "plan": "Pure persistence for short-lag origins, with annual analogue blend for long-lag\norigins, for weekly Florida influenza hospital admissions.\n\nMechanism:\n- Compute gap = (target_end_date - last_observation_date).days\n- If gap <= 60 (short lag):\n  - prediction = last_value (the single most recent observation)\n- If gap > 60 (long lag):\n  - Blend 50/50: prediction = 0.5 * last_value + 0.5 * analogue_value\n  - Analogue is the observation closest to (target_end_date - 364 days)\n  - If no observation within 14 days of analogue date, use median of all observations\n- Clamp to >= 0.\n\nRationale: The parent (n015) used a two-week mean for short-lag origins, which\ndiluted the most recent signal with a lagging value, increasing MAE from ~406\nto 485. Reverting to pure persistence for gap <= 60 days recovers n006-level\nperformance because the most recent week is the strongest predictor of next\nweek in a rapidly evolving flu season.\n\nNo material deviation from the planner direction.",
+  "prompt_sha256": "6448c238d6dc8b559e63fc3f09b54df0cead9ca47ddaa6d41296a0e7b47b6762",
+  "response_sha256": "2ba162cbe10e85486b3e1844926172d414458f4756b1d6c3ac674c2e623cddb1",
+  "code_sha256": "b6e286d6daa6ada78d839624519c6a093858ff1e635c69099cd68cdc9285690b",
+  "direction": {
+    "direction_id": "n015-d000",
+    "hypothesis": "The two-week mean for short-lag origins (28 of 35) dilutes the most recent signal with a lagging value, increasing MAE from ~406 to 485. Reverting to the single last observed value for gap ≤ 60 days should recover the n006-level performance (~405-408 MAE) because the most recent week is the strongest predictor of next week in a rapidly evolving flu season.",
+    "implementation_instructions": "1. Read task.json to get target_end_date. Read history.csv, sort by date. 2. Compute gap = (target_end_date - last_date).days. 3. If gap <= 60: prediction = last_value (the single most recent observation). No averaging with prior weeks. 4. If gap > 60: keep the existing 50/50 blend of last_value and annual analogue (observation closest to target_end_date - 364 days, fallback to median if no observation within 14 days). 5. Clamp prediction to >= 0. Write to ./working/prediction.json. Fallback: if len(df) < 1, output 0.0.",
+    "rationale": "n015 (two-week mean short-lag) scored 485.19 vs n006 (pure last value short-lag) at 405.94 and n000 (persistence) at 407.74. The 79-point regression is entirely attributable to the short-lag branch since 28/35 origins use it.",
+    "title": "Revert short-lag to pure persistence",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2024-11-02",
+        "2024-10-26"
+      ],
+      "expected": "prediction equals 347.0 (the last observed value on 2024-11-09), not the parent's (347+101)/2=224.0"
+    }
+  },
+  "direction_sha256": "1daf05c1d8da51c09057aff4033bfa46ac8d88ffab6a12350a2ff54a4d069972",
+  "planning_parent_id": "n015",
+  "planning_sha256": "11306e8bc121657b56d110b319ccf486b703745fd6a1278284794ec621a48e56"
+}

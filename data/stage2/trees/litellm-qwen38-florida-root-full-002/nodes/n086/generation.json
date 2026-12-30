@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 38.18804905900106,
+  "input_tokens": 2920,
+  "output_tokens": 5131,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n086",
+  "data_overview_sha256": "0654cac3a83e79517a447ddeb75212f15d04354714918b13f8093d85a6b6a570",
+  "plan": "Local window average analogue for seasonal ratio forecasting.\n\nMechanism:\n1. Read task.json for target_end_date; read history.csv and sort by date.\n2. Compute gap = (target_end_date - last_obs_date).days.\n3. If gap <= 28 (short-gap branch): use seasonal ratio (last_obs * A / B),\n   where A is the local window average around target_end_date - 364d and B is\n   the local window average around last_obs_date - 364d. Fallback to persistence\n   if A or B missing or B == 0.\n4. If gap > 28 (long-gap branch):\n   a) Compute analogue_date = target_end_date - 364 days. Find A via\n      local_window_average (±14 days, expand to ±21 if no points found).\n   b) Compute weight w = min(0.9, 0.5 + 0.4 * (gap - 28) / 100.0).\n   c) If A found: prediction = w * A + (1 - w) * last_obs_value.\n   d) Fallback if A not found: persistence (last_obs_value).\n5. Clamp to nonnegative, ensure finite. Write to ./working/prediction.json.\n\nKey deviation from parent: Replaced find_closest_value (single point within ±7 days)\nwith local_window_average (mean of all points within ±14 days of the analogue date,\nexpanding to ±21 days if no points found in the initial window). This reduces\nweek-to-week noise in the seasonal reference level, particularly when the single\nclosest point is an outlier relative to neighboring weeks. In the control case,\nthe window around 2023-11-23 captures both 2023-11-25 (701) and 2023-11-11 (462),\nproducing a smoothed A strictly between those values rather than picking just one.",
+  "prompt_sha256": "7bb5b3b7cc2ce234eb223ad3aaa6421740727b8d0de5e1cd86c529a4d1177d68",
+  "response_sha256": "32ff14a945ec5560eaa50815b9b714586466c9c467f9f666f127226c94bbb6ba",
+  "code_sha256": "1c1a1e7bac263f6dc25025fd6c3a166f3131cb899477e900e6050b4b0bb7dcb8",
+  "direction": {
+    "direction_id": "n042-d000",
+    "hypothesis": "Averaging all observations within ±14 days of the analogue date reduces week-to-week noise in the seasonal reference level. Expected effect: lower MAE from reduced variance in the analogue estimate, particularly when the single closest point is an outlier relative to neighboring weeks.",
+    "implementation_instructions": "Replace find_closest_value with a local_window_average function: given a target_date and the sorted history df, select all rows where |row.date - target_date| <= 14 days and return the mean of their admissions. If zero rows fall in the window, expand to ±21 days. If still zero, return None (triggering the existing persistence fallback). Apply this in both branches: for short-gap, use local_window_average for both A (around target_end_date - 364d) and B (around last_obs_date - 364d); for long-gap, use it for A (around target_end_date - 364d). All other logic (gap threshold, weight formula, fallbacks) remains unchanged. Required inputs: history.csv, task.json. Fallback: if local_window_average returns None for a required value, use the existing persistence fallback.",
+    "rationale": "The parent's find_closest_value returns a single data point within ±7 days. In the short_lag case, adjacent weeks in Nov 2023 show 462 (Nov 11) and 701 (Nov 25) — a 52% swing between consecutive weeks. A 4-week local average captures the seasonal level more robustly than any single point.",
+    "title": "Local window average analogue",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2023-11-25",
+        "2023-11-11"
+      ],
+      "expected": "The smoothed A (window around 2023-11-23, ±14d) includes both 2023-11-25 (701) and 2023-11-11 (462), so A_smoothed is strictly between 462 and 701, and the resulting prediction differs from the parent's single-point ratio of 347*(701/462)."
+    }
+  },
+  "direction_sha256": "eefe6876d4f9fcf6fed7f95754eeb5daec445b28de57a42eb68e666f5687b220",
+  "planning_parent_id": "n042",
+  "planning_sha256": "3a8d1a82698412afd95ebe52bbeda2e5f0c770200e52f06e1defb5d6cafa1f78"
+}

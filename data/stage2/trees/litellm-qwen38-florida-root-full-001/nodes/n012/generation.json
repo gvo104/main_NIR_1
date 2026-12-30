@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 29.278246697000213,
+  "input_tokens": 2696,
+  "output_tokens": 3738,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n012",
+  "data_overview_sha256": "0654cac3a83e79517a447ddeb75212f15d04354714918b13f8093d85a6b6a570",
+  "plan": "Lag-adaptive persistence-analogue blend for weekly Florida influenza hospital admissions.\n\nMechanism:\n1. Compute the lag: lag_days = (target_end_date - last_obs_date).days\n2. Compute persistence: the last observed admissions value.\n3. Compute the annual analogue: the admissions value at the calendar position\n   one year (364 days) before target_end_date, preserving day-of-week.\n4. Blend based on lag:\n   - Short lag (<= 28 days): 0.7 * persistence + 0.3 * analogue\n   - Long lag (> 28 days): 0.3 * persistence + 0.7 * analogue\n\nApplicability: In short-lag regimes (14-day lag), the last observation is a strong\npredictor of the next week's value, and the annual analogue introduces noise from\nyear-to-year variation. In long-lag regimes (up to 203 days), the last observation\nis stale and the seasonal position from last year becomes the dominant signal.\n\nFallbacks:\n- If no row within 21 days of analogue_date exists, use persistence.\n- If len(df) < 2, use 0.0.\n- If prediction is not finite or negative, clip to 0.0.\n\nNo material deviation from the assigned direction.",
+  "prompt_sha256": "456ca9ab6993aadf42c38404cb3f07ccf6b38999bb818a57e71f6ea2eb1fa91f",
+  "response_sha256": "6b4a24aaf5a9a3e86c8546aa074d45d740d54b610fc7338ff06dd1eb3f2557af",
+  "code_sha256": "7566eeb685bb71855035672c1aab082ad0854198b5b0778ee756998d20e164d5",
+  "direction": {
+    "direction_id": "n005-d000",
+    "hypothesis": "The persistence baseline (MAE 407.74) outperforms the ratio-scaled annual analogue (MAE 529.01) by 121 points, indicating recent level is a dominant signal especially in short-lag. Blending persistence with the annual analogue, weighted toward persistence for short-lag and toward the analogue for long-lag, should reduce overall MAE by leveraging each signal where it is strongest.",
+    "implementation_instructions": "1. Read task.json for target_end_date; read history.csv, sort by date.\n2. Compute last_obs_date = df['date'].iloc[-1]; lag_days = (target_end_date - last_obs_date).days.\n3. persistence = float(df['admissions'].iloc[-1]).\n4. analogue_date = target_end_date - pd.Timedelta(days=364). Find the row in df with date closest to analogue_date; analogue = its admissions value.\n5. If lag_days <= 28: prediction = 0.7 * persistence + 0.3 * analogue.\n   If lag_days > 28: prediction = 0.3 * persistence + 0.7 * analogue.\n6. Fallback: if no row within 21 days of analogue_date exists, set prediction = persistence.\n7. Fallback: if len(df) < 2, prediction = 0.0.\n8. Clip: prediction = max(0.0, prediction). Ensure finite.\n9. Write {'prediction': prediction} to ./working/prediction.json.",
+    "rationale": "Ancestor n000 (persistence) achieves MAE 407.74 while parent n005 achieves 529.01. The 28 short-lag origins (14-day lag) likely drive the gap: when the last observation is only 2 weeks before the target, the last value is a strong predictor, and the annual analogue introduces noise from year-to-year variation.",
+    "title": "Lag-adaptive persistence-analogue blend",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2023-11-25",
+        "2024-11-02"
+      ],
+      "expected": "lag_days=14 so branch is short-lag: prediction = 0.7*347 + 0.3*701 = 453.2, which is closer to persistence (347) than to the raw analogue (701)"
+    }
+  },
+  "direction_sha256": "f4c84ce28f5d6fba1af842b6e494266326df8b2ab360d5391e1f8d609534233b",
+  "planning_parent_id": "n005",
+  "planning_sha256": "864449020d9380f07e61b8ab92d0d7660cb940a52ccd17ce557acb99bd52cd99"
+}

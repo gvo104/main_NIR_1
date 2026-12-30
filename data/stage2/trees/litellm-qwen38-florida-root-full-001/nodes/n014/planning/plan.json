@@ -1,0 +1,60 @@
+{
+  "parent_id": "n014",
+  "context_sha256": "c039d26cef7d4b3a1209c23b1e51b343721690c0a27caa7a42b83c5891a46880",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n014-d000",
+      "hypothesis": "The 50/50 blend between last observed value and annual analogue balances current level with seasonal target level. The parent's 25/75 weighting over-commits to a single noisy analogue point. Expected effect: approximately 5 MAE improvement on the 7 long-lag origins, yielding roughly 1 MAE overall improvement (from 411.2 toward 405.9).",
+      "implementation_instructions": "Same structure as parent. Read task.json for target_end_date, read history.csv. If gap between last observation and target_end_date is <= 60 days, prediction = last_value (persistence). If gap > 60 days: compute analogue_target = target_end_date - 364 days; find the history row whose date is closest to analogue_target; if that row is within 14 days of analogue_target use its admissions as analogue_value, else use median of all admissions as fallback. prediction = 0.50 * last_value + 0.50 * analogue_value. Clamp to >= 0. Write to ./working/prediction.json. Fallback: if fewer than 2 rows in history, use the single available value.",
+      "rationale": "n006 with 50/50 blend achieved MAE 405.94 while the parent n014 with 25/75 blend achieved 411.21, a 5.3 MAE regression directly attributable to the weight shift toward the single-point analogue.",
+      "title": "Revert to 50/50 long-lag blend",
+      "check": {
+        "case_id": "long_lag",
+        "observation_dates": [
+          "2024-04-27",
+          "2023-11-18"
+        ],
+        "expected": "Long-lag branch taken (gap=203>60); analogue = 652 (2023-11-18 within 14d of target-364d); prediction = 0.5*266 + 0.5*652 = 459.0"
+      }
+    },
+    {
+      "direction_id": "n014-d001",
+      "hypothesis": "A single-point annual analogue is subject to week-to-week noise in flu admissions. Averaging all observations within a 12-week window centered on the analogue date captures the robust seasonal level while smoothing stochastic variation. Expected effect: reduced variance in the long-lag forecast, particularly beneficial when the single analogue point happens to be an outlier relative to the surrounding weeks.",
+      "implementation_instructions": "For long-lag origins (gap>60): compute analogue_center = target_end_date - 364 days. Select all history rows with dates in [analogue_center - 42 days, analogue_center + 42 days]. If count >= 2, set analogue_value = mean of their admissions. If count < 2, fall back to the single closest observation to analogue_center (as in parent). If no observations at all within 14 days of analogue_center, use median of all history as ultimate fallback. Blend: prediction = 0.50 * last_value + 0.50 * analogue_value. For short-lag (gap<=60): prediction = last_value. Clamp to >= 0. Write to ./working/prediction.json. Fallback: if fewer than 2 history rows, use the single available value.",
+      "rationale": "The parent uses one observation (closest to target-364d) as the entire seasonal signal for long-lag origins. For the long_lag case this is 2023-11-18=652. Flu admissions fluctuate substantially week-to-week within the peak season (e.g., short_lag calendar rows show 462 on 2023-11-11 and 701 on 2023-11-25), so a window average would provide a more stable seasonal estimate.",
+      "title": "Peak-season window average analogue",
+      "check": {
+        "case_id": "long_lag",
+        "observation_dates": [
+          "2023-11-18",
+          "2024-04-27"
+        ],
+        "expected": "Long-lag branch taken (gap=203>60); window [2023-10-07, 2023-12-30] contains multiple observations including 2023-11-18=652; analogue = mean of all rows in that window; prediction = 0.5*266 + 0.5*analogue_mean, which differs from parent's 555.0"
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "c039d26cef7d4b3a1209c23b1e51b343721690c0a27caa7a42b83c5891a46880",
+      "response_sha256": "f28201169eaa0ffac27589a3494c5e618c34f33cfa07b48f4a170f1005f2c2d2",
+      "result_sha256": "75750c92acec9ad3d91b14d8197943b79df2f0b41801af0ab988194a66ff1ee9"
+    }
+  ]
+}

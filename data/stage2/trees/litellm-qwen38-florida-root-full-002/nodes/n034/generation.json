@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 18.52616394100005,
+  "input_tokens": 3149,
+  "output_tokens": 2471,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n034",
+  "data_overview_sha256": "0654cac3a83e79517a447ddeb75212f15d04354714918b13f8093d85a6b6a570",
+  "plan": "Current-level scaled prior-year target for short-lag origins with prior-year anchor for long lags.\n\nMechanism:\n- Compute lag_days = (target_end_date - last_observed_date).days\n- If lag_days <= 28 (short-lag regime):\n  - Find A_t: admissions at history date closest to (target_end_date - 364 days), within 7 days\n  - Find A_l: admissions at history date closest to (last_date - 364 days), within 7 days\n  - If both A_t and A_l are finite and > 0:\n    - ratio = last_value / A_l, clamped to [0.5, 2.0]\n    - prediction = A_t * (1 + 0.5 * (ratio - 1))\n  - If A_l is missing or zero: use A_t if valid, else last_value\n  - If A_t is missing or zero: use last_value\n- If lag_days > 28 (long-lag regime):\n  - Find nearest history date to (target_end_date - 365 days), within 28 days\n  - If found: use that admissions value\n  - Otherwise: prediction = last_value\n\nApplicability: At 14-day lead times, the prior-year target week gives the seasonal level\nwhile the current last observation gives the current season level. Scaling the prior-year\ntarget by a damped current/prior-year last-week ratio makes the forecast depend on both\nthe specific target week's seasonal level and the current season's relative intensity.\n\nDeviation from parent: The parent used last_value as the base scaled by A_t/A_l ratio.\nThis implementation uses A_t (prior-year target week) as the base, scaled by last_value/A_l\nratio. This better captures the seasonal level of the target week while adjusting for\ncurrent-season intensity relative to the prior-year same period.",
+  "prompt_sha256": "0570a5731e0571b92a3b204a8d8efe84482de4e07ceb316ec54c21015a650122",
+  "response_sha256": "7a9074080b5216c23561a1cbcac2416834d88bafc9098f7682184bcb85fad993",
+  "code_sha256": "9a21dd91daffbda88eb9f462ef58f04ce0a767ffaf89e129d0288df51db8bc28",
+  "direction": {
+    "direction_id": "n016-d000",
+    "hypothesis": "At 14-day lead times, the prior-year target week gives the seasonal level while the current last observation gives the current season level. Scaling the prior-year target by a damped current/prior-year last-week ratio should reduce repeated stale persistence by making the forecast depend on the specific target week and current season level.",
+    "implementation_instructions": "Use ./input/history.csv and ./input/task.json. Parse dates, sort by date, and keep finite nonnegative admissions; if empty write 0. Let last_date and last_value be the final row. If target_end_date is not after last_date, use last_value. Compute lag_days = (target_end_date - last_date).days. If lag_days <= 28: find A_t nearest target_end_date - 364 days within 7 days, and A_l nearest last_date - 364 days within 7 days. If A_t is finite and > 0 and A_l is finite and > 0, set ratio = last_value / A_l, clamp ratio to [0.5, 2.0], and prediction = A_t * (1 + 0.5 * (ratio - 1)). If A_l is missing or zero, use A_t if A_t is finite and > 0, otherwise last_value. If A_t is missing or zero, use last_value. If lag_days > 28, retain the parent long branch: use the nearest history date to target_end_date - 365 days within 28 days if finite nonnegative, otherwise last_value. Clip to nonnegative and ensure finite before writing prediction.json.",
+    "rationale": "short_lag contains 2024-11-09=347, 2023-11-11=462, and 2023-11-25=701, showing the current week is about 25% below the prior-year same week while the prior-year target week is much higher.",
+    "title": "Current-level scaled prior-year target for short lag",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2023-11-25",
+        "2024-11-09",
+        "2023-11-11"
+      ],
+      "expected": "Short-lag branch: A_t=701 at 2023-11-25, last=347 at 2024-11-09, A_l=462 at 2023-11-11; prediction = 701*(1+0.5*(347/462-1)) ~ 613.75."
+    }
+  },
+  "direction_sha256": "7b19a2760a70d2f51b85c4850c5bd1a1ee5f5d75ce401e2fee7448ad36ea8424",
+  "planning_parent_id": "n016",
+  "planning_sha256": "e42d9075b16bb041e59d6881a22947505ab07761360b27bb1263f7987591d4a6"
+}

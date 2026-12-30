@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 17.789089089998015,
+  "input_tokens": 3256,
+  "output_tokens": 2406,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n049",
+  "data_overview_sha256": "0654cac3a83e79517a447ddeb75212f15d04354714918b13f8093d85a6b6a570",
+  "plan": "YoY level scaling for long-lag origins in weekly Florida influenza hospital\nadmissions forecasting.\n\nMechanism:\n1. Read task.json for target_end_date; read history.csv, sort by date.\n2. If history is empty, write 0.0 and exit.\n3. Compute last_obs_date, last_obs, and gap_days = (target_end_date - last_obs_date).days.\n4. Short lag (gap_days <= 28):\n   - at = find_analogue(target_end_date)  (last year's value at target week)\n   - al = find_analogue(last_obs_date)    (last year's value at last observed week)\n   - If both found and al > 0: forecast = last_obs * (at / al)\n   - Otherwise: forecast = last_obs (persistence fallback)\n5. Long lag (gap_days > 28):\n   a. analogue_date = target_end_date - 364 days\n   b. Find all history rows with dates within +/-21 days of analogue_date\n   c. If found: compute proximity weights w_i = 1/(1 + |date_i - analogue_date|.days / 7.0)\n      neighbourhood_avg = sum(w_i * obs_i) / sum(w_i)\n   d. Compute YoY scale factor:\n      - last_analogue = find_analogue(last_obs_date)\n      - If last_analogue is not None and last_analogue > 0:\n          scale = last_obs / last_analogue\n      - Else: scale = 1.0\n   e. Cap scale to [0.7, 1.5]\n   f. forecast = neighbourhood_avg * capped_scale\n   g. If no observations in the neighbourhood window: forecast = last_obs\n6. Clamp forecast to max(0.0, forecast).\n7. Write {\"prediction\": forecast} to ./working/prediction.json.\n\nRationale: For long-lag origins (where the last observation is from a different\nseason, e.g., April data when forecasting November), the neighbourhood average\naround the annual analogue date captures the typical level last year but does\nnot account for year-over-year intensity shifts. By scaling the neighbourhood\naverage by the ratio of last_obs to its own annual analogue (capped to [0.7, 1.5]),\nwe adjust for seasonal intensity changes between years.\n\nDeviation from parent: The parent used the raw neighbourhood_avg for long-lag\norigins. This version multiplies it by a capped YoY level ratio to capture\nintensity shifts between the season of last_obs and the target season.\n\nDeterministic, no training. Well under 120 seconds.",
+  "prompt_sha256": "3574c05895c5c2c5ef6bab961c8c4054c7d23d9f4da92b831bc2848349a538f4",
+  "response_sha256": "b0acea8d40267e2cd7749cf19dbf1d2cf47d22e12d676456c390d7be09e3d1e7",
+  "code_sha256": "d7340a93045a1342f1bd426d66d05d5f0fc5e7b8412cc70d70503a1b544b67de",
+  "direction": {
+    "direction_id": "n023-d001",
+    "hypothesis": "Scaling the neighbourhood-weighted average by the capped year-over-year level ratio (last_obs / analogue_of_last_obs, capped to [0.7, 1.5]) captures seasonal intensity shifts, improving the 7 long-lag origins where the parent ignores level changes between years.",
+    "implementation_instructions": "1. Read task.json and history.csv as in parent. 2. For long lag (gap_days > 28): compute analogue_date = target_end_date - 364 days. Find all history rows within +/-21 days of analogue_date. Compute proximity-weighted average as in parent (weight = 1/(1+dist/7)). This is neighbourhood_avg. 3. Compute scale = last_obs / find_analogue(last_obs_date). If find_analogue returns None or value <= 0, set scale = 1.0 (no adjustment). 4. Cap scale to [0.7, 1.5]. 5. forecast = neighbourhood_avg * capped_scale. 6. If no observations in the neighbourhood window, fall back to last_obs (as in parent). 7. For short lag (gap_days <= 28): keep parent logic unchanged (seasonal ratio last_obs * at/al, fallback to last_obs). 8. Clamp to max(0, forecast). Write prediction.json. Fallback: if history is empty, write 0.0.",
+    "rationale": "The long_lag case shows last_obs=266 (2024-04-27) versus its annual analogue 137 (2023-04-29), a 1.94x year-over-year increase in spring intensity. The parent's neighbourhood average around 2023-11-18 (value 652) does not account for this level shift, potentially under-predicting if the same multiplier applies to the fall season.",
+    "title": "YoY level scaling for long lag",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2023-11-18",
+        "2023-04-29"
+      ],
+      "expected": "Scale = 266/137 ≈ 1.94, capped to 1.5. Prediction ≈ 1.5 × neighbourhood_weighted_avg (which includes 652 at 2023-11-18), so prediction exceeds the parent's neighbourhood_avg and is finite and nonnegative."
+    }
+  },
+  "direction_sha256": "0d8872d526d31b5402890b070ff3a687e86997a4d6e1b29c890ddc411341f37e",
+  "planning_parent_id": "n023",
+  "planning_sha256": "918cecaae619a18735c118b76606328b5b7d09f75b39b98a715dc0ef70aff6ca"
+}

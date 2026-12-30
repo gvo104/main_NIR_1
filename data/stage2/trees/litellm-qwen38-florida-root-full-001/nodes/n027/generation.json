@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 10.270823935999942,
+  "input_tokens": 2624,
+  "output_tokens": 1387,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n027",
+  "data_overview_sha256": "0654cac3a83e79517a447ddeb75212f15d04354714918b13f8093d85a6b6a570",
+  "plan": "Lag-adaptive persistence-analogue blend for weekly Florida influenza hospital admissions.\n\nMechanism:\n1. Compute the lag: lag_days = (target_end_date - last_obs_date).days\n2. Compute persistence: the last observed admissions value.\n3. Compute the annual analogue: the admissions value at the calendar position\n   one year (364 days) before target_end_date, preserving day-of-week.\n4. Blend based on lag:\n   - Short lag (<= 28 days): 0.7 * persistence + 0.3 * analogue\n   - Long lag (> 28 days): 0.1 * persistence + 0.9 * analogue\n\nApplicability: In short-lag regimes (14-day lag), the last observation is a strong\npredictor of the next week's value, and the annual analogue introduces noise from\nyear-to-year variation. In long-lag regimes (up to 203 days), the last observation\nis from a completely different season (e.g., spring tail of flu season) and carries\nalmost no information about the target period (e.g., peak flu season in Nov-Dec).\nReducing its weight to 0.1 lets the seasonal analogue dominate.\n\nFallbacks:\n- If no row within 21 days of analogue_date exists, use persistence.\n- If len(df) < 2, use 0.0.\n- If prediction is not finite or negative, clip to 0.0.\n\nDeviation from parent: Changed long-lag blend weights from 0.3/0.7 to 0.1/0.9\nto reduce the downward bias from stale spring observations when targeting peak\nflu season.",
+  "prompt_sha256": "a0a67f641d2eb753f06817f248f2033641cc5c795f9126fbf7a53b03954875ae",
+  "response_sha256": "befcddfc1df2df56c8a22f9f189a7c47e09243af3b924fccd5046db29c87c05e",
+  "code_sha256": "05805ebdc068724631a76abeff196315c7d23540f346fb13906c2ac0d86ec864",
+  "direction": {
+    "direction_id": "n012-d001",
+    "hypothesis": "For long-lag origins (161-203 days), the last observation is from spring (end of flu season) while the target is in peak flu season (Nov-Dec). The spring value is from a completely different season and acts as a downward bias on the prediction. Reducing its weight from 0.3 to 0.1 lets the seasonal analogue dominate, which is the only signal from the correct season. Expected to reduce MAE on the 7 long-lag origins.",
+    "implementation_instructions": "1. Read task.json and history.csv as in the parent.\n2. Compute lag_days, persistence, and analogue exactly as in the parent (single closest point within 21 days of target_end_date - 364).\n3. Blend weights: if lag_days <= 28: 0.7*persistence + 0.3*analogue (unchanged). If lag_days > 28: 0.1*persistence + 0.9*analogue (changed from 0.3/0.7).\n4. Fallback: if no analogue within 21 days, use persistence alone (same as parent).\n5. Clip to 0.0, check finiteness. Write prediction.json.",
+    "rationale": "In the long_lag case, persistence = 266 (2024-04-27, spring tail) while the analogue = 652 (2023-11-18, peak flu). The parent's 0.3 weight on the spring value pulls the prediction down to 536.2, underestimating what is likely a peak-season target. The spring value carries almost no information about November flu intensity.",
+    "title": "Reduced persistence weight for long lag (0.1/0.9)",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2023-11-18"
+      ],
+      "expected": "lag_days=203>28 so long-lag branch: prediction = 0.1*266 + 0.9*652 = 613.4 (vs parent's 536.2 with 0.3/0.7 weights)."
+    }
+  },
+  "direction_sha256": "1c851ddf8e68e871ef69727a68ae7e185315ee1fc9005d11bd8a997677cfeb44",
+  "planning_parent_id": "n012",
+  "planning_sha256": "4b8ff70d0fea0551cc976173b8ff324b076b93d3ffc9822fddeee04e214ee385"
+}
