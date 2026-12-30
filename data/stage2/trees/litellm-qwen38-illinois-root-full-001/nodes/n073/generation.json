@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 14.997890724999706,
+  "input_tokens": 3151,
+  "output_tokens": 1937,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n073",
+  "data_overview_sha256": "1bebb05d4cbaa22080ec9ddb4f436858b86daa48af16229b004203906dea41f2",
+  "plan": "Latest Single YoY Ratio Seasonal Naive for weekly Illinois influenza hospital admissions.\n\nMechanism:\n  - Read history.csv and task.json. Parse target_end_date.\n  - Sort history by date, deduplicate. If empty, write 0.0.\n  - Compute target_ly = target_end_date - 364 days.\n  - Find anchor: the admissions value in history closest to target_ly within +/-7 days.\n  - If anchor is None (history doesn't cover last year's target week):\n    - Build a complete 7-day grid from first to last date, interpolate, ffill, clip at 0.\n    - Fit ExponentialSmoothing(trend='add', damped_trend=True) and forecast horizon//7 steps.\n    - If that fails, use last value or 0.\n  - Otherwise, scan history from latest to earliest:\n    - For each observation, compute ly_date = obs_date - 364 days.\n    - Find nearest history value within +/-7 days.\n    - If found and previous-year value > 0, set scale = obs_value / ly_value and stop.\n  - If no valid ratio found, scale = 1.0.\n  - forecast = anchor * scale.\n  - Clamp to 0, replace nonfinite with 0.\n\nApplicability:\n  - Using the latest valid YoY ratio preserves the most current seasonal-intensity signal\n    and avoids tail-decline averaging that the parent's 4-week mean introduces.\n  - This is expected to perform better at long-lag origins (161-203 days) where the\n    most recent observation captures the peak intensity ratio more accurately.\n\nDeviation from planner:\n  - None. Implementation follows the planner's instructions directly.",
+  "prompt_sha256": "8cea19c3825cdfdf9d503b3d835e7060dfaa89458d6a499a7448fe4dfc3e5acf",
+  "response_sha256": "a836321fa353bf0a3a82e307e861a29f78287de9be2a25b816c24c602985b7f9",
+  "code_sha256": "5c95ba59dc7ff8e88501971f4b429c59c03a1752e35bf5da5d3f166f109d00df",
+  "direction": {
+    "direction_id": "n035-d001",
+    "hypothesis": "Using the latest valid observation-to-previous-year-week ratio instead of the parent's 4-week mean preserves the most current seasonal-intensity signal and avoids tail-decline averaging. Expected effect: lower MAE, especially at the 161-203-day lag origins.",
+    "implementation_instructions": "Read ./input/history.csv and ./input/task.json; parse target_end_date; sort by date and deduplicate; if empty write 0.0. target_ly=target_end_date-364 days; anchor=nearest history date to target_ly within 7 days. If anchor is None, build a complete 7-day grid from first to last, interpolate, ffill, clip at 0, fit ExponentialSmoothing(trend='add', damped_trend=True) and forecast horizon_days//7 steps; if that fails use last value or 0. Otherwise scan history from latest to earliest: ly_date=obs_date-364 days, nearest within 7 days; if found and previous-year value>0 set scale=obs/previous-year and stop. If no valid ratio, scale=1.0. forecast=anchor*scale. Clamp to 0 and replace nonfinite with 0. Write prediction.",
+    "rationale": "Parent n035 has MAE 434.23, worse than n016's 308.50, and long_lag supplies exact rows 2024-04-27=86, 2023-04-29=19, and target anchor 2023-11-18=72.",
+    "title": "Latest single YoY ratio seasonal naive",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2023-04-29",
+        "2023-11-18"
+      ],
+      "expected": "target_ly 2023-11-18 selects anchor 72; latest valid ratio is 86/19, so prediction equals 72*86/19 = 325.89473684210526."
+    }
+  },
+  "direction_sha256": "d47d7d4c1365a21b86e7aa4fad858d874d600799bb6991dcd70257419df5f88f",
+  "planning_parent_id": "n035",
+  "planning_sha256": "7d1a3a4e04ce154a9fe83b2b0313ab0997482c0631bec5ae2b99d1a7087d6986"
+}

@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 20.809589495998807,
+  "input_tokens": 2836,
+  "output_tokens": 2824,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n012",
+  "data_overview_sha256": "1bebb05d4cbaa22080ec9ddb4f436858b86daa48af16229b004203906dea41f2",
+  "plan": "Last-observation persistence with seasonal fallback.\n\nMechanism:\n  - Compute target_lag_days = (target_end_date - last_obs_date).days.\n  - If target_lag_days <= 14: prediction = last observed admissions (persistence).\n    This captures the current epidemic state during trend phases.\n  - Else: prediction = seasonal_analogue, computed as:\n    - If n_rows < 53: median of observations in the same calendar month ±1.\n    - Otherwise: find the observation closest to (target_end_date - 365 days)\n      within ±14 days; if found, use its value. If not, mean of 3 nearest.\n  - Clip to [0, inf]. Fallback to 0.0 if history is empty.\n\nApplicability:\n  - For short-lag origins (≤14 days, ~28/35 origins), the last observation is a\n    strong signal of current epidemic state, especially during growth/decline.\n  - For long-lag origins (>14 days, ~7/35 origins), the last observation is stale\n    (5-6 months), so seasonal analogy provides a better estimate.\n\nDeviation from parent:\n  - The parent used a linear blend between recent_level (mean of last 4) and\n    seasonal_analogue. This direction replaces the blend with a hard switch:\n    pure persistence for short lags, pure seasonal for long lags.\n  - The recent_level is replaced by the single last observation rather than\n    a 4-week mean, which better captures trending behavior.",
+  "prompt_sha256": "9999d809b7c0c414ed4e5d2e201905dd857855018bfebef2da723d9c5dc90e75",
+  "response_sha256": "4041e5af23654daffa93d060e428c3f550a9c3bac4dc73dbb07d1115ab1e8096",
+  "code_sha256": "05624fa884619893410e195bc42f7c9ae21b3fb442b069a4f1272494860fc175",
+  "direction": {
+    "direction_id": "n005-d000",
+    "hypothesis": "For 14-day lags (28/35 origins), the most recent observation captures the current epidemic state better than a 4-week mean, especially during trend phases. Using the last value directly should match or beat the n000 persistence baseline (MAE 275.23) on short-lag origins while retaining seasonal logic for the 7 long-lag origins where the last observation is 5-6 months stale.",
+    "implementation_instructions": "Read task.json for target_end_date. Read history.csv, sort by date. Compute target_lag_days = (target_end_date - last_obs_date).days. If target_lag_days <= 14: prediction = last observed admissions value (persistence). Else: compute seasonal_analogue as in the parent (find observation closest to target_end_date - 365 days within ±14 days; if none, mean of 3 nearest; if n_rows < 53, median of same-month ±1). prediction = seasonal_analogue. Clip to [0, inf]. Fallback: if history is empty, prediction = 0.0.",
+    "rationale": "The n000 persistence baseline achieves MAE 275.23, far below the parent's 404.96. The parent's recent_level uses mean of last 4, which underestimates during growth (e.g., short_lag case: values 2,1,5,12,27,34 give mean-of-4=19.5 vs last=34). The 28 short-lag origins dominate the score, and the last observation is a stronger signal than the 4-week average when the series is trending.",
+    "title": "Last-observation persistence with seasonal fallback",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2024-11-02",
+        "2024-10-26"
+      ],
+      "expected": "prediction equals 34 (the last observed value on 2024-11-09), since target_lag_days=14 triggers the persistence branch"
+    }
+  },
+  "direction_sha256": "0d876ce7c28766a7a62879d382e9d551ee6530d8084e24250301eabf92a2a9af",
+  "planning_parent_id": "n005",
+  "planning_sha256": "91b9a1e05e804adf593d51a1bb271223068c41f4b064b6249c3ee14d946d5a34"
+}

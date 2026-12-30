@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 22.703311135002878,
+  "input_tokens": 2767,
+  "output_tokens": 3409,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n011",
+  "data_overview_sha256": "1bebb05d4cbaa22080ec9ddb4f436858b86daa48af16229b004203906dea41f2",
+  "plan": "Seasonal ratio adjustment for short-lag forecasting of weekly Illinois influenza hospital admissions.\n\nMechanism:\n- Compute lag_days = (target_end_date - last_observed_date).days.\n- If lag_days <= 28 (short-lag branch):\n  - Use multiplicative seasonal ratio adjustment:\n    forecast = last_value * (seasonal_target / seasonal_last)\n  - seasonal_target: observation closest to (target_end_date - 364 days) within ±14 days\n  - seasonal_last: observation closest to (last_observed_date - 364 days) within ±14 days\n  - This adjusts persistence for where we are in the seasonal cycle, capturing\n    seasonal acceleration/deceleration patterns.\n  - Fallback to persistence (last_value) if either seasonal lookup fails or seasonal_last == 0.\n- If lag_days > 28 (long-lag branch): use annual analogue logic (same as parent).\n\nAnnual analogue fallbacks:\n  1. Closest observation within ±7 days of anchor.\n  2. Closest observation within ±14 days of anchor.\n  3. Median of observations in the same calendar month of the prior year.\n  4. Overall median of available history.\n\nClamp to max(0, forecast). Fallback: if history is empty, forecast = 0.0.",
+  "prompt_sha256": "57e24043bab99c70d21f40a1b46e4c5052d62393b6aefa0dd72eccf7a16d67f8",
+  "response_sha256": "2b7842c6e4884ed6acf63d513c364bee68d44c13696c4119a5f5d88b8bae5659",
+  "code_sha256": "8d1b410d5b9eea9af110e72b6a8e60187e753b1fa5e4c65e70dcf502b2457382",
+  "direction": {
+    "direction_id": "n004-d001",
+    "hypothesis": "Multiplying the last observed value by the ratio of (last year's value at target position) to (last year's value at the last-observed position) adjusts persistence for where we are in the seasonal cycle. This captures the seasonal acceleration/deceleration pattern and should reduce error when the season is in a phase of change, complementing the additive trend approach with a multiplicative seasonal mechanism.",
+    "implementation_instructions": "1. Read history.csv and task.json. Compute lag_days.\n2. If lag_days <= 28 (short-lag branch):\n   a. last_value = df['admissions'].iloc[-1]; last_date = df['date'].iloc[-1].\n   b. anchor_target = target_end_date - 364 days. Find the observation in df closest to anchor_target (within ±14 days). Call its value seasonal_target. If none found, fall back to persistence.\n   c. anchor_last = last_date - 364 days. Find the observation in df closest to anchor_last (within ±14 days). Call its value seasonal_last. If none found or seasonal_last == 0, fall back to persistence.\n   d. ratio = seasonal_target / seasonal_last.\n   e. forecast = last_value * ratio.\n   f. Clamp: forecast = max(0.0, forecast).\n3. Fallback: if either seasonal lookup fails or seasonal_last is 0, use persistence (last_value).\n4. For lag_days > 28 (long-lag branch): keep the existing annual analogue logic unchanged.\n5. Write prediction as before.",
+    "rationale": "In the short_lag case, last year's value at the target position (2023-11-25) is 102, while last year's value at the last-observed position (2023-11-11, closest to 2023-11-09) is 54. The ratio 102/54 ≈ 1.89 reflects the seasonal growth rate. Applying this to the current last value (34) gives ~64, which is between persistence (34) and the pure annual analogue (102), likely closer to the true value.",
+    "title": "Seasonal ratio adjustment for short-lag",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2023-11-25",
+        "2023-11-11"
+      ],
+      "expected": "seasonal_target = 102 (at 2023-11-25), seasonal_last = 54 (at 2023-11-11, closest to 2023-11-09). Ratio = 102/54 ≈ 1.89. Forecast = 34 × 1.89 ≈ 64, which is greater than persistence (34) and less than the pure annual analogue (102)."
+    }
+  },
+  "direction_sha256": "02d39a518d8f77f4fa454ca78fd25628717abcb0a4a37a521e58834b71db1385",
+  "planning_parent_id": "n004",
+  "planning_sha256": "ec7f2356ac2a55f0beb35432baa99e4a82ddd9e8f776ad0ba686b2376e69139c"
+}

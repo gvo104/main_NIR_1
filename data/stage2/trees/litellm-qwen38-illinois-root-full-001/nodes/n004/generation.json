@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 8.34824007100542,
+  "input_tokens": 2425,
+  "output_tokens": 1203,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n004",
+  "data_overview_sha256": "1bebb05d4cbaa22080ec9ddb4f436858b86daa48af16229b004203906dea41f2",
+  "plan": "Lag-adaptive persistence/seasonal switch for weekly Illinois influenza hospital admissions.\n\nMechanism:\n- Compute lag_days = (target_end_date - last_observed_date).days.\n- If lag_days <= 28: use persistence (last observed admissions value). During active\n  flu season, week-over-week autocorrelation is strong, so the most recent observation\n  is the best predictor for the next week.\n- If lag_days > 28: use the annual analogue (target_end_date - 364 days). When no\n  recent in-season data exists (e.g., during the summer gap), the same calendar\n  position last year is the primary signal.\n\nAnnual analogue fallbacks:\n  1. Closest observation within ±7 days of anchor.\n  2. Closest observation within ±14 days of anchor.\n  3. Median of observations in the same calendar month of the prior year.\n  4. Overall median of available history.\n\nClamp to max(0, forecast). Fallback: if history is empty, forecast = 0.0.",
+  "prompt_sha256": "be74d13fd038b9681891fd98bb37daa46e7018e4a4a213aba963679a1576ea6e",
+  "response_sha256": "e56ba4c10a8e8b1308526b7e962d268406f65601d191d1b7a179c7ff4d1792d0",
+  "code_sha256": "e2b20fdc5e90a2c654bf90c74c9d4f748161aa95ec036b6957124b1092d796ff",
+  "direction": {
+    "direction_id": "n001-d000",
+    "hypothesis": "When the gap from last observation to target is ≤28 days, persistence (last observed value) outperforms the annual analogue because flu admissions are highly autocorrelated week-over-week during active season. Switching to persistence for short-lag origins (28 of 35) while retaining the annual analogue for long-lag origins (7 of 35) should reduce overall MAE substantially below both the pure persistence baseline (275.2) and the pure annual analogue (450.6).",
+    "implementation_instructions": "1. Read task.json to get target_end_date. Read history.csv and parse dates. 2. Compute lag_days = (target_end_date - last_observed_date).days. 3. If lag_days <= 28: forecast = last observed admissions value (persistence). 4. If lag_days > 28: use the parent's annual analogue logic (anchor = target_end_date - 364 days; find closest observation within ±7 days, expand to ±14, then same-month prior-year median, then overall median). 5. Clamp to max(0, forecast). 6. Write to ./working/prediction.json. Fallback: if history is empty, forecast = 0.0.",
+    "rationale": "The ancestor n000 (persistence baseline) achieved MAE 275.23, which is 39% lower than the parent's 450.6. Since 28 of 35 origins have a 14-day lag, the annual analogue is actively harming the majority of origins where the last observation is only one week before the target and is a strong predictor.",
+    "title": "Lag-adaptive persistence/seasonal switch",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2024-11-02",
+        "2024-10-26"
+      ],
+      "expected": "Lag is 14 days (≤28), so the branch selects persistence. Forecast equals the last observed value, which is 34 (admissions on 2024-11-09)."
+    }
+  },
+  "direction_sha256": "603c6d302347ac7ac9a44ecd0e1867336ed9afab7231de1de92339f50f31124b",
+  "planning_parent_id": "n001",
+  "planning_sha256": "f1436ce2f19a2dcf95f6504d52ec70ce2cc4915f30bc808626124c1565a5b60f"
+}

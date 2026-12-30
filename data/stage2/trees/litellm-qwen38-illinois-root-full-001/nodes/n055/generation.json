@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 25.287009953999586,
+  "input_tokens": 3015,
+  "output_tokens": 3307,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n055",
+  "data_overview_sha256": "1bebb05d4cbaa22080ec9ddb4f436858b86daa48af16229b004203906dea41f2",
+  "plan": "Long-lag prior-year local annual median for weekly Illinois influenza hospital admissions.\n\nMechanism:\n- Compute lag_days = (target_end_date - last_observation_date).days\n- If lag_days <= 28 and len(df) >= 2:\n  Short-lag: 4-week trend-persistence blend (same as parent).\n  (1) Take last 4 observations, fit linear regression on week index.\n  (2) Extrapolate to target_end_date.\n  (3) Blend 50/50 with persistence (last observed value).\n  (4) Clamp to >= 0.\n- If lag_days <= 28 and len(df) == 1: use the single value.\n- If lag_days > 28 (long-lag):\n  anchor = target_end_date - 364 days\n  local = rows with abs((date - anchor).days) <= 14\n  If local is nonempty: forecast = median of local admissions.\n  If local is empty: fallback to median of prior-year rows in target month,\n  then median of all rows, then 0.\n- Final: clamp to >= 0, write to prediction.json.\n\nDeviation from parent (n012-d000): The long-lag branch now uses the median of\nall prior-year observations within ±14 days of the anchor (target_end_date - 364),\nrather than selecting only the single closest observation. This reduces\nweek-to-week variance on the long-lag origins while preserving the\nseasonal date alignment.",
+  "prompt_sha256": "be71357c68f3e9126bb1bba5c0408864c30673552e466dd3f5303ff0013083e4",
+  "response_sha256": "bb780e6dde028c3adedfe66179d3929c7fda8a6d517f32e6cb63f434f54b623d",
+  "code_sha256": "2b36c5dedbbcf5f05812b305d0cc2c7eb1315d29cb3d8182cae20227cc2cdf41",
+  "direction": {
+    "direction_id": "n026-d001",
+    "hypothesis": "For origins 161-203 days after the last observation, the target is in the following flu season and the strongest available signal is the prior-year same calendar week. A single week can be noisy; using the median of prior-year weeks within 14 days of target-364 days should reduce week-to-week variance and lower MAE on the seven long-lag origins while preserving the seasonal date.",
+    "implementation_instructions": "Read ./input/task.json and ./input/history.csv; parse date, keep only rows with date <= issue_date, sort by date. No learned model is used. If empty, write 0. Let last_date be final row and lag_days=(target_end_date-last_date).days. If lag_days > 28: anchor=target_end_date-364 days; local=rows with abs((date-anchor).days) <= 14. If local is nonempty, forecast=median of local admissions; if only one row, use that value. If local is empty, use the parent fallback: median of prior-year rows in target month, then median of all rows, then 0. If lag_days <= 28, use the parent short-lag logic unchanged. If forecast is NaN or Inf, fall back to median of all rows, then 0. Clamp final to >=0 and write prediction.",
+    "rationale": "The parent long-lag branch already uses annual recurrence, and the long_lag case has a 203-day gap from last observation 2024-04-27 to target 2024-11-16 with a prior-year exact row 2023-11-18=72, showing the branch relies on one annual observation.",
+    "title": "Long-lag prior-year local annual median",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2023-11-18"
+      ],
+      "expected": "lag_days=203 selects long-lag; last observation 2024-04-27 gives the gap, and anchor 2023-11-18 includes supplied row 2023-11-18=72, so the local prior-year set is nonempty and output is finite nonnegative."
+    }
+  },
+  "direction_sha256": "51e817dc88921403b5b6b974f5a784fdcd3bf5f5b23d75563b9fff88bd676032",
+  "planning_parent_id": "n026",
+  "planning_sha256": "86f70a18f25e24c7de96ec0bcbedb79744b64341aafc2e0ba7331c53115cbff8"
+}

@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 40.14151945499998,
+  "input_tokens": 2942,
+  "output_tokens": 5205,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n053",
+  "data_overview_sha256": "1bebb05d4cbaa22080ec9ddb4f436858b86daa48af16229b004203906dea41f2",
+  "plan": "Exponential growth extrapolation for rising short-lag forecasting of weekly Illinois influenza hospital admissions.\n\nMechanism:\n- Compute lag_days = (target_end_date - last_observed_date).days.\n- If lag_days > 28 (long-lag branch): use annual analogue logic from parent.\n- If lag_days <= 28 (short-lag branch):\n  - Take the last up-to-6 values from the history.\n  - If fewer than 3 positive values available, use persistence.\n  - Check if the last 3 values are strictly increasing (v[-1] > v[-2] > v[-3]).\n  - If not strictly increasing, forecast = last_value (persistence).\n  - If strictly increasing:\n    - Fit linear regression of log(y+1) vs time index (0,1,2,...) using the last min(6, len) points.\n    - If fitted slope <= 0 (growth rate b = exp(slope) <= 1.0), fall back to persistence.\n    - Otherwise, extrapolate by weeks_ahead = lag_days / 7.\n    - forecast = exp(predicted_log_value) - 1.\n    - Cap forecast at 3 * last_value to prevent runaway.\n- Clamp to max(0, forecast). If history is empty, forecast = 0.0.\n\nThis captures multiplicative growth dynamics of flu onset that are faster than what\na linear damped trend can represent. The exponential fit uses actual recent dynamics\nrather than last year's shape, making it robust when this year's season differs.",
+  "prompt_sha256": "ebc137af94bc09fe6113d95af8e6b781f59f0313b453455470e3e39517803ac0",
+  "response_sha256": "7cfdee148c6730099d0a11bb81ca6aa7f73d3f4b19a60b8aabefa606da000d9d",
+  "code_sha256": "6a62aeb707ac1488acd913d1347ca084a94a94a4404c55e9dfe16c2ddcdd8839",
+  "direction": {
+    "direction_id": "n025-d001",
+    "hypothesis": "Fitting an exponential y=a·b^t to the last 4–6 weeks when the series is monotonically rising captures the multiplicative growth dynamics of flu onset, which are faster than what a linear damped trend can represent. This uses the actual recent dynamics rather than last year's shape, making it robust when this year's season differs from last year's. Expected to outperform persistence during strong onset phases.",
+    "implementation_instructions": "Read history.csv and task.json. Compute lag_days = (target_end_date - last_observed_date).days. If lag_days > 28: use annual analogue (same as parent). If lag_days <= 28: (1) Take the last up-to-6 values. (2) Check if the last 3 values are strictly increasing (v[-1]>v[-2]>v[-3]). If not, forecast = last_value. (3) If yes, fit an exponential model: take log of values (add 1 to avoid log(0)), fit a linear regression of log(y+1) vs time index (0,1,2,...) using the last min(6, len) points. (4) Extrapolate by weeks_ahead = lag_days / 7. (5) forecast = exp(predicted_log_value) - 1. (6) Cap forecast at 3 × last_value to prevent runaway. (7) If the fitted growth rate b <= 1.0, fall back to persistence. Fallback: if fewer than 3 positive values available, use persistence. Clamp to max(0, forecast).",
+    "rationale": "The short_lag fixed input shows values 5,12,27,34 over the last 4 weeks with growth ratios 2.4, 2.25, 1.26—clearly multiplicative growth that a linear trend (parent's damped delta) underestimates. The parent adds only ~5.5 to persistence, while an exponential fit would project 34×1.5²≈77, better matching the observed acceleration pattern in flu onset.",
+    "title": "Exponential growth extrapolation for rising short-lag",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-10-19",
+        "2024-11-02",
+        "2024-11-09"
+      ],
+      "expected": "Last 3 values (5, 27, 34) are strictly increasing, triggering the exponential branch. The fitted growth rate b > 1 (growth ratios ~2.25, 1.26 give b≈1.6), and 2-week extrapolation yields forecast ≈ 34×1.6² ≈ 87, capped at 3×34=102, so forecast is in range [50, 102], well above persistence (34)."
+    }
+  },
+  "direction_sha256": "529f691284f3c119efa452e85161209f63fbbbfab7398354bd3d3084d9dd54c7",
+  "planning_parent_id": "n025",
+  "planning_sha256": "e1deb67b2cd45f9fd3350f16a2c5c1c4f6e7406fa0474d3781bba41a011ac6ca"
+}

@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 70.64837179499955,
+  "input_tokens": 3032,
+  "output_tokens": 9115,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n038",
+  "data_overview_sha256": "1bebb05d4cbaa22080ec9ddb4f436858b86daa48af16229b004203906dea41f2",
+  "plan": "Trend-extrapolated year-over-year ratio for short-lag, windowed annual analogue for long-lag.\n\nMechanism:\n- Compute lag_days = (target_end_date - last_obs_date).days\n- If lag_days <= 30 (short-lag):\n  (1) For the last min(4, n) observations, compute ratio_i = value_i / value_nearest(date_i - 365 days).\n      Exclude any point where the denominator < 5.\n  (2) If fewer than 2 valid ratios, fall back to the parent's single-point ratio\n      (last_obs / base_last_year, with persistence fallback if base_last_year < 10).\n  (3) Fit a linear regression to the valid ratios (x = sequential week index 0..k-1, y = ratio_i).\n  (4) Extrapolate the fitted line to the target week index = (k-1) + lag_days/7.\n  (5) If extrapolated ratio < 0, clip to 0.\n  (6) Compute analogue as the observation nearest to target_end_date - 365 days.\n  (7) prediction = extrapolated_ratio * analogue.\n  (8) Apply a soft upper bound: prediction = min(prediction, 3.0 * analogue).\n  (9) Floor at 0.\n- If lag_days > 30 (long-lag):\n  Use the parent's windowed annual analogue (mean of observations within +/-14 days of\n  target_end_date - 365). Fallback to nearest single observation if window is empty.\n\nFallback: if history has fewer than 8 rows, output 0.\n\nDeviations from plan: The target week index is computed as (k-1) + lag_days/7 rather than\nsimply k, to correctly account for the actual temporal distance between the last observation\nand the target date in weeks. The direction's parenthetical \"(k, which is 2 weeks after the\nlast observation for a 14-day lag)\" is interpreted as the target being lag_days/7 weeks\nbeyond the last valid ratio point.",
+  "prompt_sha256": "e212de5492c74e80e9faeec8a231451a9b8f5911a61cdc364a4eca22a1065be5",
+  "response_sha256": "b39ac82aaf3ea3d25dbca4c16e729ca8b40f7af73d9f937f3a811a6285c04734",
+  "code_sha256": "8229e44909e3c9fa6a1a85f168344dac9b05faf5af27ad51ad0834c2657aae5a",
+  "direction": {
+    "direction_id": "n018-d000",
+    "hypothesis": "During the rising phase of the flu season, the year-over-year ratio (this year / last year at same date) is not constant but increasing as this year's acceleration outpaces last year's. The parent's single-point ratio underestimates the target in these cases. Extrapolating the ratio trend over the last 3-4 weeks to the target date should reduce MAE on rising-phase short-lag origins.",
+    "implementation_instructions": "For short-lag (lag_days <= 30): (1) For the last min(4, n) observations, compute ratio_i = value_i / value_nearest(date_i - 365 days). Exclude any point where the denominator < 5. (2) If fewer than 2 valid ratios, fall back to the parent's single-point ratio (last_obs / base_last_year, with persistence fallback if base_last_year < 10). (3) Fit a linear regression to the valid ratios (x = sequential week index 0..k-1, y = ratio_i). (4) Extrapolate the fitted line to the target week index (k, which is 2 weeks after the last observation for a 14-day lag). (5) If extrapolated ratio < 0, clip to 0. (6) Compute analogue as the observation nearest to target_end_date - 365 days (same as parent). (7) prediction = extrapolated_ratio * analogue. (8) Apply a soft upper bound: prediction = min(prediction, 3.0 * analogue) to prevent extreme values. (9) Floor at 0. For long-lag (lag_days > 30): use the parent's windowed annual analogue (mean of observations within +/-14 days of target_end_date - 365) unchanged. Fallback: if history has fewer than 8 rows, output 0. If no valid ratio points, use parent's single-point ratio with its cap and floor.",
+    "rationale": "In the short_lag check case, recent values (2, 1, 5, 12, 27, 34) show strong acceleration from a very low base, while last year's values at the target time (102) are much higher than at the current time (54). The ratio at the current point (34/54≈0.63) likely understates the ratio at the target point if this year's season is peaking later or more sharply than last year's.",
+    "title": "Trend-extrapolated year-over-year ratio",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-10-26",
+        "2024-11-02",
+        "2024-11-09"
+      ],
+      "expected": "The YoY ratios at these three dates should show a non-decreasing trend (this year accelerating from a lower base than last year). The extrapolated ratio at the target (2024-11-23) should be >= 0.63 (the single-point ratio 34/54), yielding a prediction >= ~64. Verify the branch: extrapolated_ratio >= single_point_ratio."
+    }
+  },
+  "direction_sha256": "874d7aa9a1d0f00bc73ac9e6fa132578a6ce64cdf9a9e43a0fd19a08c7eebf11",
+  "planning_parent_id": "n018",
+  "planning_sha256": "f5f7105dfe6c1e8bcaccfd647950383b333aefc17dba2cfedec3efb8d4d0ad75"
+}

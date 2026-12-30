@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 16.93818874000135,
+  "input_tokens": 3025,
+  "output_tokens": 2393,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n024",
+  "data_overview_sha256": "1bebb05d4cbaa22080ec9ddb4f436858b86daa48af16229b004203906dea41f2",
+  "plan": "Shrink short-lag seasonal ratio toward persistence for weekly Illinois influenza hospital admissions.\n\nMechanism:\n- Compute lag_days = (target_end_date - last_observed_date).days.\n- If lag_days <= 28 (short-lag branch):\n  - persistence = last observed admissions\n  - seasonal_target: observation closest to (target_end_date - 364 days) within ±14 days\n  - seasonal_last: observation closest to (last_observed_date - 364 days) within ±14 days\n  - Tie-break: earlier date wins.\n  - If either is missing or seasonal_last == 0, forecast = persistence.\n  - Otherwise:\n    ratio = seasonal_target / seasonal_last\n    dist_t = abs(seasonal_target_date - anchor_target) in days\n    dist_l = abs(seasonal_last_date - anchor_last) in days\n    proximity = max(0.01, 1 - min(dist_t, dist_l) / 14)\n    trust = seasonal_last / (seasonal_last + 50) * proximity\n    multiplier = 1 + trust * (ratio - 1)\n    forecast = persistence * multiplier\n  - The shrinkage toward 1 (i.e., toward persistence) reduces overconfidence\n    when the prior-year denominator is small.\n- If lag_days > 28 (long-lag branch): annual analogue logic with fallbacks.\n\nClamp to max(0, forecast). If history is empty, forecast = 0.0.",
+  "prompt_sha256": "901cd0c226cc02fa3c2efdfc35221e8448cb397ae8e3fa9337f5d636ff51a55a",
+  "response_sha256": "d7a865af9b1fbeb051196c54e9809a7013987a0e61f93957a7591943a81f07cf",
+  "code_sha256": "cf1d54d64174b856022032bad2862e8b4def0358db390de8f76b731361139b1b",
+  "direction": {
+    "direction_id": "n011-d000",
+    "hypothesis": "The parent's short-lag multiplicative ratio can be overconfident when the prior-year denominator is small. Shrinking the ratio toward 1 should reduce MAE on the 28 one-week origins, especially in low-baseline ramp weeks, while still allowing a larger adjustment when the prior-year same-week value is substantial.",
+    "implementation_instructions": "Read task.json and history.csv. Compute lag_days from last observation to target_end_date. If lag_days > 28, keep the parent's annual-analogue long-lag branch. If lag_days <= 28, set persistence=last admissions. Compute seasonal_target as the available observation closest to target_end_date-364d within +/-14d and seasonal_last as the closest to last_observed_date-364d within +/-14d; break ties by earlier date. If either is missing or seasonal_last == 0, forecast=persistence. Otherwise ratio=seasonal_target/seasonal_last. Compute dist_t and dist_l in days to the anchors, proximity=max(0.01, 1-min(dist_t,dist_l)/14), trust=seasonal_last/(seasonal_last+50)*proximity, multiplier=1+trust*(ratio-1), and forecast=persistence*multiplier. Clamp to max(0,forecast). If history is empty, forecast=0.0. Always write a finite nonnegative JSON prediction.",
+    "rationale": "Parent MAE 283.61 is worse than n004's 265.09, and fixed short_lag has 2024-11-09=34, 2023-11-25=102, and 2023-11-11=54, so the unshrunken ratio forecast is 64.22, a large multiplier that may be noisy.",
+    "title": "Shrink short-lag seasonal ratio toward persistence",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2023-11-25",
+        "2023-11-11"
+      ],
+      "expected": "Short-lag branch runs; with 34, 102, and 54 the shrunk forecast is finite and strictly between 34 and 64.22."
+    }
+  },
+  "direction_sha256": "31edf2a3dbd38616d6a450769ddeddb6d500869323bcedc6401cf51b029c2fb0",
+  "planning_parent_id": "n011",
+  "planning_sha256": "d0cf872291eb437a79449a526a03e912069dc93ce022e3ae406686f697940869"
+}

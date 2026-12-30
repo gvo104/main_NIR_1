@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 35.5772026020004,
+  "input_tokens": 3296,
+  "output_tokens": 4569,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n063",
+  "data_overview_sha256": "1bebb05d4cbaa22080ec9ddb4f436858b86daa48af16229b004203906dea41f2",
+  "plan": "Season-gated YoY ratio for weekly Illinois influenza hospital admissions.\n\nMechanism:\n  1. Compute swly_date = target_end_date - 364 days. Find nearest row within ±7 days.\n  2. Season gate: compute ISO week-of-year for the last observation date and swly_date.\n     If the circular week difference ≤ 13, they are in the same seasonal phase.\n  3. If swly is None: fallback to 4-week linear trend extrapolation, clamped ≥ 0.\n  4. If swly is not None and same_season: compute YoY ratios from last min(4,n) observations.\n     For each, find its SWLY counterpart (obs_date - 364, within ±7 days). If found and > 0,\n     record ratio = obs/swly_obs. If ≥ 2 valid ratios: forecast = swly * median(ratios),\n     capped to [0.3, 3.0]. If < 2: forecast = swly.\n  5. If swly is not None and NOT same_season: forecast = swly (raw, no ratio).\n  6. Clamp forecast ≥ 0.\n\nRationale:\n  In long-lag regimes (e.g., spring observations predicting a winter target), the YoY ratio\n  computed from spring-to-spring comparisons does not transfer to the winter-to-winter\n  relationship. Gating by seasonal proximity prevents extreme over-predictions.\n\nDeviation from parent:\n  - Adds the seasonal proximity gate (ISO week diff ≤ 13) before applying the ratio.\n  - In cross-season cases, falls back to raw SWLY instead of applying a potentially\n    misleading ratio.",
+  "prompt_sha256": "0f6a74e090fd5738eaba936d1e497e85da995cc7bf395ca7c7adb71b7aca5d59",
+  "response_sha256": "203a69504602edd600dfa43cdbb6dba6b94569e585be4403568c341d5ef183e4",
+  "code_sha256": "f44e7cfc698d8de94d6f9f66677111be6c98093e45f6fd5443e463fdaf39f756",
+  "direction": {
+    "direction_id": "n030-d001",
+    "hypothesis": "The YoY intensity ratio is only meaningful when recent observations and the target share the same seasonal phase. In long-lag (spring observations, winter target), the spring-to-spring ratio (e.g., 86/19 ≈ 4.5) does not predict the winter-to-winter relationship and inflates the forecast far above reasonable bounds. Gating the ratio by seasonal proximity (ISO week-of-year difference ≤ 13) and falling back to raw SWLY in cross-season cases eliminates extreme over-predictions in the 7 long-lag origins while preserving the ratio's benefit in the 28 short-lag origins.",
+    "implementation_instructions": "1. Read ./input/history.csv (parse date) and ./input/task.json (target_end_date). 2. Compute swly_date = target_end_date - 364 days. Find nearest row within ±7 days; if found, swly = float(admissions), else swly = None. 3. Season gate: compute ISO week-of-year (isocalendar week) for the last observation date and for swly_date. diff = abs(woly_last - woly_swly); diff = min(diff, 52 - diff). same_season = (diff <= 13). 4. If swly is None: fallback to 4-week linear trend extrapolation (same as parent), clamped ≥ 0. 5. If swly is not None and same_season: compute ratios from last min(4,n) observations. For each, find its SWLY counterpart (obs_date - 364, within ±7 days). If counterpart found and its admissions > 0, record ratio = obs/swly_obs. If ≥ 2 valid ratios: ratio = median(ratios), capped to [0.3, 3.0]. forecast = swly * ratio. If < 2 valid ratios: forecast = swly. 6. If swly is not None and not same_season: forecast = swly (raw, no ratio). 7. Clamp forecast ≥ 0. Write {\"prediction\": forecast} to ./working/prediction.json.",
+    "rationale": "In the long_lag case, the last observation (2024-04-27, 86 admissions) has a SWLY counterpart (2023-04-29, 19 admissions) giving ratio ≈ 4.5. The parent applies this to the November SWLY (72), yielding ~324. The last observation is in ISO week ~17 (spring) while the SWLY target is in week ~47 (autumn); the 30-week gap confirms a cross-season mismatch where the ratio is uninformative.",
+    "title": "Season-gated ratio: apply YoY ratio only in same-season regime",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2023-11-18",
+        "2023-04-29"
+      ],
+      "expected": "Last obs 2024-04-27 (ISO week ~17) vs SWLY 2023-11-18 (ISO week ~47): |17-47|=30 > 13, cross-season gate triggers. Forecast = raw SWLY = 72, no ratio applied."
+    }
+  },
+  "direction_sha256": "98912b09e99528f906b6be39bbf0ef68b80d64c4e49950cd4f91cdb719c5f06f",
+  "planning_parent_id": "n030",
+  "planning_sha256": "1880893b9f1f54271137ddaeb23e401a68139969a12dd94a1d71c981333fe12b"
+}

@@ -1,0 +1,59 @@
+{
+  "parent_id": "n028",
+  "context_sha256": "4e67d7a3fc249c5b784fd494bbc3ecea05e3a05638a7679ba15c711a6dfac11d",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n028-d000",
+      "hypothesis": "Influenza epidemic trajectories decelerate as they approach peak. The OLS slope over the last 4 weeks represents the average rate of change, but the next week's increment is typically smaller in magnitude than this average when the epidemic is near peak or in deceleration. Damping the slope by a factor of 0.8 reduces overshoot on short-lag origins where the epidemic is approaching or passing peak, expected to reduce MAE on the 28 short-lag origins.",
+      "implementation_instructions": "Read task.json and history.csv as in the parent. Compute target_lag_days from last observation date to target_end_date. If target_lag_days <= 14: take the last min(4, n_rows) observations. If n_rows >= 3, fit OLS linear regression (x=0..n-1, y=admissions) to get slope and intercept. Compute prediction = last_observed_value + 0.8 * slope. Clamp to max(0, prediction). If n_rows < 3, fall back to last observed value. If target_lag_days > 14: use the same seasonal analogue logic as the parent (closest obs to target_end_date - 365 within 14 days, else mean of 3 nearest, else same-month median if n_rows < 53). Fallback: if all admissions are zero, prediction = 0.0. Ensure output is finite and nonnegative.",
+      "rationale": "The parent (MAE 245.5) extrapolates the full OLS slope from the last 4 observations one step ahead. On the short_lag check case, the last 4 values are [5,12,27,34] with differences [7,15,7]. The last difference (7) is well below the OLS slope (10.2), indicating deceleration. The full-slope prediction of 45.0 likely overshoots the actual next value. A damped prediction of 34 + 0.8*10.2 = 42.16 is closer to the decelerating trajectory.",
+      "title": "Damped trend extrapolation for short lag",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-02",
+          "2024-11-09"
+        ],
+        "expected": "Prediction equals 34 + 0.8*10.2 = 42.16 (damped), not 45.0 (parent's undamped slope extrapolation)"
+      }
+    },
+    {
+      "direction_id": "n028-d001",
+      "hypothesis": "A single seasonal point is a noisy estimate of last year's epidemic level at the target time. Fitting a local linear trend to all observations within 35 days of (target_end_date - 365) captures the trajectory of last year's epidemic around that date, providing a more robust and directionally informed estimate. Expected to reduce MAE on the 7 long-lag origins (161-203 days) where no recent data is available for extrapolation.",
+      "implementation_instructions": "Read task.json and history.csv as in the parent. Compute target_lag_days from last observation date to target_end_date. If target_lag_days <= 14: use the parent's linear trend on last 4 observations (undamped, same as parent). If target_lag_days > 14: compute seasonal_target = target_end_date - 365 days. Find all rows where abs(date - seasonal_target) <= 35 days. If count >= 2: set x = (date - seasonal_target).days for each such row, fit OLS linear regression (x, admissions), evaluate at x=0 to get prediction. Clamp to max(0, prediction). If count == 1: use that single observation's value. If count == 0: fall back to same-month median (months target_month-1, target_month, target_month+1); if still empty, use overall median. Fallback: if all admissions are zero, prediction = 0.0. Ensure output is finite and nonnegative.",
+      "rationale": "The parent uses a single closest observation to target_end_date - 365 for long-lag origins. On the long_lag check case, the seasonal target is 2023-11-16 and the calendar row shows 2023-11-18 with value 72. The full 83-row history (2022-10-01 to 2024-04-27) contains multiple weekly observations within 35 days of 2023-11-16 (e.g., 2023-11-11, 2023-11-18, 2023-11-25, 2023-12-02). A local trend over these points captures whether last year's epidemic was rising or falling at that time, which a single point cannot.",
+      "title": "Local seasonal trend for long lag",
+      "check": {
+        "case_id": "long_lag",
+        "observation_dates": [
+          "2023-11-18"
+        ],
+        "expected": "Method finds at least 2 observations within 35 days of 2023-11-16 (including 2023-11-18 with value 72) and fits a local OLS trend evaluated at x=0, producing a finite nonnegative prediction that differs from the single-point value of 72"
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "4e67d7a3fc249c5b784fd494bbc3ecea05e3a05638a7679ba15c711a6dfac11d",
+      "response_sha256": "0728b1243b78f1eac36b5aabb4eaef852dc3e005f54a22ef586c7fa289f19a3c",
+      "result_sha256": "06e484ecae9b511eff910196ca2a61fb621e99fa69d2a4c4b6d9bdef847da714"
+    }
+  ]
+}

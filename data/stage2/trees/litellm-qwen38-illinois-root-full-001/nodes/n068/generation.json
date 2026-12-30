@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 23.907498154000677,
+  "input_tokens": 3802,
+  "output_tokens": 3196,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n068",
+  "data_overview_sha256": "1bebb05d4cbaa22080ec9ddb4f436858b86daa48af16229b004203906dea41f2",
+  "plan": "R²-adaptive SWLY/Trend blend with linear trend.\n\nMechanism:\n  1. Read history.csv and task.json. Compute swly_date = target_end_date - 364 days.\n     Find the closest row within ±7 days for swly_value.\n  2. Compute a linear trend from the last min(6, n) observations via OLS:\n     y = a + b*x where x = arange(n_use).\n     Compute R² = 1 - SS_res/SS_tot (guard SS_tot=0 → R²=0).\n     weeks_ahead = (target_end_date - last_recent_date).days / 7.0\n     trend_forecast = max(0, a + b*(n_use - 1 + weeks_ahead)).\n  3. For lag_days <= 60: swly_weight = clip(0.6 - 0.4*R², 0.3, 0.7).\n     forecast = swly_weight * swly_value + (1 - swly_weight) * trend_forecast.\n  4. For lag_days > 60: forecast = swly_value.\n  5. If swly_value is None: forecast = trend_forecast.\n  6. Clamp to >= 0. Write prediction.json.\n\nFallback: if n_use < 3, trend_forecast = last_obs_value, R² = 0, swly_weight = 0.7.\n\nRationale:\n  The parent (n033) used a geometric trend during the rising phase, which\n  over-extrapolates at a 2-week horizon (3-point compounded rate can triple\n  the last observation). This inflates MAE on short-lag origins. Reverting to\n  a linear trend and using the fit's R² to set the blend weight reduces\n  over-prediction when the trend is noisy and appropriately weights the trend\n  when it is reliable.",
+  "prompt_sha256": "73fd660b3ec8eebd428e869e26519cd55493a64bcdf23cb58dddb7bb6d1a997d",
+  "response_sha256": "6cb2fc71b6a9145fea691ed7bcbb75fd5f6a9527724bd93701b3ed992d2d82f0",
+  "code_sha256": "72f9278c357c467892dccbecbeb23e709fd60ca516bf0c3f0c59b775ec6c6bbc",
+  "direction": {
+    "direction_id": "n033-d000",
+    "hypothesis": "The geometric trend over-extrapolates during the rising phase (3-point compounded rate at a 2-week horizon can triple the last observation), inflating MAE on the 28 short-lag origins. Reverting to a linear trend and using the fit's R² to set the blend weight will reduce over-prediction when the trend is noisy and appropriately weight the trend when it is reliable. Expected MAE improvement of 30-50 points over the parent.",
+    "implementation_instructions": "1. Read history.csv and task.json as before. Compute swly_date = target_end_date - 364 days; find closest row within ±7 days for swly_value.\n2. Compute linear trend from last min(6, n) observations: fit y = a + b*x via OLS. Compute R² = 1 - SS_res/SS_tot (guard SS_tot=0 → R²=0). weeks_ahead = (target_end_date - last_recent_date).days/7.0. trend_forecast = max(0, a + b*(n_use-1+weeks_ahead)).\n3. For lag_days ≤ 60: set swly_weight = clip(0.6 - 0.4*R², 0.3, 0.7). forecast = swly_weight*swly_value + (1-swly_weight)*trend_forecast.\n4. For lag_days > 60: forecast = swly_value (unchanged from parent).\n5. If swly_value is None: forecast = trend_forecast.\n6. Clamp to ≥ 0. Write prediction.json.\nFallback: if n_use < 3, trend_forecast = last_obs_value, R² = 0, swly_weight = 0.7.",
+    "rationale": "The parent (n033, MAE 280.26) regressed from n015 (MAE 233.05) solely by replacing the linear trend with a geometric one. On the short_lag fixed input, the last 3 values [12, 27, 34] give geo_rate = (34/12)^0.5 ≈ 1.68, yielding a trend component of 34×1.68² ≈ 96, versus a linear extrapolation of only 45. The geometric compounding at a 2-week horizon is the source of the regression.",
+    "title": "R²-adaptive SWLY/Trend blend with linear trend",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2024-11-02",
+        "2024-10-26"
+      ],
+      "expected": "Linear slope ≈ 7.0/week, R² ≈ 0.89, swly_weight clamped to 0.3. Forecast ≈ 0.3×102 + 0.7×45 ≈ 62, well below the parent's geometric-based ~100."
+    }
+  },
+  "direction_sha256": "e12e143dc89b0a06372bff29d28b031490d153563a2ab3d622c05c3fd98702cc",
+  "planning_parent_id": "n033",
+  "planning_sha256": "9d2a2c7239e899af8c0bd785352b1130aa93d7d1e54a57bb6b270a13ec31efdf"
+}

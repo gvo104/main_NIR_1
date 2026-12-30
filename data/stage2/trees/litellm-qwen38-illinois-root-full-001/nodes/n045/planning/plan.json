@@ -1,0 +1,108 @@
+{
+  "parent_id": "n045",
+  "context_sha256": "043cf2863ab1cab243798f91344b3c1cd50af5e74ccb2332dd6c04d176cb59c9",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n045-d000",
+      "hypothesis": "For the 28 fourteen-day origins, the target week is close enough that recent weekly momentum carries information not in the parent's single last-value-to-prior-year ratio. Blending a damped two-step trend from the last four weeks with the parent 52-week seasonal ratio should lower MAE in ramping weeks, and the method should degrade to the parent seasonal forecast when the seasonal prerequisite is missing.",
+      "implementation_instructions": "Read ./input/task.json and ./input/history.csv; keep rows with date <= issue_date and sort; if empty write 0.0. Compute last_date, last_val, and gap=(target_end_date-last_date).days. Reuse the parent get_value helper with 3-day tolerance. If gap <=21, compute seasonal exactly as parent: target_prior=get_value(target_end_date-364 days), last_prior=get_value(last_date-364 days); if both are finite and >0, ratio=clip(last_val/last_prior,0.25,4.0) and seasonal=target_prior*ratio, otherwise seasonal=last_val. Compute trend: take the last up to 4 finite rows; if at least 3 exist, set slope=(last_val-val_at_start)/((last_date-start_date).days/7.0) when the date span is >0 days, otherwise set slope=0; trend=last_val+0.7*slope*(gap/7.0). If fewer than 3 rows, the date span is zero, trend is nonfinite, or trend<0, set trend=last_val. If seasonal is finite and trend is finite, prediction=0.6*seasonal+0.4*trend; otherwise prediction=seasonal. If prediction is nonfinite, fallback to last_val; if last_val nonfinite, use 0.0. Clamp to max(0.0, float(prediction)). For gap>21, leave the parent large-gap branch unchanged. Uses only supplied files and fixed constants.",
+      "rationale": "Fixed short_lag recent rows show admissions rising from 2024-10-19=5 to 2024-11-09=34, while the parent only uses last_val=34 relative to 2023-11-11=54 and target prior 2023-11-25=102, discarding the visible four-week ramp.",
+      "title": "Short-lag trend-anchored seasonal blend",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-02",
+          "2024-11-09",
+          "2023-11-25"
+        ],
+        "expected": "gap is 14 days, so the program takes the short-lag branch; with target prior 2023-11-25=102, last 2024-11-09=34, and positive recent trend from 2024-11-02=27 to 2024-11-09=34, it writes a finite nonnegative forecast greater than 34 and not equal to the raw last value."
+      }
+    },
+    {
+      "direction_id": "n045-d001",
+      "hypothesis": "For the 7 origins with 161-203 day gaps, the most recent available prior-year value at the target week is a cleaner seasonal baseline than an unweighted average of up to three prior years. Using k=1 when available, with k=2 or k=3 only as fallbacks, should reduce large-gap MAE by avoiding older atypical seasons and should match the direct seasonal anchor in the fixed long_lag case.",
+      "implementation_instructions": "Read ./input/task.json and ./input/history.csv; keep rows with date <= issue_date and sort; if empty write 0.0. Compute last_date, last_val, and gap=(target_end_date-last_date).days. Reuse the parent get_value helper with 3-day tolerance. If gap <=21, use the parent short-lag branch unchanged. If gap >21, scan k=1,2,3; date_k=target_end_date-364*k days; val_k=get_value(date_k); the first finite val_k is prediction. If no val_k is found, prediction=last_val. If last_val is nonfinite, prediction=0.0. Clamp to max(0.0, float(prediction)). No division is used, so there is no zero-denominator case; a found zero admissions value is a valid forecast. This changes only the large-gap aggregation from an unweighted mean to the most recent available target-prior observation.",
+      "rationale": "Parent n045 has MAE 279.150, worse than ancestor n021 268.193, while its short-lag code is the same seasonal ratio; this makes the changed large-gap aggregation a plausible target for improvement. The fixed long_lag case supplies a direct target-prior observation 2023-11-18=72.",
+      "title": "Long-gap most-recent seasonal baseline",
+      "check": {
+        "case_id": "long_lag",
+        "observation_dates": [
+          "2023-11-18",
+          "2024-04-27"
+        ],
+        "expected": "gap is 203 days, so it takes the large-gap branch; because target_end_date-364 days resolves to 2023-11-18=72, the first found target-prior value is 72 and the program writes exactly 72, not the last spring value 86 from 2024-04-27."
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "043cf2863ab1cab243798f91344b3c1cd50af5e74ccb2332dd6c04d176cb59c9",
+      "response_sha256": "8961f8908990f95775315fc3c9382ba73702448107495939ba33e7bda57e6cc5",
+      "result_sha256": "ce728397b0f2cb343537fe6ff456cb1c6578d948bd5a0bfa6ee890617ad05468"
+    },
+    {
+      "directory": "attempts/0002",
+      "role": "primary",
+      "trigger": "primary_retry",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "diagnostic": {
+        "reason": "response_format"
+      },
+      "prompt_sha256": "043cf2863ab1cab243798f91344b3c1cd50af5e74ccb2332dd6c04d176cb59c9",
+      "response_sha256": "23cf24d84ca9eddffa94322f78447248ab4c61b531ec585fae666d0805004ae9",
+      "result_sha256": "6fb8f6a9be7447b61c79818baf98fd70cfa8386994abdee5cccf337052bc7251"
+    },
+    {
+      "directory": "attempts/0003",
+      "role": "expert",
+      "trigger": "planning_failure",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 32768,
+        "temperature": 1.0,
+        "reasoning_effort": "xhigh",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "diagnostic": {
+        "reason": "response_format",
+        "message": "invalid direction fields"
+      },
+      "prompt_sha256": "3cdb1772d67babd4b52be4b77cb119fc7fa314af6b5df26dce4c351e9ca38077",
+      "response_sha256": "a28f488ee16df76546e9d095d39bfd7ef8ccfe06e1f10bee176417c8627c7d57",
+      "result_sha256": "bf53438bc7e2c6ab505a93df38ca648fbbcbb610afacbfca5b7d0683286b8a3d"
+    }
+  ]
+}

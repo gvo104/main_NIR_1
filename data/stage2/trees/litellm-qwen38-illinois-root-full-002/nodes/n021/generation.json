@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 18.590958242999477,
+  "input_tokens": 3023,
+  "output_tokens": 2601,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n021",
+  "data_overview_sha256": "1bebb05d4cbaa22080ec9ddb4f436858b86daa48af16229b004203906dea41f2",
+  "plan": "Short-window trend extrapolation with seasonal fallback for weekly Illinois\ninfluenza hospital admissions.\n\nMechanism:\n  1. Load history.csv and task.json.\n  2. Compute a one-step linear trend extrapolation from the last min(4, n)\n     observations using OLS (numpy polyfit degree 1).\n  3. Compute persistence (last observed value).\n  4. Compute seasonal naive: 52-week analogue (target_end_date - 364 days)\n     with multiplicative ratio adjustment (same as parent).\n  5. Determine gap_days = (target_end_date - last_observation_date).days.\n  6. If gap_days <= 21: prediction = 0.6 * trend_pred + 0.4 * persistence.\n  7. If gap_days > 21: prediction = 0.5 * trend_pred + 0.5 * seasonal_naive.\n  8. Fallbacks: if k < 2, trend_pred = persistence. If any component is\n     non-finite, replace with persistence. Final clip to max(0, prediction).\n\nRationale:\n  When recent admissions show a clear directional trend (e.g., accelerating\n  into flu season), a one-step linear extrapolation from the last 4\n  observations captures momentum that both persistence and ratio-based\n  seasonal naive discard. Blending this trend estimate with persistence for\n  short-lag origins and with the seasonal analogue for long-lag origins\n  should improve MAE by reducing systematic under- or over-forecast during\n  seasonal transitions.\n\nDeviation from plan: None. The implementation follows the instructions\nexactly. The seasonal naive component reuses the parent's logic (52-week\nanalogue with multiplicative ratio clipped to [0.1, 10]).",
+  "prompt_sha256": "b5649ff249d16a0cb6e3900492a922f1eda5c12062c6b2913000171e2caafc60",
+  "response_sha256": "99f6d197374720379d463c9db9b3ce99aec7cf7d97196b23fc0ad115c5248463",
+  "code_sha256": "a001fca149cfad5f108f521d49e06dbc8203c1315dff6c09aa3221726fe931be",
+  "direction": {
+    "direction_id": "n009-d001",
+    "hypothesis": "When recent admissions show a clear directional trend (e.g., accelerating into flu season), a one-step linear extrapolation from the last 4 observations captures momentum that both persistence and ratio-based seasonal naive discard. Blending this trend estimate with persistence for short-lag origins and with the seasonal analogue for long-lag origins should improve MAE by reducing systematic under- or over-forecast during seasonal transitions.",
+    "implementation_instructions": "1. Load history.csv and task.json. 2. Let n = len(series). Take last min(4, n) observations; assign x = 0,1,...,k-1 where k is the count. 3. Fit OLS (numpy polyfit degree 1) to get slope and intercept. 4. trend_pred = intercept + slope * k (one step beyond last x). Clip to max(0, trend_pred). 5. persistence = series.iloc[-1]. 6. seasonal_naive: same as parent (52-week analogue * clipped ratio). 7. gap_days = (target_end_date - series.index[-1]).days. 8. If gap_days <= 21: prediction = 0.6 * trend_pred + 0.4 * persistence. 9. If gap_days > 21: prediction = 0.5 * trend_pred + 0.5 * seasonal_naive. 10. Fallback: if k < 2, set trend_pred = persistence. If any component non-finite, replace with persistence. Final clip to max(0, prediction).",
+    "rationale": "In the short_lag fixed input, the last 6 values are 2, 1, 5, 12, 27, 34 showing strong acceleration. A linear fit to the last 4 (5, 12, 27, 34) yields slope≈10.2/week, extrapolating to ~45 for the target week—above both persistence (34) and likely above the parent's ratio-adjusted seasonal value, better matching the accelerating entry into flu season.",
+    "title": "Short-window trend extrapolation with seasonal fallback",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-10-26",
+        "2024-11-02",
+        "2024-11-09"
+      ],
+      "expected": "last-4 values (5,12,27,34) give slope≈10.2, trend_pred≈45; gap=14 so short-lag branch: prediction = 0.6*45+0.4*34 ≈ 40.6, which must be strictly greater than 34 (persistence) confirming the upward trend is captured"
+    }
+  },
+  "direction_sha256": "1bf5188cf94a3a78d3d8ceeb52df13d5c6a0349f24f972e01800304eec38ae58",
+  "planning_parent_id": "n009",
+  "planning_sha256": "a305283720a13b87b6e64e2888037e6a748e90eaf212b8927a5db6faef02daa6"
+}

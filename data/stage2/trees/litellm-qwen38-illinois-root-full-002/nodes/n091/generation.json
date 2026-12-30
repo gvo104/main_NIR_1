@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 39.33269685800042,
+  "input_tokens": 3318,
+  "output_tokens": 5660,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n091",
+  "data_overview_sha256": "1bebb05d4cbaa22080ec9ddb4f436858b86daa48af16229b004203906dea41f2",
+  "plan": "Peak-scaled seasonal analogue for long-lag origins in weekly Illinois influenza\nhospital admissions forecasting.\n\nMechanism:\n  1. Load history.csv and task.json.\n  2. Compute gap_days = (target_end_date - last_obs_date).days.\n  3. If gap_days > 21 (long-lag branch):\n     a. analogue_date = target_end_date - 364 days. Find closest observation\n        within ±7 days → analogue_val.\n     b. If not found, try target_end_date - 365 days. If still not found,\n        fall back to persistence.\n     c. Identify current season peak: max admissions in the most recent\n        30-week (210-day) window ending at last_obs_date.\n     d. Identify prior season peak: max admissions in the 30-week window\n        ending at (last_obs_date - 364 days).\n     e. If prior_peak > 0: peak_ratio = current_peak / prior_peak, capped\n        at 3.0. Else: peak_ratio = 1.0.\n     f. prediction = analogue_val * peak_ratio.\n  4. If gap_days <= 21 (short-lag branch):\n     - 0.6 * trend + 0.4 * persistence (same as parent).\n  5. Clip to max(0, prediction); ensure finite.\n\nRationale:\n  When the current season's peak markedly exceeds the prior season's peak,\n  the raw 52-week analogue underestimates the target because it reflects\n  last year's (weaker) intensity. Scaling by the peak ratio (capped at 3.0)\n  adjusts for year-over-year intensity shifts while preserving the correct\n  seasonal position.\n\nControl check:\n  target_end_date = 2024-11-16, last_obs = 2024-04-27 (86).\n  gap_days = 203 > 21 → long-lag branch.\n  analogue_date = 2024-11-16 - 364 = 2023-11-18. Value = 72.\n  Current peak window [2023-10-09, 2024-04-27]: peak = 216 (2024-03-23).\n  Prior peak window [2022-10-31, 2023-04-29]: peak is lower (2023-04-29 = 19\n  indicates a weaker season).\n  peak_ratio = min(216/prior_peak, 3.0) > 1.\n  prediction = 72 * peak_ratio > 72. ✓",
+  "prompt_sha256": "8ad5a660cef30db86af3e17b7085af127080adfd7fa0af493f24cf8cc05f69a1",
+  "response_sha256": "ab4a6533e95146192cb99bca09a2022b4b20bcff5c807fe1436e641616e6cd24",
+  "code_sha256": "842506156670bc9852042e619681d323259a66aa4760f1dd96f09a76e5af5270",
+  "direction": {
+    "direction_id": "n044-d001",
+    "hypothesis": "When the current season's peak markedly exceeds the prior season's peak, the raw 52-week analogue underestimates the target because it reflects last year's (weaker) intensity. Scaling the analogue by the peak ratio (capped at 3.0) adjusts for year-over-year intensity shifts while preserving the correct seasonal position.",
+    "implementation_instructions": "1. Load history.csv and task.json. Compute gap_days = (target_end_date - last_obs_date).days.\n2. If gap_days > 21 (long-lag branch):\n   a. analogue_date = target_end_date - 364 days. Find closest observation within ±7 days → analogue_val.\n   b. If not found, try target_end_date - 365 days. If still not found, fall back to persistence.\n   c. Identify current season peak: max admissions in the most recent 30-week window ending at last_obs_date.\n   d. Identify prior season peak: max admissions in the 30-week window ending at (last_obs_date - 364 days).\n   e. If prior_peak > 0: peak_ratio = current_peak / prior_peak, capped at 3.0. Else: peak_ratio = 1.0.\n   f. prediction = analogue_val * peak_ratio.\n3. If gap_days <= 21 (short-lag branch): keep parent's 0.6*trend + 0.4*persistence unchanged.\n4. Clip to max(0, prediction); ensure finite. Write to ./working/prediction.json.",
+    "rationale": "In the long_lag case, the 2023-24 season peaked at 216 (2024-03-23), while the 2022-23 season (same 83-row history) was clearly weaker—the 2022-23 season value at 2023-04-29 was only 19, indicating a much lower overall amplitude. The raw analogue at 2023-11-18 is 72, which reflects the weaker 2022-23 season's November level. If the 2024-25 season tracks closer to 2023-24 intensity, November values should be higher than 72.",
+    "title": "Peak-scaled seasonal analogue for long-lag",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-03-23",
+        "2023-11-18",
+        "2023-04-29"
+      ],
+      "expected": "Enters long-lag branch (gap=203). Analogue at 2023-11-18 = 72. Current peak ≥ 216 (2024-03-23). Prior season peak (in 2022-23 window) is lower than 216 given 2023-04-29 = 19 indicates a weaker season. peak_ratio > 1, so prediction > 72."
+    }
+  },
+  "direction_sha256": "7633ae81ad327b028405fa16b2cf1e9b1d73166315ce870790a3e59dfae1d230",
+  "planning_parent_id": "n044",
+  "planning_sha256": "02f77aba5b0d9a716e95e8b927851fe80bbdbbe8e4c9f2b069aa8590f33ed387"
+}

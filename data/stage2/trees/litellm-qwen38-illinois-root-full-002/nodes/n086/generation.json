@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 8.85739799899602,
+  "input_tokens": 2390,
+  "output_tokens": 1268,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n086",
+  "data_overview_sha256": "1bebb05d4cbaa22080ec9ddb4f436858b86daa48af16229b004203906dea41f2",
+  "plan": "Two-week mean for short-lag origins, raw 52-week analogue for long-lag origins.\n\nMechanism:\n  1. Load history.csv and task.json. Parse dates, sort by date.\n  2. Compute gap_days = (target_end_date - last_observation_date).days.\n  3. If gap_days <= 21:\n     a. If len(series) >= 2: prediction = (series.iloc[-1] + series.iloc[-2]) / 2.0\n     b. Else: prediction = float(series.iloc[-1])\n  4. If gap_days > 21:\n     a. analogue_date = target_end_date - 364 days.\n     b. Find the observation in the series closest to analogue_date.\n     c. If within ±7 days: prediction = that observation's value (raw analogue).\n     d. Otherwise: prediction = last observation (persistence fallback).\n  5. Clip to max(0, prediction); if non-finite, set to 0.\n\nRationale:\n  The parent used pure persistence (last observation) for the 28 short-lag origins.\n  Flu admissions exhibit week-to-week variability; a single point can be a transient\n  spike or dip. The mean of two adjacent weeks provides a more stable level estimate\n  while retaining recency, reducing variance in the forecast.\n  For long-lag origins (gap > 21 days), the raw 52-week analogue logic is unchanged.\n\nFallbacks:\n  - Empty series → 0.\n  - Only one row in series → persistence (single value).\n  - No analogue within ±7 days → persistence.\n  - Non-finite → 0.",
+  "prompt_sha256": "eaa59f669454523f04d8946c1881104804cfd5b2248af5723a84c7655537ae19",
+  "response_sha256": "7fbd17ecc24b094b491f70dad47d1b5a18fda2ca92167a2325055a688788f332",
+  "code_sha256": "7bc06032e7785f2052ca6d64b332c01c88ffb23ce30c4182d6c66762fc79bde4",
+  "direction": {
+    "direction_id": "n042-d000",
+    "hypothesis": "Replacing the single last observation with the arithmetic mean of the last two observations reduces the variance introduced by single-week noise in flu admissions, lowering MAE on the 28 short-lag origins where the parent currently uses pure persistence.",
+    "implementation_instructions": "1. Load history.csv and task.json as in the parent. 2. Compute gap_days = (target_end_date - last_obs_date).days. 3. If gap_days <= 21: if len(series) >= 2, prediction = (series.iloc[-1] + series.iloc[-2]) / 2.0; else prediction = float(series.iloc[-1]). 4. If gap_days > 21: keep the parent's raw 52-week analogue logic unchanged. 5. Clip to max(0, prediction); if non-finite set to 0. Fallback: if only one row exists, use that single value (reduces to persistence).",
+    "rationale": "In the short_lag case the last two values are 27 (2024-11-02) and 34 (2024-11-09). Flu admissions exhibit week-to-week variability; a single point can be a transient spike or dip. The mean of two adjacent weeks provides a more stable level estimate while retaining recency.",
+    "title": "Two-week mean for short-lag origins",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-02",
+        "2024-11-09"
+      ],
+      "expected": "prediction = (27 + 34) / 2 = 30.5"
+    }
+  },
+  "direction_sha256": "bb474a295f39a2c0f35fc94d5d3fff9c39aa1cc850c0f0f4216b99588083cbbc",
+  "planning_parent_id": "n042",
+  "planning_sha256": "64dc1b236df9e0607e72370ebe182e515f508b68fca50a5b17a3bd487e7e5c65"
+}

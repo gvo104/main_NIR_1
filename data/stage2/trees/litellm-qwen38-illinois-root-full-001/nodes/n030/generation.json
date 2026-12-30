@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 29.490598543001397,
+  "input_tokens": 3125,
+  "output_tokens": 4026,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n030",
+  "data_overview_sha256": "1bebb05d4cbaa22080ec9ddb4f436858b86daa48af16229b004203906dea41f2",
+  "plan": "Seasonal Ratio (YoY Scale Factor) for weekly Illinois influenza hospital admissions.\n\nMechanism:\n  1. Compute swly_target_date = target_end_date - 364 days. Find the row in history\n     closest to swly_target_date within ±7 days. If found, swly_target = its admissions.\n  2. For each of the last min(4, n) observations, compute its swly_date = obs_date - 364 days.\n     Find the closest row in history within ±7 days. If found and that row's admissions > 0,\n     record ratio = obs_admissions / swly_admissions.\n  3. If swly_target is not None and at least 2 valid ratios exist:\n     scale = median(ratios); forecast = swly_target * scale.\n  4. If swly_target is not None but fewer than 2 valid ratios:\n     forecast = swly_target.\n  5. If swly_target is None: fall back to 4-week linear trend extrapolation\n     (fit y=a+bx on last min(4,n) points, extrapolate to target_end_date, clamp ≥0).\n  6. Clamp final forecast to ≥ 0.\n\nApplicability:\n  - In short-lag regimes (recent observations available), the YoY ratio captures\n    year-over-year intensity shifts directly. If the current season is running at\n    63% of last year's pace, the target week should also be at ~63% of its SWLY.\n  - In long-lag regimes (spring-to-winter gap), recent observations are in a different\n    season, so their SWLY counterparts may not exist or may be in the same season\n    (spring-to-spring), giving a stable ratio.\n  - When fewer than 2 valid ratios exist (e.g., history too short for SWLY lookups),\n    falls back to raw SWLY value.\n\nDeviation from parent:\n  - Replaces the additive 50/50 blend (0.5*SWLY + 0.5*trend) with a multiplicative\n    seasonal ratio approach. The ratio method directly encodes the proportional\n    relationship between current and prior year intensity, which is more natural\n    for seasonal phenomena like influenza.",
+  "prompt_sha256": "a47d93d6baeca479f57d48962d61adbd047fd7bcbb453ff4c3da2d7c619cfbd7",
+  "response_sha256": "79ad7cb7417f434baa51d370ffaaacfe81811acc64c5f017578531da5ede306d",
+  "code_sha256": "bfb17f36739a96bffef3260aa379ab7dcc6327e8c9ea82dc3330344d2eead422",
+  "direction": {
+    "direction_id": "n014-d000",
+    "hypothesis": "The ratio of recent admissions to their same-week-last-year counterparts is a stable indicator of relative seasonal intensity. When the current season runs at X% of last year's pace, the target week should also be at approximately X% of its SWLY. This multiplicative adjustment captures year-over-year intensity shifts more directly than the parent's additive 50/50 blend.",
+    "implementation_instructions": "1. Read history.csv (parse dates) and task.json. Compute target_end_date. 2. Compute swly_target_date = target_end_date - 364 days. Find the row in history closest to swly_target_date within ±7 days. If found, swly_target = its admissions; else swly_target = None. 3. For each of the last min(4, n) observations, compute its swly_date = obs_date - 364 days. Find the closest row in history within ±7 days. If found and that row's admissions > 0, record ratio = obs_admissions / swly_admissions. 4. If swly_target is not None and at least 2 valid ratios exist: scale = median(ratios); forecast = swly_target * scale. 5. If swly_target is not None but fewer than 2 valid ratios (typical in long-lag where recent obs are in a different season): forecast = swly_target. 6. If swly_target is None: fall back to 4-week linear trend extrapolation (same as parent: fit y=a+bx on last min(4,n) points, extrapolate to target_end_date, clamp ≥0). 7. Clamp final forecast to ≥ 0. 8. Write {\"prediction\": forecast} to ./working/prediction.json. Fallback: if history has fewer than 53 rows, no SWLY counterparts will be found for recent observations; step 4 will not trigger and the method falls through to step 5 or 6 naturally.",
+    "rationale": "In the short_lag case, 2024-11-09 has 34 admissions while 2023-11-11 had 54 (ratio ≈ 0.63), indicating the 2024 season is running below the 2023 pace. The parent's additive blend (0.5×102 + 0.5×55.2 ≈ 78.6) does not directly encode this proportional relationship; a multiplicative scale would yield ~64, better reflecting the weaker season.",
+    "title": "Seasonal Ratio (YoY Scale Factor)",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2024-11-02",
+        "2024-10-26"
+      ],
+      "expected": "forecast < 102 (the SWLY value at 2023-11-25) because the seasonal ratio from 2024-11-09/2023-11-11 = 34/54 ≈ 0.63 < 1 scales the SWLY target downward"
+    }
+  },
+  "direction_sha256": "be9c12a83878a4040a3ec67041f47a084eead1389f0dae744d06245696bc7ab3",
+  "planning_parent_id": "n014",
+  "planning_sha256": "6b389d3c9fc0b1a08f0690e0e33dac8d336750f82a0b4800bfe1b4a830eccc0b"
+}

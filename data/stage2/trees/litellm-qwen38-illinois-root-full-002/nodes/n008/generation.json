@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 14.443937790998461,
+  "input_tokens": 2641,
+  "output_tokens": 1938,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n008",
+  "data_overview_sha256": "1bebb05d4cbaa22080ec9ddb4f436858b86daa48af16229b004203906dea41f2",
+  "plan": "Lag-aware routing: persistence for short-lag, annual analogue for long-lag.\n\nMechanism:\n- Compute lag_days = (target_end_date - last_obs_date).days\n- If lag_days <= 30: use persistence (last observation value) since recent momentum\n  is the best signal when we're close to the target date.\n- If lag_days > 30: use the annual analogue (observation closest to target_end_date - 365 days)\n  since no model can reliably extrapolate 23-29 weeks of flu dynamics, but the annual\n  pattern provides the most reliable signal.\n\nRationale: The 28 short-lag (14-day) origins dominate the MAE. For these, the last\nobservation captures recent momentum better than a poorly-estimated 52-week seasonal\ncurve (only 1.6-2.6 years of data). For the 7 long-lag origins (161-203 days), the\nannual analogue is the most reliable signal since the last observation is too stale.\n\nDeviations from plan: None.",
+  "prompt_sha256": "97929ca15a294992b8b05dbd20f3ac2ea5dd336de19793a812a39f449d9c7a1a",
+  "response_sha256": "b7220fb286c48614e57202674244ea935d78754f9eab18b3809aee4675a2cf3d",
+  "code_sha256": "2a0627bf2b1e6ecc163cbad0ab3d9f5248ef6cf1dc043e589ebb0a01a088dae2",
+  "direction": {
+    "direction_id": "n003-d000",
+    "hypothesis": "The 28 short-lag (14-day) origins dominate the MAE. For these, the last observation captures recent momentum better than a poorly-estimated 52-week seasonal curve (only 1.6–2.6 years of data). For the 7 long-lag origins (161–203 days), the annual analogue (closest observation to target−365d) is the most reliable signal since no model can extrapolate 23–29 weeks of flu dynamics. Routing by lag should beat both the persistence baseline (fixes long-lag) and the HW model (fixes short-lag).",
+    "implementation_instructions": "1. Load history.csv as a date-indexed float series. Load task.json for target_end_date. 2. Compute lag_days = (target_end_date − last_obs_date).days. 3. If lag_days ≤ 30: prediction = last observation value (persistence). 4. Else: compute analogue_target = target_end_date − 365 days; find the observation with date closest to analogue_target using the series index; prediction = that value. 5. Fallback: if the series is empty, prediction = 0. If the nearest-index lookup fails (empty index), prediction = 0. 6. Clip to max(0, prediction). Write to ./working/prediction.json.",
+    "rationale": "The persistence baseline (n000) achieves MAE 275.2 while the HW model achieves 450.6, indicating the HW seasonal component is net-negative. The short_lag case shows a strong recent uptrend (2→34 over 6 weeks) where persistence is natural; the long_lag case shows the last observation (86, 2024-04-27) is 203 days before target, making persistence useless there.",
+    "title": "Lag-aware routing: persistence for short-lag, annual analogue for long-lag",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2024-11-02",
+        "2024-10-26"
+      ],
+      "expected": "target_lag_days=14 ≤ 30, so the short-lag persistence branch is taken; prediction equals the last observation value 34 (from 2024-11-09)."
+    }
+  },
+  "direction_sha256": "0385f9eb6caa897346bb829b64c8936ce55ddf00ae120b21edb2fa9fb191352f",
+  "planning_parent_id": "n003",
+  "planning_sha256": "5f97d5180d657b682dc07baddcf6e85e92a01a7f679d4f1986fa775a2d232fac"
+}

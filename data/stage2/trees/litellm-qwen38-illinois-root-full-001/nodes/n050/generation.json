@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 10.392967865000173,
+  "input_tokens": 3103,
+  "output_tokens": 1271,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n050",
+  "data_overview_sha256": "1bebb05d4cbaa22080ec9ddb4f436858b86daa48af16229b004203906dea41f2",
+  "plan": "Pure persistence for short-lag, annual analogue for long-lag: weekly Illinois influenza hospital admissions.\n\nMechanism:\n- Compute lag_days = (target_end_date - last_observed_date).days.\n- If lag_days <= 28 (short-lag branch):\n  - forecast = last observed admissions (pure persistence, no seasonal ratio or multiplier).\n  - Rationale: The seasonal ratio multiplier adds noise that outweighs its seasonal signal\n    at 14-day lead times. Removing it recovers the n004 baseline performance.\n- If lag_days > 28 (long-lag branch): annual analogue logic with fallbacks:\n  1. Closest observation to (target_end_date - 364 days) within ±7 days.\n  2. If none, within ±14 days.\n  3. If none, median of observations in the same month of the prior year.\n  4. If none, overall median of all observations.\n- Clamp to max(0.0, forecast). If history is empty, forecast = 0.0.",
+  "prompt_sha256": "1ed12b24480512b8d248f5ced6df173b2058308c74eca81c9d3adc60659ee44c",
+  "response_sha256": "5f28d8eca6eeaaa631f3902ff33e6e6d805efecd952bdcef6d799a1dc045371c",
+  "code_sha256": "68fca8fb8fbb3aaa49cd2159231724eef7bbf40f10d830d6d1b3f44837248283",
+  "direction": {
+    "direction_id": "n024-d000",
+    "hypothesis": "The seasonal ratio multiplier adds noise that outweighs its seasonal signal at 14-day lead times. Removing it and using the last observed value directly should reduce MAE by roughly 12 points, recovering the performance of the n004 baseline (265.09) over the parent (277.35).",
+    "implementation_instructions": "Read task.json for target_end_date and history.csv for date,admissions. Sort by date. If history is empty, write forecast 0.0 and exit. Compute last_observed_date and last_value from the final row. Compute lag_days = (target_end_date - last_observed_date).days. If lag_days <= 28: set forecast = last_value (pure persistence, no ratio or multiplier). If lag_days > 28: retain the parent's annual-analogue logic unchanged (find closest observation to target_end_date - 364 days within ±7 days, then ±14 days, then same-month prior-year median, then overall median). Clamp forecast to max(0.0, forecast). Write {\"prediction\": forecast} to ./working/prediction.json. No additional inputs or learned components required. Fallback for empty history: forecast = 0.0.",
+    "rationale": "n004 (lag-adaptive: persistence for short-lag, annual analogue for long-lag) achieved MAE 265.09, while n011 (ratio adjustment) scored 283.61 and n024 (shrunk ratio) scored 277.35. Both ratio variants consistently worsened short-lag accuracy despite the shrinkage, indicating the ratio is net-harmful at 14-day horizons.",
+    "title": "Revert short-lag to pure persistence",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2024-11-02",
+        "2024-10-26"
+      ],
+      "expected": "Forecast equals 34, the last observed value at 2024-11-09, with no seasonal ratio or multiplier applied."
+    }
+  },
+  "direction_sha256": "ada4458a00b37bccd7ccb5397abd5feb281084583722fc3a398f11eb6cd63b9a",
+  "planning_parent_id": "n024",
+  "planning_sha256": "f6be2d19766cc43cec3ec4d2533d58dbb0f98659f6ec8cf5e12844b51cb188fc"
+}

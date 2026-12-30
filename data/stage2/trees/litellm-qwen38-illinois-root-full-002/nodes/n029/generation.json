@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 46.39842952499748,
+  "input_tokens": 3051,
+  "output_tokens": 6294,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n029",
+  "data_overview_sha256": "1bebb05d4cbaa22080ec9ddb4f436858b86daa48af16229b004203906dea41f2",
+  "plan": "Quadratic trend extrapolation for short lags with seasonal analogue fallback.\n\nMechanism:\n  - Compute target_lag_days from last observation date to target_end_date.\n  - If target_lag_days <= 14:\n    - Take the last min(6, n_rows) observations.\n    - If n_rows >= 5: fit degree-2 polynomial (np.polyfit with deg=2) on x=arange(n_trend).\n      Extrapolate to x = n_trend (one step beyond last observation).\n      Safety: if prediction < 0 or prediction > 3 * y[-1], fall back to linear fit.\n    - If n_rows >= 3 but < 5: fit linear (degree-1) polynomial, extrapolate to x = n_trend.\n    - If n_rows < 3: prediction = last observed value.\n  - If target_lag_days > 14:\n    - Use seasonal analogue (closest obs to target_end_date-365 within ±14 days,\n      else mean of 3 nearest, else same-month median for n<53).\n  - Fallback: if all admissions are zero, prediction = 0.0. If non-finite, set to 0.0.\n\nApplicability:\n  - The quadratic captures curvature in epidemic curves (acceleration during growth,\n    deceleration during decline) that a linear fit cannot.\n  - For the check case [2,1,5,12,27,34], the quadratic predicts 52 vs linear's 38,\n    better capturing the upward acceleration of the epidemic.\n\nDeviation note:\n  - The safety check (prediction > 3 * y[-1]) prevents the quadratic from overshooting\n    in cases where curvature is negative (declining epidemic) and the quadratic would\n    predict an unreasonably large value. In such cases, the linear fallback is used.",
+  "prompt_sha256": "0628eb33f9ffd8d8d54e78fd0fe6c1e67d4d944187b94dbd14900b58e31180b3",
+  "response_sha256": "9df6a70f85641a4ae444e323c9f196ee93ea346b81b36c4b6bf9e51f9b0a5fcc",
+  "code_sha256": "150268dcd383a7d39dcb4127f904fee5359009bf28457dc0a7c44a6461a9a61c",
+  "direction": {
+    "direction_id": "n013-d001",
+    "hypothesis": "A quadratic fit captures the curvature of epidemic curves—acceleration during growth and deceleration during decline—which a linear fit cannot. For the 28 short-lag origins, this should improve predictions during non-linear epidemic phases (early growth, late decline) where the linear model systematically under- or over-predicts. Expected MAE improvement of 5-15% over the parent.",
+    "implementation_instructions": "Steps: (1) Read task.json for target_end_date and history.csv. (2) Compute target_lag_days = (target_end_date - last_obs_date).days. (3) If target_lag_days <= 14: set n_trend = min(6, n_rows). If n_rows >= 5: extract last n_trend admissions as y, x = arange(n_trend), fit degree-2 polynomial via np.polyfit(x, y, 2) giving coeffs [a,b,c]. prediction_quad = a*n_trend**2 + b*n_trend + c. Safety checks: if prediction_quad < 0 or prediction_quad > 3 * y[-1], fall back to linear fit (np.polyfit(x,y,1), pred at x=n_trend). If n_rows >= 3 but < 5: use linear fit on available points. If n_rows < 3: prediction = last observed value. (4) If target_lag_days > 14: use seasonal analogue (closest obs to target_end_date - 365 within 14 days; else mean of 3 nearest; if n_rows < 53 use same-month median). (5) Fallback: if all admissions zero, prediction = 0.0. If non-finite, set to 0.0. Write to ./working/prediction.json. Required inputs: ./input/history.csv, ./input/task.json.",
+    "rationale": "The short_lag check case [2,1,5,12,27,34] has first differences [-1,4,7,15,7] showing clear upward curvature in the middle range. A linear fit (slope 7, pred 38) underestimates the acceleration. A quadratic fit (a≈1.5, b≈7, c≈9.125 in centered form) predicts 52 at x=6, better capturing the epidemic's growth phase. The parent's linear model is the only trend method in the ancestor path; no curved alternative has been tried.",
+    "title": "Quadratic trend fit (degree-2 polynomial on last 6 observations)",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-10-05",
+        "2024-11-02",
+        "2024-11-09"
+      ],
+      "expected": "Prediction is approximately 52 (quadratic fit on [2,1,5,12,27,34] extrapolated to x=6), which exceeds the parent's linear prediction of 38, confirming the quadratic captures upward curvature"
+    }
+  },
+  "direction_sha256": "9706dc431407aa3f8a3d32095ccc594cb6c523f31a2709c97e8c1ce29867a4d6",
+  "planning_parent_id": "n013",
+  "planning_sha256": "76ae12b52a336baf157470ccdffae56a182b3f0baf5747148c395c6907270817"
+}

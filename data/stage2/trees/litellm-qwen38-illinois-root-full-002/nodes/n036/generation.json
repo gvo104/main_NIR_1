@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 13.01781309099897,
+  "input_tokens": 3259,
+  "output_tokens": 1799,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n036",
+  "data_overview_sha256": "1bebb05d4cbaa22080ec9ddb4f436858b86daa48af16229b004203906dea41f2",
+  "plan": "Damped Seasonal Ratio for Short Lag.\n\nMechanism:\n- For target_lag_days <= 30 (short lag):\n  1. analogue_at_target = admissions of observation closest to (target_end_date - 365d)\n  2. analogue_at_last = admissions of observation closest to (last_date - 365d)\n  3. If analogue_at_last > 5:\n       ratio = analogue_at_target / analogue_at_last\n       prediction = last_obs * (1 + 0.5 * (ratio - 1))\n     This is a 50% convex blend between persistence (last_obs) and the full\n     seasonal ratio forecast (last_obs * ratio).\n  4. If analogue_at_last <= 5:\n       prediction = analogue_at_target (fallback for small denominator)\n\n- For target_lag_days > 30 (long lag): unchanged from parent\n  (peak-to-peak calibrated analogue).\n\n- Clamp to max(0, prediction); if not finite, set to 0.0.\n\nRationale:\nThe full year-over-year ratio over-corrects on short-lag origins, inflating MAE\nrelative to the persistence baseline. Blending 50% with persistence reduces the\nvariance of the ratio estimate, particularly when the denominator is small or\nthe ratio is extreme, yielding lower MAE on origins where the seasonal shape\ndeviates from last year.\n\nCheck trace (n036):\n  target_end_date=2024-11-23, last_date=2024-11-09, lag=14 days <= 30\n  last_obs = 34\n  analogue_at_target: closest to 2023-11-23 -> 2023-11-25 -> 102\n  analogue_at_last: closest to 2023-11-09 -> 2023-11-11 -> 54\n  ratio = 102/54 = 1.8889\n  prediction = 34 * (1 + 0.5*(1.8889-1)) = 34 * 1.4444 = 49.11\n  This lies strictly between persistence (34) and full ratio (64.2).",
+  "prompt_sha256": "5f49cdc2e9a122e1d0e1b1aad09749540eaf1e73742a9cd86fb46ada09a94030",
+  "response_sha256": "292dd3e437c20cab09259d362d7916ce0edbc2def2b33e05afa6a01f3ba42b3a",
+  "code_sha256": "5106f578cff1490c5dcaad37fb3f13b62ff9f05b7edff92fdb541d3a53b7b101",
+  "direction": {
+    "direction_id": "n017-d000",
+    "hypothesis": "The full year-over-year ratio over-corrects on the 28 short-lag origins, inflating MAE relative to the persistence baseline (275.23 vs 281.26). Blending 50% with persistence reduces the variance of the ratio estimate, particularly when the denominator (analogue_at_last) is small or the ratio is extreme, yielding lower MAE on origins where the seasonal shape deviates from last year.",
+    "implementation_instructions": "For target_lag_days <= 30: (1) Compute analogue_at_target = admissions closest to (target_end_date - 365d). (2) Compute analogue_at_last = admissions closest to (last_date - 365d). (3) If analogue_at_last > 5: ratio = analogue_at_target / analogue_at_last; prediction = last_obs * (1 + 0.5 * (ratio - 1)). This is a 50% convex blend between persistence (last_obs) and full seasonal ratio (last_obs * ratio). (4) If analogue_at_last <= 5: prediction = analogue_at_target (same fallback as parent). For target_lag_days > 30: keep the parent's long-lag logic unchanged (peak-to-peak calibrated analogue). Clamp to max(0, prediction); if not finite, set to 0.0. Required inputs: history.csv, task.json. No additional packages needed beyond pandas and numpy.",
+    "rationale": "The persistence baseline (n000, MAE 275.23) outperforms the parent (n017, MAE 281.26) by ~6 points over 35 origins. Since 28 of 35 origins are short-lag and the parent applies the full seasonal ratio there, the ratio is net-harmful on those origins. A damped version retains the seasonal signal while reducing over-correction.",
+    "title": "Damped Seasonal Ratio for Short Lag",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2023-11-25",
+        "2023-11-11"
+      ],
+      "expected": "last_obs=34, analogue_at_target=102 (2023-11-25), analogue_at_last=54 (2023-11-11), ratio=1.889. Damped prediction = 34*(1+0.5*0.889) = 49.1, which lies strictly between persistence (34) and full ratio (64.2)."
+    }
+  },
+  "direction_sha256": "d8b06309552fca735addea27b065177cb822d9766a7493c5655b5d3ddd6c6aa8",
+  "planning_parent_id": "n017",
+  "planning_sha256": "1ecc8edc6b8b550095be6e65bd44827e4765cbf7312872a0676f8b62f8084736"
+}

@@ -1,0 +1,83 @@
+{
+  "parent_id": "n020",
+  "context_sha256": "3ba5764136506d5f4f3b4595e2c59a6d3aca172b17a89151f55e42bdf1f0de12",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n020-d000",
+      "hypothesis": "The parent's 15% seasonal weight on short-lag origins adds noise (persistence alone scored 275 vs parent's 298). For long-lag origins, the multiplicative ratio is broken because it compares spring peak levels to November levels, inflating the forecast. Using pure persistence for gap≤21 and the raw 52-week analogue for gap>21 should reduce MAE below 275 by fixing both regimes.",
+      "implementation_instructions": "1. Load history.csv, parse dates, sort by date. Load task.json for target_end_date.\n2. If series empty, write prediction=0 and exit.\n3. Compute gap_days = (target_end_date - series.index[-1]).days.\n4. If gap_days <= 21: prediction = float(series.iloc[-1]).\n5. If gap_days > 21:\n   a. analogue_date = target_end_date - Timedelta(days=364).\n   b. Find the observation in series closest to analogue_date (by date distance).\n   c. If distance <= 7 days: prediction = that observation's value.\n   d. If distance > 7 days or no observation found: prediction = float(series.iloc[-1]) (fallback to persistence).\n6. prediction = max(0.0, prediction). If not finite, set to 0.\n7. Write {\"prediction\": prediction} to ./working/prediction.json.\n\nRequired inputs: ./input/history.csv, ./input/task.json. No external packages beyond pandas, numpy, json, os. Fallbacks: empty series→0; no analogue within ±7 days→persistence; non-finite→0.",
+      "rationale": "The persistence baseline (n000, MAE 275.23) outperforms the parent blend (n020, MAE 298.02) by 22.8 points, proving the seasonal component is net-harmful at current weights. The 28 short-lag origins dominate the score, so removing the seasonal weight there recovers most of the gap. For the 7 long-lag origins, the multiplicative ratio compares recent spring values (mean~144) to a November base, producing an inflated ratio that distorts the analogue.",
+      "title": "Pure persistence for short-lag, raw 52-week analogue for long-lag",
+      "check": {
+        "case_id": "long_lag",
+        "observation_dates": [
+          "2023-11-18"
+        ],
+        "expected": "prediction equals 72 (the raw 52-week analogue value at 2023-11-18, which is 364 days before target 2024-11-16), not pulled toward the stale spring value of 86 from 2024-04-27"
+      }
+    },
+    {
+      "direction_id": "n020-d001",
+      "hypothesis": "For short-lag origins during seasonal transitions, a linear trend fit captures momentum that pure persistence misses (e.g., flu onset shows accelerating growth). For long-lag origins, the median of all available observations at the same calendar position across years is more robust than a single 52-week analogue, reducing sensitivity to one anomalous year.",
+      "implementation_instructions": "1. Load history.csv, parse dates, sort. Load task.json for target_end_date.\n2. If series empty, write prediction=0 and exit.\n3. Compute gap_days = (target_end_date - series.index[-1]).days.\n4. If gap_days <= 21 (short-lag):\n   a. n_fit = min(6, len(series)). Take the last n_fit observations.\n   b. Fit a simple linear regression: x = [0,1,...,n_fit-1], y = corresponding admissions.\n   c. steps_ahead = round(gap_days / 7) (should be 2 for 14-day gap).\n   d. prediction = intercept + slope * (n_fit - 1 + steps_ahead).\n   e. Fallback: if slope is non-finite or n_fit < 2, prediction = float(series.iloc[-1]).\n5. If gap_days > 21 (long-lag):\n   a. target_month = target_end_date.month, target_day = target_end_date.day.\n   b. For each year present in series.index.year (unique), find the observation in that year whose date is closest to (year, target_month, target_day). Collect those values.\n   c. If at least 1 value found: prediction = median of collected values.\n   d. If 0 values found: prediction = float(series.iloc[-1]) (fallback).\n6. prediction = max(0.0, prediction). If not finite, set to 0.\n7. Write {\"prediction\": prediction} to ./working/prediction.json.\n\nRequired inputs: ./input/history.csv, ./input/task.json. Uses numpy for linear fit (np.polyfit or manual least squares). Fallbacks: empty series→0; n_fit<2→last obs; no seasonal matches→last obs; non-finite→0.",
+      "rationale": "In the short_lag fixed input, recent values 2→1→5→12→27→34 show clear upward acceleration typical of flu onset. Pure persistence (34) would under-predict the target week. A trend-aware method should extrapolate above 34. For long-lag, the single 52-week analogue (72 at 2023-11-18) is one data point; a multi-year median would be more stable if additional years are available in longer histories (up to 138 rows ≈ 2.6 years).",
+      "title": "Holt linear-trend extrapolation for short-lag, multi-year seasonal median for long-lag",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09",
+          "2024-11-02",
+          "2024-10-26"
+        ],
+        "expected": "prediction exceeds 34 (the last observation on 2024-11-09), reflecting the captured upward trend in recent values 12→27→34 with positive slope extrapolation"
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "3ba5764136506d5f4f3b4595e2c59a6d3aca172b17a89151f55e42bdf1f0de12",
+      "response_sha256": "75a4121531c8cb708f4282a772c35459b2f8dc03395678475799633d68692757",
+      "result_sha256": "13d12983866889ff876701f4ce286ebb741ea0c81d8ffab476e3b61cb5b77e3d"
+    },
+    {
+      "directory": "attempts/0002",
+      "role": "primary",
+      "trigger": "primary_retry",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "diagnostic": {
+        "reason": "response_format"
+      },
+      "prompt_sha256": "3ba5764136506d5f4f3b4595e2c59a6d3aca172b17a89151f55e42bdf1f0de12",
+      "response_sha256": "e76a9ff92e5f4340383fc8d3c4db9423dff9b440fb0f05e51eb150c912923887",
+      "result_sha256": "4287bd3a381c49b17baf233fee03757612c97edfa330b93d7ae7f935636ea267"
+    }
+  ]
+}

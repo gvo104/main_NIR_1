@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 28.33633044599992,
+  "input_tokens": 3016,
+  "output_tokens": 3549,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n085",
+  "data_overview_sha256": "1bebb05d4cbaa22080ec9ddb4f436858b86daa48af16229b004203906dea41f2",
+  "plan": "Trend-seasonal blend for short-lag origins: 3-point OLS momentum blended with\nprior-year same-week value.\n\nMechanism:\n  1. Compute gap_days = (target_end_date - d_last).days where d_last is the last\n     observation date in history (filtered to <= issue_date).\n  2. If 0 <= gap_days <= 28 (short-lag branch):\n     - Select the last up to 3 rows from history (minimum 2).\n     - Fit an OLS line y = a + b*x where x_i = (date_i - d_last).days / 7.\n     - Project to x_target = gap_days / 7.\n     - Look up the prior-year target-week value: find_value(target_end_date - 364 days, tol=3).\n     - If found and > 0: prediction = 0.75 * ols_pred + 0.25 * prior_year_value.\n     - If not found or == 0: prediction = ols_pred.\n     - Clamp to nonnegative.\n  3. Fallback / long-gap branch (unchanged from parent):\n     - Find the value at (target_end_date - 364 days) with 3-day tolerance.\n     - If found, use that value.\n     - Otherwise, use the last observed value, or 0 if no history.\n\nApplicability: Best when the last observation is within ~4 weeks of the target\n(short-lag origins). The 3-point OLS captures current momentum while the\nprior-year same-week value provides an independent seasonal anchor, hedging\nagainst cases where the linear extrapolation over- or under-shoots the true\nseasonal level.\n\nDeviation from parent: (a) Uses 3 points instead of 4 in the short-lag OLS fit\nper the direction specification; (b) blends the OLS prediction with the\nprior-year same-week value at 0.75/0.25 weights in the short-lag branch,\nrather than discarding the seasonal signal entirely.",
+  "prompt_sha256": "06a7ae197d3a4dd8d1173f20c9adc92c8b0d8df6074a3e9d931c469804bbeb76",
+  "response_sha256": "8ce737b2c2e8714354b4c7a82d1126246064d43a6974f34efec328c00a48dab0",
+  "code_sha256": "02a0945f759110971c7beb91360af650075528cef5cd3152d0d807e2173da755",
+  "direction": {
+    "direction_id": "n041-d001",
+    "hypothesis": "Blending the 3-point OLS trend with the prior-year same-week value at a 0.75/0.25 weight reduces MAE by combining current momentum with a seasonal anchor, hedging against cases where the trend extrapolation over- or under-shoots the true seasonal level.",
+    "implementation_instructions": "After computing the 3-point OLS prediction (as in Direction 1), additionally look up the prior-year target-week value using find_value(target_end_date - 364 days, tol=3). If found and finite, set prediction = 0.75 * ols_pred + 0.25 * prior_year_value. If the prior-year value is not found or is 0, use the OLS prediction alone. Clamp final prediction to nonnegative. The long-gap fallback branch remains unchanged. This adds no new inputs beyond what is already in history.csv.",
+    "rationale": "The parent discards the prior-year target-week value entirely in the short-lag branch; for the short_lag case the prior-year value (2023-11-25: 102) is available in history and provides an independent seasonal signal that the pure linear extrapolation (≈57) does not capture.",
+    "title": "Trend-seasonal blend for short-lag origins",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2023-11-25"
+      ],
+      "expected": "OLS 3-point prediction is ≈57.3; prior-year value at 2023-11-25 is 102; final prediction = 0.75*57.3 + 0.25*102 ≈ 68.5."
+    }
+  },
+  "direction_sha256": "59e2f89528ddfa5be60f80bbb94438dfc311c9bae9adce9137720521f11af2e0",
+  "planning_parent_id": "n041",
+  "planning_sha256": "087fae57b55edd5286214932922d9c46e8a09d6d6d15edc5e446c32f2e1fd71a"
+}

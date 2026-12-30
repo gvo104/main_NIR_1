@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 14.951870640994457,
+  "input_tokens": 3067,
+  "output_tokens": 2055,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n018",
+  "data_overview_sha256": "1bebb05d4cbaa22080ec9ddb4f436858b86daa48af16229b004203906dea41f2",
+  "plan": "Lag-gated 52-week seasonal ratio forecast for weekly Illinois influenza hospital admissions.\n\nMechanism:\n  - When the last observation is recent (gap_days <= 28), use the seasonal ratio:\n    prediction = y_target_prior * y_last / y_last_prior\n    where y_target_prior is the admissions value 52 weeks before target_end_date,\n    and y_last_prior is the admissions value 52 weeks before d_last.\n    This captures both seasonal pattern and current intensity.\n  - When the last observation is stale (gap_days > 28), the ratio is unreliable\n    because y_last and y_last_prior are from very different seasonal phases.\n    In this case, use only the prior-year target-week value (y_target_prior)\n    as an unscaled seasonal anchor.\n\n  Fallbacks:\n  - If y_target_prior is missing, fall back to y_last.\n  - If y_last_prior is zero or missing in the short-gap branch, use y_target_prior unscaled.\n  - If history is empty or result is nonfinite/negative, output 0.\n\nApplicability: Best for origins where last year's data is available in history.\nThe gating at 28 days prevents the hazardous ratio when the last observation\nis many weeks old (e.g., spring observation used to predict a fall/winter target).\n\nDeviation from parent: The parent always applied the ratio regardless of gap.\nThis version gates the ratio to short gaps (<= 28 days) and uses the unscaled\nprior-year target-week value for long gaps, reducing large errors on origins\nwhere the last observation lags the target by 3+ months.",
+  "prompt_sha256": "20efb92873bc45bec9956fbaf65da192e2f4c82248f324a9d90757c4655f28d0",
+  "response_sha256": "838cb83091caed3e3c875c6c27b381581201897352a42a3bb4da2d51ba99e508",
+  "code_sha256": "8d77ed9f54155ce1c539039c12d0c853840530def286cad1f3447877a3a7f1e6",
+  "direction": {
+    "direction_id": "n008-d000",
+    "hypothesis": "The parent's seasonal ratio is useful when the last observation is recent but can be hazardous when the latest observation is many weeks old because the 52-week-before-last-obs denominator is from a different seasonal phase. Gating the ratio to short gaps and using the unscaled prior-year target-week value for long gaps should reduce large errors on the 161-203 day origins while preserving the parent's short-lag mechanism.",
+    "implementation_instructions": "Read ./input/task.json for issue_date and target_end_date, and ./input/history.csv for date,admissions. Sort by date and keep only date <= issue_date. If empty, write prediction 0. Let d_last/y_last be the last row. Compute gap_days = (target_end_date - d_last).days. Define find_value(target, tol_days=3) to return the exact or nearest admission within 3 days, else None. Compute y_target_prior = find_value(target_end_date - 364 days) and y_last_prior = find_value(d_last - 364 days). If gap_days <= 28: if y_target_prior is not None, then if y_last_prior is not None and y_last_prior > 0 set prediction = y_target_prior * y_last / y_last_prior, otherwise set prediction = y_target_prior; else set prediction = y_last. If gap_days > 28: if y_target_prior is not None set prediction = y_target_prior, otherwise set prediction = y_last. Fallbacks: missing seasonal counterpart uses the other available estimate; zero or missing y_last_prior disables the ratio; empty history or nonfinite negative result becomes 0. Write one finite nonnegative number to ./working/prediction.json.",
+    "rationale": "In the supplied long_lag case, the last observation is 2024-04-27 with 86 admissions, the target is 2024-11-16, the prior-year target-week value at 2023-11-18 is 72, and the prior-year last-observation counterpart at 2023-04-29 is 19. The parent would compute 72 * 86 / 19 = 325.26, whereas the two calendar anchors are 72 and 86.",
+    "title": "Lag-gated 52-week seasonal ratio",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2023-11-18",
+        "2023-04-29"
+      ],
+      "expected": "gap_days = 203, which is greater than 28, so the method takes the long-gap branch and outputs the prior-year target-week value 72 from 2023-11-18, not 72*86/19 = 325.26."
+    }
+  },
+  "direction_sha256": "9177f76debe784bcc49d7597877ed3681b3ee7db947776248fca19d6b7295d69",
+  "planning_parent_id": "n008",
+  "planning_sha256": "9cc2ebdcf6cab4215d94a7cff502c066d65a6aab032b90a1f8820f2b6f19d6f4"
+}

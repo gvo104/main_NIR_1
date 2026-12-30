@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 13.271986291001667,
+  "input_tokens": 2895,
+  "output_tokens": 1841,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n080",
+  "data_overview_sha256": "1bebb05d4cbaa22080ec9ddb4f436858b86daa48af16229b004203906dea41f2",
+  "plan": "Ratio-adjusted annual analogue for short-lag, windowed annual analogue for long-lag.\n\nMechanism:\n- Compute lag_days = (target_end_date - last_obs_date).days\n- If lag_days <= 30 (short-lag):\n  (a) Find observation nearest to (last_obs_date - 365 days) -> base_last_year\n  (b) Find observation nearest to (target_end_date - 365 days) -> analogue\n  (c) If base_last_year >= 10: ratio = last_obs_value / base_last_year; prediction = analogue * ratio\n  (d) Else: prediction = last_obs_value (persistence fallback when denominator too small)\n  (e) Cap: prediction = min(prediction, max(last_obs_value, analogue)) to prevent the\n      ratio from inflating the prediction beyond what is supported by either the current\n      level or last year's level at the same point in the season.\n  (f) Floor: prediction = max(prediction, 0.0)\n- If lag_days > 30 (long-lag):\n  Use windowed annual analogue: average of observations within +/-14 days of (target_end_date - 365).\n  Fallback to nearest single observation if window is empty; fallback to 0 if no history.\n\nDeviations from parent (n039): The cap is reverted from min(prediction, 3.0 * max(analogue, 1.0))\nto min(prediction, max(last_obs_value, analogue)), matching n018's tighter bound. The looser 3x\ncap in n039 allowed over-prediction on origins where the ratio-adjusted value exceeded the true\ntarget. The tighter cap provides a natural upper bound that prevents the ratio from inflating\nthe prediction beyond what is supported by either the current level or last year's level at the\nsame point in the season.",
+  "prompt_sha256": "b0267c48e897d695aef11b366e9bebfa18b470d35a8ea057ee1745217c6a7fa6",
+  "response_sha256": "1460e41841878bb557bb41ef2a339e14d459ac0129f9c25c5127df3365189492",
+  "code_sha256": "d13a8d2f48a6899eaa7a289ad27b1aa709e32e0d35a23967d99095ce434b3222",
+  "direction": {
+    "direction_id": "n039-d000",
+    "hypothesis": "The 3x-analogue cap introduced in n039 allows over-prediction on origins where the ratio-adjusted value exceeds the true target. The tighter cap max(last_obs_value, analogue) from n018 (MAE 252 vs 302) provides a natural upper bound that prevents the ratio from inflating the prediction beyond what is supported by either the current level or last year's level at the same point in the season.",
+    "implementation_instructions": "In the short-lag branch (lag_days <= 30), after computing prediction = analogue * ratio (or the persistence fallback), replace the cap line 'prediction = min(prediction, 3.0 * max(analogue, 1.0))' with 'prediction = min(prediction, max(last_obs_value, analogue))'. Keep the floor max(prediction, 0.0) unchanged. No other changes. Fallback: if both last_obs_value and analogue are 0, the cap is 0 and prediction becomes 0, which is correct (no signal).",
+    "rationale": "n018 with cap min(prediction, max(last_obs_value, analogue)) achieved MAE 252.14; n039 with cap min(prediction, 3.0*max(analogue,1.0)) regressed to MAE 302.21. The 28 short-lag origins dominate the score, and the looser cap systematically permits higher predictions that overshoot on average.",
+    "title": "Revert cap to n018 bound",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2023-11-11",
+        "2023-11-25"
+      ],
+      "expected": "base_last_year=54 (nearest to 2023-11-09), analogue=102 (nearest to 2023-11-23), ratio=34/54, prediction=102*(34/54)≈64.3. Cap=max(34,102)=102 does not bind since 64.3<102. Final prediction≈64.3."
+    }
+  },
+  "direction_sha256": "1de813cb3f9d6e912fb4fcee0bbc82edddc118a109dc511526ece5aa84f0035b",
+  "planning_parent_id": "n039",
+  "planning_sha256": "9590319ebcd25e62cd7af86efbe8b9cae6ea7134b2258b90fd7753d96d789ee9"
+}

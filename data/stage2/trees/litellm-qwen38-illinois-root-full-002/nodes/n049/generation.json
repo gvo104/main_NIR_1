@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 44.04753427799733,
+  "input_tokens": 2938,
+  "output_tokens": 6045,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n049",
+  "data_overview_sha256": "1bebb05d4cbaa22080ec9ddb4f436858b86daa48af16229b004203906dea41f2",
+  "plan": "Calendar long-lag anchor with spring level adjustment.\n\nMechanism:\n  - Compute lag_days = (target_end_date - last_observation_date).days.\n  - If lag_days <= 28 (short-lag):\n      Momentum-adjusted persistence: last_value + 0.3 * (last_value - previous_value)\n      if n_rows >= 2, else last_value.\n  - If lag_days > 28 (long-lag):\n      If n_rows < 53: month-median fallback (target month ± 1 month, else overall median).\n      Otherwise:\n        1. Compute target_prior = target_end_date - 364 days (52 weeks).\n        2. Find anchor:\n           - If an observation is within 7 days of target_prior, anchor = that value.\n           - Else if observations bracket target_prior within 14 days (one before, one after)\n             and day-distance sum > 0, anchor = day-distance linear interpolation.\n           - Else: anchor = median of up-to-three nearest observations to target_prior.\n        3. Level adjustment:\n           - current_ref = last observation.\n           - Find closest observation to current_ref.date - 364 days within 10 days.\n           - If found and prior_ref.value > 0:\n               ratio = current_ref.value / prior_ref.value\n               factor = 1 + 0.3*(ratio - 1), clipped to [0.5, 2.0]\n               prediction = anchor * factor\n           - If current_ref.value == 0 and prior_ref.value > 0: factor = 0.7\n           - If prior_ref missing or prior_ref.value == 0: prediction = anchor.\n\nKey differences from parent:\n  - Uses 364-day (52-week) alignment instead of 365-day for seasonal anchor,\n    which is exact for weekly Saturday-aligned data.\n  - Adds a level adjustment factor based on the ratio of the latest available\n    observation to its prior-year counterpart, capturing whether the current\n    season is stronger or weaker than the prior year.\n  - Uses linear interpolation when observations bracket the target prior date,\n    instead of falling back to median of 3-nearest.\n\nApplicability:\n  - Short-lag origins (lag <= 28 days): momentum tracks the current seasonal ramp.\n  - Long-lag origins (lag > 28 days): the 364-day anchor exploits weekly seasonality,\n    and the level adjustment captures current-season strength based on the most\n    recent available observation relative to its prior-year counterpart.",
+  "prompt_sha256": "ffb5cbb71e30a0f4048c213de47280b3e4ee9a5b46d011ea1af1f5d33f46e0d7",
+  "response_sha256": "027534b2e6cab834cb8ecb5ac8a61df44b3ded45860b695e5f75bc8d41edd005",
+  "code_sha256": "4f1e6c498f764d99d07ae257be30d0bc5dd707621ac6be2eabff55f71f8a2e75",
+  "direction": {
+    "direction_id": "n023-d001",
+    "hypothesis": "For long-lag origins, the nearest previous 52-week observation to target_end_date captures seasonal timing but ignores the current year's observed spring level. Multiplying the anchor by a shrunk ratio of the latest available observation to its prior 52-week counterpart should improve the seven long-lag origins when the current season is stronger or weaker, while calendar 364-day alignment prevents repeated forecasts from index-based lags.",
+    "implementation_instructions": "Read inputs and sort by date. If n_rows==0 predict 0. Compute lag_days. If lag_days<=28, use the supplied parent short-lag momentum unchanged. If lag_days>28 and n_rows<53, use the parent month-median fallback. Else target_prior=target_end_date-364d. If an observation is within 7 days of target_prior, anchor=that value; otherwise if observations bracket target_prior within 14 days and their day-distance sum > 0, anchor is the day-distance linear interpolation between them; otherwise anchor=median of up-to-three nearest. For level adjustment, current_ref=last observation. Find the closest observation to current_ref.date-364d within 10 days. If found and its value >0, ratio=current_ref.value/prior_ref.value, factor=1+0.3*(ratio-1), factor=clip(factor,0.5,2.0), prediction=anchor*factor. If prior_ref is missing or its value is 0, prediction=anchor. If current_ref.value is 0 and prior_ref>0, ratio is 0 and factor is 0.7. Ensure finite nonnegative and write prediction.json.",
+    "rationale": "In the supplied long_lag case, target 2024-11-16 aligns exactly to 2023-11-18=72 by 364-day alignment, but the current late-spring observation 2024-04-27=86 is far above its prior-year counterpart 2023-04-29=19, indicating that the unscaled seasonal anchor 72 may understate the current-year target.",
+    "title": "Calendar long-lag anchor with spring level adjustment",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2023-11-18",
+        "2023-04-29"
+      ],
+      "expected": "Long-lag branch with lag=203; anchor is 72 from 2023-11-18, and the current/prior pair 86/19 gives factor 2.0 after clipping, so prediction is greater than 72."
+    }
+  },
+  "direction_sha256": "cde5a75d90c061b050d41fc6c9f319ac112b901d79238ec2b5b1e46b3ee91476",
+  "planning_parent_id": "n023",
+  "planning_sha256": "f222a4d0ae348b8a1b60bc1556b50693118c43e627e827b6a0fa4d9c11a34061"
+}

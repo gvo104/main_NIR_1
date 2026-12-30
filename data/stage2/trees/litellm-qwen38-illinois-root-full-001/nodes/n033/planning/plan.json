@@ -1,0 +1,62 @@
+{
+  "parent_id": "n033",
+  "context_sha256": "461ec30188c0ca9f915b60c5862e2e9546da61b5354ce7399beab5ea4515656b",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n033-d000",
+      "hypothesis": "The geometric trend over-extrapolates during the rising phase (3-point compounded rate at a 2-week horizon can triple the last observation), inflating MAE on the 28 short-lag origins. Reverting to a linear trend and using the fit's R² to set the blend weight will reduce over-prediction when the trend is noisy and appropriately weight the trend when it is reliable. Expected MAE improvement of 30-50 points over the parent.",
+      "implementation_instructions": "1. Read history.csv and task.json as before. Compute swly_date = target_end_date - 364 days; find closest row within ±7 days for swly_value.\n2. Compute linear trend from last min(6, n) observations: fit y = a + b*x via OLS. Compute R² = 1 - SS_res/SS_tot (guard SS_tot=0 → R²=0). weeks_ahead = (target_end_date - last_recent_date).days/7.0. trend_forecast = max(0, a + b*(n_use-1+weeks_ahead)).\n3. For lag_days ≤ 60: set swly_weight = clip(0.6 - 0.4*R², 0.3, 0.7). forecast = swly_weight*swly_value + (1-swly_weight)*trend_forecast.\n4. For lag_days > 60: forecast = swly_value (unchanged from parent).\n5. If swly_value is None: forecast = trend_forecast.\n6. Clamp to ≥ 0. Write prediction.json.\nFallback: if n_use < 3, trend_forecast = last_obs_value, R² = 0, swly_weight = 0.7.",
+      "rationale": "The parent (n033, MAE 280.26) regressed from n015 (MAE 233.05) solely by replacing the linear trend with a geometric one. On the short_lag fixed input, the last 3 values [12, 27, 34] give geo_rate = (34/12)^0.5 ≈ 1.68, yielding a trend component of 34×1.68² ≈ 96, versus a linear extrapolation of only 45. The geometric compounding at a 2-week horizon is the source of the regression.",
+      "title": "R²-adaptive SWLY/Trend blend with linear trend",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09",
+          "2024-11-02",
+          "2024-10-26"
+        ],
+        "expected": "Linear slope ≈ 7.0/week, R² ≈ 0.89, swly_weight clamped to 0.3. Forecast ≈ 0.3×102 + 0.7×45 ≈ 62, well below the parent's geometric-based ~100."
+      }
+    },
+    {
+      "direction_id": "n033-d001",
+      "hypothesis": "For the 7 long-lag origins (161–203 day lag), the parent uses raw SWLY with no adjustment for inter-seasonal strength differences. If this year's flu season peaked higher (or lower) than last year's, the November target should be proportionally scaled. Using the ratio of seasonal maxima as a multiplier on SWLY should reduce systematic bias on these origins.",
+      "implementation_instructions": "1. Read history.csv and task.json. Compute swly_date = target_end_date - 364 days; find closest row within ±7 days for swly_value.\n2. Identify seasonal boundaries: assign each row to a season by the October-September calendar year containing its date (season label = year of the October start). For each season present in history, compute season_peak = max(admissions) for that season.\n3. Determine this_year_season = the season containing the last observation date. Determine last_year_season = the season containing swly_date.\n4. If both peaks exist and last_year_peak > 0: ratio = clip(this_year_peak / last_year_peak, 0.5, 2.0). Else: ratio = 1.0.\n5. For lag_days > 60: forecast = swly_value * ratio.\n6. For lag_days ≤ 60: use the same R²-adaptive blend as Direction 1 (or the parent's phase-adaptive blend as a baseline).\n7. If swly_value is None: fallback to linear trend from last 6 observations.\n8. Clamp to ≥ 0. Write prediction.json.\nFallback: if fewer than 2 seasons are present in history, ratio = 1.0 (use raw SWLY).",
+      "rationale": "The long_lag fixed input (83 rows, 2022-10-01 to 2024-04-27) contains two full seasons. The 2023-2024 season peaks at 216 (2024-03-23) while the 2022-2023 season peak is available in the same file. The parent discards this multi-year information and uses only the single SWLY value of 72 (2023-11-18), ignoring that the relative seasonal strength may have shifted.",
+      "title": "Seasonal peak-ratio calibration for long-lag SWLY",
+      "check": {
+        "case_id": "long_lag",
+        "observation_dates": [
+          "2024-04-27",
+          "2024-04-20",
+          "2024-03-23"
+        ],
+        "expected": "This year's peak ≈ 216, last year's peak is the max of the 2022-2023 season rows. ratio = 216/last_year_peak clipped to [0.5, 2.0]. Forecast = 72 × ratio, which differs from the parent's raw 72 unless ratio ≈ 1.0."
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "461ec30188c0ca9f915b60c5862e2e9546da61b5354ce7399beab5ea4515656b",
+      "response_sha256": "88ded9ba2cd620b52d550cd9199dc132a197521acdace7575b47baa5c376e7af",
+      "result_sha256": "38003a4b946a9088b9ccd617f3d9f9f2b38fbadf29e6eae282987939b7664913"
+    }
+  ]
+}

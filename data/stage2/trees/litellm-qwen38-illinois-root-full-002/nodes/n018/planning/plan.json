@@ -1,0 +1,85 @@
+{
+  "parent_id": "n018",
+  "context_sha256": "4edc1d71038f9483e74fa8ca0844458542f09ac5cd17d30684f6465dbdc3db51",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n018-d000",
+      "hypothesis": "During the rising phase of the flu season, the year-over-year ratio (this year / last year at same date) is not constant but increasing as this year's acceleration outpaces last year's. The parent's single-point ratio underestimates the target in these cases. Extrapolating the ratio trend over the last 3-4 weeks to the target date should reduce MAE on rising-phase short-lag origins.",
+      "implementation_instructions": "For short-lag (lag_days <= 30): (1) For the last min(4, n) observations, compute ratio_i = value_i / value_nearest(date_i - 365 days). Exclude any point where the denominator < 5. (2) If fewer than 2 valid ratios, fall back to the parent's single-point ratio (last_obs / base_last_year, with persistence fallback if base_last_year < 10). (3) Fit a linear regression to the valid ratios (x = sequential week index 0..k-1, y = ratio_i). (4) Extrapolate the fitted line to the target week index (k, which is 2 weeks after the last observation for a 14-day lag). (5) If extrapolated ratio < 0, clip to 0. (6) Compute analogue as the observation nearest to target_end_date - 365 days (same as parent). (7) prediction = extrapolated_ratio * analogue. (8) Apply a soft upper bound: prediction = min(prediction, 3.0 * analogue) to prevent extreme values. (9) Floor at 0. For long-lag (lag_days > 30): use the parent's windowed annual analogue (mean of observations within +/-14 days of target_end_date - 365) unchanged. Fallback: if history has fewer than 8 rows, output 0. If no valid ratio points, use parent's single-point ratio with its cap and floor.",
+      "rationale": "In the short_lag check case, recent values (2, 1, 5, 12, 27, 34) show strong acceleration from a very low base, while last year's values at the target time (102) are much higher than at the current time (54). The ratio at the current point (34/54≈0.63) likely understates the ratio at the target point if this year's season is peaking later or more sharply than last year's.",
+      "title": "Trend-extrapolated year-over-year ratio",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-10-26",
+          "2024-11-02",
+          "2024-11-09"
+        ],
+        "expected": "The YoY ratios at these three dates should show a non-decreasing trend (this year accelerating from a lower base than last year). The extrapolated ratio at the target (2024-11-23) should be >= 0.63 (the single-point ratio 34/54), yielding a prediction >= ~64. Verify the branch: extrapolated_ratio >= single_point_ratio."
+      }
+    },
+    {
+      "direction_id": "n018-d001",
+      "hypothesis": "The parent's hard cap min(prediction, max(last_obs_value, analogue)) systematically suppresses valid high predictions when the season is accelerating and this year is stronger than last year. On origins where the ratio exceeds 1 and the true target value exceeds both last_obs and the single-point analogue, the cap causes under-prediction. Replacing the hard cap with a looser bound of 3x the analogue should reduce MAE on these origins while preventing pathological blowups.",
+      "implementation_instructions": "Modify only the short-lag branch of the parent. Steps: (1) Compute ratio and analogue exactly as the parent does (base_last_year = obs nearest to last_obs_date - 365; analogue = obs nearest to target_end_date - 365; if base_last_year >= 10 then ratio = last_obs / base_last_year, else persistence fallback). (2) prediction = analogue * ratio (or last_obs if persistence fallback). (3) Replace the cap: instead of min(prediction, max(last_obs_value, analogue)), use min(prediction, 3.0 * max(analogue, 1.0)). This allows the prediction to be up to 3x the analogue, accommodating strong interannual differences while preventing extreme values from small denominators. (4) Floor at 0. (5) For long-lag: unchanged from parent. Fallback: if base_last_year < 10, use persistence (last_obs_value) with the same 3x cap applied (min(last_obs_value, 3.0 * max(analogue, 1.0))). If no history, output 0.",
+      "rationale": "The cap min(pred, max(last_obs, analogue)) means the prediction can never exceed the larger of the last observation or the single-point analogue. When the ratio is 2.0 and the analogue is 60, the prediction is capped at max(last_obs, 60) even if the true value is 100+. Across 28 short-lag origins, even a few cases where the cap binds by 20-50 units would meaningfully reduce the overall MAE.",
+      "title": "Cap removal with safety bound for short-lag",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-02",
+          "2024-11-09",
+          "2024-10-26"
+        ],
+        "expected": "On this case the parent's prediction (~64) is below both the old cap (max(34,102)=102) and the new cap (3*102=306), so the expected result is unchanged: prediction ≈ 64. Verify the branch: the cap does not bind, i.e., analogue * ratio < 3.0 * analogue, confirming the new cap is not active here."
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "4edc1d71038f9483e74fa8ca0844458542f09ac5cd17d30684f6465dbdc3db51",
+      "response_sha256": "479cb77b010d888b01d92426799929f62a582ab7ea0630c95d86edecfc61a522",
+      "result_sha256": "95d9298544d1ac7e04688eb8a4cea29cb180d761648348c1d9426ed0fa4d4c8a"
+    },
+    {
+      "directory": "attempts/0002",
+      "role": "primary",
+      "trigger": "primary_retry",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "diagnostic": {
+        "reason": "response_format"
+      },
+      "prompt_sha256": "4edc1d71038f9483e74fa8ca0844458542f09ac5cd17d30684f6465dbdc3db51",
+      "response_sha256": "51a0ebc0e077ae0e3d7714ab40c67aa570f14c966bd542ea54c677f70dad33ff",
+      "result_sha256": "d393d44ec25051ac0e33db502897c446b8b7fd093d040616278da6cf5f4e89e0"
+    }
+  ]
+}

@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 25.87293976300134,
+  "input_tokens": 3195,
+  "output_tokens": 3625,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n051",
+  "data_overview_sha256": "1bebb05d4cbaa22080ec9ddb4f436858b86daa48af16229b004203906dea41f2",
+  "plan": "Proximity- and recency-weighted seasonal average for long-lag origins,\ncombined with damped trend extrapolation for short-lag origins, for\nweekly Illinois influenza hospital admissions forecasting.\n\nMechanism:\n  - Compute target_lag_days = (target_end_date - last_observation_date).days.\n  - If target_lag_days <= 28: damped linear trend extrapolation (same as parent).\n    (1) Take the last min(6, n) observations from history.\n    (2) If n < 3, fall back to persistence (last value).\n    (3) Fit a simple linear regression with x = week index (0, 1, 2, ...)\n        and y = admissions.\n    (4) Compute slope from the regression.\n    (5) steps_ahead = (target_end_date - last_obs_date).days / 7.\n    (6) prediction = last_value + 0.85 * slope * steps_ahead.\n    (7) Clamp to max(0, prediction).\n  - If target_lag_days > 28: proximity- and recency-weighted seasonal average.\n    For k in {1, 2, 3}: anchor = target_end_date - k*365 days.\n    Find all observations within ±21 days of each anchor.\n    For each qualifying observation, compute:\n      weight = (1 - |date_diff_days| / 21.0) * (0.7 ** (k - 1))\n    prediction = sum(weight_i * value_i) / sum(weight_i)\n    Fallback if no observations found in any window: median of all history.\n  - If history is empty: prediction = 0.\n\nDeviation from parent:\n  - The long-lag branch now uses a ±21-day window (instead of ±14 days)\n    with linear proximity weighting and geometric recency weighting.\n  - This gives higher weight to observations closer to the seasonal anchor\n    and to more recent years, reducing the influence of off-season\n    observations and older years that may not reflect current patterns.",
+  "prompt_sha256": "b93343e89466a48279b7185d19b98ed7a158202bd8358feb46e6886157b9bd19",
+  "response_sha256": "d4cff8eaa977d5b51ed8fe21b9e95f5778d83008d16d9e8d7463e985186d2242",
+  "code_sha256": "117a92f16466f1e043e72977b5d6ec83ce9896db03172cf02b97c9ccf9903a4d",
+  "direction": {
+    "direction_id": "n024-d001",
+    "hypothesis": "The parent's long-lag forecast uses an unweighted mean of all observations within ±14 days of each year's anchor. Observations farther from the anchor represent a different phase of the season and should contribute less. Additionally, the most recent year's observation is more likely to reflect the current season's characteristics. Weighting by proximity to anchor (linear decay) and by year recency (geometric decay 0.7^(k-1)) should reduce variance and bias in the 7 long-lag origins.",
+    "implementation_instructions": "Read task.json and history.csv as in the parent. Compute target_lag_days. If target_lag_days > 28: (1) For k in {1, 2, 3}: anchor = target_end_date - k*365 days. Find all observations within ±21 days of anchor. (2) For each qualifying observation, compute weight = (1 - |date_diff_days|/21.0) * (0.7 ** (k-1)). This gives higher weight to observations closer to the anchor and to more recent years. (3) If total weight > 0: prediction = sum(weight_i * value_i) / sum(weight_i). (4) Fallback if no observations found in any window: median of all history. If target_lag_days <= 28, use the parent's damped trend unchanged. Ensure prediction is finite and nonnegative.",
+    "rationale": "In the long_lag fixed input, the calendar row 2023-11-18 (value 72) is only 2 days from the k=1 anchor (2023-11-16), while 2023-04-29 (value 19) is 200+ days away and should not influence the forecast for a November target. The parent's ±14-day window already excludes the April observation, but within the window, closer observations should dominate.",
+    "title": "Proximity- and recency-weighted seasonal average for long-lag",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2023-11-18",
+        "2024-04-20"
+      ],
+      "expected": "Lag is 203 days > 28, so long-lag branch is taken. For k=1, anchor=2023-11-16; observation 2023-11-18 (value 72) is 2 days away, weight=(1-2/21)*1.0≈0.905. The prediction is a weighted average dominated by this k=1 value, yielding a forecast near 72 (slightly adjusted by any k=2 observations found around 2022-11-16)."
+    }
+  },
+  "direction_sha256": "4df2321b7329e506719f052529986204e3eeac169c63c7c18eaedfc6d332afd2",
+  "planning_parent_id": "n024",
+  "planning_sha256": "96b8e11527ccc8eaeafa81e9ed719e9d0af1354c2d3fa1495795828bb817aafe"
+}

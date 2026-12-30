@@ -1,0 +1,85 @@
+{
+  "parent_id": "n029",
+  "context_sha256": "d51b003b3a7e535292bd26ece6246261002a083b006f3a5e6a04619733daa1cd",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n029-d000",
+      "hypothesis": "The linear trend is a more stable estimate of short-term momentum than the log-linear exponential, which over-extrapolates from small noisy early-season values. Blending the linear trend with the seasonal anchor at 0.6/0.4 recovers n013-level performance by avoiding the exponential's overshoot during ramp-up weeks when absolute values are small.",
+      "implementation_instructions": "For short-lag (lag_days <= 28): (1) Take the last min(6, len(df)) observations. (2) Fit a linear trend y = slope*x + intercept via np.polyfit on (x=0..n-1, y=admissions). Compute trend = max(0, slope * x_target + intercept) where x_target = (target_end_date - first_window_date).days / 7. (3) Find seasonal analogue: observation in df closest to (target_end_date - 364 days) within ±14 days. (4) If seasonal found: forecast = 0.6 * trend + 0.4 * seasonal. Else: forecast = trend. For long-lag (lag_days > 28): use annual analogue — find observation closest to (target_end_date - 364 days) within ±7 days, else ±14 days, else median of same month prior year, else overall median. Fallbacks: if len(df)==0, forecast=0. If len(df)==1, forecast=that value. Clamp all forecasts to max(0, value). Required inputs: ./input/history.csv (date, admissions), ./input/task.json (target_end_date). No external data needed.",
+      "rationale": "The parent (n029, MAE 305.93) regressed from n013 (MAE 226.25) by introducing the exponential branch. The log-linear slope estimated from 6 early-season points (where values range 1-34) is highly sensitive to individual observations and systematically over-predicts the next week's value, whereas the linear slope is a more robust first-order approximation.",
+      "title": "Linear Trend with Seasonal Anchor",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09",
+          "2024-11-02",
+          "2023-11-25"
+        ],
+        "expected": "Linear trend on last 6 values (2,1,5,12,27,34) gives slope=7, intercept=-4, trend at x_target=7 is 45. Seasonal analogue at 2023-11-25 (closest to anchor 2023-11-24) is 102. Forecast = 0.6*45 + 0.4*102 = 67.8."
+      }
+    },
+    {
+      "direction_id": "n029-d001",
+      "hypothesis": "The ratio of this season's current level to last year's level at the same calendar position captures the relative intensity of the season. Multiplying this ratio by last year's value at the target date provides a forecast that naturally scales with seasonal strength, adapting to both mild and severe seasons without the fixed-weight assumption of additive blending.",
+      "implementation_instructions": "For short-lag (lag_days <= 28): (1) Find seasonal_target: observation in df closest to (target_end_date - 364 days) within ±14 days. (2) Find seasonal_current: observation in df closest to (last_obs_date - 364 days) within ±14 days. (3) If both found and seasonal_current > 0: ratio = last_obs_value / seasonal_current, clamped to [0.3, 3.0]. Forecast = ratio * seasonal_target. (4) If either not found or seasonal_current == 0: fall back to linear trend + seasonal blend (fit linear trend on last min(6,n) obs, find seasonal_target, forecast = 0.6*max(0,trend) + 0.4*seasonal_target; if no seasonal_target, use trend alone). For long-lag (lag_days > 28): use annual analogue (closest obs to target_end_date - 364 days within ±7, else ±14, else same-month prior year median, else overall median). Fallbacks: len(df)==0 → 0; len(df)==1 → that value. Clamp to max(0, value). Required inputs: ./input/history.csv, ./input/task.json.",
+      "rationale": "The parent's additive blend (0.6*trend + 0.4*seasonal) assumes a fixed linear relationship between trend and seasonal level regardless of season intensity. When this season is much weaker than last year (e.g., current=34 vs last year=54 at same time, ratio≈0.63), the additive blend over-weights the seasonal anchor and under-weights the current trajectory. A multiplicative ratio adapts to the actual season strength.",
+      "title": "Seasonal Ratio Scaling",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09",
+          "2023-11-11",
+          "2023-11-25"
+        ],
+        "expected": "seasonal_current = 54 (2023-11-11, closest to 2024-11-09 minus 364 = 2023-11-09, 2 days away). seasonal_target = 102 (2023-11-25, closest to 2024-11-23 minus 364 = 2023-11-23, 2 days away). ratio = 34/54 ≈ 0.63. Forecast ≈ 0.63 * 102 ≈ 64.2."
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "d51b003b3a7e535292bd26ece6246261002a083b006f3a5e6a04619733daa1cd",
+      "response_sha256": "41f64d25b496332f214179698afa330dca6c6c86aaed6dca61368813b2e51aaa",
+      "result_sha256": "b0ecac2ca43389074ff383e99ab0f48c09cc6a9a1961fb2265e51d69b126803d"
+    },
+    {
+      "directory": "attempts/0002",
+      "role": "primary",
+      "trigger": "primary_retry",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "diagnostic": {
+        "reason": "output_truncated"
+      },
+      "prompt_sha256": "d51b003b3a7e535292bd26ece6246261002a083b006f3a5e6a04619733daa1cd",
+      "response_sha256": "cf9ef52f63e9011da91bcf80f816394f3cdc805ac98bc8f3943e9676d4610c14",
+      "result_sha256": "6028049b6e9ca25bbfecd6b6af9f25c7cf6b8bb729bd99c868e65b3226789147"
+    }
+  ]
+}

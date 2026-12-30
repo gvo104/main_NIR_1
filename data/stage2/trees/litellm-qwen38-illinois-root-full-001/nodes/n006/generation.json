@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 26.03367970299587,
+  "input_tokens": 2545,
+  "output_tokens": 3745,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n006",
+  "data_overview_sha256": "1bebb05d4cbaa22080ec9ddb4f436858b86daa48af16229b004203906dea41f2",
+  "plan": "Same-Week-Last-Year (SWLY) with Lag-Adaptive Blending for weekly Illinois influenza hospital admissions.\n\nMechanism:\n  1. Compute swly_date = target_end_date - 364 days (one year in weeks).\n  2. Find the row in history closest to swly_date (within ±7 days). If found, use its admissions as swly_value.\n  3. Compute a recent linear trend forecast from the last min(6, n) observations, extrapolated to target_end_date.\n  4. Blend based on lag_days = (target_end_date - last_obs_date).days:\n     - lag_days <= 28: 0.5 * swly + 0.5 * trend\n     - lag_days <= 60: 0.7 * swly + 0.3 * trend\n     - lag_days > 60:  swly only\n  5. If no SWLY value found, fall back to trend_forecast (or last observation if n < 3).\n  6. Clamp to >= 0.\n\nApplicability:\n  - In long-lag regimes (spring-to-winter gap), linear trend extrapolation fails badly\n    (predicts ~0 from a declining spring trend). SWLY provides the correct seasonal level.\n  - In short-lag regimes, blending SWLY with recent trend captures both seasonal level and\n    current momentum.\n  - This should outperform both pure persistence (MAE 275.2) and pure trend extrapolation\n    (parent MAE 278.5).\n\nDeviation from parent:\n  - Replaces the sole reliance on linear trend extrapolation with a SWLY anchor,\n    blended adaptively based on how far the last observation lags the target date.",
+  "prompt_sha256": "5365f938556aeb70df8a69e2540b69ef8c61b85314c01af42619426e0def2db5",
+  "response_sha256": "313b2590170a147372e52c217522f55ba2628a76456d2bf5e1a2add3bc7df08c",
+  "code_sha256": "7d5b61cd3307cea738a072543106c2b4b06764cf3ef8eb5c2395a7956a0543c0",
+  "direction": {
+    "direction_id": "n002-d000",
+    "hypothesis": "The parent's linear trend extrapolation fails in long-lag regimes (predicts ~0 for November from a declining spring trend) and adds noise in short-lag. Same-week-last-year (SWLY) provides the correct seasonal level. Blending SWLY with recent trend at short lag and relying on SWLY at long lag should reduce MAE below both persistence (275.2) and the parent (278.5).",
+    "implementation_instructions": "1. Read history.csv and task.json. Parse target_end_date. 2. Compute swly_date = target_end_date - 364 days. Find the row in history whose date is closest to swly_date (within ±7 days). If found, swly_value = that row's admissions; else swly_value = None. 3. Compute recent trend forecast: take last min(6, n) observations, fit OLS linear trend, extrapolate to target_end_date, clamp to >=0. Call this trend_forecast. 4. Compute lag_days = (target_end_date - last_obs_date).days. 5. If swly_value is not None: if lag_days <= 28: forecast = 0.5*swly_value + 0.5*trend_forecast; elif lag_days <= 60: forecast = 0.7*swly_value + 0.3*trend_forecast; else: forecast = swly_value. 6. If swly_value is None (fallback): forecast = trend_forecast if n>=3 else last_obs_value. 7. Clamp forecast to >= 0. Write to ./working/prediction.json.",
+    "rationale": "The parent (MAE 278.5) is worse than the persistence baseline (MAE 275.2), indicating trend extrapolation is net negative. For the 7 long-lag origins (161-203 day gap), the parent extrapolates a spring decline to November, yielding clamped-0 forecasts while actual November flu admissions are 50-100+. The calendar_rows in the fixed inputs confirm same-week-last-year values exist (e.g., 2023-11-18=72 for target 2024-11-16).",
+    "title": "Same-Week-Last-Year with Lag-Adaptive Blending",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2023-11-18",
+        "2023-04-29"
+      ],
+      "expected": "SWLY date for target 2024-11-16 is 2023-11-18 (value 72). Since lag=203>60, forecast should equal 72 (the SWLY value), not the parent's clamped-0 trend extrapolation."
+    }
+  },
+  "direction_sha256": "c12c2260b2d92e8952588b59170005210080ca2f85edf8b258ab1f1c42809d6e",
+  "planning_parent_id": "n002",
+  "planning_sha256": "b02e7bcc9ce23225874513d9de8ebf959a49739aae00aec61a61b3e99e601983"
+}

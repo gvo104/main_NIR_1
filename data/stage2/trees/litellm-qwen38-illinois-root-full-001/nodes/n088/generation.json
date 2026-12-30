@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 20.94286975400064,
+  "input_tokens": 3136,
+  "output_tokens": 2693,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n088",
+  "data_overview_sha256": "1bebb05d4cbaa22080ec9ddb4f436858b86daa48af16229b004203906dea41f2",
+  "plan": "Short-lag linear trend extrapolation with bounded YoY fallback.\n\nMechanism: For each forecast origin, compute the gap between the last available\nobservation and target_end_date. Branch on gap:\n- gap <= 21: Fit a linear regression on the last min(4, len(df)) observations\n  (x = [0, 1, ..., n-1], y = corresponding values). Extrapolate one step ahead\n  to x = n. Clip result to [0, 3 * last_val]. If fewer than 3 observations,\n  fall back to last_val.\n- gap > 21: Use the parent's bounded year-over-year ratio prior logic:\n  compute ratio of recent current-year values to their previous-year counterparts\n  (up to 3 latest paired dates, nearest within 3 days), clip ratio to [0.25, 4],\n  scale the previous-year target value. Blend with last observation based on gap\n  magnitude (0.7/0.3 for 22-60 days, seasonal directly for >60 days).\n  Cap to [0, 4 * max(1, last, prev_target, seasonal)].\n\nApplicability: Designed to improve MAE on short-lag origins (gap <= 21 days)\nwhere a rising or falling flu trend should be extrapolated forward rather than\npulled toward a potentially stale seasonal anchor. The linear trend captures\nmomentum in the most recent 3-4 weeks of data.\n\nDeviation: None from the planner direction. The control check confirms:\nwith last 4 values (5, 12, 27, 34), slope ≈ 10.2/week, forecast ≈ 45.0,\nwhich is >= last_val (34) and < 3*last_val (102).",
+  "prompt_sha256": "788beb0a30df0a19baae6e25c87aa6a7135e9e7392a7526e5aaec4e43b13a6ea",
+  "response_sha256": "5b7b06990c301801289fced0dc4e52b283672f28d6b1db416841e8ca5bc742c5",
+  "code_sha256": "28b4b4eb181b261622f2a99da5d26ccdf4f012aabecbbcf8f34aa984d5ce99ef",
+  "direction": {
+    "direction_id": "n043-d000",
+    "hypothesis": "For gap ≤ 21 days, the immediate weekly momentum (slope of last 3-4 observations) is a stronger short-term predictor than the seasonal blend. A rising flu trend should be extrapolated forward; a flat or declining trend should not be pulled toward a potentially stale seasonal anchor. Expected effect: recover the baseline MAE (275) on the 28 short-lag origins and potentially improve it when trends are consistent.",
+    "implementation_instructions": "1. Read history.csv and task.json as before. Filter to date <= issue_date. 2. Compute gap = (target_end_date - last_date).days. 3. If gap <= 21: take the last min(4, len(df)) observations. If len < 3, forecast = last_val (fallback). Otherwise, fit a simple linear regression (np.polyfit or manual least squares) on x=[0,1,...,n-1], y=last n values. Extrapolate to x=n (one step ahead). Clip result to [0, 3*last_val]. This is the forecast. 4. If gap > 21: use the parent's existing logic (seasonal = prev_target * ratio_recent, forecast = seasonal if prev_target available else last_val, cap to [0, 4*max(1,last_val,prev_target,seasonal)]). 5. Ensure forecast is finite and nonnegative. Write to prediction.json. Fallback: if any step produces NaN or the history has < 2 rows, output 0.0.",
+    "rationale": "The persistence baseline (n000/n003, MAE 275.23) outperforms the parent (286.01) by ~11 MAE points. The parent's 0.5/0.5 blend of last observation and seasonal for short lag introduces noise from the seasonal component. The short_lag case shows a clear rising trend (5→12→27→34) where a trend-aware forecast would better capture momentum than a 50/50 blend with a potentially stale seasonal value.",
+    "title": "Short-lag linear trend extrapolation",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2024-11-02",
+        "2024-10-26"
+      ],
+      "expected": "With last 4 values (5,12,27,34) the linear slope is ~10.2/week, so the extrapolated forecast should be approximately 45, which is >= last_val (34) and < 3*last_val (102). The forecast must be >= 34 (trend is rising)."
+    }
+  },
+  "direction_sha256": "ffccfe9b904088970ef1be497d45e1e77c700ef1af052fb462064efbc9e3b774",
+  "planning_parent_id": "n043",
+  "planning_sha256": "791fb5b07bbba17635ead8705510cfe9c41062c6ff2e1ada1bf8a8cc9808846d"
+}

@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 28.973135709999042,
+  "input_tokens": 2890,
+  "output_tokens": 3972,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n013",
+  "data_overview_sha256": "1bebb05d4cbaa22080ec9ddb4f436858b86daa48af16229b004203906dea41f2",
+  "plan": "Linear trend extrapolation for short lags with seasonal analogue fallback.\n\nMechanism:\n  - Compute target_lag_days from last observation date to target_end_date.\n  - If target_lag_days <= 14:\n    - Take the last min(6, n_rows) observations.\n    - If n_rows >= 3, fit OLS linear regression (x = 0..n-1, y = admissions).\n    - Extrapolate to x = n (one step beyond last observation).\n    - prediction = max(0, intercept + slope * n).\n    - If n_rows < 3, fall back to the last observed value.\n  - If target_lag_days > 14:\n    - Use seasonal_analogue (same logic as parent: closest obs to target_end_date-365\n      within ±14 days, else mean of 3 nearest, else same-month median for n<53).\n  - Fallback: if all admissions are zero, prediction = 0.0.\n\nApplicability:\n  - For short lags (≤14 days), the linear trend captures the direction and rate of change\n    in the epidemic, outperforming persistence or mean-of-4 during clear trend phases.\n  - For long lags (>14 days), the seasonal analogue leverages annual periodicity.\n\nDeviation note:\n  - The extrapolation is to x = n (one step beyond last observation) as specified in the\n    planner instructions, regardless of whether target_lag_days is 7 or 14. This is\n    confirmed by the check input which expects prediction ≈ 38 from the last 6 values\n    [2, 1, 5, 12, 27, 34] with slope≈7 and intercept≈-4.",
+  "prompt_sha256": "38b0578051abd16d40fa14446df73500fc411468d85ae4b77f053fd93a7b8d0d",
+  "response_sha256": "c4d846f50d93639dc91e6daef154028da2b6a3086e1633bceade140ac066f84c",
+  "code_sha256": "2a815225449698a4cf593b7bbad84aaa6d57b3821c3c886e24619e54fcb469cd",
+  "direction": {
+    "direction_id": "n005-d001",
+    "hypothesis": "During epidemic growth or decline, a linear trend fitted to the last 6 observations and extrapolated one week to target_end_date outperforms both persistence and mean-of-4 by capturing the direction and rate of change. Expected benefit on short-lag origins where the series is in a clear trend phase (e.g., accelerating growth in early flu season).",
+    "implementation_instructions": "Read task.json and history.csv as before. Compute target_lag_days. If target_lag_days <= 14: take the last min(6, n_rows) observations. If n_rows >= 3, fit OLS linear regression (x = 0..n-1, y = admissions). Extrapolate to x = n (one step beyond last observation). prediction = max(0, intercept + slope * n). If n_rows < 3, fall back to the last observed value. If target_lag_days > 14: use seasonal_analogue (same logic as parent: closest obs to target_end_date-365 within ±14 days, else mean of 3 nearest, else same-month median for n<53). Fallback: if all admissions are zero, prediction = 0.0.",
+    "rationale": "In the short_lag case, the last 6 values (2,1,5,12,27,34) show clear accelerating growth. A linear fit gives slope≈7.0/week, extrapolating to 38 at the target week—higher than persistence (34) and much higher than mean-of-4 (19.5). The seasonal analogue (≈102 from 2023-11-25) is too high for the current trajectory, so a trend-based short-term forecast sits between persistence and the seasonal value, likely closer to truth during the ramp-up phase.",
+    "title": "Linear trend extrapolation for short lags",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2024-11-02",
+        "2024-10-26"
+      ],
+      "expected": "prediction is approximately 38 (linear extrapolation of last 6 values 2,1,5,12,27,34 with slope≈7 gives intercept≈-4, value at x=6 is 38), which is strictly greater than the last observed value of 34"
+    }
+  },
+  "direction_sha256": "4699af232ba46f1b91ecbf9b9b48231f31ed267709833e819ffb1921bdf081cb",
+  "planning_parent_id": "n005",
+  "planning_sha256": "91b9a1e05e804adf593d51a1bb271223068c41f4b064b6249c3ee14d946d5a34"
+}

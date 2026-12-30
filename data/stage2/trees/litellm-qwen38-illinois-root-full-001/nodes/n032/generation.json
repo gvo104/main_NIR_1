@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 43.62696206200053,
+  "input_tokens": 3553,
+  "output_tokens": 6020,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n032",
+  "data_overview_sha256": "1bebb05d4cbaa22080ec9ddb4f436858b86daa48af16229b004203906dea41f2",
+  "plan": "Multiplicative Seasonal Ratio (YoY Scaling) for weekly Illinois influenza hospital admissions.\n\nMechanism:\n  1. Compute swly_date = target_end_date - 364 days (one year in weeks).\n  2. Find the closest history row within ±7 days of swly_date as swly_value.\n  3. For each of the last 3 observations in history, compute its SWLY counterpart (date - 364 days)\n     and find the closest history row within ±7 days.\n  4. For each pair where both values exist and last_year_value > 0, compute ratio = this_year_value / last_year_value.\n  5. If at least 1 valid ratio exists: avg_ratio = mean(ratios). forecast = swly_value * avg_ratio.\n  6. If no valid ratios (all last_year values are 0 or missing):\n     - Short-lag (lag <= 60): fall back to parent's phase-adaptive additive blend.\n     - Long-lag (lag > 60): use swly_value directly.\n  7. If swly_value is None, use trend forecast.\n  8. Clamp forecast to >= 0.\n\nApplicability:\n  - In short-lag origins where both this year's and last year's seasons are in the same phase,\n    the multiplicative ratio directly captures the relative intensity (e.g., this year running at\n    63% of last year's level).\n  - This should outperform additive blending when the season tracks last year's shape at a different amplitude.\n\nDeviation from parent:\n  - Replaces the phase-adaptive additive blend with a multiplicative YoY ratio approach as the primary mechanism.\n  - Retains the parent's trend fallback and phase-adaptive blend as secondary fallbacks.",
+  "prompt_sha256": "1e28858d166d12722e37d2489193414527ce9eea4dd8dfc0fc377e72a0741bb1",
+  "response_sha256": "db854440a29c251f52cab2f36071fea8e2d03ba99801c8a23a2abf0cddb9d97f",
+  "code_sha256": "43e6100329b00e37012f49b7819b3247c307dc23563e4267ce9fff9ec7fdce6b",
+  "direction": {
+    "direction_id": "n015-d000",
+    "hypothesis": "The parent's additive blend discards the relative intensity signal: this year's season is running at a consistent fraction of last year's. A multiplicative ratio (this_year/last_year at matching weeks) directly captures this and should reduce error when the season tracks last year's shape at a different amplitude. Expected effect: lower MAE on short-lag origins where both seasons are in the same phase.",
+    "implementation_instructions": "1. Compute swly_date = target_end_date - 364 days. Find closest history row within ±7 days as swly_value.\n2. For each of the last 3 observations in history, compute its SWLY counterpart (date - 364 days) and find the closest history row within ±7 days.\n3. For each pair where both values exist and last_year_value > 0, compute ratio = this_year_value / last_year_value.\n4. If at least 1 valid ratio exists: avg_ratio = mean(ratios). forecast = swly_value * avg_ratio.\n5. If no valid ratios (all last_year values are 0 or missing): fall back to the parent's phase-adaptive additive blend.\n6. For long-lag origins (lag > 60 days): apply the same ratio logic if SWLY counterparts of recent weeks exist; otherwise use swly_value directly.\n7. Clamp forecast to >= 0. Required inputs: history.csv, task.json. Fallback: if swly_value is None, use trend forecast as in parent.",
+    "rationale": "In the short_lag case, 2024-11-09 has 34 admissions while 2023-11-11 (same week last year) has 54, giving a ratio of ~0.63. The parent's additive blend (0.6*102 + 0.4*47 ≈ 80) does not exploit this direct YoY scaling. A multiplicative approach (102 * 0.63 ≈ 64) uses the observed tracking ratio directly.",
+    "title": "Multiplicative Seasonal Ratio (YoY Scaling)",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2024-11-02",
+        "2024-10-26"
+      ],
+      "expected": "At least one valid YoY ratio is computed (34/54 from 2024-11-09 vs 2023-11-11). The forecast equals swly_value (102) multiplied by the average ratio, yielding a value in [50, 80] since the observed ratio is ~0.63 and likely similar ratios exist for the other two weeks."
+    }
+  },
+  "direction_sha256": "e78daa9cee5f6cb50b5b57a6d1e71e4803a66e842856b4219d780e5bf8fb0e05",
+  "planning_parent_id": "n015",
+  "planning_sha256": "3d95b6ecb7d7e6833f3707a3768bfa7d3e0987d9f47f5c57b0cf2233e840e9d5"
+}

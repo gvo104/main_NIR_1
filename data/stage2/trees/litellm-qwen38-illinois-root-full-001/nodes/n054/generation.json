@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 41.60418106199995,
+  "input_tokens": 3115,
+  "output_tokens": 5548,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n054",
+  "data_overview_sha256": "1bebb05d4cbaa22080ec9ddb4f436858b86daa48af16229b004203906dea41f2",
+  "plan": "Short-lag seasonal trend-persistence blend for weekly Illinois influenza hospital admissions.\n\nMechanism:\n- Compute lag_days = (target_end_date - last_observation_date).days\n- If lag_days <= 28 and len(df) >= 2:\n  (1) Trend: take last min(4, len) rows, fit degree-1 polynomial with x=0..n-1,\n      extrapolate to x_target = (target_end_date - first_window_date).days / 7.\n      Clamp to max(0, predicted).\n  (2) Persistence: last observed admissions value.\n  (3) Seasonal: anchor = target_end_date - 364 days. Find closest observation\n      within 7 days, else within 14 days, else median of prior-year rows in\n      target month, else median of all rows.\n  (4) If seasonal found: forecast = 0.40*trend + 0.30*persistence + 0.30*seasonal\n      If seasonal missing: forecast = 0.5*trend + 0.5*persistence\n  (5) Clamp to >= 0.\n- If lag_days <= 28 and len(df) == 1: use that single value.\n- If lag_days > 28: annual analogue logic (closest to target_end_date - 364\n  with ±7 then ±14 tolerance, then same-month prior-year median, then overall median).\n- Fallback: if any value is NaN or Inf, fall back to 0.5*trend + 0.5*persistence\n  when available, otherwise 0.\n\nDeviation from parent (n026-d000): The short-lag branch now incorporates a\nseasonal (prior-year same-week) component with weight 0.30, reducing the trend\nweight from 0.5 to 0.40 and persistence from 0.5 to 0.30. This captures the\nannual component that the parent's pure trend-persistence blend misses when\nrecent momentum is below the prior-year seasonal level.",
+  "prompt_sha256": "e39f342c46f46e251a07486797bcd82871a18bbdb65e25666723ceab8652ea08",
+  "response_sha256": "349bd77635def6a1956ae7ed6640f597bf761b3d970675b8bcd4fc9350baca77",
+  "code_sha256": "9d2e5ee8e7c42a847b9f9167560b99cde1bcc2957f6b4fda832c036e4dfe4650",
+  "direction": {
+    "direction_id": "n026-d000",
+    "hypothesis": "Illinois weekly flu admissions have a strong annual component. On the 28 origins with 14-day lead time, the current 4-week trend and last value capture recent momentum but can miss the seasonal magnitude. Adding the prior-year same-week value with a bounded weight should reduce MAE when the recent ramp is below the prior-year level, while fallbacks keep behavior close to the parent when no prior-year anchor exists.",
+    "implementation_instructions": "Read ./input/task.json and ./input/history.csv; parse date, keep only rows with date <= issue_date, sort by date. No learned model is used. If empty, write 0. Let last_date be the final row and lag_days=(target_end_date-last_date).days. If lag_days <= 28 and at least two rows: take the last min(4,len) rows, fit a degree-1 polynomial with x=0..n-1 and y=admissions, set x_target=(target_end_date-first_window_date).days/7, and trend=max(0, predicted). persistence=last admissions. seasonal: anchor=target_end_date-364 days; choose the closest admissions within 7 days, else closest within 14 days, else median of prior-year rows in the target month, else median of all rows. If seasonal is found, forecast=0.40*trend + 0.30*persistence + 0.30*seasonal; if seasonal is missing, forecast=0.5*trend + 0.5*persistence. If lag_days <= 28 and one row, use that row. If lag_days > 28, use the parent long-lag logic unchanged. If any value is NaN or Inf, fall back to 0.5*trend + 0.5*persistence when available, otherwise 0. Clamp final to >=0 and write prediction.",
+    "rationale": "The parent short-lag branch uses only the last four observations and persistence. The short_lag case shows rising recent admissions ending 2024-11-09=34 and also contains a prior-year same-week row 2023-11-25=102, an available seasonal signal currently discarded.",
+    "title": "Short-lag seasonal trend-persistence blend",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2023-11-25"
+      ],
+      "expected": "lag_days=14 selects short-lag; recent row 2024-11-09=34 provides persistence, and anchor 2023-11-25 finds supplied row 2023-11-25=102 within 7 days, so the seasonal term is active in the weighted forecast and output is finite nonnegative."
+    }
+  },
+  "direction_sha256": "d758c8f5c8c6854952d02b81bf4da152e98e13f542d293d066587dd5b1a25bb2",
+  "planning_parent_id": "n026",
+  "planning_sha256": "86f70a18f25e24c7de96ec0bcbedb79744b64341aafc2e0ba7331c53115cbff8"
+}

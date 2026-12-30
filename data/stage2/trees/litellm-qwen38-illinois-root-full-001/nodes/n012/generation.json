@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 15.547243284003343,
+  "input_tokens": 2837,
+  "output_tokens": 2211,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n012",
+  "data_overview_sha256": "1bebb05d4cbaa22080ec9ddb4f436858b86daa48af16229b004203906dea41f2",
+  "plan": "Trend-Persistence Blend for short-lag, annual analogue for long-lag.\n\nMechanism:\n- Compute lag_days = (target_end_date - last_observation_date).days\n- If lag_days <= 28 and len(df) >= 2:\n  (1) Compute trend forecast: take last 6 observations, fit linear regression\n      (numpy polyfit degree 1) with x = week index (0-based), y = admissions.\n      Extrapolate to x = (target_end_date - first_date_in_window).days / 7.\n      Clamp to max(0, result).\n  (2) Compute persistence = last observed admissions value.\n  (3) Final forecast = 0.5 * trend + 0.5 * persistence, clamped to max(0, result).\n- If lag_days <= 28 and len(df) == 1: use the single value.\n- If lag_days > 28: annual analogue logic (closest to target_end_date - 364\n  with ±7 then ±14 tolerance, then same-month prior-year median, then overall median).\n- Fallback: if any step produces NaN or the window is empty, use 0.0.\n\nThe 50/50 blend stabilizes the forecast when the trend slope is unreliable\ndue to week-to-week flu variability, while still capturing directional\nmomentum during rapid onset or decline phases.",
+  "prompt_sha256": "7920f6d0b5bd613c18fde8a486f273ea5dfb8e7bdf647fbfcc3e43427473127d",
+  "response_sha256": "3f86390ffb65778060dd691e910b669ba00fa72410fcd70bba7bb6fffba5c573",
+  "code_sha256": "730168ccd79077ca7934ae5ff77e55d51dbda2568cdb660db0dec6cd1802820a",
+  "direction": {
+    "direction_id": "n005-d000",
+    "hypothesis": "The persistence baseline (MAE 275.23) outperforms the pure linear trend (MAE 278.89), indicating trend extrapolation adds noise in some origins. Blending the trend forecast with the last observed value at a 50/50 ratio should reduce MAE by stabilizing the forecast when the trend slope is unreliable due to week-to-week flu variability.",
+    "implementation_instructions": "Read task.json and history.csv as in the parent. Compute lag_days = (target_end_date - last_observation_date).days. If lag_days <= 28 and len(df) >= 2: (1) Compute trend forecast exactly as the parent does (6-week window, polyfit degree 1, extrapolate to target_end_date, clamp to 0). (2) Compute persistence = float(df.iloc[-1]['admissions']). (3) Final forecast = 0.5 * trend + 0.5 * persistence, clamped to max(0, result). If lag_days <= 28 and len(df) == 1: use the single value. If lag_days > 28: keep the parent's annual analogue logic unchanged (closest to target_end_date - 364 with ±7 then ±14 tolerance, then same-month prior-year median, then overall median). Fallback: if any step produces NaN or the window is empty, use 0.0. Required inputs: history.csv (date, admissions), task.json (target_end_date).",
+    "rationale": "Ancestor n000 (persistence) achieves MAE 275.23, which is 3.66 points better than the parent n005 (278.89). Since 28 of 35 validation origins use the short-lag branch (14-day lag), improving this branch has the largest leverage on overall MAE. The parent's trend can over-extrapolate during plateaus or deceleration phases.",
+    "title": "Trend-Persistence Blend",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2024-11-02",
+        "2024-10-26"
+      ],
+      "expected": "Forecast is approximately 39.5 (midpoint of trend=45 and persistence=34), strictly between 34 and 45."
+    }
+  },
+  "direction_sha256": "f27c95288cbca31f64e8fff40a7d7bd967c99e5cc713ef3be58d1f2b585252dd",
+  "planning_parent_id": "n005",
+  "planning_sha256": "8b26517d9039e6d09e20232173f164ba91b1eb91ebcf28c678bd1078a8c639af"
+}

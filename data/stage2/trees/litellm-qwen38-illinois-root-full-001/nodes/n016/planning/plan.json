@@ -1,0 +1,62 @@
+{
+  "parent_id": "n016",
+  "context_sha256": "d39bcc74e3624f0757c9136c171973f02ffe3db364aea161dc243d151cf36ded",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n016-d000",
+      "hypothesis": "A parametric Holt-Winters additive seasonal model captures the full 52-week seasonal shape and recent trend simultaneously, outperforming the parent's single-point seasonal lookup. For the 28 short-lag origins (14-day horizon), the model uses the recent upward/downward trend and seasonal position to produce a more accurate 2-week-ahead forecast. Expected MAE improvement of 30-50 points over the parent's 308.50, approaching the ancestor n007's 252.94.",
+      "implementation_instructions": "1. Read ./input/history.csv (parse date column) and ./input/task.json (extract target_end_date). 2. Sort history by date, deduplicate keeping last. 3. Reindex to a complete weekly Saturday grid from first to last date; interpolate missing values linearly, then ffill. 4. Compute steps = (target_end_date - last_date).days // 7. If steps <= 0, return last value. 5. If n_obs >= 105: fit ExponentialSmoothing(y, trend='add', seasonal='add', seasonal_periods=52, initialization_method='estimated'). Forecast steps ahead, take last value. 6. If n_obs < 105 or seasonal fit fails: fit ExponentialSmoothing(y, trend='add', damped_trend=True, initialization_method='estimated'). Forecast steps ahead, take last value. 7. Clamp to max(0, forecast). 8. Write {'prediction': float(forecast)} to ./working/prediction.json. Fallback: if all fits raise exceptions, return the last observation value.",
+      "rationale": "Ancestor n007 (Holt-Winters Additive Seasonal) achieved MAE 252.94, which is 55.5 points better than the parent's 308.50. The parent's single-point YoY lookup discards the full seasonal curve and trend information, relying on one observation to represent the entire seasonal context. The in-sharp-rising short_lag case (values 2,1,5,12,27,34) shows a strong trend that a parametric model captures better than a ratio of two points.",
+      "title": "Holt-Winters Additive Seasonal as Primary Method",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09",
+          "2024-11-02",
+          "2024-10-26"
+        ],
+        "expected": "Forecast > 34 (the last observation on 2024-11-09), since the recent 6-week trend is strongly upward (2 to 34) and Holt-Winters extrapolates this trend forward 2 weeks."
+      }
+    },
+    {
+      "direction_id": "n016-d001",
+      "hypothesis": "Averaging the year-over-year ratio over the last 3-4 available weeks (instead of a single point) reduces variance in the scale factor, producing a more stable forecast. For short-lag origins, this smooths out weekly noise in the ratio. For long-lag origins, it better represents the overall seasonal intensity shift between years. Expected modest improvement over the parent, particularly on origins where the single-week ratio is an outlier.",
+      "implementation_instructions": "1. Read ./input/history.csv and ./input/task.json. Parse target_end_date. 2. Sort history by date, deduplicate. 3. Compute target_last_year = target_end_date - 364 days. Find ly_target: the admissions value in history closest to target_last_year (within +/-7 days). If not found, fall back to Holt-Winters (same as parent). 4. For the last min(4, available) observations in history, compute for each: the corresponding last-year date (obs_date - 364 days), find the closest history value within +/-7 days. If found and > 0, compute ratio = obs_value / ly_value. 5. Compute scale = mean of all valid ratios. If no valid ratios, set scale = 1.0. 6. forecast = ly_target * scale. 7. Clamp to max(0, forecast). 8. Write to ./working/prediction.json. Fallback for missing ly_target: use Holt-Winters additive seasonal (period=52) if n_obs>=105, else damped trend.",
+      "rationale": "The parent uses only the last observation (86 on 2024-04-27) divided by last year's same-period value (19 on 2023-04-29) to get scale=4.53. A single week's ratio is noisy; the preceding weeks (186, 182, 122) likely have their own YoY ratios that, when averaged, give a more representative scale. The long_lag case shows the last 6 weeks declining from 216 to 86, so the single-point ratio at the tail may overstate the overall seasonal shift.",
+      "title": "Multi-Week YoY Ratio Seasonal Naive",
+      "check": {
+        "case_id": "long_lag",
+        "observation_dates": [
+          "2024-04-27",
+          "2024-04-20",
+          "2024-04-13"
+        ],
+        "expected": "Forecast > 72 (the value at 2023-11-18, last year's target date), because all recent YoY ratios are well above 1 (this year's flu season is far more intense than 2023 at the comparable April period: 86 vs 19, 122 vs ~15, 186 vs ~20)."
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "d39bcc74e3624f0757c9136c171973f02ffe3db364aea161dc243d151cf36ded",
+      "response_sha256": "297da47b7fd1b2ac460a862621a86cdc55d258af47bfdb9acaf22c1624ed4b75",
+      "result_sha256": "e59a728a006bbca506651e1dbdc180922655a97ff7bbd6076bae5f18b8008938"
+    }
+  ]
+}

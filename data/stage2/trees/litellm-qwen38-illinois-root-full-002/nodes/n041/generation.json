@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "debug",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 13.695848954001121,
+  "input_tokens": 2970,
+  "output_tokens": 1908,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n041",
+  "data_overview_sha256": "1bebb05d4cbaa22080ec9ddb4f436858b86daa48af16229b004203906dea41f2",
+  "plan": "Windowed annual analogue for long-lag, persistence for short-lag.\n\nMechanism:\n- Compute lag_days = target_end_date.toordinal() - last_obs_date.toordinal()\n- If lag_days <= 30: use persistence (last observation value) since recent momentum\n  is the best signal when we're close to the target date.\n- If lag_days > 30: use a windowed annual analogue:\n  (a) Compute analogue_ord = target_ord - 365.\n  (b) Find all observations within ±14 days of analogue_ord (using integer abs).\n  (c) If at least one observation exists in the window, prediction = mean of those values.\n  (d) If no observations in the window, fall back to the single nearest observation\n      to analogue_ord.\n  (e) If history is empty: prediction = 0.\n\nDeviations from parent: Replaced TimedeltaIndex arithmetic with integer day-ordinal\narithmetic to avoid the AttributeError on TimedeltaIndex.abs() across pandas versions.\nThe numeric output is identical to the parent's intended logic.",
+  "prompt_sha256": "f9ec956727af18eab4cd1b140ebd64cfe70a5266291290172fbc41ba054e3e28",
+  "response_sha256": "df1019460c5196a8a682bfcfa2bb73994a632dfd5f6c0c1d9cc867f824b77813",
+  "code_sha256": "bd6af9136b36f333b318f6af8951089efb017afdabaa3fc110089486b605569f",
+  "direction": {
+    "direction_id": "n019-d001",
+    "hypothesis": "Converting dates to integer day-ordinals before windowing eliminates all TimedeltaIndex API risks across pandas versions. The forecast logic is identical: persistence for short-lag, mean of observations within ±14 days of the annual analogue for long-lag. This is a structurally different implementation that produces the same numeric output, providing a robust alternative if np.abs on TimedeltaIndex also proves unstable.",
+    "implementation_instructions": "1. Load task.json and history.csv as in the parent.\n2. Convert all dates to integer day-ordinals: day_ord = df['date'].dt.toordinal(). Store as a numpy int array.\n3. Compute target_ord = target_end_date.toordinal(), last_ord = day_ord[-1], lag_days = target_ord - last_ord.\n4. If lag_days <= 30: prediction = float(series.iloc[-1]).\n5. If lag_days > 30: analogue_ord = target_ord - 365. Compute diff = np.abs(day_ord - analogue_ord). window_mask = diff <= 14. If window_mask.sum() >= 1: prediction = float(series[window_mask].mean()). Else: find idx = np.argmin(diff), prediction = float(series.iloc[idx]).\n6. Fallback: if history is empty, prediction = 0.0. Clamp nonnegative, ensure finite, write to ./working/prediction.json.",
+    "rationale": "The parent's failure is purely an API incompatibility with TimedeltaIndex. Using .toordinal() or .astype('int64')//10**9 to get integer day counts sidesteps the issue entirely and makes the window arithmetic transparent (simple integer subtraction and absolute value).",
+    "title": "Integer-ordinal windowing to avoid TimedeltaIndex",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2024-10-05"
+      ],
+      "expected": "Takes short-lag branch (lag=14≤30). Prediction equals the last observation value at 2024-11-09, which is 34. The output file contains {\"prediction\": 34.0}."
+    }
+  },
+  "direction_sha256": "a3930f271c63987e96bf2d4da0e9c5f10f10d2c1b93f83413b896c20cc686988",
+  "planning_parent_id": "n019",
+  "planning_sha256": "c95d5087db1e40cbcb5cc610a59c45e7f789d87770d048954ebdc3de8918b5c2"
+}

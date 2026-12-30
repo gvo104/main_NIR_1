@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 19.095021881999855,
+  "input_tokens": 3379,
+  "output_tokens": 2723,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n071",
+  "data_overview_sha256": "1bebb05d4cbaa22080ec9ddb4f436858b86daa48af16229b004203906dea41f2",
+  "plan": "3-Week Smoothed Seasonal Ratio for Short-Lag: weekly Illinois influenza hospital admissions.\n\nMechanism:\n- For target_lag_days <= 30 (short lag):\n  1. Find analogue_at_target: mean admissions of the 3 rows closest to (target_end_date - 365 days)\n  2. Find analogue_at_last: mean admissions of the 3 rows closest to (last_date - 365 days)\n  3. If either is None or analogue_at_last <= 5, fall back to last_obs (persistence)\n  4. Otherwise compute ratio = analogue_at_target / analogue_at_last\n  5. Compute trend: find the observation closest to (last_date - 28 days); call its value obs_4w.\n     If n >= 5, trend = (last_obs - obs_4w) / 4.0. If n < 5, set trend = 0.\n  6. Determine weight:\n     - If (trend > 2 and ratio > 1.1) or (trend < -2 and ratio < 0.9): weight = 0.65\n       (trend and ratio agree in direction → higher confidence in seasonal signal)\n     - Elif (trend > 2 and ratio < 0.9) or (trend < -2 and ratio > 1.1): weight = 0.35\n       (trend and ratio disagree → dampen the seasonal signal)\n     - Else: weight = 0.5 (neutral)\n  7. prediction = last_obs * (1.0 + weight * (ratio - 1.0))\n\n- For target_lag_days > 30 (long lag):\n  - prediction = single-row annual analogue at (target_end_date - 365 days), fallback to last_obs\n\n- Clamp to max(0, prediction); if not finite, set 0.\n\nDeviation from parent: The short-lag branch now uses the mean of the 3 nearest rows\ninstead of a single nearest row for both analogue lookups. This reduces variance in\nthe ratio estimate, making the adaptive weight less likely to be triggered by a\nnoisy single-week observation. The long-lag branch is unchanged.\n\nCheck trace:\n  target_end_date=2024-11-23, last_date=2024-11-09, last_obs=34, lag=14 days\n  analogue_target_date = 2023-11-23 -> 3 nearest rows mean (includes 2023-11-25=102)\n  analogue_last_date   = 2023-11-09 -> 3 nearest rows mean (includes 2023-11-11=54)\n  Smoothed ratio remains > 1 (target is later in rising season)\n  obs_4w: closest to (2024-11-09 - 28d) = 2024-10-12 -> 1\n  trend = (34 - 1) / 4.0 = 8.25\n  trend > 2 and ratio > 1.1 → weight = 0.65\n  prediction = 34 * (1.0 + 0.65 * (ratio - 1.0)) > 34",
+  "prompt_sha256": "f3ffca951d97856ea534e58a9640adc515ab759efc019fce696af3242e870e03",
+  "response_sha256": "61656eb355e1f0f7c5b81bead93871169d284af3f64b978d15232fb516ad8ee1",
+  "code_sha256": "5f3cdf348337924ccb1f5acd49abfd4cbda54215128cefb45aa2d217514fe579",
+  "direction": {
+    "direction_id": "n034-d001",
+    "hypothesis": "Replacing single-row analogue lookups with the mean of the 3 nearest rows reduces variance in the ratio estimate. On the 28 short-lag origins, a noisier ratio can push the adaptive weight into the wrong branch (0.35 vs 0.65) or distort the prediction level. Smoothing should reduce MAE by stabilizing the ratio around its true value.",
+    "implementation_instructions": "Modify the short-lag branch (target_lag_days <= 30) as follows: (1) Replace find_analogue with find_analogue_smooth(target_date, k=3): sort df by |date - target_date|, take the first min(3, n) rows, return their mean admissions. (2) analogue_at_target = find_analogue_smooth(target_end_date - 365d, 3). (3) analogue_at_last = find_analogue_smooth(last_date - 365d, 3). (4) Fallback: if either is None or analogue_at_last <= 5, prediction = last_obs. (5) ratio = analogue_at_target / analogue_at_last. (6) Compute trend and weight exactly as in the parent (4-week trend, thresholds at 2 and 0.9/1.1, weights 0.65/0.5/0.35). (7) prediction = last_obs * (1.0 + weight * (ratio - 1.0)). (8) Clamp to max(0, prediction); if not finite, set 0. Required inputs: history.csv, task.json. No new external inputs.",
+    "rationale": "The parent computes ratio from two single rows (e.g., 102/54 = 1.89 in the check case). A single week's admissions can be an outlier due to reporting lag or stochastic variation. The 3-week mean provides a more stable ratio that is less likely to trigger the disagreement branch (weight=0.35) when the true seasonal signal is upward.",
+    "title": "3-Week Smoothed Seasonal Ratio for Short-Lag",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2024-11-02",
+        "2023-11-25"
+      ],
+      "expected": "Code computes 3-row means for both analogue positions. The smoothed ratio remains > 1 (target is later in the rising season), trend is positive (>2), so weight = 0.65 and prediction > last_obs (34)."
+    }
+  },
+  "direction_sha256": "15be4a6a678e46277538967620cc4e3cb4284ecbf923901a81481ad043e6fda0",
+  "planning_parent_id": "n034",
+  "planning_sha256": "94a0ce0b13e79ca34738a1394055b59c817978a5fd3e738f8d7e2001d8ec9a27"
+}

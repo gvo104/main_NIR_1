@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 27.567533676003222,
+  "input_tokens": 3259,
+  "output_tokens": 3446,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n034",
+  "data_overview_sha256": "1bebb05d4cbaa22080ec9ddb4f436858b86daa48af16229b004203906dea41f2",
+  "plan": "Holt-Winters Additive Seasonal model for weekly Illinois influenza hospital admissions.\n\nMechanism:\n  - Read history.csv and task.json. Parse target_end_date.\n  - Sort history by date, deduplicate keeping last.\n  - Reindex to a complete weekly Saturday grid from first to last date; interpolate missing values linearly, then ffill.\n  - Compute steps = (target_end_date - last_date).days // 7. If steps <= 0, return last value.\n  - If n_obs >= 105: fit ExponentialSmoothing(y, trend='add', seasonal='add', seasonal_periods=52, initialization_method='estimated'). Forecast steps ahead, take last value.\n  - If n_obs < 105 or seasonal fit fails: fit ExponentialSmoothing(y, trend='add', damped_trend=True, initialization_method='estimated'). Forecast steps ahead, take last value.\n  - Clamp to max(0, forecast).\n  - Write {'prediction': float(forecast)} to ./working/prediction.json.\n  - Fallback: if all fits raise exceptions, return the last observation value.\n\nApplicability:\n  - For short-lag origins (14-day horizon), the model uses the recent trend and seasonal position\n    to produce accurate 2-week-ahead forecasts. The additive trend captures the sharp seasonal\n    onset (e.g., values rising from 2 to 34 over 6 weeks in early November).\n  - For long-lag origins (up to 203 days), the 52-week seasonal component captures the full\n    annual flu pattern, outperforming the parent's single-point YoY lookup which discards\n    the full seasonal curve.\n  - The additive decomposition is appropriate for influenza admissions where seasonal\n    amplitude scales roughly with the base level.\n\nDeviation from planner:\n  - None. The implementation follows the planner's instructions directly.",
+  "prompt_sha256": "02a68cc1189ca7d248239d78f002e2bc1774bbfdede7243cc3b00df6d053eb6e",
+  "response_sha256": "018e436ecfab255738678874e0250062e2378a91ba4f358b7dd4d54c4ec6ab42",
+  "code_sha256": "5529574f2d64b116db4eca81ffcf94b3d7bf7ecb2edf77f9876032648d31a4cc",
+  "direction": {
+    "direction_id": "n016-d000",
+    "hypothesis": "A parametric Holt-Winters additive seasonal model captures the full 52-week seasonal shape and recent trend simultaneously, outperforming the parent's single-point seasonal lookup. For the 28 short-lag origins (14-day horizon), the model uses the recent upward/downward trend and seasonal position to produce a more accurate 2-week-ahead forecast. Expected MAE improvement of 30-50 points over the parent's 308.50, approaching the ancestor n007's 252.94.",
+    "implementation_instructions": "1. Read ./input/history.csv (parse date column) and ./input/task.json (extract target_end_date). 2. Sort history by date, deduplicate keeping last. 3. Reindex to a complete weekly Saturday grid from first to last date; interpolate missing values linearly, then ffill. 4. Compute steps = (target_end_date - last_date).days // 7. If steps <= 0, return last value. 5. If n_obs >= 105: fit ExponentialSmoothing(y, trend='add', seasonal='add', seasonal_periods=52, initialization_method='estimated'). Forecast steps ahead, take last value. 6. If n_obs < 105 or seasonal fit fails: fit ExponentialSmoothing(y, trend='add', damped_trend=True, initialization_method='estimated'). Forecast steps ahead, take last value. 7. Clamp to max(0, forecast). 8. Write {'prediction': float(forecast)} to ./working/prediction.json. Fallback: if all fits raise exceptions, return the last observation value.",
+    "rationale": "Ancestor n007 (Holt-Winters Additive Seasonal) achieved MAE 252.94, which is 55.5 points better than the parent's 308.50. The parent's single-point YoY lookup discards the full seasonal curve and trend information, relying on one observation to represent the entire seasonal context. The in-sharp-rising short_lag case (values 2,1,5,12,27,34) shows a strong trend that a parametric model captures better than a ratio of two points.",
+    "title": "Holt-Winters Additive Seasonal as Primary Method",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2024-11-02",
+        "2024-10-26"
+      ],
+      "expected": "Forecast > 34 (the last observation on 2024-11-09), since the recent 6-week trend is strongly upward (2 to 34) and Holt-Winters extrapolates this trend forward 2 weeks."
+    }
+  },
+  "direction_sha256": "8007cda9ca22edf8b125542c99aa3157923c31477c679c73166339e6eeeba1e3",
+  "planning_parent_id": "n016",
+  "planning_sha256": "f288fa5d1d4bffbb54625bd53bdec95d9f3e134ef28df190dccbed9b40128a48"
+}

@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 19.87976682899898,
+  "input_tokens": 2585,
+  "output_tokens": 2720,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n004",
+  "data_overview_sha256": "1bebb05d4cbaa22080ec9ddb4f436858b86daa48af16229b004203906dea41f2",
+  "plan": "Lag-adaptive hybrid forecast for weekly Illinois influenza hospital admissions.\n\nMechanism:\n  - Compute target_lag_days = (target_end_date - last_observation_date).days.\n  - If target_lag_days <= 28: use persistence (last observed value).\n    Rationale: when the last observation is very recent, the current level\n    is a much better predictor than a year-ago value, especially when the\n    current season's level differs from last year's.\n  - If target_lag_days > 28: use seasonal naive (annual analogue).\n    Compute target_end_date - 365 days, find closest observation within ±14 days.\n    If found, use its value; otherwise use mean of 3 nearest observations.\n  - Fallback (history < 53 rows and lag > 28): median of observations in\n    same calendar month ±1.\n  - If history is empty: prediction = 0.\n\nApplicability:\n  - Short-lag origins (lag ≤ 28 days): persistence captures the current level.\n  - Long-lag origins (lag > 28 days): seasonal naive leverages annual periodicity.\n\nDeviation note:\n  - The 365-day offset may land 0-1 day off from the exact 52-week (364-day)\n    analogue, but the ±14-day search window absorbs this.",
+  "prompt_sha256": "5f4dd4b711fa497e81367ea74a74c38400e1c122492c9d65af52ba569d1bea99",
+  "response_sha256": "65f24ebe7af95e16a41ea054cc0d93e3704722b010485fce26bc2b44ab9f174d",
+  "code_sha256": "adb7837ea7806d4e7d22224f1ea98ee412ee6abd8304c3e1687f81fd454edada",
+  "direction": {
+    "direction_id": "n001-d000",
+    "hypothesis": "The parent applies seasonal naive to all origins, but for 14-day lag origins the last observed value is a much better predictor than a year-ago value because the current level differs from last year's. Switching to persistence for short-lag origins (lag ≤ 28 days) and retaining seasonal naive for long-lag origins should recover the baseline's performance on the 28 short-lag origins while preserving the seasonal benefit on the 7 long-lag origins. Expected MAE improvement: significant reduction from 450.6 toward or below the 275.23 baseline.",
+    "implementation_instructions": "1. Read task.json to get target_end_date and compute target_lag_days = (target_end_date - last_observation_date).days. 2. Read history.csv, sort by date. 3. If target_lag_days <= 28: prediction = last observed admissions value (persistence). 4. If target_lag_days > 28: apply the parent's seasonal naive logic — compute target_end_date - 365 days, find closest observation within ±14 days; if found use its value, else use mean of 3 nearest. 5. Fallback: if history has fewer than 53 rows and lag > 28, use median of observations in same calendar month ±1. If history is empty, prediction = 0. 6. Ensure prediction is finite and nonnegative. Write to ./working/prediction.json.",
+    "rationale": "The baseline persistence method scores 275.23 while the seasonal naive parent scores 450.6. The 28 short-lag origins (14-day lag) dominate the score. In the short_lag fixed input, the last observation is 34 (2024-11-09) but the seasonal analogue (2023-11-25) is 102 — a 3x overestimate relative to the current level. The parent's uniform seasonal approach is clearly harmful for short-lag origins.",
+    "title": "Lag-adaptive hybrid: persistence for short lag, seasonal naive for long lag",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2024-11-02",
+        "2024-10-26"
+      ],
+      "expected": "target_lag_days=14 ≤ 28, so persistence branch is taken; prediction equals 34 (the admissions value on 2024-11-09, the last row)."
+    }
+  },
+  "direction_sha256": "ea80a72f991b52ef7dbfe43f95a8ca204c60458fe647b7757760159ea651b0a5",
+  "planning_parent_id": "n001",
+  "planning_sha256": "4714b01191dfe797d4a166f6c4e3bcb6988269806db7319953dbdc7c3b8b8fe7"
+}

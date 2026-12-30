@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 34.45103564300007,
+  "input_tokens": 3114,
+  "output_tokens": 4752,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n031",
+  "data_overview_sha256": "1bebb05d4cbaa22080ec9ddb4f436858b86daa48af16229b004203906dea41f2",
+  "plan": "Analogue with year-over-year ratio correction and season-peak scaling for weekly Illinois influenza hospital admissions.\n\nMechanism:\n1. Read history.csv and task.json.\n2. Compute target_lag = (target_end_date - last_obs_date).days.\n3. Find A = closest history value to (target_end_date - 365) within 42 days. If A is None, fall back to last_obs_value.\n4. If target_lag <= 56: use parent's logic (single-week ratio).\n   - Find B = closest history value to (last_obs_date - 365) within 42 days.\n   - If B > 0: ratio = last_obs_value / B, clamped to [0.2, 5.0]; prediction = A * ratio.\n   - Otherwise: prediction = A.\n5. If target_lag > 56: season-peak ratio scaling.\n   a. Current season window: last 26 weeks of history (from last_obs_date - 182 days to last_obs_date).\n   b. current_peak = max admissions in this window.\n   c. Prior window: same calendar window shifted back 365 days.\n   d. prior_peak = max admissions in history falling in the prior window.\n   e. If prior_peak > 0: season_ratio = current_peak / prior_peak, clamped to [0.3, 3.0]. prediction = A * season_ratio.\n   f. If prior_peak == 0 or not found: prediction = A (raw analogue fallback).\n6. Clamp to max(0, prediction); ensure finite.\n\nRationale: For long-lag origins (target 5-7 months ahead), the raw last-year analogue ignores\nwhether the current flu season is stronger or weaker than last year's. Scaling the analogue\nby the ratio of the current season's peak to last year's peak at the same calendar window\ncaptures this season-level intensity shift, which the parent's point-level ratio cannot access\nwhen the last observation is in a different season.\n\nControl check (sample n031):\n- target_end_date = 2024-11-16, last_obs = 2024-04-27 (86 admissions)\n- target_lag = 203 days > 56\n- A: analogue_date = 2023-11-17, closest is 2023-11-18 (72), diff=1 day\n- Current window: 2023-10-27 to 2024-04-27, current_peak = 216 (2024-03-23)\n- Prior window: 2022-10-27 to 2023-04-27, prior_peak = max in that range\n- season_ratio = 216 / prior_peak, clamped to [0.3, 3.0]\n- prediction = 72 * season_ratio (positive, finite, differs from raw analogue 72)",
+  "prompt_sha256": "ca96c51908c6e2ff9674e9783fce75dcb185e90889441ff570ba8c88d1f56758",
+  "response_sha256": "3902dea10dea3cf6f4de2ba509759e37ced315d8cb9dee9183406cb99d90153f",
+  "code_sha256": "4288b80267b6bf1a4e3c15fe2b1f7e468d0235d2e8618f01ac9abdb17161e4ab",
+  "direction": {
+    "direction_id": "n014-d001",
+    "hypothesis": "For the 7 long-lag origins (target 5-7 months ahead), the raw last-year analogue ignores whether the current flu season is stronger or weaker than last year's. Scaling the analogue by the ratio of the current season's peak to last year's peak at the same calendar window captures this season-level intensity shift, which the parent's point-level ratio cannot access when the last observation is in a different season.",
+    "implementation_instructions": "1. Read history.csv and task.json. 2. Compute target_lag. 3. Find A = closest history value to (target_end_date - 365) within 42 days. If A is None, fall back to last_obs_value. 4. If target_lag <= 56: use parent's logic (single-week ratio). 5. If target_lag > 56: (a) Identify the current season window: the most recent contiguous block of observations where the season is active (use the last 26 weeks of history as a proxy). (b) Find current_peak = max admissions in this window. (c) Find the same calendar window shifted back 365 days in history; find prior_peak = max admissions in that window. (d) If prior_peak > 0: season_ratio = current_peak / prior_peak, clamped to [0.3, 3.0]. Prediction = A * season_ratio. (e) If prior_peak == 0 or window not found: prediction = A (raw analogue fallback). 6. Clamp to max(0, prediction); ensure finite. Required inputs: history.csv, task.json. No new dependencies.",
+    "rationale": "In the long_lag case, the last observation (2024-04-27, value 86) is from the 2023-24 season peak period, while the target (2024-11-16) is in the next season. The parent falls back to the raw analogue (72 at 2023-11-18) with no correction. But the 2023-24 season peaked at 216 (2024-03-23), and if the 2022-23 season peak was lower, the November 2024 values are likely higher than the November 2023 analogue suggests.",
+    "title": "Season-peak ratio scaling for long-lag origins",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-03-23",
+        "2023-11-18"
+      ],
+      "expected": "Branch: target_lag=203 > 56, season-peak scaling applied. A=72 (2023-11-18). current_peak=216 (2024-03-23). prior_peak = max admissions in the 2022-23 season's same calendar window (found in history). Prediction = 72 * clamp(216/prior_peak, 0.3, 3.0). Result is positive, finite, and differs from raw analogue 72."
+    }
+  },
+  "direction_sha256": "1c73971d1d01e4c24a756eb0228ad5fa0586ada360a78f70b54083b8b23b88d6",
+  "planning_parent_id": "n014",
+  "planning_sha256": "c4e804674cd9be6d674665fa8474b82a63af2c95d0da779776a0fa258fca0ad9"
+}

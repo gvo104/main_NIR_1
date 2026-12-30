@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 25.348842924002383,
+  "input_tokens": 2693,
+  "output_tokens": 3626,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n066",
+  "data_overview_sha256": "1bebb05d4cbaa22080ec9ddb4f436858b86daa48af16229b004203906dea41f2",
+  "plan": "Seasonal Ratio (Multiplicative Seasonal Scaling) for weekly Illinois influenza hospital admissions.\n\nMechanism:\n1. Read task.json for target_end_date; read history.csv, sort by date.\n2. Compute last_obs = last row's admissions; last_obs_date = last row's date.\n3. Compute target_analogue_date = target_end_date - 365 days. Find the row in history\n   with date closest to target_analogue_date within 42 days; call its value A_target.\n   If no row within 42 days, A_target = last_obs.\n4. Compute last_obs_analogue_date = last_obs_date - 365 days. Find the row in history\n   with date closest to last_obs_analogue_date within 42 days; call its value A_last.\n   If no row within 42 days, A_last = last_obs.\n5. If A_last > 0: ratio = last_obs / A_last; prediction = ratio * A_target.\n6. Fallback (A_last <= 0): prediction = 0.8 * last_obs + 0.2 * A_target.\n7. Clamp: prediction = max(0.0, prediction). Ensure finite.\n8. Write {\"prediction\": prediction} to ./working/prediction.json.\n\nRationale: The ratio of the last observation to its last-year counterpart captures\nthis year's relative intensity. Applying that ratio to the target's last-year value\nprojects current intensity along the seasonal curve. This adapts the seasonal\nadjustment to the actual trajectory rather than using a fixed weight, which should\noutperform the parent's fixed 80/20 additive blend when there is meaningful\nseasonal movement between the last observation date and the target date.\n\nControl check (sample n066):\n  last_obs=34 (2024-11-09), target_end=2024-11-23\n  target_analogue=2023-11-23 -> closest 2023-11-25 (2 days) -> A_target=102\n  last_obs_analogue=2023-11-09 -> closest 2023-11-11 (2 days) -> A_last=54\n  ratio=34/54, prediction=34/54*102≈64.2  (matches expected)",
+  "prompt_sha256": "16e221e55b374e1e8631e9ec3ee41bc212656c5c965751c92d2537f09273aea8",
+  "response_sha256": "b112c984806385c652d776f55bd6a5038b86728632c02dd1d99b03a7a82c1eb3",
+  "code_sha256": "9ce0175ea33b18899f4da1e220f2481323a580f3b09ab854c2456b659ae2e2e9",
+  "direction": {
+    "direction_id": "n032-d000",
+    "hypothesis": "The ratio of the last observation to its last-year counterpart captures this year's relative intensity. Applying that ratio to the target's last-year value projects current intensity along the seasonal curve. Expected to outperform the parent's fixed 80/20 additive blend when there is meaningful seasonal movement (rising or falling) between the last observation date and the target date, because it adapts the seasonal adjustment to the actual trajectory rather than using a fixed weight.",
+    "implementation_instructions": "1. Read ./input/task.json for target_end_date; read ./input/history.csv, sort by date.\n2. Compute last_obs = last row's admissions; last_obs_date = last row's date.\n3. Compute target_analogue_date = target_end_date - 365 days. Find the row in history with date closest to target_analogue_date within 42 days; call its value A_target. If no row within 42 days, A_target = last_obs.\n4. Compute last_obs_analogue_date = last_obs_date - 365 days. Find the row in history with date closest to last_obs_analogue_date within 42 days; call its value A_last. If no row within 42 days, A_last = last_obs.\n5. If A_last > 0: ratio = last_obs / A_last; prediction = ratio * A_target.\n6. Fallback (A_last <= 0 or not found): prediction = 0.8 * last_obs + 0.2 * A_target (parent's method).\n7. Clamp: prediction = max(0.0, prediction). Ensure finite.\n8. Write {\"prediction\": prediction} to ./working/prediction.json.",
+    "rationale": "The parent (MAE 239.78) only modestly improves over pure persistence (275.23), suggesting the fixed 20% analogue weight does not adequately capture seasonal trajectory. In the short_lag case, last year's values grew from 54 (Nov 11) to 102 (Nov 25), a ~89% increase over two weeks. The parent's additive blend (47.6) does not reflect this growth; the ratio approach (64.2) does.",
+    "title": "Seasonal Ratio (Multiplicative Seasonal Scaling)",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2023-11-11",
+        "2023-11-25"
+      ],
+      "expected": "Ratio branch taken: A_last=54>0, so prediction=(34/54)*102≈64.2, which exceeds the parent's 47.6 because last year's seasonal curve rose from 54 to 102 over the two-week window."
+    }
+  },
+  "direction_sha256": "2bdcd088ef59756d0f1b1ca497377e76523e37c5c35cff5b9f588482d1d92284",
+  "planning_parent_id": "n032",
+  "planning_sha256": "42e78346b524afc01144096b26554b95191db69ab60aa94e3c478dac003402d1"
+}

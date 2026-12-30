@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 16.34154716700141,
+  "input_tokens": 2821,
+  "output_tokens": 2275,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n053",
+  "data_overview_sha256": "1bebb05d4cbaa22080ec9ddb4f436858b86daa48af16229b004203906dea41f2",
+  "plan": "Shrunk level-shift correction for 52-week long-lag analogue in weekly Illinois\ninfluenza hospital admissions forecasting.\n\nMechanism:\n  - Compute target_lag_days = (target_end_date - last_observation_date).days.\n  - If target_lag_days <= 28: use persistence (last observed value).\n  - If target_lag_days > 28:\n    1. Compute parent anchor A: closest observation to target_end_date - 364\n       within 7 days, else within 14 days, else median of target month,\n       else overall median, else 0.\n    2. Compute level-shift correction:\n       - C = last admissions value, last_date = last observation date\n       - p_date = last_date - 364 days\n       - P = closest admissions to p_date within 7 days, else within 14 days\n       - If P exists and P > 0 and C >= 0 and A is finite:\n           If C == 0: adj = 0.5\n           Else: adj = exp(0.25 * log(C / P))\n           Clip adj to [0.5, 2.0]\n           prediction = A * adj\n       - Fallbacks: if P missing or P <= 0, adj = 1 (use A unchanged);\n         if A == 0, prediction = 0; if nonfinite, use parent A.\n    3. Final clip to finite nonnegative.\n\nRationale:\n  When the last released observation lags the target by more than 28 days,\n  the 52-week analogue captures seasonal timing but ignores the level shift\n  between the last completed season and the prior year. The log-ratio\n  between the last released week (C) and the same week 52 weeks earlier (P)\n  estimates a persistent level change. A heavy shrinkage (0.25 multiplier\n  on the log ratio) and clipping to [0.5, 2.0] prevent over-correction\n  while still adjusting for meaningful level shifts.\n\nApplicability:\n  - Short-lag origins (lag <= 28 days): persistence captures current level.\n  - Long-lag origins (lag > 28 days): 52-week analogue with shrunk\n    level-shift correction.",
+  "prompt_sha256": "4774fd08c53a7b6f293ea00050d7eebcd4f13357644832bcc5bfe0df30214767",
+  "response_sha256": "553ce89d2db48699bc774256bd4145c7dfa9d9ff45f270a0379be33fbdf3f60f",
+  "code_sha256": "336281791e1967e6efcdae2ec52ae6208536aa442eb3cbc1a83cc168a550ea3a",
+  "direction": {
+    "direction_id": "n025-d001",
+    "hypothesis": "When target_lag_days > 28, the 52-week analogue captures timing but ignores the latest completed season's level. A heavily shrunk log ratio between the last released week and the same week 52 weeks earlier should correct persistent level bias on the seven long-lag origins; when the ratio is unavailable or near 1, the parent 52-week analogue is retained.",
+    "implementation_instructions": "Read ./input/task.json and ./input/history.csv; sort by date. If empty, write 0. If target_lag_days <=28, use parent persistence. If >28, first compute parent anchor A: closest observation to target_end_date-364 within 7 days, else within 14 days, else median of target month, else overall median, else 0. For level shift, C=last admissions, last_date=last date, p_date=last_date-364 days, P=closest admissions to p_date within 7 days, else within 14 days. If P exists and P>0 and C>=0 and A is finite: if C==0 set adj=0.5; else adj=exp(0.25*log(C/P)); clip adj to [0.5,2.0]; prediction=A*adj. Fallbacks: if P missing or P<=0, adj=1; if A is 0, prediction=0; if nonfinite, use parent A; final clip finite nonnegative.",
+    "rationale": "long_lag contains last released 2024-04-27=86 and the same week 52 weeks earlier 2023-04-29=19, a large level difference not used by the parent's 52-week anchor 2023-11-18=72.",
+    "title": "Shrunk level-shift correction for 52-week long-lag analogue",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2023-04-29",
+        "2023-11-18"
+      ],
+      "expected": "Log-ratio correction branch uses C=86, P=19, A=72; adj is between 1 and 2, so forecast is >72 and <=144."
+    }
+  },
+  "direction_sha256": "5a542ccd74be853986bcee94ba81152142df2caac2dbc85706804ed54fe8db21",
+  "planning_parent_id": "n025",
+  "planning_sha256": "9c05f2c11d2955eba7f867160d50c249b8152fab639ece285aaf9484ff043c0a"
+}

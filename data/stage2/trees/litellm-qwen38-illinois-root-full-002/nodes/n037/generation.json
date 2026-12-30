@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 26.70588278899959,
+  "input_tokens": 3273,
+  "output_tokens": 3824,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n037",
+  "data_overview_sha256": "1bebb05d4cbaa22080ec9ddb4f436858b86daa48af16229b004203906dea41f2",
+  "plan": "Mean-Based Season Calibration for Long Lag.\n\nMechanism:\n- For target_lag_days <= 30 (short lag): same as parent (seasonal ratio scaling)\n  - analogue_at_target = admissions closest to (target_end_date - 365d)\n  - analogue_at_last = admissions closest to (last_date - 365d)\n  - If analogue_at_last > 5: prediction = last_obs * (analogue_at_target / analogue_at_last)\n  - Else: prediction = analogue_at_target\n\n- For target_lag_days > 30 (long lag):\n  1. Current season window: [Oct 1 of (last_date.year - 1), last_date]\n  2. Last-year season window: same window shifted back 365 days\n  3. mean_current = mean(admissions) in current season window\n  4. mean_last = mean(admissions) in last-year season window\n  5. calibration = mean_current / mean_last (if mean_last > 5, else 1.0)\n  6. analogue_at_target = admissions of row closest to (target_end_date - 365d)\n  7. prediction = analogue_at_target * calibration\n  Fallback: if either season window has no rows, calibration = 1.0\n\n- Clamp to max(0, prediction); if not finite, set to 0.0.\n\nRationale: The parent's long-lag mechanism uses current_peak/last_year_peak as a single\nscalar. A mean-based ratio smooths over weekly noise and is less affected by one outlier\nweek, giving a more representative severity comparison between seasons.\n\nCheck trace (n037):\n  target_end_date=2024-11-16, last_date=2024-04-27, lag=203 days > 30\n  Current season: 2023-10-01 to 2024-04-27\n  Last-year season: 2022-10-01 to 2023-04-27\n  analogue_at_target: closest to 2023-11-16 -> 2023-11-18 -> 72\n  prediction = 72 * (mean_current / mean_lastyear)",
+  "prompt_sha256": "225bb6a036c682097fa8b6d626444696ad6d9d1399867a206b128a3750164031",
+  "response_sha256": "a843a65ab9d1540d1b76ebb9db6526375670a926cc6122b9a39d4e2acfc28c99",
+  "code_sha256": "d82ebcac6c7eae7e541e4fe677dfa96bc4a467d4e001353afed0677e9f12d1ea",
+  "direction": {
+    "direction_id": "n017-d001",
+    "hypothesis": "Peak-to-peak calibration is sensitive to a single extreme week in either season window. Replacing the peak ratio with the mean-of-season ratio provides a more stable calibration factor, reducing error on the 7 long-lag origins where a single anomalous peak week could distort the scaling by 20-40%.",
+    "implementation_instructions": "For target_lag_days > 30: (1) Define current_season window: [Oct 1 of (last_date.year - 1), last_date]. (2) Define last_year_season window: same window shifted back 365 days. (3) Filter history rows into each window. (4) If both windows have >= 1 row: mean_current = mean(admissions in current window); mean_last = mean(admissions in last-year window); if mean_last > 5: calibration = mean_current / mean_last; else calibration = 1.0. (5) If either window is empty: calibration = 1.0. (6) analogue_at_target = admissions closest to (target_end_date - 365d). (7) prediction = analogue_at_target * calibration. For target_lag_days <= 30: keep the parent's short-lag logic unchanged. Clamp to max(0, prediction); if not finite, set to 0.0. Required inputs: history.csv, task.json.",
+    "rationale": "The parent's long-lag mechanism uses current_peak/last_year_peak as a single scalar. In the long_lag fixed input, the current season includes values up to 216 (2024-03-23) while the last-year season's peak is unknown but likely lower. A mean-based ratio smooths over weekly noise and is less affected by one outlier week, giving a more representative severity comparison.",
+    "title": "Mean-Based Season Calibration for Long Lag",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2023-11-18",
+        "2023-04-29"
+      ],
+      "expected": "last_date=2024-04-27, current season window 2023-10-01 to 2024-04-27, last-year window 2022-10-01 to 2023-04-27. analogue_at_target=72 (2023-11-18). Prediction = 72 * (mean_current / mean_lastyear), which differs from parent's 72 * (peak_current / peak_lastyear) and should be closer to 72 since means are less extreme than peaks."
+    }
+  },
+  "direction_sha256": "13aab5ff20c2581ccbe46340389256c1443f8c3ef87cbb83df6d681799e3e524",
+  "planning_parent_id": "n017",
+  "planning_sha256": "1ecc8edc6b8b550095be6e65bd44827e4765cbf7312872a0676f8b62f8084736"
+}

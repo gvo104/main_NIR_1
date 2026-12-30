@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 24.523027856001136,
+  "input_tokens": 2487,
+  "output_tokens": 3493,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n018",
+  "data_overview_sha256": "1bebb05d4cbaa22080ec9ddb4f436858b86daa48af16229b004203906dea41f2",
+  "plan": "Ratio-adjusted annual analogue for short-lag, windowed annual analogue for long-lag.\n\nMechanism:\n- Compute lag_days = (target_end_date - last_obs_date).days\n- If lag_days <= 30 (short-lag):\n  (a) Find observation nearest to (last_obs_date - 365 days) -> base_last_year\n  (b) Find observation nearest to (target_end_date - 365 days) -> analogue\n  (c) If base_last_year >= 10: ratio = last_obs_value / base_last_year; prediction = analogue * ratio\n  (d) Else: prediction = last_obs_value (persistence fallback when denominator too small)\n  (e) Cap: prediction = min(prediction, max(last_obs_value, analogue)) to prevent runaway\n  (f) Floor: prediction = max(prediction, 0.0)\n- If lag_days > 30 (long-lag):\n  Use windowed annual analogue: average of observations within +/-14 days of (target_end_date - 365).\n  Fallback to nearest single observation if window is empty; fallback to 0 if no history.\n\nRationale: When flu is in-season and rising, pure persistence underestimates the target\nbecause the season is still developing. Scaling the annual analogue by the year-over-year\nratio (current_level / last_year_same_time) captures both the seasonal position and the\ninterannual intensity change, yielding a prediction between persistence and the raw analogue.\n\nDeviations from plan: None. The implementation follows the direction exactly.",
+  "prompt_sha256": "8398f2b11b23ff1a25c78699855064e4491809cfa662ed14a72b13243cca04e5",
+  "response_sha256": "798f809197c16e316c5eef8506ad3aeee7818b3036876c0be44ed4837e6cae88",
+  "code_sha256": "cf70584846ad8858dddadfd1226abfd529db1e2e51cec93b465c750493e65b17",
+  "direction": {
+    "direction_id": "n008-d000",
+    "hypothesis": "When flu is in-season and rising, pure persistence underestimates the target because the season is still developing. Scaling the annual analogue by the year-over-year ratio (current_level / last_year_same_time) captures both the seasonal position and the interannual intensity change, yielding a prediction between persistence and the raw analogue.",
+    "implementation_instructions": "1. Load history.csv and task.json as in parent. 2. Compute lag_days = (target_end_date - last_obs_date).days. 3. If lag_days <= 30: (a) Find the observation nearest to (last_obs_date - 365 days); call its value base_last_year. (b) Find the observation nearest to (target_end_date - 365 days); call its value analogue. (c) If base_last_year >= 10: ratio = last_obs_value / base_last_year; prediction = analogue * ratio. (d) Else (base_last_year < 10, denominator too small): prediction = last_obs_value (fallback to persistence). (e) Cap: prediction = min(prediction, max(last_obs_value, analogue)) to prevent runaway. (f) Floor: prediction = max(prediction, 0.0). 4. If lag_days > 30: use the windowed annual analogue (average of all observations within ±14 days of target_end_date - 365; fallback to nearest single observation if window is empty; fallback to 0 if no history). 5. Ensure finite and nonnegative. Write to ./working/prediction.json.",
+    "rationale": "In the short_lag case, recent values show a clear uptrend (2→1→5→12→27→34) while the annual analogue (2023-11-25: 102) represents the seasonal level at the target time. The ratio 34/54≈0.63 indicates this year is milder than last year at the same point, giving a prediction of ~64 that leverages both the current trajectory and the seasonal pattern, rather than ignoring the seasonal context (persistence=34) or ignoring the intensity change (raw analogue=102).",
+    "title": "Ratio-adjusted annual analogue for short-lag",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2023-11-11",
+        "2023-11-25"
+      ],
+      "expected": "prediction = 102 * (34/54) ≈ 64.2, which is strictly greater than persistence (34) and strictly less than the raw annual analogue (102)"
+    }
+  },
+  "direction_sha256": "0bbeef7d85724a3e543db6a1067169a2fa70ceec0915c10722b618b279776fbc",
+  "planning_parent_id": "n008",
+  "planning_sha256": "162de833b3982064dac43af983051591e2a8dd63c090505c171516d68426abf9"
+}

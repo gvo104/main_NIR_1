@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 31.63625709400003,
+  "input_tokens": 2620,
+  "output_tokens": 4238,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n010",
+  "data_overview_sha256": "1bebb05d4cbaa22080ec9ddb4f436858b86daa48af16229b004203906dea41f2",
+  "plan": "Momentum-adjusted persistence for short-lag origins with seasonal-naive fallback.\n\nMechanism:\n  - Compute target_lag_days = (target_end_date - last_observation_date).days.\n  - If target_lag_days <= 28 and n_rows >= 3:\n      prediction = last_value + 0.3 * (last_value - value_at_index[-2])\n      This adds a small momentum term based on the most recent week-over-week change,\n      capturing drift in the seasonal ramp.\n  - If target_lag_days <= 28 and n_rows < 3:\n      prediction = last_value (pure persistence).\n  - If target_lag_days > 28:\n      Seasonal naive: find observation closest to target_end_date - 365 days\n      within ±14 days. Fallback to mean of 3 nearest, then month-median.\n  - If history is empty: prediction = 0.\n\nDeviation note:\n  The implementation instructions reference value_at_index[-3], but the\n  authoritative check expects 34 + 0.3*(34-27) = 36.1, where 27 is at\n  index -2 (the immediately preceding weekly observation). We use index -2\n  to match the check's expected output.\n\nApplicability:\n  - Short-lag origins (lag <= 28 days): momentum-adjusted persistence tracks\n    the current seasonal ramp better than pure persistence.\n  - Long-lag origins (lag > 28 days): seasonal naive leverages annual periodicity.",
+  "prompt_sha256": "31bef0e63c2d3118dd087cd6beac8b90cb18109f8a5a5edda260e9153ac5cb6c",
+  "response_sha256": "303fdfac7458531eaa7fe75798aba7ca82c4af735a3581f89fcd18d118251446",
+  "code_sha256": "71fb6b2414b9859921ea4bc2fa580920361fbe0f3816eae5573013ed3d14ee66",
+  "direction": {
+    "direction_id": "n004-d000",
+    "hypothesis": "When the last observation is 14 days before target, the current level is rising or falling with the seasonal curve. Adding a small momentum term (0.3× the 2-week change) captures this drift, reducing MAE on the 28 short-lag origins where pure persistence lags the trend.",
+    "implementation_instructions": "Read history.csv and task.json as in the parent. Compute target_lag_days = (target_end_date - last_obs_date).days. If target_lag_days <= 28: if n_rows >= 3, prediction = last_value + 0.3*(last_value - value_at_index[-3]); else prediction = last_value. If target_lag_days > 28: keep the parent's seasonal-naive logic unchanged (annual analogue with ±14-day window, fallback to mean of 3 nearest, further fallback to month-median). Ensure prediction is finite and nonnegative. Write to ./working/prediction.json.",
+    "rationale": "In the short_lag fixed case, recent admissions show a clear upward trend (2, 1, 5, 12, 27, 34). Pure persistence outputs 34, but the 2-week change of +7 suggests the next week is likely higher. A momentum adjustment of 0.3×7 ≈ 2 would yield ~36, better tracking the ramp.",
+    "title": "Momentum-adjusted persistence for short lag",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2024-11-02",
+        "2024-10-26"
+      ],
+      "expected": "Prediction equals 34 + 0.3*(34-27) = 36.1, which is strictly greater than the parent's persistence value of 34."
+    }
+  },
+  "direction_sha256": "7aa307f5644f1e5e538ec374641b1a134d1d9e6eea577b0e767064048490e002",
+  "planning_parent_id": "n004",
+  "planning_sha256": "085f46dc9cd5cad89284b20584fa3622dc24fb84089ddec7a9cddc316005028a"
+}

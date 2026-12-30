@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 37.3562678469998,
+  "input_tokens": 3281,
+  "output_tokens": 5062,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n072",
+  "data_overview_sha256": "1bebb05d4cbaa22080ec9ddb4f436858b86daa48af16229b004203906dea41f2",
+  "plan": "Short-lag Holt-Winters with parent seasonal-naive fallback for weekly Illinois influenza hospital admissions.\n\nMechanism:\n  - Read history.csv and task.json. Parse target_end_date.\n  - Sort history by date, deduplicate.\n  - Compute horizon_days = (target_end_date - last_date).days.\n  - If horizon_days <= 0: output last value.\n  - If horizon_days <= 21 (short-lag branch):\n    - Build a complete W-SAT grid from first to last date.\n    - Reindex admissions, linear-interpolate missing, ffill, clip at 0.\n    - If n_obs >= 105: fit ExponentialSmoothing(trend='add', seasonal='add', seasonal_periods=52, initialization_method='estimated').\n    - Otherwise: fit ExponentialSmoothing(trend='add', damped_trend=True, initialization_method='estimated').\n    - Take forecast(steps)[-1] where steps = horizon_days // 7.\n    - If steps <= 0 or fitting fails: use last value.\n  - If horizon_days > 21 (long-lag branch):\n    - Use parent's multi-week YoY seasonal naive:\n      - target_ly = target_end_date - 364 days.\n      - Find anchor = nearest date within 7 days in history.\n      - For last min(4, n_obs) rows: compute ly_date = obs_date - 364, find nearest within 7 days, keep ratio = obs/ly only when ly > 0.\n      - scale = mean(kept ratios) or 1.0.\n      - forecast = anchor * scale.\n      - If anchor missing: use damped-trend fallback.\n  - Clamp to max(0, forecast) and write finite nonnegative prediction.\n\nApplicability:\n  - For short-lag origins (horizon <= 21 days), Holt-Winters captures the current level/trend\n    and the learned 52-week seasonal phase, which is more responsive than a pure YoY ratio.\n  - For long-lag origins (horizon > 21 days), the multi-week YoY seasonal naive provides\n    a robust seasonal estimate that doesn't rely on short-term trend extrapolation.\n\nDeviation from planner:\n  - None material. The implementation follows the planner's instructions directly.",
+  "prompt_sha256": "2d242fb03588a9bfee61ef13189cab15d8ea288039115989bf8724073a4c6185",
+  "response_sha256": "311bd0563b5c8e3bf2f3047a6e56c02d73cae4f77d3dd046706f3c4a2fb95ae5",
+  "code_sha256": "bd9e02eb13169c838968d1b68daaf2f1286dd7b4b9fbd851a75a3eeae2455080",
+  "direction": {
+    "direction_id": "n035-d000",
+    "hypothesis": "For targets within 21 days of the last released week, Holt-Winters additive seasonal uses the current level/trend and the learned 52-week seasonal phase. Expected effect: lower MAE on the 28 short-lag origins, while keeping the parent's YoY seasonal estimate for long-lag origins.",
+    "implementation_instructions": "Read ./input/history.csv and ./input/task.json; parse target_end_date; sort by date and deduplicate; if empty write 0.0. Let last_date=max(date), horizon_days=(target_end_date-last_date).days. If horizon_days<=0, output last value. If horizon_days<=21, build a complete 7-day grid from first to last, reindex admissions, linear-interpolate missing, ffill, clip at 0; if n_obs>=105 fit ExponentialSmoothing(trend='add', seasonal='add', seasonal_periods=52, initialization_method='estimated') and take forecast(steps)[-1] with steps=horizon_days//7, otherwise fit trend='add' with damped_trend=True; if fitting fails use last value. If horizon_days>21, use the parent's multi-week YoY seasonal naive: target_ly=target_end_date-364 days, anchor nearest date within 7 days; for the last min(4,n_obs) rows compute ly_date=obs_date-364, find nearest within 7 days, keep ratio=obs/ly only when ly>0; scale=mean(kept ratios) or 1.0; forecast=anchor*scale; if anchor missing use the damped-trend fallback. Clamp to 0 and write a finite nonnegative prediction.",
+    "rationale": "Ancestor n007 Holt-Winters has aggregate MAE 252.94, below parent n035 at 434.23, and short_lag has 111 rows ending 2024-11-09 with target 2024-11-23, a 14-day horizon.",
+    "title": "Short-lag Holt-Winters with parent seasonal-naive fallback",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2024-11-02",
+        "2024-10-26"
+      ],
+      "expected": "horizon_days from 2024-11-09 to 2024-11-23 is 14 and steps=2, so the Holt-Winters branch is taken; recent inputs include 34 on 2024-11-09, 27 on 2024-11-02, and 12 on 2024-10-26, and output is finite nonnegative."
+    }
+  },
+  "direction_sha256": "abf8a77ca3b061d21c7acb94636bcff88da87d1511b06cfaa6e010e41a7d77d0",
+  "planning_parent_id": "n035",
+  "planning_sha256": "7d1a3a4e04ce154a9fe83b2b0313ab0997482c0631bec5ae2b99d1a7087d6986"
+}

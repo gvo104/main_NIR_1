@@ -1,0 +1,44 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 18.33896137499687,
+  "input_tokens": 3308,
+  "output_tokens": 2414,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n042",
+  "data_overview_sha256": "1bebb05d4cbaa22080ec9ddb4f436858b86daa48af16229b004203906dea41f2",
+  "plan": "Pure persistence for short-lag origins, raw 52-week analogue for long-lag origins.\n\nMechanism:\n  1. Load history.csv and task.json. Parse dates, sort by date.\n  2. Compute gap_days = (target_end_date - last_observation_date).days.\n  3. If gap_days <= 21: prediction = last observation (pure persistence).\n  4. If gap_days > 21:\n     a. analogue_date = target_end_date - 364 days.\n     b. Find the observation in the series closest to analogue_date.\n     c. If within ±7 days: prediction = that observation's value (raw analogue).\n     d. Otherwise: prediction = last observation (persistence fallback).\n  5. Clip to max(0, prediction); if non-finite, set to 0.\n\nRationale:\n  The persistence baseline (MAE 275.23) outperformed the parent blend (MAE 298.02).\n  The parent's 15% seasonal weight on short-lag origins adds noise, and its multiplicative\n  ratio on long-lag origins inflates forecasts by comparing spring peak levels to November\n  levels. This implementation removes both sources of error: pure persistence for the 28\n  short-lag origins, and the raw 52-week analogue (no ratio adjustment) for the 7 long-lag\n  origins.\n\nFallbacks:\n  - Empty series → 0.\n  - No analogue within ±7 days → persistence.\n  - Non-finite → 0.",
+  "prompt_sha256": "b8d44aebf807bfecff8ac2b66b8cfeadb432aa3819f6e03fcb2e65708645df33",
+  "response_sha256": "af8017aacba7e6df172a82834dcd951eb1c7f9ff2b17eca80351e2801d038031",
+  "code_sha256": "c83da505799b08b5d3f043b29c2b546e4967fc4b476d425fa992151959c52079",
+  "direction": {
+    "direction_id": "n020-d000",
+    "hypothesis": "The parent's 15% seasonal weight on short-lag origins adds noise (persistence alone scored 275 vs parent's 298). For long-lag origins, the multiplicative ratio is broken because it compares spring peak levels to November levels, inflating the forecast. Using pure persistence for gap≤21 and the raw 52-week analogue for gap>21 should reduce MAE below 275 by fixing both regimes.",
+    "implementation_instructions": "1. Load history.csv, parse dates, sort by date. Load task.json for target_end_date.\n2. If series empty, write prediction=0 and exit.\n3. Compute gap_days = (target_end_date - series.index[-1]).days.\n4. If gap_days <= 21: prediction = float(series.iloc[-1]).\n5. If gap_days > 21:\n   a. analogue_date = target_end_date - Timedelta(days=364).\n   b. Find the observation in series closest to analogue_date (by date distance).\n   c. If distance <= 7 days: prediction = that observation's value.\n   d. If distance > 7 days or no observation found: prediction = float(series.iloc[-1]) (fallback to persistence).\n6. prediction = max(0.0, prediction). If not finite, set to 0.\n7. Write {\"prediction\": prediction} to ./working/prediction.json.\n\nRequired inputs: ./input/history.csv, ./input/task.json. No external packages beyond pandas, numpy, json, os. Fallbacks: empty series→0; no analogue within ±7 days→persistence; non-finite→0.",
+    "rationale": "The persistence baseline (n000, MAE 275.23) outperforms the parent blend (n020, MAE 298.02) by 22.8 points, proving the seasonal component is net-harmful at current weights. The 28 short-lag origins dominate the score, so removing the seasonal weight there recovers most of the gap. For the 7 long-lag origins, the multiplicative ratio compares recent spring values (mean~144) to a November base, producing an inflated ratio that distorts the analogue.",
+    "title": "Pure persistence for short-lag, raw 52-week analogue for long-lag",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2023-11-18"
+      ],
+      "expected": "prediction equals 72 (the raw 52-week analogue value at 2023-11-18, which is 364 days before target 2024-11-16), not pulled toward the stale spring value of 86 from 2024-04-27"
+    }
+  },
+  "direction_sha256": "ae8fc6eba3d8a27f22704bc9e5d89680629a65225e939361d2b9c807f72e3084",
+  "planning_parent_id": "n020",
+  "planning_sha256": "f0b28748b4161f987d4b7e0aa1cc7c9f0574d3b077e21a85318a9f2db5487451"
+}

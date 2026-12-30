@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 31.259447331001866,
+  "input_tokens": 3547,
+  "output_tokens": 4500,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n078",
+  "data_overview_sha256": "1bebb05d4cbaa22080ec9ddb4f436858b86daa48af16229b004203906dea41f2",
+  "plan": "Sum-based shape ratio for short-lag, windowed annual analogue for long-lag.\n\nMechanism:\n- Compute lag_days = (target_end_date - last_obs_date).days\n- If lag_days <= 30 (short-lag):\n  (1) Take the last min(4, n) observations.\n  (2) For each, find the observation nearest to (date - 365 days) in the full history.\n  (3) sum_current = sum of the last 4 obs values.\n  (4) sum_last_year = sum of the 4 corresponding last-year values.\n  (5) If sum_last_year < 10, fall back to persistence (last_obs_value).\n  (6) shape_ratio = sum_current / sum_last_year.\n  (7) analogue = observation nearest to (target_end_date - 365 days).\n  (8) prediction = shape_ratio * analogue.\n  (9) Clip prediction to [0, 5.0 * analogue].\n- If lag_days > 30 (long-lag):\n  Use windowed annual analogue (mean of observations within +/-14 days of\n  target_end_date - 365). Fallback to nearest single observation if window is empty.\n\nFallback: if history has fewer than 8 rows, output 0.\nIf get_indexer returns -1 for any lookup, skip that point; if all skipped, use persistence.\n\nDeviations from plan: None. The implementation follows the direction exactly.\nThe key improvement over the parent is replacing the trend-extrapolated point-by-point\nratio (which overfits to weekly noise with only 2-4 data points) with a single\nsum-based ratio that averages out weekly fluctuations while capturing the overall\nlevel difference between seasons.",
+  "prompt_sha256": "81d1eaa3fbcd31eb3ae4e9257be1d80c2a239bcfa712a466d0d844be7d3d95ee",
+  "response_sha256": "57ca7d00eb45a4b75b2cc6ab00a7090e957c59b9854055556ef7d7ac3f515361",
+  "code_sha256": "35e24217a497957c2c194ac4d564bf0d1572b232c5eedada86e11e0030ff7d53",
+  "direction": {
+    "direction_id": "n038-d000",
+    "hypothesis": "The parent's linear trend fit on 2-4 individual point ratios overfits to weekly noise, causing the extrapolated ratio to deviate from the true year-over-year level shift. A sum-based ratio over the last 4 weeks averages out weekly noise while capturing the overall level difference between seasons, producing a more stable multiplier for the annual analogue.",
+    "implementation_instructions": "1. Load history.csv and task.json. Parse target_end_date. Sort by date. 2. If len(series) < 8, output 0. 3. Compute lag_days = (target_end_date - last_obs_date).days. 4. If lag_days <= 30 (short-lag): (a) Take last min(4, n) observations. (b) For each, find the observation nearest to (date - 365 days) in the full history. (c) sum_current = sum of the last 4 obs values. (d) sum_last_year = sum of the 4 corresponding last-year values. (e) If sum_last_year < 10, fall back to persistence (last_obs_value). (f) shape_ratio = sum_current / sum_last_year. (g) analogue = observation nearest to (target_end_date - 365 days). (h) prediction = shape_ratio * analogue. (i) Clip prediction to [0, 5.0 * analogue]. 5. If lag_days > 30 (long-lag): use parent's windowed annual analogue (mean of obs within +/-14 days of target-365; fallback to nearest single obs if window empty). 6. Floor at 0, ensure finite. Fallback: if history < 8 rows, output 0. If get_indexer returns -1 for any lookup, skip that point; if all skipped, use persistence.",
+    "rationale": "The parent (n038, MAE 315.73) regressed from n018 (MAE 252.14) which used a simpler ratio approach. The trend extrapolation on very few data points (2-4 ratios) amplifies noise, especially when denominators are small. The 28 short-lag origins dominate the MAE, so stabilizing the ratio estimator for these origins is the highest-leverage change.",
+    "title": "Sum-based shape ratio for short-lag",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2024-11-02",
+        "2024-10-26"
+      ],
+      "expected": "prediction equals (5+12+27+34)/(sum of 4 obs nearest to 2023-10-19,2023-10-26,2023-11-02,2023-11-09) * (obs nearest to 2023-11-23); since recent sum is 78 and last-year values in that window include 54 (2023-11-11), shape_ratio > 1 and prediction > analogue"
+    }
+  },
+  "direction_sha256": "a32003f9332ee5401b0086b7fb8334f63c490dc08efa2769f5924c3651a71838",
+  "planning_parent_id": "n038",
+  "planning_sha256": "9a5bfd81f14bcfd184586baa197f1daf41e4be64c66f17efa3348f4168a3b541"
+}

@@ -1,0 +1,61 @@
+{
+  "parent_id": "n040",
+  "context_sha256": "3325c209cbab8b1e60857963beb932314697b883de76c4653c9ccfea2008c080",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n040-d000",
+      "hypothesis": "When recent observations show a clear directional trend (rising or falling flu season), OLS extrapolation to target_end_date captures momentum that pure persistence misses, reducing MAE on the 28 short-lag origins where the parent currently uses only the last value.",
+      "implementation_instructions": "For lag_days <= 30: (1) Take the last min(6, n) observations. (2) Fit an OLS line of admissions vs. day-index (days from first of the window). (3) Extrapolate to the day-index corresponding to target_end_date. (4) Floor at 0. Fallback: if n < 2, use the single last observation. If n == 0, prediction = 0. For lag_days > 30: keep the parent's windowed annual analogue logic unchanged (mean of observations within ±14 days of target_end_date - 365; if none, nearest observation; if empty, 0). Required inputs: history.csv (date, admissions), task.json (target_end_date).",
+      "rationale": "In the short_lag fixed input, the last six values are 2, 1, 5, 12, 27, 34 (Oct 5 through Nov 9), showing strong upward acceleration. Persistence predicts 34, but the linear trend clearly points to a substantially higher value at Nov 23.",
+      "title": "Linear trend extrapolation for short-lag",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09",
+          "2024-11-02",
+          "2024-10-26"
+        ],
+        "expected": "Prediction is strictly greater than 34 (the last observed value on 2024-11-09), because the upward trend over the last 4+ weeks extrapolates to a higher value at 2024-11-23."
+      }
+    },
+    {
+      "direction_id": "n040-d001",
+      "hypothesis": "Blending the recent trend extrapolation with the annual analogue (observations near target_end_date - 365) provides both momentum and a seasonal-level anchor. This reduces error at the start of flu season where pure trend may under-predict the eventual peak level, and at the end where pure trend may over-shoot the decline.",
+      "implementation_instructions": "For lag_days <= 30: (1) Compute trend_component: OLS extrapolation on last min(6, n) observations to target_end_date, floored at 0. Fallback if n < 2: use last observation. (2) Compute analogue_component: find all observations within ±14 days of (target_end_date - 365); prediction = their mean. Fallback if none in window: nearest observation to that date. If no observations at all in history: 0. (3) If analogue_component is available (at least one observation in window or nearest found): prediction = 0.5 * trend_component + 0.5 * analogue_component. Otherwise: prediction = trend_component. (4) Floor at 0. For lag_days > 30: keep the parent's windowed annual analogue logic unchanged. Required inputs: history.csv, task.json.",
+      "rationale": "In the short_lag fixed input, the annual analogue date 2023-11-25 (admissions=102) is only 2 days from target_end_date 2024-11-23, providing a strong seasonal anchor. The parent discards this signal entirely for short-lag origins, using only the last value (34).",
+      "title": "Trend and annual-analogue blend for short-lag",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09",
+          "2023-11-25"
+        ],
+        "expected": "Prediction is strictly greater than 34 (last observation) and strictly less than 102 (annual analogue value), since it is a 50/50 blend of a trend estimate (~55) and the analogue (102), yielding approximately 78."
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "3325c209cbab8b1e60857963beb932314697b883de76c4653c9ccfea2008c080",
+      "response_sha256": "1efb57df46aff449adc8ad1311e97b0cea93908c38fb843fbaa870ce73114996",
+      "result_sha256": "4284b2eefdee209c17be4019bf98d71ec9e44dc658769c03913430198f31058f"
+    }
+  ]
+}

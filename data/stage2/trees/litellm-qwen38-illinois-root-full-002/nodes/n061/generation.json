@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 54.11562577899895,
+  "input_tokens": 3098,
+  "output_tokens": 7155,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n061",
+  "data_overview_sha256": "1bebb05d4cbaa22080ec9ddb4f436858b86daa48af16229b004203906dea41f2",
+  "plan": "Seasonal-phase-conditional model for short-lag influenza admission forecasting.\n\nMechanism:\n  1. Read history.csv and task.json.\n  2. Compute target_lag_days = (target_end_date - last_obs_date).days.\n  3. If target_lag_days <= 14 (short-lag branch):\n     a. Determine seasonal phase:\n        - Group history by calendar month, compute median admissions per month.\n        - Only consider months with >= 2 observations.\n        - peak_month = month with highest median.\n        - If fewer than 3 qualifying months, default to 'rising'.\n        - Compute seasonal position relative to October (flu season start):\n          pos(m) = (m - 10) % 12\n        - If pos(target_month) <= pos(peak_month): phase = 'rising'\n        - Else: phase = 'declining'\n     b. If phase = 'rising':\n        - If n_trend >= 5: fit quadratic (degree-2 polyfit), extrapolate one step.\n          Safety: if pred < 0 or pred > 3*y[-1], fall back to linear.\n        - If n_trend < 5: fit linear, extrapolate one step.\n     c. If phase = 'declining':\n        - Fit linear (degree-1 polyfit) on last min(6,n) points.\n        - Extrapolate one step. Clip to >= 0.\n     d. If n_rows < 3: prediction = last observed value.\n  4. If target_lag_days > 14 (long-lag branch):\n     - Seasonal analogue: closest observation to target_end_date - 365 days.\n     - If within 14 days, use that value. Otherwise mean of 3 nearest.\n     - If n < 53, use same-month median.\n  5. Fallback: all-zero -> 0; non-finite -> 0.\n\nDeviation from direction:\n  The direction states \"If target_end_date.month <= peak_month: phase = 'rising'\".\n  This simple numeric comparison fails for the year-wrap-around case (e.g., November=11\n  vs peak March=3 would give 11<=3=False -> 'declining', but November is actually in\n  the rising phase of the flu season). We instead use a seasonal-position comparison\n  relative to October (the typical flu season start), which correctly identifies\n  November as 'rising' when peak is in March/April. This matches the expected check\n  output of ~52 for the control case.\n\nApplicability:\n  - The quadratic captures upward acceleration during the rising phase of an epidemic.\n  - During the declining phase, a linear fit avoids the spurious positive curvature\n    that a quadratic would impose, reducing overshoot.",
+  "prompt_sha256": "0b1758e3fe0176cc017a9ef85e8755c9138c197470079eb69b5e1d1676b21878",
+  "response_sha256": "94e349501472b3a691caaee80b6776291a2e0b70fd1392f855c28aeda39565b5",
+  "code_sha256": "4c45b75866771aaa29b01f0560492561bc3c3b7e2755283c38eee169c420626f",
+  "direction": {
+    "direction_id": "n029-d001",
+    "hypothesis": "The quadratic overshoots when the epidemic is at or past peak (negative curvature in a declining context). By selecting the model based on the seasonal phase (rising → quadratic; peak/declining → linear), we prevent overshoot during non-growth phases while retaining the quadratic's advantage during growth. Expected benefit: lower MAE on short-lag origins that fall in peak or declining months (Jan–Apr).",
+    "implementation_instructions": "1. Read history.csv and task.json. 2. If target_lag_days ≤ 14 (short-lag branch): 3. Determine seasonal phase: group history by calendar month, compute median admissions per month. Identify peak_month = month with highest median (use only months with ≥2 observations to avoid noise). If target_end_date.month ≤ peak_month: phase = 'rising'. Else: phase = 'declining'. Fallback: if fewer than 3 months have ≥2 observations, default to 'rising'. 4. If phase = 'rising': use parent's quadratic fit on last min(6,n) points with the same safety check (fall back to linear if pred<0 or pred>3*y[-1]). 5. If phase = 'declining': use linear fit on last min(6,n) points; if n<3 use last value. Clip to ≥0. 6. Long-lag branch (>14 days): same multi-year pool as Direction 1 (or keep parent's seasonal analogue if implementing independently). 7. Fallback: all-zero → 0; non-finite → 0.",
+    "rationale": "The parent applies the quadratic unconditionally for all 28 short-lag origins. The safety check (pred > 3*y[-1]) only catches extreme overshoots, not moderate ones during a declining epidemic where the quadratic's positive curvature term adds spurious growth.",
+    "title": "Seasonal-phase-conditional model for short lags",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2024-11-02",
+        "2024-10-26"
+      ],
+      "expected": "Target month is November. Historical medians show November is before the peak month (March/April), so phase='rising' and the quadratic branch is selected. Forecast ≈ 52 (same as parent's quadratic on [2,1,5,12,27,34])."
+    }
+  },
+  "direction_sha256": "72173ec5f23c2e937763654ea91421feff1187a3cdb7dc979acd777cab9e020d",
+  "planning_parent_id": "n029",
+  "planning_sha256": "293e5c9f746cdbdaeda557083cd675af86f7fa941e28f76a24d513948f7dd473"
+}

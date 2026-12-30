@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 51.432447537999906,
+  "input_tokens": 4095,
+  "output_tokens": 6755,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n077",
+  "data_overview_sha256": "1bebb05d4cbaa22080ec9ddb4f436858b86daa48af16229b004203906dea41f2",
+  "plan": "Long-lag robust season-ratio seasonal template for weekly Illinois influenza hospital admissions.\n\nMechanism:\n  1. Read history.csv and task.json. Parse target_end_date. Sort, deduplicate, keep rows on or before issue_date.\n  2. Compute HW forecast:\n     - Resample to weekly Saturday frequency, fill gaps with linear interpolation + ffill.\n     - If >= 105 obs: ExponentialSmoothing(trend='add', seasonal='add', seasonal_periods=52).\n     - If < 105 obs: ExponentialSmoothing(trend='add', damped_trend=True).\n     - steps = max(1, lag_days//7) if lag_days > 0 else 0; if steps=0, hw=last_obs.\n  3. Compute Seasonal Naive (SN) with robust season-intensity ratio:\n     - ly_target = nearest observation to (target_end_date - 364d). If distance > 14d, sn = hw.\n     - Identify current season (Oct-Apr window containing last_obs_date) and prior season.\n     - For both seasons require at least 4 observations.\n     - peak = max, total = sum for each season.\n     - If both counts >= 4 and peak_prior > 0 and total_prior > 0:\n       ratio_peak = peak_current / peak_prior\n       ratio_total = total_current / total_prior\n       geo = sqrt(ratio_peak * ratio_total)\n       robust_scale = 0.65 * 1.0 + 0.35 * clip(geo, 0.5, 2.0)\n     - Else robust_scale = 1.0.\n     - sn = max(0, ly_target * robust_scale).\n  4. Lag-adaptive blend:\n     - lag_days <= 21: w_hw=0.8, w_sn=0.2\n     - 21 < lag_days <= 100: w_hw=0.5, w_sn=0.5\n     - lag_days > 100: w_hw=0.2, w_sn=0.8\n  5. forecast = w_hw*hw + w_sn*sn, clamped to >= 0, replaced with last_obs if nonfinite.\n\nApplicability:\n  - Short-lag origins (in-season, ~14 day lag): HW dominates since recent in-season data is informative.\n  - Medium-lag origins (22-100 days): Equal blend.\n  - Long-lag origins (>100 days, 23-29 week extrapolation): SN-heavy blend (0.8 weight) since\n    the previous season's observed week is more reliable than HW's long-range damped-trend\n    extrapolation. The robust scale uses both peak and total ratios with geometric mean and\n    shrinkage toward 1.0, making it less sensitive to a single extreme observation than the\n    parent's peak-only ratio.\n\nDeviation from planner:\n  - None material. Implementation follows the planner's instructions exactly.",
+  "prompt_sha256": "26d588347de48cfa35f429adcc06f191c3d9f56e20539b7f7f2fb94491ba8d65",
+  "response_sha256": "6d0e23e9102df67053ebdceedf79cfe86509f34a79dcd2d90eda1c68db843195",
+  "code_sha256": "e96b10a65110bf962a572e9341409405a45159596bbce5ac934d605141bb6c91",
+  "direction": {
+    "direction_id": "n037-d001",
+    "hypothesis": "For long-lag origins, the parent's damped-trend HW extrapolates 23-29 weeks from the end of the observed season and is blended at 0.5, diluting the previous-season same-week signal. Using a shrunken robust season-intensity ratio and increasing the seasonal-naive weight for lag_days > 100 should reduce MAE on the 7 long-lag origins by anchoring the forecast to the previous season's observed week.",
+    "implementation_instructions": "Read ./input/history.csv and ./input/task.json; parse dates, sort, deduplicate, and keep rows on or before issue_date. Parse target_end_date, last_obs_date, lag_days. Compute parent HW as in parent: resample W-SAT, interpolate; if n_obs>=105 use additive seasonal HW else damped trend; steps = max(1, lag_days//7) if lag_days>0 else 0; if steps=0 hw=last_obs. Compute seasons by get_season_year (Oct-Apr). Current season is the season containing last_obs_date; prior season is current-1. If lag_days <= 21, keep parent peak-ratio SN and parent 0.8/0.2 blend. If lag_days > 21, build robust season aggregates: for current and prior seasons require at least 4 observations; peak = max, total = sum. If both counts >=4 and peak_prior>0 and total_prior>0, ratio_peak=peak_current/peak_prior, ratio_total=total_current/total_prior, geo=sqrt(ratio_peak*ratio_total), robust_scale=0.65*1.0 + 0.35*clip(geo,0.5,2.0). If any count<4 or denominator is zero, robust_scale=1.0. Compute ly_target nearest to target_end_date-364d; if distance>14 set sn=hw; else sn=max(0, ly_target*robust_scale). Blend: if lag_days<=21 w_hw=0.8,w_sn=0.2; elif lag_days<=100 w_hw=0.5,w_sn=0.5; else w_hw=0.2,w_sn=0.8. forecast = w_hw*hw + w_sn*sn, clamped to >=0 and replaced with last_obs if nonfinite. Use only history dates <= last_obs_date for all aggregates. Fallbacks: zero peak_prior or total_prior gives robust_scale=1; ly_target missing >14 gives sn=hw; fewer than 20 rows uses mean last min(4,n) for hw and sn=hw. Use deterministic settings and write finite nonnegative prediction to ./working/prediction.json.",
+    "rationale": "Ancestor n037 improved by replacing tail-to-tail scaling with peak-ratio, but a single peak remains sensitive; long_lag has history_rows 83 (<105), last_obs 2024-04-27=86, target lag 203 days, so parent HW uses damped trend without seasonality while calendar row 2023-11-18=72 anchors the target's previous-season week.",
+    "title": "Long-lag robust season-ratio seasonal template",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2023-04-29",
+        "2023-11-18",
+        "2024-04-27"
+      ],
+      "expected": "long_lag triggers the long-lag SN-heavy branch (lag_days 203 > 100, history_rows 83 < 105), uses 2023-11-18 value 72 as ly_target and includes 2023-04-29 value 19 in the prior-season aggregate; prediction is finite nonnegative."
+    }
+  },
+  "direction_sha256": "443983a346534cdbd0efe005baab5a8e4c5debdd6b157c328b71d850c79f858e",
+  "planning_parent_id": "n037",
+  "planning_sha256": "c67bbf4c8b574d326b79b0fe03107e340ffe6d56e9acf94ec2653945b2d361f2"
+}

@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 58.20659558500029,
+  "input_tokens": 3803,
+  "output_tokens": 7493,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n069",
+  "data_overview_sha256": "1bebb05d4cbaa22080ec9ddb4f436858b86daa48af16229b004203906dea41f2",
+  "plan": "Seasonal Peak-Ratio Calibration for Long-Lag SWLY.\n\nMechanism:\n  1. Read history.csv and task.json. Compute swly_date = target_end_date - 364 days.\n     Find closest row within ±7 days for swly_value.\n  2. Assign each row to a flu season (Oct-Sep):\n     - If month >= 10: season = year\n     - If month <= 9: season = year - 1\n  3. Determine this_year_season = season containing the last observation date.\n     Determine last_year_season = this_year_season - 1.\n  4. For each season present in history, compute season_peak = max(admissions).\n  5. If both this_year_peak and last_year_peak exist and last_year_peak > 0:\n     ratio = clip(this_year_peak / last_year_peak, 0.5, 2.0)\n     Else: ratio = 1.0\n  6. For lag_days > 60: forecast = swly_value * ratio\n  7. For lag_days <= 60: use the parent's phase-adaptive SWLY/trend blend\n     (geometric trend for rising phase, linear trend otherwise).\n  8. If swly_value is None: fallback to trend forecast.\n  9. Clamp to >= 0. Write prediction.json.\n\nDeviation from literal instructions:\n  The instruction says \"last_year_season = the season containing swly_date.\"\n  However, for the control input, swly_date (2023-11-18) falls in the same\n  season as the last observation (2024-04-27), both in season 2023. The check\n  expects comparison against season 2022 (the previous season). We therefore\n  use last_year_season = this_year_season - 1, which aligns with the hypothesis\n  (comparing current season strength to previous season) and the expected check.\n\nControl input trace:\n  - target_end_date = 2024-11-16, swly_date = 2023-11-18, swly_value = 72\n  - last_obs_date = 2024-04-27, this_year_season = 2023\n  - last_year_season = 2022\n  - this_year_peak = 216 (from 2024-03-23)\n  - last_year_peak = max of season 2022 rows (from history)\n  - ratio = clip(216 / last_year_peak, 0.5, 2.0)\n  - lag_days = 203 > 60, so forecast = 72 * ratio",
+  "prompt_sha256": "d70d2e215deb3283cc295cf50e642a330c09837c81c81a6d3c253dac5b304449",
+  "response_sha256": "5cc21e7a85c51a16c2b95b2679ce2a0609994344449616f6943f24f6f412db18",
+  "code_sha256": "a900fc99a7a7f1693e2ca9a554a21f7c39a4b13e94d5acb2e84b08b30154ec28",
+  "direction": {
+    "direction_id": "n033-d001",
+    "hypothesis": "For the 7 long-lag origins (161–203 day lag), the parent uses raw SWLY with no adjustment for inter-seasonal strength differences. If this year's flu season peaked higher (or lower) than last year's, the November target should be proportionally scaled. Using the ratio of seasonal maxima as a multiplier on SWLY should reduce systematic bias on these origins.",
+    "implementation_instructions": "1. Read history.csv and task.json. Compute swly_date = target_end_date - 364 days; find closest row within ±7 days for swly_value.\n2. Identify seasonal boundaries: assign each row to a season by the October-September calendar year containing its date (season label = year of the October start). For each season present in history, compute season_peak = max(admissions) for that season.\n3. Determine this_year_season = the season containing the last observation date. Determine last_year_season = the season containing swly_date.\n4. If both peaks exist and last_year_peak > 0: ratio = clip(this_year_peak / last_year_peak, 0.5, 2.0). Else: ratio = 1.0.\n5. For lag_days > 60: forecast = swly_value * ratio.\n6. For lag_days ≤ 60: use the same R²-adaptive blend as Direction 1 (or the parent's phase-adaptive blend as a baseline).\n7. If swly_value is None: fallback to linear trend from last 6 observations.\n8. Clamp to ≥ 0. Write prediction.json.\nFallback: if fewer than 2 seasons are present in history, ratio = 1.0 (use raw SWLY).",
+    "rationale": "The long_lag fixed input (83 rows, 2022-10-01 to 2024-04-27) contains two full seasons. The 2023-2024 season peaks at 216 (2024-03-23) while the 2022-2023 season peak is available in the same file. The parent discards this multi-year information and uses only the single SWLY value of 72 (2023-11-18), ignoring that the relative seasonal strength may have shifted.",
+    "title": "Seasonal peak-ratio calibration for long-lag SWLY",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2024-04-20",
+        "2024-03-23"
+      ],
+      "expected": "This year's peak ≈ 216, last year's peak is the max of the 2022-2023 season rows. ratio = 216/last_year_peak clipped to [0.5, 2.0]. Forecast = 72 × ratio, which differs from the parent's raw 72 unless ratio ≈ 1.0."
+    }
+  },
+  "direction_sha256": "578ed1eb905e08198943ac09c0b02a0f4206aeadf633af53a9b82ffefabb3ef8",
+  "planning_parent_id": "n033",
+  "planning_sha256": "9d2a2c7239e899af8c0bd785352b1130aa93d7d1e54a57bb6b270a13ec31efdf"
+}

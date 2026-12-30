@@ -1,0 +1,44 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 19.732328383004642,
+  "input_tokens": 2483,
+  "output_tokens": 2775,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n087",
+  "data_overview_sha256": "1bebb05d4cbaa22080ec9ddb4f436858b86daa48af16229b004203906dea41f2",
+  "plan": "Analogue window average for long-lag origins, pure persistence for short-lag origins.\n\nMechanism:\n  1. Load history.csv and task.json. Parse dates, sort by date.\n  2. Compute gap_days = (target_end_date - last_observation_date).days.\n  3. If gap_days <= 21: prediction = last observation (pure persistence).\n  4. If gap_days > 21:\n     a. analogue_date = target_end_date - 364 days.\n     b. Select all rows where |row_date - analogue_date| <= 14 days.\n     c. If at least one row selected: prediction = mean of their admissions.\n     d. If no rows in window: fall back to single nearest observation (parent behavior,\n        only if within ±7 days).\n     e. If still none: fall back to persistence.\n  5. Clip to max(0, prediction); if non-finite, set to 0.\n\nRationale:\n  In the long-lag case, a single point is a noisy estimate of the seasonal level.\n  A ±14-day window average (covering ~3 weekly observations) reduces variance and\n  is more robust. The parent's single-point analogue within ±7 days is replaced by\n  this window mean, which should improve MAE on the 7 long-lag origins.\n\nCheck trace (sample n087):\n  target_end_date = 2024-11-16, last_obs = 2024-04-27, gap_days = 203 > 21.\n  analogue_date = 2024-11-16 - 364d = 2023-11-18.\n  Window ±14d includes 2023-11-04, 2023-11-11, 2023-11-18, 2023-11-25, 2023-12-02.\n  At minimum 2023-11-11, 2023-11-18 (72), 2023-11-25 are present → mean near 72.",
+  "prompt_sha256": "6e26af5bfc603abfdbd2e2381773d0055d417b5b84eb15218fb4e4e08ebc0ee2",
+  "response_sha256": "4080c2a4e4f51ce11312a1dce5ceeab50be0cf359d7d2b0403f9547e2ac8d232",
+  "code_sha256": "2b069713380175ae3f265dd3776ebc5af15a3ccfb30923ba0ca6412da0ac69ca",
+  "direction": {
+    "direction_id": "n042-d001",
+    "hypothesis": "Averaging all observations within ±14 days of the 52-week analogue date (instead of using only the single closest point) reduces the variance of the seasonal level estimate, improving MAE on the 7 long-lag origins.",
+    "implementation_instructions": "1. Load history.csv and task.json as in the parent. 2. Compute gap_days. 3. If gap_days <= 21: keep parent logic (persistence). 4. If gap_days > 21: compute analogue_date = target_end_date - 364 days. Select all rows where |row_date - analogue_date| <= 14 days. If at least one row is selected, prediction = mean of their admissions. If no rows fall in the window, fall back to the single nearest observation (parent behavior). If still none, fall back to persistence. 5. Clip to max(0, prediction); if non-finite set to 0. Fallback chain: window mean → nearest point → persistence → 0.",
+    "rationale": "In the long_lag case the analogue date is 2023-11-18 with 72 admissions. The history is weekly with a maximum 7-day gap, so observations on 2023-11-11 and 2023-11-25 are present in the 83-row history. A single point is a noisy estimate of the seasonal level; a 3-point window average is more robust.",
+    "title": "Analogue window average for long-lag origins",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2023-11-18"
+      ],
+      "expected": "prediction equals the mean of all history rows within ±14 days of 2023-11-18; with weekly data this includes at least 2023-11-11, 2023-11-18 (72), and 2023-11-25, yielding a value near 72"
+    }
+  },
+  "direction_sha256": "17c7050b9848adf31377ec35ccd247e8d7f378c3828a93e8ca7ba0391d69450d",
+  "planning_parent_id": "n042",
+  "planning_sha256": "64dc1b236df9e0607e72370ebe182e515f508b68fca50a5b17a3bd487e7e5c65"
+}

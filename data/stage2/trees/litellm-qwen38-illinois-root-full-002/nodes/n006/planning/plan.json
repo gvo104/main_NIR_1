@@ -1,0 +1,99 @@
+{
+  "parent_id": "n006",
+  "context_sha256": "fc93f392d364531ea96c305ff4f4efb92bf3c2bae80478aa313729c5f8239a7b",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n006-d000",
+      "hypothesis": "When the current flu season's intensity differs from last year's, the raw analogue is systematically biased. Scaling the target's analogue by the ratio of the most recent observation to its own analogue corrects for this drift. Expected to reduce MAE primarily on the 28 short-lag origins where the last observation shares the target's season position.",
+      "implementation_instructions": "1. Read history.csv and task.json as in the parent. 2. Compute analogue_date = target_end_date - 365 days; find the closest row within 42 days; call its value A. 3. Compute target_lag = (target_end_date - last_obs_date).days. 4. If target_lag <= 56: find the last observation's own analogue (last_obs_date - 365, closest row within 42 days); call its value B. 5. If B > 0: ratio = last_obs_value / B; clamp ratio to [0.2, 5.0]; prediction = A * ratio. 6. If B == 0 or no valid analogue for the last observation: prediction = A (raw analogue). 7. If target_lag > 56: prediction = A (no ratio correction; the last observation is in a different season). 8. Fallback: if no analogue A exists within 42 days, use the last observation value. 9. Clamp to max(0, prediction); ensure finite.",
+      "rationale": "In the short_lag fixed input, the last observation (2024-11-09: 34) is only 63% of its own analogue (2023-11-11: 54), indicating the 2024 season is running well below 2023 at this calendar position. The parent's raw analogue prediction of 102 (from 2023-11-25) over-predicts because it ignores this intensity gap.",
+      "title": "Analogue with year-over-year ratio correction",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09",
+          "2023-11-11",
+          "2023-11-25"
+        ],
+        "expected": "Last obs 2024-11-09=34, its analogue 2023-11-11=54, ratio=34/54≈0.63. Target analogue 2023-11-25=102. Prediction ≈ 102×0.63 ≈ 64, which is below the parent's 102."
+      }
+    },
+    {
+      "direction_id": "n006-d001",
+      "hypothesis": "For short-lag origins the recent observations carry information about the current season's trajectory that the raw analogue discards. Blending the analogue with the mean of the last 4 observations at 50/50 weight reduces prediction variance by anchoring to both the seasonal position and the current level. For long-lag origins the raw analogue is retained since no recent same-season data exists.",
+      "implementation_instructions": "1. Read history.csv and task.json as in the parent. 2. Compute analogue_date = target_end_date - 365 days; find the closest row within 42 days; call its value A. Fallback if no row: A = last observation value. 3. Compute recent_level = mean of the last min(4, n) admissions values. 4. Compute target_lag = (target_end_date - last_obs_date).days. 5. If target_lag <= 30: prediction = 0.5 * A + 0.5 * recent_level. 6. If target_lag > 30: prediction = A (pure seasonal naive, as in parent). 7. Clamp to max(0, prediction); ensure finite. 8. Write to ./working/prediction.json.",
+      "rationale": "In the short_lag fixed input, the mean of the last 4 observations (5, 12, 27, 34) is 19.5, while the raw analogue is 102. The parent predicts 102, ignoring that the current season is at a much lower level. A 50/50 blend gives ≈61, which is a more balanced estimate between the two signals.",
+      "title": "Analogue blended with recent seasonal level",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09",
+          "2024-11-02",
+          "2023-11-25"
+        ],
+        "expected": "Recent level = mean(5,12,27,34) = 19.5. Analogue = 102 (from 2023-11-25). Lag = 14 ≤ 30, so prediction = 0.5×102 + 0.5×19.5 ≈ 60.75, between the recent level and the analogue."
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "expert",
+      "trigger": "stagnation",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 32768,
+        "temperature": 1.0,
+        "reasoning_effort": "xhigh",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "diagnostic": {
+        "reason": "mae_stagnation",
+        "path": [
+          {
+            "node_id": "n000",
+            "mae": 275.22857142857146
+          },
+          {
+            "node_id": "n002",
+            "mae": 308.63367346938776
+          },
+          {
+            "node_id": "n006",
+            "mae": 450.6
+          }
+        ]
+      },
+      "prompt_sha256": "b178623072be1a5fee3e16a2198228c2a42154b91f77bddc0029405fdbaaae56",
+      "response_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "result_sha256": "b8d9d21d3d93f024c0e10044517d2ccb96abdfc3c255caa251c50d1788c4a822"
+    },
+    {
+      "directory": "attempts/0002",
+      "role": "primary",
+      "trigger": "manual",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "fc93f392d364531ea96c305ff4f4efb92bf3c2bae80478aa313729c5f8239a7b",
+      "response_sha256": "41af20a5bfee5dd524b1b66c7f808f976a32749624f646880a59c03c70df185f",
+      "result_sha256": "7f14f7f4cacc9b6186dc0b0a9dd00b12f4e730ad4580aef5b4f7edd5159040f0"
+    }
+  ]
+}

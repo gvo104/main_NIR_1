@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 21.899671743994986,
+  "input_tokens": 2924,
+  "output_tokens": 3191,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n026",
+  "data_overview_sha256": "1bebb05d4cbaa22080ec9ddb4f436858b86daa48af16229b004203906dea41f2",
+  "plan": "Trend-Persistence Blend (4-week window) for short-lag, annual analogue for long-lag.\n\nMechanism:\n- Compute lag_days = (target_end_date - last_observation_date).days\n- If lag_days <= 28 and len(df) >= 2:\n  (1) Compute trend forecast: take last 4 observations, fit linear regression\n      (numpy polyfit degree 1) with x = week index (0-based), y = admissions.\n      Extrapolate to x = (target_end_date - first_date_in_window).days / 7.\n      Clamp to max(0, result).\n  (2) Compute persistence = last observed admissions value.\n  (3) Final forecast = 0.5 * trend + 0.5 * persistence, clamped to max(0, result).\n- If lag_days <= 28 and len(df) == 1: use the single value.\n- If lag_days > 28: annual analogue logic (closest to target_end_date - 364\n  with ±7 then ±14 tolerance, then same-month prior-year median, then overall median).\n- Fallback: if any step produces NaN or the window is empty, use 0.0.\n\nDeviation from parent (n012-d000): The short-lag trend window is reduced from\n6 weeks to 4 weeks. Rationale: during rapid flu onset, the 6-week window\nincludes pre-onset low values that bias the slope downward. A 4-week window\ncaptures the current acceleration phase more accurately, yielding a higher\nand better-calibrated forecast when values are rising quickly.",
+  "prompt_sha256": "698c4227669392bccd68883f0e531cba20331aaca05b8f94ff49d32029ce8e60",
+  "response_sha256": "5573033c9a1b8ed79b51b32138664ce9f72e4c291ea1f92f64f2f0ee3b478aff",
+  "code_sha256": "3156f85f276eeb0ef6b0c219e1834cc6fdcc8821586a32420d32f1ba159c266d",
+  "direction": {
+    "direction_id": "n012-d000",
+    "hypothesis": "During rapid flu onset, the 6-week linear trend window includes pre-onset low values that bias the slope downward. Reducing the window to 4 weeks captures the current acceleration phase more accurately, yielding a higher and better-calibrated forecast when values are rising quickly.",
+    "implementation_instructions": "Modify the short-lag branch (lag_days <= 28, len(df) >= 2): change n = min(6, len(df)) to n = min(4, len(df)). All other logic remains identical: fit linear regression on the last n observations with x = 0-based week index, extrapolate to x_target = (target_end_date - first_date_in_window).days / 7.0, clamp to 0, then blend 0.5*trend + 0.5*persistence and clamp to 0. The long-lag branch (lag_days > 28) is unchanged. Fallback: if n < 2 (only 1 observation), use that single value as before.",
+    "rationale": "In the short_lag case, the 6-week window is [2,1,5,12,27,34]. The first two values (2,1) are clearly pre-onset and drag the fitted slope to ~6.4/week. The last 4 values [5,12,27,34] have a slope of ~10.2/week, better reflecting the current acceleration. The parent's 6-week trend gives ~47, while a 4-week trend gives ~55, producing a higher final blend.",
+    "title": "Shorter trend window (4 weeks) for short-lag",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-10-19",
+        "2024-11-02",
+        "2024-11-09"
+      ],
+      "expected": "The 4-week trend slope (~10.2/week on values 5,12,27,34) exceeds the parent's 6-week slope (~6.4/week), so the trend component and final forecast are strictly higher than the parent's ~40.5."
+    }
+  },
+  "direction_sha256": "5d37d24ecbd9423f5f1d98d30bb30c1e3e8a83bbf602f1bb86bc7c02451a4643",
+  "planning_parent_id": "n012",
+  "planning_sha256": "f970f4f045eb24fb80766ed591ed49e48b5ec4419cadc6b65ac485d6deb4493f"
+}

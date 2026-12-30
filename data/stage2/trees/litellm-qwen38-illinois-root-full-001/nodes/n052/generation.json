@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 28.918747519000135,
+  "input_tokens": 2954,
+  "output_tokens": 3837,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n052",
+  "data_overview_sha256": "1bebb05d4cbaa22080ec9ddb4f436858b86daa48af16229b004203906dea41f2",
+  "plan": "Seasonal ratio with reliability guard for one-week-ahead point forecasting\nof weekly Illinois influenza hospital admissions.\n\nMechanism:\n- Compute lag_days = (target_end_date - last_observed_date).days.\n- If lag_days > 28 (long-lag branch): use annual analogue logic\n  (closest observation to target_end_date - 364 days, with ±7 then ±14 day\n  windows, fallback to prior-year month median, then overall median).\n- If lag_days <= 28 (short-lag branch):\n  1. Find the observation closest to (last_observed_date - 364 days) within\n     ±14 days → v_curr_ly.\n  2. Find the observation closest to (target_end_date - 364 days) within\n     ±14 days → v_target_ly.\n  3. If both found: compute ratio R = v_target_ly / v_curr_ly.\n     - If v_curr_ly >= 5 and 0.5 <= R <= 3.0: forecast = last_value * R.\n     - Else: forecast = last_value (persistence fallback).\n  4. If either anchor has no observation within ±14 days: forecast = last_value.\n- Clamp to max(0, forecast). If history is empty, forecast = 0.0.\n\nThis captures seasonal growth/decline that persistence discards. During rising\nflu seasons (the dominant short-lag scenario), the ratio scales the last\nobserved value by last year's local trend, substantially reducing\nunderprediction. The reliability guard (denominator >= 5, ratio in [0.5, 3.0])\nprevents unreliable ratios from causing harm.",
+  "prompt_sha256": "4559aad2b251baade20ba6a9e46b7552fdca74e6afad9332b9f54b1df64cbf7d",
+  "response_sha256": "fb6dfe02ad33c54936c18cdb769e264c777103d4754941494236e04c252c617d",
+  "code_sha256": "436328e79fec29f84380a7227d77921c9c457e29be3f7be35ceced6171a1738a",
+  "direction": {
+    "direction_id": "n025-d000",
+    "hypothesis": "Scaling the last observed value by the ratio of last year's value at the target position to last year's value at the current position captures seasonal growth/decline that persistence discards. During rising flu seasons (the dominant short-lag scenario), this should substantially reduce underprediction. Expected to outperform persistence when the ratio is in a reliable range (0.5–3.0) and the denominator is not too small.",
+    "implementation_instructions": "Read history.csv and task.json. Compute lag_days = (target_end_date - last_observed_date).days. If lag_days > 28: use annual analogue (closest observation to target_end_date - 364 days, with ±7 then ±14 day windows, fallback to prior-year month median, then overall median). If lag_days <= 28: (1) Find the observation closest to (last_observed_date - 364 days) → call it v_curr_ly. (2) Find the observation closest to (target_end_date - 364 days) → call it v_target_ly. (3) Compute ratio R = v_target_ly / v_curr_ly. (4) If v_curr_ly >= 5 and 0.5 <= R <= 3.0: forecast = last_value * R. (5) Else: forecast = last_value (persistence fallback). Clamp to max(0, forecast). If history is empty, forecast = 0.0. Fallback for missing prerequisites: if no observation exists within ±14 days of either anchor date, fall back to persistence.",
+    "rationale": "The parent's damped trend (MAE 271.86) is worse than simple persistence (n004, MAE 265.09), indicating the trend addition causes harm. The short_lag fixed input shows values 2,1,5,12,27,34 with calendar rows 2023-11-25:102 and 2023-11-11:54, giving a ratio of ~1.89 that would forecast ~64 vs persistence 34—capturing the seasonal surge that the parent's small damped step (adding only ~5.5) misses.",
+    "title": "Seasonal ratio with reliability guard",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2023-11-25",
+        "2023-11-11"
+      ],
+      "expected": "Seasonal ratio branch is taken: v_target_ly≈102 (2023-11-25), v_curr_ly≈54 (2023-11-11), R≈1.89 within [0.5,3.0], denominator 54≥5. Forecast ≈ 34×1.89 ≈ 64, well above persistence (34)."
+    }
+  },
+  "direction_sha256": "7a9587f99d16ebe15fdd715bab01659285928b753a7d19338bc69751ce05ea0d",
+  "planning_parent_id": "n025",
+  "planning_sha256": "e1deb67b2cd45f9fd3350f16a2c5c1c4f6e7406fa0474d3781bba41a011ac6ca"
+}

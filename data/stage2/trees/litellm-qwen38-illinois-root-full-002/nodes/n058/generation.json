@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 18.699812846993154,
+  "input_tokens": 2957,
+  "output_tokens": 2663,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n058",
+  "data_overview_sha256": "1bebb05d4cbaa22080ec9ddb4f436858b86daa48af16229b004203906dea41f2",
+  "plan": "Damped trend extrapolation for short-lag influenza hospital admission forecasting.\n\nMechanism:\n  - Compute target_lag_days from last observation date to target_end_date.\n  - If target_lag_days <= 14:\n    - Take the last min(4, n_rows) observations.\n    - If n_rows >= 3, fit OLS linear regression (x = 0..n-1, y = admissions) to get slope.\n    - prediction = last_observed_value + 0.8 * slope (damped one-step increment).\n    - Clamp to max(0, prediction).\n    - If n_rows < 3, fall back to the last observed value.\n  - If target_lag_days > 14:\n    - Use seasonal analogue: closest obs to target_end_date - 365 within ±14 days;\n      else mean of 3 nearest; if n_rows < 53 use same-month median.\n  - Fallback: if all admissions are zero, prediction = 0.0.\n\nApplicability:\n  - Influenza epidemic trajectories decelerate as they approach peak. The OLS slope\n    over the last 4 weeks represents the average rate of change, but the next week's\n    increment is typically smaller in magnitude when the epidemic is near peak or in\n    deceleration. Damping the slope by 0.8 reduces overshoot on short-lag origins.\n\nDeviation from parent:\n  - Parent uses full OLS slope extrapolation: prediction = intercept + slope * n_trend.\n  - This implementation uses damped slope: prediction = last_observed_value + 0.8 * slope.\n  - Verified with check input: last 4 values [5, 12, 27, 34] give slope=10.2,\n    damped prediction = 34 + 0.8*10.2 = 42.16 (vs parent's 45.0).",
+  "prompt_sha256": "6b403b084acede28e5f5ea32b4e21ed21749412f98e08bf5cfe50439fb2a89f4",
+  "response_sha256": "62aea4f016de14149c3c2512cde616fe4f644cb6af4c7cf6aef7cb84344ad0a9",
+  "code_sha256": "10daea7152ffaf9bbc1372df0a4bd58efb009b32b5e48b85e8a264eee03ce5f5",
+  "direction": {
+    "direction_id": "n028-d000",
+    "hypothesis": "Influenza epidemic trajectories decelerate as they approach peak. The OLS slope over the last 4 weeks represents the average rate of change, but the next week's increment is typically smaller in magnitude than this average when the epidemic is near peak or in deceleration. Damping the slope by a factor of 0.8 reduces overshoot on short-lag origins where the epidemic is approaching or passing peak, expected to reduce MAE on the 28 short-lag origins.",
+    "implementation_instructions": "Read task.json and history.csv as in the parent. Compute target_lag_days from last observation date to target_end_date. If target_lag_days <= 14: take the last min(4, n_rows) observations. If n_rows >= 3, fit OLS linear regression (x=0..n-1, y=admissions) to get slope and intercept. Compute prediction = last_observed_value + 0.8 * slope. Clamp to max(0, prediction). If n_rows < 3, fall back to last observed value. If target_lag_days > 14: use the same seasonal analogue logic as the parent (closest obs to target_end_date - 365 within 14 days, else mean of 3 nearest, else same-month median if n_rows < 53). Fallback: if all admissions are zero, prediction = 0.0. Ensure output is finite and nonnegative.",
+    "rationale": "The parent (MAE 245.5) extrapolates the full OLS slope from the last 4 observations one step ahead. On the short_lag check case, the last 4 values are [5,12,27,34] with differences [7,15,7]. The last difference (7) is well below the OLS slope (10.2), indicating deceleration. The full-slope prediction of 45.0 likely overshoots the actual next value. A damped prediction of 34 + 0.8*10.2 = 42.16 is closer to the decelerating trajectory.",
+    "title": "Damped trend extrapolation for short lag",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-02",
+        "2024-11-09"
+      ],
+      "expected": "Prediction equals 34 + 0.8*10.2 = 42.16 (damped), not 45.0 (parent's undamped slope extrapolation)"
+    }
+  },
+  "direction_sha256": "2945039d01f13f7b01bfe488ff624b151f0784c13e66cdceeb17f23f1c39566a",
+  "planning_parent_id": "n028",
+  "planning_sha256": "21cb4a5dbf862fa2d60a75d5b48a2963c7a4f2e606a99d17396119e369c895ff"
+}

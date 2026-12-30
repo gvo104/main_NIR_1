@@ -1,0 +1,62 @@
+{
+  "parent_id": "n002",
+  "context_sha256": "a89ea9eb2608cf8301880d97c07b1b2695400898f6c4d3ae89f45425edede0e2",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n002-d000",
+      "hypothesis": "The parent's linear trend extrapolation fails in long-lag regimes (predicts ~0 for November from a declining spring trend) and adds noise in short-lag. Same-week-last-year (SWLY) provides the correct seasonal level. Blending SWLY with recent trend at short lag and relying on SWLY at long lag should reduce MAE below both persistence (275.2) and the parent (278.5).",
+      "implementation_instructions": "1. Read history.csv and task.json. Parse target_end_date. 2. Compute swly_date = target_end_date - 364 days. Find the row in history whose date is closest to swly_date (within ±7 days). If found, swly_value = that row's admissions; else swly_value = None. 3. Compute recent trend forecast: take last min(6, n) observations, fit OLS linear trend, extrapolate to target_end_date, clamp to >=0. Call this trend_forecast. 4. Compute lag_days = (target_end_date - last_obs_date).days. 5. If swly_value is not None: if lag_days <= 28: forecast = 0.5*swly_value + 0.5*trend_forecast; elif lag_days <= 60: forecast = 0.7*swly_value + 0.3*trend_forecast; else: forecast = swly_value. 6. If swly_value is None (fallback): forecast = trend_forecast if n>=3 else last_obs_value. 7. Clamp forecast to >= 0. Write to ./working/prediction.json.",
+      "rationale": "The parent (MAE 278.5) is worse than the persistence baseline (MAE 275.2), indicating trend extrapolation is net negative. For the 7 long-lag origins (161-203 day gap), the parent extrapolates a spring decline to November, yielding clamped-0 forecasts while actual November flu admissions are 50-100+. The calendar_rows in the fixed inputs confirm same-week-last-year values exist (e.g., 2023-11-18=72 for target 2024-11-16).",
+      "title": "Same-Week-Last-Year with Lag-Adaptive Blending",
+      "check": {
+        "case_id": "long_lag",
+        "observation_dates": [
+          "2024-04-27",
+          "2023-11-18",
+          "2023-04-29"
+        ],
+        "expected": "SWLY date for target 2024-11-16 is 2023-11-18 (value 72). Since lag=203>60, forecast should equal 72 (the SWLY value), not the parent's clamped-0 trend extrapolation."
+      }
+    },
+    {
+      "direction_id": "n002-d001",
+      "hypothesis": "Fitting a full seasonal model (period=52) to the entire history captures the annual flu cycle and recent level/trend simultaneously. For the 28 short-lag origins, this should outperform both persistence and simple 6-point trend by leveraging the full 1-2 year seasonal pattern. For long-lag origins, the seasonal component provides the correct November level without relying on trend extrapolation from spring.",
+      "implementation_instructions": "1. Read history.csv and task.json. Parse target_end_date. 2. Sort history by date. Resample to weekly frequency (Saturday) using reindex on a full weekly date range from first to last observation; fill missing with linear interpolation, then forward-fill. 3. If total observations >= 105 (2 full seasons + 1): fit statsmodels Holt-Winters additive seasonal model with seasonal_periods=52, initial_level_method='mean', initial_trend_method='simple'. Forecast to target_end_date (compute steps = number of weeks from last observation to target_end_date). 4. If fewer than 105 observations (fallback): fit simple exponential smoothing (Holt without seasonality, damped trend) and extrapolate. 5. Clamp forecast to >= 0. 6. Write to ./working/prediction.json. Deterministic: set random_state where applicable, use fixed parameters (no optimization grid).",
+      "rationale": "The parent uses only the last 6 observations, discarding the 1-2 full seasonal cycles available in history (83-138 rows). The short_lag case shows 111 rows spanning ~2.1 years with a clear seasonal pattern (spring peak ~186, summer trough ~1-5, rising into fall 2→34). A seasonal model can use the full pattern to forecast the November peak level, which a 6-point trend cannot.",
+      "title": "Holt-Winters Additive Seasonal Exponential Smoothing",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09",
+          "2023-11-25",
+          "2024-10-05"
+        ],
+        "expected": "With 111 rows (~2.1 seasons), Holt-Winters should produce a forecast above the last observation (34 on 2024-11-09) and below last year's same-week value (102 on 2023-11-25), reflecting the seasonal ramp: expected forecast in range [40, 120]."
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "a89ea9eb2608cf8301880d97c07b1b2695400898f6c4d3ae89f45425edede0e2",
+      "response_sha256": "e8d930e46a09c39056e1577632604f259fc79136112cd5984be17c3ec5806b02",
+      "result_sha256": "c3a859cc6b2b3ef478849dc1ab94594416efef6e68cce04d2bdde4e974cf0eee"
+    }
+  ]
+}

@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 16.814699718001066,
+  "input_tokens": 2948,
+  "output_tokens": 2331,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n056",
+  "data_overview_sha256": "1bebb05d4cbaa22080ec9ddb4f436858b86daa48af16229b004203906dea41f2",
+  "plan": "OLS linear trend extrapolation for short lags with seasonal fallback.\n\nMechanism:\n  - Compute target_lag_days = (target_end_date - last_obs_date).days.\n  - If target_lag_days <= 14:\n      (1) Let n_use = min(6, n_rows). Take the last n_use observations.\n      (2) If n_use >= 3: assign x = 0, 1, ..., n_use-1 to these observations.\n          Fit OLS (numpy polyfit degree 1) to get slope and intercept.\n          Let x_target = (target_end_date - date_of_first_used_obs).days / 7.0.\n          prediction = intercept + slope * x_target.\n      (3) If n_use < 3: prediction = last_obs (persistence fallback).\n      (4) Clip to [0, inf].\n  - Else (target_lag_days > 14): use seasonal analogue logic (same as parent):\n      - If n_rows < 53: median of observations in the same calendar month ±1.\n      - Otherwise: find the observation closest to (target_end_date - 365 days)\n        within ±14 days; if found, use its value. If not, mean of 3 nearest.\n  - Fallback to 0.0 if history is empty.\n\nApplicability:\n  - For short-lag origins (≤14 days, ~28/35 origins), a linear fit on the last\n    6 observations captures the epidemic trend more robustly than a single\n    2-point difference. During clear growth or decline phases, the multi-point\n    fit reduces noise and extrapolates more accurately to the 2-week-ahead target.\n  - For long-lag origins (>14 days, ~7/35 origins), the last observation is stale\n    (5-6 months), so seasonal analogy provides a better estimate.\n\nDeviation from parent:\n  - The parent used damped trend correction (last_obs + 0.5*(last-prev)) for\n    short lags. This direction replaces that with a full OLS linear regression\n    on the last 6 observations, which better represents the ongoing trend by\n    using more data points and reducing the impact of single-week noise.",
+  "prompt_sha256": "b73ec7cb722a2e9dd7529b306dfcdcb7e32f92cf6199af109bbdf15ed9871dae",
+  "response_sha256": "6ccad333765e0bb09dd5f42a083737b09f1c38a50eb0b8fe430d0937541fbd8a",
+  "code_sha256": "aeacdc2de762cbce0aa8d51b9a407e3e366ff244b2a3bc831cbf4d64dc4b5102",
+  "direction": {
+    "direction_id": "n027-d000",
+    "hypothesis": "A linear regression on the last 6 observations captures the epidemic trend more robustly than a single 2-point difference. During clear growth or decline phases (which dominate the 28 short-lag origins), the multi-point fit reduces noise and extrapolates more accurately to the 2-week-ahead target. Expected effect: lower MAE on trend-phase origins where the parent's 0.5*(last-prev) underestimates the slope.",
+    "implementation_instructions": "1. Read history.csv and task.json as in the parent.\n2. Compute target_lag_days = (target_end_date - last_obs_date).days.\n3. If target_lag_days <= 14:\n   a. Let n_use = min(6, n_rows). Take the last n_use observations.\n   b. If n_use >= 3: assign x = 0,1,...,n_use-1 to these observations. Fit OLS (numpy polyfit degree 1) to get slope and intercept. Let x_target = (target_end_date - date_of_first_used_obs).days / 7.0. prediction = intercept + slope * x_target.\n   c. If n_use < 3: prediction = last_obs (persistence fallback).\n   d. Clip to [0, inf].\n4. If target_lag_days > 14: use the parent's seasonal analogue logic unchanged (closest obs to target-365 within ±14 days, else mean of 3 nearest; if n_rows<53 use month median).\n5. Fallback: if history is empty, prediction = 0.0.\n6. Ensure finite and nonnegative before writing.",
+    "rationale": "In the short_lag case, the last 6 observations (2,1,5,12,27,34) show a strong consistent upward trend. The parent uses only the last difference (34-27=7, damped to 3.5, giving 37.5). An OLS fit on all 6 points yields a slope of ~7.0/week, extrapolating to ~45 at the target date. The multi-point fit is more stable and better represents the ongoing trend.",
+    "title": "OLS linear trend extrapolation for short lags",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2024-11-02",
+        "2024-10-26"
+      ],
+      "expected": "Prediction should be approximately 45 (OLS slope ~7.0/week on the 6 recent points extrapolated 2 weeks), notably higher than the parent's 37.5, reflecting the stronger fitted trend."
+    }
+  },
+  "direction_sha256": "161613af689d5f59150e9dda5fa542984929c9cb1c685723464d45b57c66b00a",
+  "planning_parent_id": "n027",
+  "planning_sha256": "e99b5e455d765e20a2f0774f27437bf3cc6baadd6738884335418c524361c0a1"
+}

@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 14.525661239000328,
+  "input_tokens": 2390,
+  "output_tokens": 1927,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n014",
+  "data_overview_sha256": "1bebb05d4cbaa22080ec9ddb4f436858b86daa48af16229b004203906dea41f2",
+  "plan": "Analogue with year-over-year ratio correction for weekly Illinois influenza hospital admissions.\n\nMechanism:\n1. Compute analogue_date = target_end_date - 365 days.\n2. Find the closest row in history to analogue_date (within 42 days); call its value A.\n3. Compute target_lag = (target_end_date - last_obs_date).days.\n4. If target_lag <= 56: find the last observation's own analogue (last_obs_date - 365, closest row within 42 days); call its value B.\n5. If B > 0: ratio = last_obs_value / B; clamp ratio to [0.2, 5.0]; prediction = A * ratio.\n6. If B == 0 or no valid analogue for the last observation: prediction = A (raw analogue).\n7. If target_lag > 56: prediction = A (no ratio correction; the last observation is in a different season).\n8. Fallback: if no analogue A exists within 42 days, use the last observation value.\n9. Clamp to max(0, prediction); ensure finite.\n\nRationale: When the current flu season's intensity differs from last year's, the raw analogue\nis systematically biased. Scaling the target's analogue by the ratio of the most recent\nobservation to its own analogue corrects for this drift. This is expected to reduce MAE\nprimarily on the short-lag origins where the last observation shares the target's season position.\n\nControl check (sample n014):\n- target_end_date = 2024-11-23, last_obs = 2024-11-09 (34 admissions)\n- target_lag = 14 days <= 56\n- A: analogue_date = 2023-11-23, closest is 2023-11-25 (102), diff=2 days\n- B: last_obs analogue = 2023-11-09, closest is 2023-11-11 (54), diff=2 days\n- ratio = 34/54 ≈ 0.63, prediction = 102 * 0.63 ≈ 64.2",
+  "prompt_sha256": "9ab2c1643f887f824ad1fe62932467257e0212fa1bc07d9ad89a0ca3c6992560",
+  "response_sha256": "17cffba32da7374913d2ad1221f37583a590438310c814e6c82695c5084bcc94",
+  "code_sha256": "3087f968073b41f10645241ecc554d807c45f7c35684624f5fe5a7417ec805e4",
+  "direction": {
+    "direction_id": "n006-d000",
+    "hypothesis": "When the current flu season's intensity differs from last year's, the raw analogue is systematically biased. Scaling the target's analogue by the ratio of the most recent observation to its own analogue corrects for this drift. Expected to reduce MAE primarily on the 28 short-lag origins where the last observation shares the target's season position.",
+    "implementation_instructions": "1. Read history.csv and task.json as in the parent. 2. Compute analogue_date = target_end_date - 365 days; find the closest row within 42 days; call its value A. 3. Compute target_lag = (target_end_date - last_obs_date).days. 4. If target_lag <= 56: find the last observation's own analogue (last_obs_date - 365, closest row within 42 days); call its value B. 5. If B > 0: ratio = last_obs_value / B; clamp ratio to [0.2, 5.0]; prediction = A * ratio. 6. If B == 0 or no valid analogue for the last observation: prediction = A (raw analogue). 7. If target_lag > 56: prediction = A (no ratio correction; the last observation is in a different season). 8. Fallback: if no analogue A exists within 42 days, use the last observation value. 9. Clamp to max(0, prediction); ensure finite.",
+    "rationale": "In the short_lag fixed input, the last observation (2024-11-09: 34) is only 63% of its own analogue (2023-11-11: 54), indicating the 2024 season is running well below 2023 at this calendar position. The parent's raw analogue prediction of 102 (from 2023-11-25) over-predicts because it ignores this intensity gap.",
+    "title": "Analogue with year-over-year ratio correction",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2023-11-11",
+        "2023-11-25"
+      ],
+      "expected": "Last obs 2024-11-09=34, its analogue 2023-11-11=54, ratio=34/54≈0.63. Target analogue 2023-11-25=102. Prediction ≈ 102×0.63 ≈ 64, which is below the parent's 102."
+    }
+  },
+  "direction_sha256": "5d9b79d6225c7afbe2b5e6545fc7ac4f0c66e958017031a42fd18e15bc779ee4",
+  "planning_parent_id": "n006",
+  "planning_sha256": "ba5717aa690b57395dad810744ff779b9ddaf23b5fec4643abeb4d7ce326b985"
+}

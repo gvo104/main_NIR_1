@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 38.33583806500246,
+  "input_tokens": 4153,
+  "output_tokens": 5186,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n043",
+  "data_overview_sha256": "1bebb05d4cbaa22080ec9ddb4f436858b86daa48af16229b004203906dea41f2",
+  "plan": "Bounded year-over-year ratio prior for long gaps.\n\nMechanism: For each forecast origin, compute the gap between the last available\nobservation and the target end date. Use a ratio of recent current-year values\nto their previous-year counterparts (up to 3 latest paired dates, nearest within\n3 days) to scale the previous-year target value. The ratio is clipped to [0.25, 4]\nto bound the forecast. Branching on gap:\n- gap <= 21: blend last and seasonal (0.5/0.5)\n- 22 <= gap <= 60: blend seasonal and last (0.7/0.3)\n- gap > 60: use seasonal directly (or last if prev_target unavailable)\nFinal forecast is capped to [0, 4*max(1, last, prev_target, seasonal)].\n\nApplicability: Designed to improve MAE on long-gap origins (161-203 days) where\nthe parent's fallback discards recent year-over-year level information. The ratio\ncaptures the relative scale change between years without requiring a full model.\n\nDeviation: None from the planner direction.",
+  "prompt_sha256": "41b39af7b1b876c8ab589891f8e899440ed784d937c732f74291d6ab7f328cbc",
+  "response_sha256": "d682bbfc73fb746d3a2f53ee84948be22fc84b0c404227d5214be4d88c16588f",
+  "code_sha256": "a21cc3a13d8f8ca4e5eb657f4d28cbd4bf8549674bd2d45304ce9783e98d3a18",
+  "direction": {
+    "direction_id": "n020-d001",
+    "hypothesis": "For 161-203 day origins, same-lag Ridge usually has too few rows and the parent fallback discards recent year-over-year level. A bounded previous-year target scaled by recent paired ratios should improve long-gap MAE and avoid untrained long-lag Ridge without changing the output interface.",
+    "implementation_instructions": "1) Read ./input/task.json and ./input/history.csv, sort by date, keep date <= issue_date; if empty write 0. 2) gap = (target_end_date - last_date).days. Define ratio_recent from up to 3 latest dates that have paired values 364 days earlier (nearest within 3 days): ratio=mean(current)/mean(paired previous year); if no pairs or denominator 0 then 1; clip to [0.25,4]. prev_target = value(target_end_date-364) with nearest-within-3-days tolerance. 3) If gap <= 21, seasonal = prev_target*ratio_recent if prev_target available else last; forecast = 0.5*last + 0.5*seasonal. If 22 <= gap <= 60, forecast = 0.7*seasonal + 0.3*last. If gap > 60, forecast = seasonal if prev_target available else last. 4) Cap forecast to [0, 4*max(1, last, prev_target if available else 0, seasonal if available else 0)] and ensure finite nonnegative. 5) Write JSON. Only observations <= issue_date are used; no target observations are accessed.",
+    "rationale": "Validation has seven origins at 161-203 days; fixed long_lag has gap 203, only 83 history rows, previous-year target 2023-11-18=72, and recent April 2024 values that the parent's simple fallback would ignore.",
+    "title": "Bounded year-over-year ratio prior for long gaps",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2023-11-18",
+        "2024-04-27",
+        "2023-04-29"
+      ],
+      "expected": "gap=203, so long branch is used; previous-year target 2023-11-18=72 is present, and recent pair 2024-04-27=86 / 2023-04-29=19 is available, so with ratio clipped to [0.25,4] prediction is finite nonnegative <=288; if denominator zero it equals 72."
+    }
+  },
+  "direction_sha256": "60b8018ac1f5855601ea36f26c4b7ac8658397b5cb68cedce1feba955693af6c",
+  "planning_parent_id": "n020",
+  "planning_sha256": "eef5e15bc6bc7f3dfce16dd374d92210d6b53e6d96a5c239e94f1678a77acfc6"
+}

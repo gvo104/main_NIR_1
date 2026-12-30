@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 30.868510258000242,
+  "input_tokens": 3460,
+  "output_tokens": 4034,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n056",
+  "data_overview_sha256": "1bebb05d4cbaa22080ec9ddb4f436858b86daa48af16229b004203906dea41f2",
+  "plan": "Ratio-based seasonal scaling for short-lag, annual analogue for long-lag.\n\nMechanism:\n- Compute lag_days = (target_end_date - last_observation_date).days\n- If lag_days <= 28 and len(df) >= 2:\n  (1) Compute trend_persistence: last 6 obs, polyfit degree 1, extrapolate\n      to target_end_date, clamp >= 0; blend 0.5*trend + 0.5*last_value.\n  (2) Find seasonal_ref: closest obs to target_end_date - 364 within 14 days.\n  (3) For each of the last 4 observations, find its seasonal counterpart:\n      closest obs to (obs_date - 364 days) within 14 days. For each pair\n      where counterpart_value > 0, compute ratio_i = obs_value / counterpart_value.\n  (4) If at least 1 valid ratio exists:\n        intensity = median(valid_ratios), clamped to [0.2, 3.0].\n        seasonal_scaled = seasonal_ref * intensity (if seasonal_ref found and > 0,\n        else seasonal_scaled = trend_persistence).\n        forecast = 0.6 * trend_persistence + 0.4 * seasonal_scaled.\n  (5) If no valid ratios: fall back to parent's short-lag blend\n        (0.7 * trend_persistence + 0.3 * seasonal_ref if seasonal_ref > 0,\n        else trend_persistence).\n  (6) Clamp forecast to max(0, forecast).\n- If lag_days <= 28 and len(df) == 1: use the single value.\n- If lag_days > 28: annual analogue logic (closest to target-364 with ±7 then\n  ±14, then same-month prior-year median, then overall median).\n- Fallback: if any step yields NaN or df is empty, output 0.0.\n\nThe intensity ratio adapts the seasonal reference to the current season's\nrelative pace, reducing over-prediction during early onset when current values\nare well below last year's level at the same calendar position.",
+  "prompt_sha256": "89c7e3ded9659767d534d229879e377f65a67884ecabfb1c5adec202b4fb6768",
+  "response_sha256": "6d39956675cf1a776453784ce37c829641f24b9644f3aed3afd21ef7cf18088d",
+  "code_sha256": "5ab188f15d74a39ea82bad61e6d3e976803ef5d3d66e4783192ced4bf867733a",
+  "direction": {
+    "direction_id": "n027-d000",
+    "hypothesis": "The year-over-year intensity ratio estimated from recent observations (current value / same-calendar-week-last-year value) captures whether this season is running stronger or weaker than last year. Scaling the seasonal reference by this ratio produces a forecast that adapts to the relative intensity, outperforming a fixed-weight blend when the two seasons differ in pace. Expected benefit: reduced over-prediction during early onset when current values are well below last year's level at the same calendar position.",
+    "implementation_instructions": "Read task.json and history.csv as in parent. Compute lag_days = (target_end_date - last_obs_date).days. If lag_days > 28: use parent's annual analogue logic unchanged (closest to target-364 with ±7 then ±14, then same-month prior-year median, then overall median). If lag_days <= 28 and len(df) >= 2: (1) Compute trend_persistence exactly as parent (last 6 obs, polyfit degree 1, extrapolate to target, clamp >=0; blend 0.5*trend + 0.5*last_value). (2) Find seasonal_ref: closest obs to target_end_date - 364 within 14 days. (3) For each of the last 4 observations, find its seasonal counterpart: closest obs to (obs_date - 364 days) within 14 days. For each pair where counterpart_value > 0, compute ratio_i = obs_value / counterpart_value. (4) If at least 1 valid ratio exists: intensity = median(valid_ratios), clamp intensity to [0.2, 3.0]. seasonal_scaled = seasonal_ref * intensity (if seasonal_ref found and > 0, else seasonal_scaled = trend_persistence). forecast = 0.6 * trend_persistence + 0.4 * seasonal_scaled. (5) If no valid ratios (all denominators zero or no matches within 14 days): fall back to parent's short-lag blend (0.7 * trend_persistence + 0.3 * seasonal_ref if seasonal_ref > 0, else trend_persistence). (6) Clamp forecast to max(0, forecast). Fallback: if any step yields NaN or df is empty, output 0.0.",
+    "rationale": "In the short_lag case, recent values (27, 34) are only ~50-63% of their year-ago counterparts (54), indicating this season is running below last year's pace. The parent's fixed 0.3 weight on the raw seasonal (102) over-anchors the forecast upward relative to the actual intensity ratio.",
+    "title": "Ratio-based seasonal scaling",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2024-11-02",
+        "2023-11-25"
+      ],
+      "expected": "Two valid ratios computed (34/54≈0.63 and 27/54=0.5), median≈0.565, scaled seasonal≈57.6, final forecast in range [42, 52], below parent's ~58.25"
+    }
+  },
+  "direction_sha256": "82a98bc6cecec7acf4a5520f708e6f39eac6a244c0878b1654e926bd374552f5",
+  "planning_parent_id": "n027",
+  "planning_sha256": "7abaea6f98c6aa84131e014d31ec9418c8a2c80883a97837286307c4165275dd"
+}

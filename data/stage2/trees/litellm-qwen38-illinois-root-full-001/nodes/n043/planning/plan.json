@@ -1,0 +1,85 @@
+{
+  "parent_id": "n043",
+  "context_sha256": "f05755a08ed453b7fb5003871f6f3217e75b20ffbea5899712c1207553748c6e",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n043-d000",
+      "hypothesis": "For gap ≤ 21 days, the immediate weekly momentum (slope of last 3-4 observations) is a stronger short-term predictor than the seasonal blend. A rising flu trend should be extrapolated forward; a flat or declining trend should not be pulled toward a potentially stale seasonal anchor. Expected effect: recover the baseline MAE (275) on the 28 short-lag origins and potentially improve it when trends are consistent.",
+      "implementation_instructions": "1. Read history.csv and task.json as before. Filter to date <= issue_date. 2. Compute gap = (target_end_date - last_date).days. 3. If gap <= 21: take the last min(4, len(df)) observations. If len < 3, forecast = last_val (fallback). Otherwise, fit a simple linear regression (np.polyfit or manual least squares) on x=[0,1,...,n-1], y=last n values. Extrapolate to x=n (one step ahead). Clip result to [0, 3*last_val]. This is the forecast. 4. If gap > 21: use the parent's existing logic (seasonal = prev_target * ratio_recent, forecast = seasonal if prev_target available else last_val, cap to [0, 4*max(1,last_val,prev_target,seasonal)]). 5. Ensure forecast is finite and nonnegative. Write to prediction.json. Fallback: if any step produces NaN or the history has < 2 rows, output 0.0.",
+      "rationale": "The persistence baseline (n000/n003, MAE 275.23) outperforms the parent (286.01) by ~11 MAE points. The parent's 0.5/0.5 blend of last observation and seasonal for short lag introduces noise from the seasonal component. The short_lag case shows a clear rising trend (5→12→27→34) where a trend-aware forecast would better capture momentum than a 50/50 blend with a potentially stale seasonal value.",
+      "title": "Short-lag linear trend extrapolation",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09",
+          "2024-11-02",
+          "2024-10-26"
+        ],
+        "expected": "With last 4 values (5,12,27,34) the linear slope is ~10.2/week, so the extrapolated forecast should be approximately 45, which is >= last_val (34) and < 3*last_val (102). The forecast must be >= 34 (trend is rising)."
+      }
+    },
+    {
+      "direction_id": "n043-d001",
+      "hypothesis": "For gap > 60 days, the parent's ratio of recent spring values to previous-year spring values is miscalibrated because spring (end-of-flu) and late-November (start-of-flu) have different seasonal dynamics. A peak-to-peak ratio across full seasons better captures year-over-year intensity change. Expected effect: more stable long-gap forecasts by using a ratio computed in a comparable seasonal context.",
+      "implementation_instructions": "1. Read history.csv and task.json. Filter to date <= issue_date. 2. Compute gap. 3. If gap > 60: (a) Find prev_target = value at target_end_date - 364 days (nearest within 3 days). If unavailable, fallback to last_val. (b) Identify the most recent complete season window: from last_date going back 52 weeks. Find peak_current = max admissions in that window. (c) Identify the previous season window: 52-104 weeks before last_date. Find peak_prev = max admissions in that window. (d) If both peaks exist and peak_prev > 0: ratio = peak_current / peak_prev, clipped to [0.5, 2.0]. Else ratio = 1.0. (e) forecast = prev_target * ratio. (f) Cap to [0, 3 * max(1, prev_target, last_val)]. 4. If gap <= 60: use the parent's existing logic (0.5/0.5 blend for gap<=21, 0.7/0.3 for 22-60). 5. Ensure finite and nonnegative. Write to prediction.json. Fallback: if history < 10 rows or any computation yields NaN, output last_val (or 0.0 if no history).",
+      "rationale": "The long_lag case (gap=203) has prev_target=72 (2023-11-18) and last observation=86 (2024-04-27, end of flu). The parent's ratio_recent is computed from the latest 3 paired dates, which fall in spring (end of flu season 2023-24). Applying a spring-to-spring ratio to a late-November target conflates two different seasonal phases. The 2023-24 season peaked around 216; comparing this to the 2022-23 peak gives a season-intensity ratio that is more appropriate for scaling a late-November anchor.",
+      "title": "Peak-ratio seasonal anchor for long gaps",
+      "check": {
+        "case_id": "long_lag",
+        "observation_dates": [
+          "2024-04-27",
+          "2024-03-23",
+          "2023-11-18"
+        ],
+        "expected": "prev_target=72 (2023-11-18). peak_current (2023-24 season, ~52 weeks before 2024-04-27) should be >= 216. peak_prev (2022-23 season) is from earlier data. The forecast = 72 * ratio where ratio is clipped to [0.5, 2.0], so forecast is in [36, 144]. The forecast must be finite, nonnegative, and anchored to 72 (not to last_val=86)."
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "f05755a08ed453b7fb5003871f6f3217e75b20ffbea5899712c1207553748c6e",
+      "response_sha256": "997cd4dff053db5d043ebc92d65f7572043735b5959e40110bb792654424782b",
+      "result_sha256": "7725b324af99fd78d00e940ea2abcfce5fca1aa9ba99b0159adf8be68556dedb"
+    },
+    {
+      "directory": "attempts/0002",
+      "role": "primary",
+      "trigger": "primary_retry",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "diagnostic": {
+        "reason": "response_format"
+      },
+      "prompt_sha256": "f05755a08ed453b7fb5003871f6f3217e75b20ffbea5899712c1207553748c6e",
+      "response_sha256": "664a8f95beddd3c76cbd2914bd46bad827cf321ba926ad26d6094dcd815bf48d",
+      "result_sha256": "d8b3865a800c67b9946978b82fa664c3bd0c9bf3aba365b42c3411c270a66a50"
+    }
+  ]
+}

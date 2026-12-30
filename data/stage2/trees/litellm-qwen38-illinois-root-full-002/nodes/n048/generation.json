@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 30.751568891995703,
+  "input_tokens": 2917,
+  "output_tokens": 4363,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n048",
+  "data_overview_sha256": "1bebb05d4cbaa22080ec9ddb4f436858b86daa48af16229b004203906dea41f2",
+  "plan": "Seasonally scaled short-lag momentum for weekly Illinois influenza hospital admissions.\n\nMechanism:\n  - Compute lag_days = (target_end_date - last_observation_date).days.\n  - If lag_days <= 28 (short-lag):\n      1. Compute parent_short = last + 0.3*(last - prev) if n_rows >= 2, else last.\n      2. Compute d_last = last_obs_date - 364 days, d_target = target_end_date - 364 days.\n      3. Find closest observation to d_last within 10 days (by calendar date).\n      4. Find closest observation to d_target within 10 days (by calendar date).\n      5. If both found and prior_last_value > 0:\n           growth = clip(prior_target_value / prior_last_value, 0.5, 2.0)\n           scaled = last_value * growth\n           prediction = 0.5 * parent_short + 0.5 * scaled\n         Else: prediction = parent_short\n  - If lag_days > 28 (long-lag): use parent's near-exact seasonal anchor logic unchanged.\n  - If history is empty: predict 0.\n\nKey improvement over parent:\n  For short-lag origins where the target is 1-4 weeks beyond the last observation,\n  one-step momentum can understate the target when the flu season is ramping.\n  The seasonal growth signal (ratio of prior-year values over the same interval)\n  captures the typical seasonal acceleration and is blended 50/50 with momentum.\n\nApplicability:\n  - Short-lag origins (lag <= 28 days): blends momentum with seasonal growth ratio.\n  - Long-lag origins (lag > 28 days): near-exact seasonal anchor (unchanged from parent).",
+  "prompt_sha256": "4d68e01080415a7bcad11a9e11f8e40637f6c6fcf83f35ca7160bd2b75a5690a",
+  "response_sha256": "8d513ccd5a29dd403a6337caf6007918a847b1954996b566ff1e000885cc06ac",
+  "code_sha256": "eb73e3e4f364c5cef14963833eff835e1f674a1413b24ae9d3863afc92a72fe8",
+  "direction": {
+    "direction_id": "n023-d000",
+    "hypothesis": "For 14-day lag origins, the forecast horizon is two weeks beyond the last released week. The previous year's two-week growth from the week matching the last observation to the week matching the target is a strong seasonal signal when recent admissions are low and ramping. Blending it with parent one-step momentum should reduce short-lag MAE while preserving the parent long-lag behavior.",
+    "implementation_instructions": "Read ./input/task.json and ./input/history.csv; sort by date. If n_rows==0 predict 0. Compute last_obs_date and lag_days=(target_end_date-last_obs_date).days. If lag_days<=28: parent_short=last+0.3*(last-prev) if n_rows>=2 else last. Use 364-day week-year alignment: d_last=last_obs_date-364d, d_target=target_end_date-364d. Select the closest observation to d_last within 10 days and the closest observation to d_target within 10 days by calendar date, never by row offset. If either is missing or the d_last value is <=0, fallback to parent_short. Otherwise growth=clip(prior_target_value/prior_last_value,0.5,2.0), scaled=last_value*growth, prediction=0.5*parent_short+0.5*scaled. If lag_days>28, use the supplied parent long-lag logic unchanged. Finally enforce finite nonnegative and write ./working/prediction.json.",
+    "rationale": "In the supplied short_lag case, 2024-11-09=34 after 2024-11-02=27 gives parent momentum 36.1 for target 2024-11-23. The supplied prior-year rows 2023-11-11=54 and 2023-11-25=102 show about 1.89x growth over the same interval, so one-step persistence may understate the target.",
+    "title": "Seasonally scaled short-lag momentum",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2023-11-11",
+        "2023-11-25"
+      ],
+      "expected": "Short-lag branch with lag=14; prior_last=54 on 2023-11-11 and prior_target=102 on 2023-11-25 give growth 1.889, so prediction is greater than 36.1 and less than 102."
+    }
+  },
+  "direction_sha256": "0e4564c5bbb479772efc69850819f971c285eb42bc2ea0fc61784b9fe5b7a1a8",
+  "planning_parent_id": "n023",
+  "planning_sha256": "f222a4d0ae348b8a1b60bc1556b50693118c43e627e827b6a0fa4d9c11a34061"
+}

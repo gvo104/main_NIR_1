@@ -1,0 +1,62 @@
+{
+  "parent_id": "n015",
+  "context_sha256": "23eff8db2a42e18191250e7ecb38cc4d1cfb41e4f09c1f0b3cddbc662f158f62",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n015-d000",
+      "hypothesis": "The parent's additive blend discards the relative intensity signal: this year's season is running at a consistent fraction of last year's. A multiplicative ratio (this_year/last_year at matching weeks) directly captures this and should reduce error when the season tracks last year's shape at a different amplitude. Expected effect: lower MAE on short-lag origins where both seasons are in the same phase.",
+      "implementation_instructions": "1. Compute swly_date = target_end_date - 364 days. Find closest history row within ±7 days as swly_value.\n2. For each of the last 3 observations in history, compute its SWLY counterpart (date - 364 days) and find the closest history row within ±7 days.\n3. For each pair where both values exist and last_year_value > 0, compute ratio = this_year_value / last_year_value.\n4. If at least 1 valid ratio exists: avg_ratio = mean(ratios). forecast = swly_value * avg_ratio.\n5. If no valid ratios (all last_year values are 0 or missing): fall back to the parent's phase-adaptive additive blend.\n6. For long-lag origins (lag > 60 days): apply the same ratio logic if SWLY counterparts of recent weeks exist; otherwise use swly_value directly.\n7. Clamp forecast to >= 0. Required inputs: history.csv, task.json. Fallback: if swly_value is None, use trend forecast as in parent.",
+      "rationale": "In the short_lag case, 2024-11-09 has 34 admissions while 2023-11-11 (same week last year) has 54, giving a ratio of ~0.63. The parent's additive blend (0.6*102 + 0.4*47 ≈ 80) does not exploit this direct YoY scaling. A multiplicative approach (102 * 0.63 ≈ 64) uses the observed tracking ratio directly.",
+      "title": "Multiplicative Seasonal Ratio (YoY Scaling)",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09",
+          "2024-11-02",
+          "2024-10-26"
+        ],
+        "expected": "At least one valid YoY ratio is computed (34/54 from 2024-11-09 vs 2023-11-11). The forecast equals swly_value (102) multiplied by the average ratio, yielding a value in [50, 80] since the observed ratio is ~0.63 and likely similar ratios exist for the other two weeks."
+      }
+    },
+    {
+      "direction_id": "n015-d001",
+      "hypothesis": "Flu season ramp-up follows an approximately exponential trajectory, not a linear one. The parent's linear trend underestimates the acceleration during the rising phase. Replacing the linear extrapolation with a geometric (exponential) one when the recent trend is positive should reduce under-prediction error on short-lag origins during the ramp.",
+      "implementation_instructions": "1. Compute swly_value as in parent (closest row to target_end_date - 364 days within ±7).\n2. Take last min(6, n) observations. Fit linear trend to get this_year_slope (b coefficient).\n3. If this_year_slope > 2 (clearly rising) and all recent values > 0:\n   a. Use last 3 observations for geometric rate: geo_rate = (y_last / y_first)^(1/(n_recent-1)) where n_recent=3.\n   b. Cap geo_rate at 3.0 to prevent explosion.\n   c. weeks_ahead = (target_end_date - last_obs_date).days / 7.0\n   d. geo_forecast = y_last * geo_rate^weeks_ahead\n   e. Use geo_forecast as the trend component in the blend.\n4. Otherwise (flat or declining): use the parent's linear trend forecast.\n5. Apply the same phase-adaptive blending weights (0.4/0.5/0.6) as the parent.\n6. For long-lag (lag > 60): use swly_value only (as in parent).\n7. If swly_value is None: use the trend component alone.\n8. Clamp to >= 0. Required inputs: history.csv, task.json. Fallback: if any recent value is 0, fall back to linear trend.",
+      "rationale": "In the short_lag case, the last 3 values are 12, 27, 34 (strictly increasing). A linear fit gives slope ~11/week and a 2-week-ahead forecast of ~56. A geometric fit gives rate ~(34/12)^(1/2)≈1.68/week and a 2-week-ahead forecast of ~95. The geometric value is much closer to the SWLY anchor (102), suggesting the exponential shape is more appropriate for the ramp-up phase.",
+      "title": "Geometric Trend for Rising Phase",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09",
+          "2024-11-02",
+          "2024-10-26"
+        ],
+        "expected": "The last 3 values (12, 27, 34) are strictly positive and rising, so the geometric branch is taken. geo_rate = (34/12)^(1/2) ≈ 1.68, geo_forecast = 34 * 1.68^2 ≈ 95. With phase weight 0.6 (both rising): forecast = 0.6*102 + 0.4*95 ≈ 99, which is greater than the parent's ~80 and closer to the SWLY anchor."
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "23eff8db2a42e18191250e7ecb38cc4d1cfb41e4f09c1f0b3cddbc662f158f62",
+      "response_sha256": "723f4c12ca42266d4233edcf6d354d00c981f2f8b004313a7ac7c30bbac831e5",
+      "result_sha256": "55a73fd3d91408eb4e6a3ad42d5908ce16238df56ab855d2e991022a9b069dbe"
+    }
+  ]
+}

@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 17.96326670799681,
+  "input_tokens": 2999,
+  "output_tokens": 2436,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n028",
+  "data_overview_sha256": "1bebb05d4cbaa22080ec9ddb4f436858b86daa48af16229b004203906dea41f2",
+  "plan": "Shorter trend window (last 4 observations) for short-lag forecasting.\n\nMechanism:\n  - Compute target_lag_days from last observation date to target_end_date.\n  - If target_lag_days <= 14:\n    - Take the last min(4, n_rows) observations.\n    - If n_rows >= 3, fit OLS linear regression (x = 0..n-1, y = admissions).\n    - Extrapolate to x = n (one step beyond last observation).\n    - prediction = max(0, intercept + slope * n).\n    - If n_rows < 3, fall back to the last observed value.\n  - If target_lag_days > 14:\n    - Use seasonal analogue: closest obs to target_end_date - 365 within ±14 days;\n      else mean of 3 nearest; if n_rows < 53 use same-month median.\n  - Fallback: if all admissions are zero, prediction = 0.0.\n\nApplicability:\n  - The 4-week window is more responsive to the current epidemic trajectory than\n    the 6-week window. During growth or decline, the 6-week window may span a phase\n    transition (e.g., early rise into peak), diluting the slope. The 4-week window\n    keeps the fit within the current epidemic phase, expected to reduce MAE on\n    short-lag origins.\n\nDeviation from parent:\n  - Changed n_trend from 6 to 4 as specified by planner direction n013-d000.\n  - Verified with check input: last 4 values [5, 12, 27, 34] give slope=10.2,\n    intercept=4.2, prediction at x=4 = 45.0 (vs parent's 38.0 with 6 points).",
+  "prompt_sha256": "c3b9155434e4636d75f2126c559d56fee282d1b08806f6f6edf1f11e924d6421",
+  "response_sha256": "527b60e3c98b594414f42feb9e5cf60d3bd8ccf18aa9cee866dadbd5929c6425",
+  "code_sha256": "1b654b3c6da3e477a9f6b8ae1304a400d8097be871f0c33c4f4d9e45ccd50e04",
+  "direction": {
+    "direction_id": "n013-d000",
+    "hypothesis": "Using 4 observations instead of 6 for the linear trend keeps the fit within the current epidemic phase. During growth or decline, the 6-week window may span a phase transition (e.g., early rise into peak), diluting the slope. A 4-week window is more responsive to the current trajectory, expected to reduce MAE on the 28 short-lag origins.",
+    "implementation_instructions": "Steps: (1) Read task.json for target_end_date and history.csv. (2) Compute target_lag_days = (target_end_date - last_obs_date).days. (3) If target_lag_days <= 14: set n_trend = min(4, n_rows). If n_rows >= 3, extract last n_trend admissions as y, set x = arange(n_trend), fit OLS (slope, intercept = np.polyfit(x, y, 1)), prediction = max(0, intercept + slope * n_trend). If n_rows < 3, prediction = last observed value. (4) If target_lag_days > 14: use seasonal analogue (closest obs to target_end_date - 365 within 14 days; else mean of 3 nearest; if n_rows < 53 use same-month median). (5) Fallback: if all admissions are zero, prediction = 0.0. If prediction is non-finite, set to 0.0. Write to ./working/prediction.json. Required inputs: ./input/history.csv, ./input/task.json. No additional packages beyond numpy, pandas, json, os.",
+    "rationale": "The parent's 6-point linear trend achieves MAE 265.82, only slightly better than persistence (275.23). This small margin suggests the 6-point window is partially contaminated by observations from a different epidemic phase, reducing the effective trend signal. The short_lag check case [2,1,5,12,27,34] shows the last 4 values [5,12,27,34] are in a clear accelerating phase while the first two [2,1] are near-zero baseline, pulling the linear slope down from 10.2 to 7.0.",
+    "title": "Shorter trend window (last 4 observations)",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-10-19",
+        "2024-11-02",
+        "2024-11-09"
+      ],
+      "expected": "Prediction equals approximately 45.0 (OLS on last 4 values [5,12,27,34]: slope=10.2, intercept=4.2, pred at x=4 gives 45.0)"
+    }
+  },
+  "direction_sha256": "c4f260c0e087fb84ab2ecd35a3b1127845df074f45e3bdb9c1413ebd72c72475",
+  "planning_parent_id": "n013",
+  "planning_sha256": "76ae12b52a336baf157470ccdffae56a182b3f0baf5747148c395c6907270817"
+}

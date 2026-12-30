@@ -1,0 +1,44 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 29.648139179997088,
+  "input_tokens": 3052,
+  "output_tokens": 4227,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n059",
+  "data_overview_sha256": "1bebb05d4cbaa22080ec9ddb4f436858b86daa48af16229b004203906dea41f2",
+  "plan": "Local seasonal trend for long-lag forecasting.\n\nMechanism:\n  - Compute target_lag_days from last observation date to target_end_date.\n  - If target_lag_days <= 14:\n    - Take the last min(4, n_rows) observations.\n    - If n_rows >= 3, fit OLS linear regression (x = 0..n-1, y = admissions).\n    - Extrapolate to x = n (one step beyond last observation).\n    - prediction = max(0, intercept + slope * n).\n    - If n_rows < 3, fall back to the last observed value.\n  - If target_lag_days > 14:\n    - Compute seasonal_target = target_end_date - 365 days.\n    - Find all rows where abs(date - seasonal_target) <= 35 days.\n    - If count >= 2: fit OLS linear regression with x = (date - seasonal_target).days,\n      evaluate at x=0 to get prediction. Clamp to max(0, prediction).\n    - If count == 1: use that single observation's value.\n    - If count == 0: fall back to same-month median (months target_month-1, target_month,\n      target_month+1); if still empty, use overall median.\n  - Fallback: if all admissions are zero, prediction = 0.0.\n\nApplicability:\n  - A single seasonal point is a noisy estimate of last year's epidemic level at the\n    target time. Fitting a local linear trend to all observations within 35 days of\n    (target_end_date - 365) captures the trajectory of last year's epidemic around\n    that date, providing a more robust and directionally informed estimate.\n  - Expected to reduce MAE on the 7 long-lag origins (161-203 days) where no recent\n    data is available for extrapolation.\n\nDeviation from parent:\n  - For long-lag origins, replaced the single closest observation (or mean of 3\n    nearest) with a local OLS trend over all observations within ±35 days of the\n    seasonal target date. This captures the epidemic trajectory (rising/falling)\n    rather than relying on a single noisy point.",
+  "prompt_sha256": "defd2e1006b0643f22751fb4507cd24fb3a1db91e8eeac6ac6e26a06c9e6deca",
+  "response_sha256": "77d088ba582d4fd875e5c9d7934291276ce4ec4933c3b49410e1a36472afdfda",
+  "code_sha256": "3e17a2804bb2cb9130fae2bca75338ee026246a13bd77195fbe67a97f21f9007",
+  "direction": {
+    "direction_id": "n028-d001",
+    "hypothesis": "A single seasonal point is a noisy estimate of last year's epidemic level at the target time. Fitting a local linear trend to all observations within 35 days of (target_end_date - 365) captures the trajectory of last year's epidemic around that date, providing a more robust and directionally informed estimate. Expected to reduce MAE on the 7 long-lag origins (161-203 days) where no recent data is available for extrapolation.",
+    "implementation_instructions": "Read task.json and history.csv as in the parent. Compute target_lag_days from last observation date to target_end_date. If target_lag_days <= 14: use the parent's linear trend on last 4 observations (undamped, same as parent). If target_lag_days > 14: compute seasonal_target = target_end_date - 365 days. Find all rows where abs(date - seasonal_target) <= 35 days. If count >= 2: set x = (date - seasonal_target).days for each such row, fit OLS linear regression (x, admissions), evaluate at x=0 to get prediction. Clamp to max(0, prediction). If count == 1: use that single observation's value. If count == 0: fall back to same-month median (months target_month-1, target_month, target_month+1); if still empty, use overall median. Fallback: if all admissions are zero, prediction = 0.0. Ensure output is finite and nonnegative.",
+    "rationale": "The parent uses a single closest observation to target_end_date - 365 for long-lag origins. On the long_lag check case, the seasonal target is 2023-11-16 and the calendar row shows 2023-11-18 with value 72. The full 83-row history (2022-10-01 to 2024-04-27) contains multiple weekly observations within 35 days of 2023-11-16 (e.g., 2023-11-11, 2023-11-18, 2023-11-25, 2023-12-02). A local trend over these points captures whether last year's epidemic was rising or falling at that time, which a single point cannot.",
+    "title": "Local seasonal trend for long lag",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2023-11-18"
+      ],
+      "expected": "Method finds at least 2 observations within 35 days of 2023-11-16 (including 2023-11-18 with value 72) and fits a local OLS trend evaluated at x=0, producing a finite nonnegative prediction that differs from the single-point value of 72"
+    }
+  },
+  "direction_sha256": "076b1b6b7526aa36fa5605978de4b82905ef715d47d0c0cff476a73f9805a0a8",
+  "planning_parent_id": "n028",
+  "planning_sha256": "21cb4a5dbf862fa2d60a75d5b48a2963c7a4f2e606a99d17396119e369c895ff"
+}

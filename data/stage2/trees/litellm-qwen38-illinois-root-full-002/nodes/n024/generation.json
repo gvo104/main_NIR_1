@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 15.39040415099953,
+  "input_tokens": 2735,
+  "output_tokens": 2156,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n024",
+  "data_overview_sha256": "1bebb05d4cbaa22080ec9ddb4f436858b86daa48af16229b004203906dea41f2",
+  "plan": "Damped trend extrapolation for short-lag origins and multi-year seasonal\naverage for long-lag origins in weekly Illinois influenza hospital admissions\nforecasting.\n\nMechanism:\n  - Compute target_lag_days = (target_end_date - last_observation_date).days.\n  - If target_lag_days <= 28: damped linear trend extrapolation.\n    (1) Take the last min(6, n) observations from history.\n    (2) If n < 3, fall back to persistence (last value).\n    (3) Fit a simple linear regression with x = week index (0, 1, 2, ...)\n        and y = admissions.\n    (4) Compute slope from the regression.\n    (5) steps_ahead = (target_end_date - last_obs_date).days / 7.\n    (6) prediction = last_value + 0.85 * slope * steps_ahead.\n    (7) Clamp to max(0, prediction).\n    Rationale: during flu season growth or decline phases, a damped linear\n    trend captures directional movement better than persistence.\n  - If target_lag_days > 28: multi-year seasonal average.\n    For k in {1, 2, 3}: compute anchor = target_end_date - k*365 days.\n    Find all observations within ±14 days of each anchor and collect their\n    values. Prediction = mean of all collected values across all years.\n  - Fallback (no observations found within any ±14-day window): median of\n    observations in the same calendar month ±1.\n  - If history is empty: prediction = 0.\n\nApplicability:\n  - Short-lag origins (lag ≤ 28 days): damped trend captures the current\n    trajectory (rising or falling) during active flu seasons.\n  - Long-lag origins (lag > 28 days): multi-year seasonal average leverages\n    annual periodicity with reduced variance from averaging across years.\n\nDeviation note:\n  - The 0.85 damping factor prevents over-extrapolation when the trend is\n    steep or noisy, which is important for weekly influenza data where\n    trends can reverse quickly.\n  - With weekly data and a ±14-day window, typically 3-4 observations per\n    year are captured for the seasonal average. Averaging across all years\n    and all qualifying observations provides a robust local seasonal estimate.",
+  "prompt_sha256": "f4228c868a1a76aad117088c82f31f2a28231477426db3df922e4d1b15cd45d5",
+  "response_sha256": "2583167281341596af8c35a035bb205212cfb2e7d362904bd919ac8b8aa54419",
+  "code_sha256": "b2e9358271001ea398272344604a9ca5118c15c86d45742bcaaf859e1028d18b",
+  "direction": {
+    "direction_id": "n011-d000",
+    "hypothesis": "Short-lag origins (28/35) currently use persistence which ignores the current trajectory. During flu season growth or decline phases, a damped linear trend extrapolation captures directional movement and reduces MAE. Expected effect: 5-15 point MAE reduction on short-lag origins when the season is in a clear trend phase (rising or falling).",
+    "implementation_instructions": "For target_lag_days <= 28: (1) Take the last min(6, n) observations from history. (2) If n < 3, fall back to persistence (last value). (3) Fit a simple linear regression with x = week index (0, 1, 2, ...) and y = admissions. (4) Compute slope from the regression. (5) Compute steps_ahead = (target_end_date - last_obs_date).days / 7. (6) prediction = last_value + 0.85 * slope * steps_ahead. (7) Clamp to max(0, prediction). Required inputs: history.csv (date, admissions), task.json (target_end_date). Fallback: if fewer than 3 rows, use last observed value. If slope is negative and prediction would go below 0, clamp to 0.",
+    "rationale": "The short_lag fixed input shows recent values 2, 1, 5, 12, 27, 34 over six weeks with a clear accelerating upward trend. Persistence would predict 34 for 2024-11-23, but the trajectory strongly suggests the true value is higher. The 28 short-lag origins dominate the overall MAE, so even modest per-origin improvements yield significant total gain.",
+    "title": "Damped trend extrapolation for short-lag origins",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-02",
+        "2024-11-09"
+      ],
+      "expected": "prediction > 34, because the last 6 values (2,1,5,12,27,34) show a clear upward trend and the damped extrapolation to 2024-11-23 (2 weeks after 2024-11-09) must exceed the last observed value of 34."
+    }
+  },
+  "direction_sha256": "aa0f30e7b3eb5e9e39ec0973542db0757b9d9caf011c70bcf63121ec1dd53195",
+  "planning_parent_id": "n011",
+  "planning_sha256": "905cee5cda36c155e08d8a88ac623de503cfecf43b5a60e6055ab21ee67e70d9"
+}

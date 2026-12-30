@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 42.64846803900582,
+  "input_tokens": 2460,
+  "output_tokens": 5796,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n007",
+  "data_overview_sha256": "1bebb05d4cbaa22080ec9ddb4f436858b86daa48af16229b004203906dea41f2",
+  "plan": "Holt-Winters Additive Seasonal Exponential Smoothing for weekly Illinois influenza hospital admissions.\n\nMechanism:\n  - Read history.csv and task.json. Parse target_end_date.\n  - Sort history by date. Resample to weekly frequency (Saturday) using reindex on a full weekly date range from first to last observation; fill missing with linear interpolation, then forward-fill.\n  - If total observations >= 105 (2 full seasons + 1): fit statsmodels ExponentialSmoothing with trend='add', seasonal='add', seasonal_periods=52. Forecast to target_end_date.\n  - If fewer than 105 observations (fallback): fit Holt without seasonality (damped trend) and extrapolate.\n  - Clamp forecast to >= 0.\n  - Write to ./working/prediction.json.\n\nApplicability:\n  - Leverages the full 1-2 year seasonal pattern to forecast the annual flu cycle.\n  - For short-lag origins (in-season, trending), the seasonal component provides the correct level.\n  - For long-lag origins, the seasonal component provides the correct November/peak level without relying on trend extrapolation from spring.\n\nDeviation from planner:\n  - Uses initialization_method='estimated' (default MLE) rather than explicit initial_level_method/initial_trend_method, as the latter parameters may not be available in all statsmodels versions. The MLE approach jointly optimizes initial values with smoothing parameters, which is generally more robust.",
+  "prompt_sha256": "367bf7e0ac51bb07833673d0242b4bd87f98705b95b6ec02bda19442102577c4",
+  "response_sha256": "91265b2ea2f0c65021aab93400b04f0b4722ace4f0373a86f5eaeffdd8bb719a",
+  "code_sha256": "ce4f56b41fddb4e0822c6a98a442867e89b2de3ce52cc39e2074f0d2a639b02d",
+  "direction": {
+    "direction_id": "n002-d001",
+    "hypothesis": "Fitting a full seasonal model (period=52) to the entire history captures the annual flu cycle and recent level/trend simultaneously. For the 28 short-lag origins, this should outperform both persistence and simple 6-point trend by leveraging the full 1-2 year seasonal pattern. For long-lag origins, the seasonal component provides the correct November level without relying on trend extrapolation from spring.",
+    "implementation_instructions": "1. Read history.csv and task.json. Parse target_end_date. 2. Sort history by date. Resample to weekly frequency (Saturday) using reindex on a full weekly date range from first to last observation; fill missing with linear interpolation, then forward-fill. 3. If total observations >= 105 (2 full seasons + 1): fit statsmodels Holt-Winters additive seasonal model with seasonal_periods=52, initial_level_method='mean', initial_trend_method='simple'. Forecast to target_end_date (compute steps = number of weeks from last observation to target_end_date). 4. If fewer than 105 observations (fallback): fit simple exponential smoothing (Holt without seasonality, damped trend) and extrapolate. 5. Clamp forecast to >= 0. 6. Write to ./working/prediction.json. Deterministic: set random_state where applicable, use fixed parameters (no optimization grid).",
+    "rationale": "The parent uses only the last 6 observations, discarding the 1-2 full seasonal cycles available in history (83-138 rows). The short_lag case shows 111 rows spanning ~2.1 years with a clear seasonal pattern (spring peak ~186, summer trough ~1-5, rising into fall 2→34). A seasonal model can use the full pattern to forecast the November peak level, which a 6-point trend cannot.",
+    "title": "Holt-Winters Additive Seasonal Exponential Smoothing",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2023-11-25",
+        "2024-10-05"
+      ],
+      "expected": "With 111 rows (~2.1 seasons), Holt-Winters should produce a forecast above the last observation (34 on 2024-11-09) and below last year's same-week value (102 on 2023-11-25), reflecting the seasonal ramp: expected forecast in range [40, 120]."
+    }
+  },
+  "direction_sha256": "e17eadf91f6e576619aa41f806b9e2af5d7ec2085838856824b62547ba990b2e",
+  "planning_parent_id": "n002",
+  "planning_sha256": "b02e7bcc9ce23225874513d9de8ebf959a49739aae00aec61a61b3e99e601983"
+}

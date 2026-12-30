@@ -1,0 +1,84 @@
+{
+  "parent_id": "n012",
+  "context_sha256": "fb650dc437b32f3524e6ef187514b0b246201ef10c70bb610e367220e5ae194c",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n012-d000",
+      "hypothesis": "During rapid flu onset, the 6-week linear trend window includes pre-onset low values that bias the slope downward. Reducing the window to 4 weeks captures the current acceleration phase more accurately, yielding a higher and better-calibrated forecast when values are rising quickly.",
+      "implementation_instructions": "Modify the short-lag branch (lag_days <= 28, len(df) >= 2): change n = min(6, len(df)) to n = min(4, len(df)). All other logic remains identical: fit linear regression on the last n observations with x = 0-based week index, extrapolate to x_target = (target_end_date - first_date_in_window).days / 7.0, clamp to 0, then blend 0.5*trend + 0.5*persistence and clamp to 0. The long-lag branch (lag_days > 28) is unchanged. Fallback: if n < 2 (only 1 observation), use that single value as before.",
+      "rationale": "In the short_lag case, the 6-week window is [2,1,5,12,27,34]. The first two values (2,1) are clearly pre-onset and drag the fitted slope to ~6.4/week. The last 4 values [5,12,27,34] have a slope of ~10.2/week, better reflecting the current acceleration. The parent's 6-week trend gives ~47, while a 4-week trend gives ~55, producing a higher final blend.",
+      "title": "Shorter trend window (4 weeks) for short-lag",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-10-19",
+          "2024-11-02",
+          "2024-11-09"
+        ],
+        "expected": "The 4-week trend slope (~10.2/week on values 5,12,27,34) exceeds the parent's 6-week slope (~6.4/week), so the trend component and final forecast are strictly higher than the parent's ~40.5."
+      }
+    },
+    {
+      "direction_id": "n012-d001",
+      "hypothesis": "The parent's short-lag path ignores the same-calendar-week-last-year value entirely. Blending in the seasonal reference (closest observation to target_end_date - 364) anchors the forecast to the expected level for that phase of the flu season, reducing systematic under-prediction during onset when current values are still low relative to last year's peak.",
+      "implementation_instructions": "In the short-lag branch (lag_days <= 28, len(df) >= 2): (1) Compute trend_persistence = 0.5*trend_forecast + 0.5*persistence as in the parent (6-week window). (2) Find the seasonal reference: anchor = target_end_date - 364 days; among all df rows, find the one with minimum |date - anchor| within 14 days tolerance. If found, seasonal_value = that row's admissions. (3) If seasonal_value is found and > 0: forecast = 0.7 * trend_persistence + 0.3 * seasonal_value. (4) If seasonal_value not found or is 0: forecast = trend_persistence (same as parent). Clamp to max(0, forecast). The long-lag branch is unchanged. Fallback for zero denominators: if seasonal_value == 0, skip the seasonal blend and use trend_persistence directly.",
+      "rationale": "In the short_lag case, the seasonal reference 2023-11-25 has 102 admissions while the current last value is only 34. The parent's 50/50 trend-persistence blend gives ~40.5, which likely under-predicts given the rapid rise (2→34 in 6 weeks) and the fact that last year was at 102 by this calendar time. A 70/30 blend of the trend-persistence with the seasonal value gives ~59, better calibrated to the seasonal level.",
+      "title": "Seasonal-level blend for short-lag",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09",
+          "2023-11-25"
+        ],
+        "expected": "The seasonal reference (2023-11-25, value 102) exceeds the persistence (34), so the 70/30 blend pulls the forecast above the parent's ~40.5, yielding a value in the range [45, 65]."
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "fb650dc437b32f3524e6ef187514b0b246201ef10c70bb610e367220e5ae194c",
+      "response_sha256": "e44ba7f020cd8ba71cd5b657e3abf166b18afe11fba0fbbcf8318ac9dd8bec48",
+      "result_sha256": "2e622778937b879d85110e7a8609ec08219710c0f40956e9e9b8cfaf894d3f64"
+    },
+    {
+      "directory": "attempts/0002",
+      "role": "primary",
+      "trigger": "primary_retry",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "diagnostic": {
+        "reason": "response_format"
+      },
+      "prompt_sha256": "fb650dc437b32f3524e6ef187514b0b246201ef10c70bb610e367220e5ae194c",
+      "response_sha256": "ff88c4dfa621a33dd77bfd3e31a1be1dfcb8f82b2e93d00ac337e704d42004de",
+      "result_sha256": "b00eefac49e6d1865ab248680477d1a698de4e4d857cf1c25df32f80ba25a871"
+    }
+  ]
+}

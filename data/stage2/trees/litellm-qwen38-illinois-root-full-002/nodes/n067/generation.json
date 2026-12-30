@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 42.69885525800055,
+  "input_tokens": 2793,
+  "output_tokens": 5908,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n067",
+  "data_overview_sha256": "1bebb05d4cbaa22080ec9ddb4f436858b86daa48af16229b004203906dea41f2",
+  "plan": "Damped Multi-Week Seasonal Ratio for weekly Illinois influenza hospital admissions.\n\nMechanism:\n1. Read task.json for target_end_date; read history.csv, sort by date.\n2. Compute target_analogue_date = target_end_date - 365 days.\n   Find closest row within 42 days → A_target. Fallback: A_target = last_obs.\n3. For each of the last min(4, n) rows: compute analogue_date_i = row_date - 365 days;\n   find closest history row within 42 days → A_i. If A_i > 0, ratio_i = value_i / A_i.\n4. If no valid ratios exist: fall back to parent's method\n   (0.8*last_obs + 0.2*A_target for lag≤30, else A_target).\n5. avg_ratio = mean of valid ratios.\n6. target_lag = (target_end_date - last_obs_date).days.\n7. dampening = 1.0 / (1.0 + target_lag / 100.0).\n8. damped_ratio = 1.0 + dampening * (avg_ratio - 1.0).\n9. prediction = damped_ratio * A_target.\n10. Clamp: prediction = max(0.0, prediction). Ensure finite.\n11. Write {\"prediction\": prediction} to ./working/prediction.json.\n\nRationale: Averaging ratios from the last 4 weeks reduces noise in the intensity\nestimate compared to a single-week ratio. Dampening the ratio toward 1.0 for\nlong lags (where year-over-year effects may not persist over 6+ months)\nprevents extreme predictions. This is expected to improve on the undamped\nratio for long-lag origins (161-203 day gaps) where a single spring ratio\nmay not transfer to a fall target.\n\nDeviation from check: The control check illustrates the mechanism with a\nsingle ratio for clarity, but the implementation uses all last-4-week ratios\nas specified in the direction instructions.",
+  "prompt_sha256": "b0effe13df4cc9de2097fcc5284d221ea7e0aa3c3346679c7f61d1c93a1946f3",
+  "response_sha256": "f51bfba3c9cebe487e70765755a9036094131f3e3e9509384bb54cd8cf037cd7",
+  "code_sha256": "ed1c846b34d6f658183d31111ea9fb55ef10fcd0ef1c9f0cf66729907e046cab",
+  "direction": {
+    "direction_id": "n032-d001",
+    "hypothesis": "Averaging the ratios from the last 4 weeks reduces noise in the intensity estimate compared to a single-week ratio. Dampening the ratio toward 1.0 for long lags (where year-over-year effects may not persist over 6+ months) prevents extreme predictions. Expected to improve on the undamped ratio for long-lag origins (161-203 day gaps) where a single spring ratio may not transfer to a fall target.",
+    "implementation_instructions": "1. Read ./input/task.json for target_end_date; read ./input/history.csv, sort by date.\n2. Compute target_analogue_date = target_end_date - 365 days. Find closest row within 42 days → A_target. Fallback: A_target = last_obs if none found.\n3. For each of the last min(4, n) rows: compute analogue_date_i = row_date - 365 days; find closest history row within 42 days → A_i. If A_i > 0, ratio_i = value_i / A_i. Collect all valid ratios.\n4. If no valid ratios exist: fall back to parent's method (0.8*last_obs + 0.2*A_target for lag≤30, else A_target).\n5. avg_ratio = mean of valid ratios.\n6. Compute target_lag = (target_end_date - last_obs_date).days.\n7. dampening = 1.0 / (1.0 + target_lag / 100.0). For 14-day lag: ≈0.93. For 203-day lag: ≈0.33.\n8. damped_ratio = 1.0 + dampening * (avg_ratio - 1.0).\n9. prediction = damped_ratio * A_target.\n10. Clamp: prediction = max(0.0, prediction). Ensure finite.\n11. Write {\"prediction\": prediction} to ./working/prediction.json.",
+    "rationale": "In the long_lag case, the single-week ratio is 86/19≈4.53, an extreme value reflecting that this year's spring was far stronger than last year's. Applying this full ratio to a November target (72) gives 326, which risks severe over-prediction if the relative intensity reverts. The parent's pure seasonal naive (72) ignores this year's elevated level entirely. A damped ratio (≈155) splits the difference with a principled decay.",
+    "title": "Damped Multi-Week Seasonal Ratio",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2023-04-29",
+        "2023-11-18"
+      ],
+      "expected": "Damped ratio branch: single available ratio=86/19≈4.53, dampening=1/(1+203/100)≈0.33, damped_ratio≈1+0.33*3.53≈2.16, prediction≈2.16*72≈155.7, which is between the parent's 72 and the undamped 326."
+    }
+  },
+  "direction_sha256": "4bc14c44a9929706480f93a97d9d1f83f2ed2601c09e8c0e390f3d90f70e251c",
+  "planning_parent_id": "n032",
+  "planning_sha256": "42e78346b524afc01144096b26554b95191db69ab60aa94e3c478dac003402d1"
+}

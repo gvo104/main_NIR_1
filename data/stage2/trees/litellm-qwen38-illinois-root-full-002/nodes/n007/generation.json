@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 26.7393761730018,
+  "input_tokens": 2921,
+  "output_tokens": 3368,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n007",
+  "data_overview_sha256": "1bebb05d4cbaa22080ec9ddb4f436858b86daa48af16229b004203906dea41f2",
+  "plan": "Seasonal Ratio Scaling for weekly Illinois influenza hospital admissions.\n\nMechanism:\n- For target_lag_days <= 30 (short lag):\n  - Find analogue_at_target: admissions of the row closest to (target_end_date - 365 days)\n  - Find analogue_at_last: admissions of the row closest to (last_date - 365 days)\n  - If analogue_at_last > 5: prediction = last_obs * (analogue_at_target / analogue_at_last)\n  - Else (small/zero denominator fallback): prediction = analogue_at_target\n- For target_lag_days > 30 (long lag):\n  - prediction = analogue_at_target (annual analogue directly, since the ratio\n    would be unreliable over a multi-month gap)\n- Clamp to max(0, prediction).\n\nRationale: The ratio captures both the current season's level (via last_obs) and\nthe expected seasonal change over the forecast window (via the year-over-year shape).\nFor short-lag origins, this reflects typical week-over-week growth/decline in that\npart of the flu season, anchoring the forecast to the actual current level rather\nthan an absolute last-year value. This is expected to improve over the parent's\nlinear trend extrapolation, which can be noisy on 8 weeks of mixed-season data.\n\nCheck trace (n007):\n  target_end_date=2024-11-23, last_date=2024-11-09, last_obs=34, lag=14 days\n  analogue_target_date = 2023-11-23 -> closest row 2023-11-25 -> 102\n  analogue_last_date   = 2023-11-09 -> closest row 2023-11-11 -> 54\n  54 > 5, so prediction = 34 * (102/54) = 64.22",
+  "prompt_sha256": "fe3cfc453da8787105370f905ae15b2da19c57319c0c5c5d72658bec193ba4b5",
+  "response_sha256": "ce5886f4da9b2e18f9a372fa3794b283b8e910242ddcc4718dc79a0dc10981d4",
+  "code_sha256": "6a9bbcc665463e0a93eb69e2608384354a2ec44869866432fe42253d9fc794cd",
+  "direction": {
+    "direction_id": "n002-d001",
+    "hypothesis": "Scaling the last observation by the year-over-year ratio (analogue_at_target / analogue_at_last_obs) captures both the current season's level and the expected seasonal change over the forecast window. For 14-day short-lag origins, this ratio reflects the typical week-over-week growth/decline in that part of the flu season, anchoring the forecast to the actual current level rather than an absolute last-year value.",
+    "implementation_instructions": "1. Read history.csv and task.json. Parse target_end_date, compute last_date and last_obs from history. 2. Compute target_lag_days = (target_end_date - last_date).days. 3. If target_lag_days <= 30: a) Find analogue_at_target = admissions of row closest to (target_end_date - 365d). b) Find analogue_at_last = admissions of row closest to (last_date - 365d). c) If analogue_at_last > 5: prediction = last_obs * (analogue_at_target / analogue_at_last). d) Else (zero/small denominator fallback): prediction = analogue_at_target. 4. If target_lag_days > 30: prediction = analogue_at_target (annual analogue directly, since the ratio would be unreliable over a multi-month gap). 5. Clamp to max(0, prediction). 6. Write to ./working/prediction.json.",
+    "rationale": "The parent discards the year-over-year shape of the season entirely for short-lag origins (it uses only the recent linear trend). The calendar rows in the fixed inputs (e.g., 2023-11-11=54 and 2023-11-25=102) show a clear seasonal upswing of ~89% over 2 weeks in late November, which a ratio method would capture while a linear fit on 8 weeks of mixed-season data would not.",
+    "title": "Seasonal Ratio Scaling",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2023-11-25",
+        "2023-11-11",
+        "2024-11-09"
+      ],
+      "expected": "Prediction ≈ 34 × (102/54) ≈ 64.2, using last_obs=34 (2024-11-09), analogue_at_target=102 (2023-11-25, closest to 2023-11-23), analogue_at_last=54 (2023-11-11, closest to 2023-11-09)."
+    }
+  },
+  "direction_sha256": "66bac78b0a404cb2f7b24d7b62beab076de7c78fcf80601a5b7f621a0bb650ca",
+  "planning_parent_id": "n002",
+  "planning_sha256": "1b5a2a362fe6fbc0ba6f7063c7a4944e6e16b73c82d1769c1f6682427dacd52d"
+}

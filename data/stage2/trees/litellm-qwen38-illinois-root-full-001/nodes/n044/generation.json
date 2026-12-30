@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 27.557432187000813,
+  "input_tokens": 2833,
+  "output_tokens": 3781,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n044",
+  "data_overview_sha256": "1bebb05d4cbaa22080ec9ddb4f436858b86daa48af16229b004203906dea41f2",
+  "plan": "Multi-week smoothed seasonal ratio forecaster for weekly Illinois influenza hospital admissions.\n\nMechanism: Instead of computing a single seasonal ratio from the last observation,\nthis implementation averages the 52-week seasonal ratio over the last 3 available\nweeks. For each of the 3 most recent weeks (last_date, last_date - 7, last_date - 14),\nit computes the ratio of the current week's value to the same week 364 days prior.\nThe mean of available ratios (where both values exist and prior > 0) is clipped to\n[0.25, 4] and applied to the previous-year target value.\n\nFor short gaps (<=21 days between last observation and target end date), the smoothed\nseasonal ratio captures the current season's relative strength versus last year with\nreduced single-week noise. For large gaps (>21 days), the previous-year target value\nis used directly since recent observations are from a different season.\n\nApplicability: Most effective for the 28 fourteen-day origins where the last\nobservation is one week before the target. The 364-day offset preserves day-of-week\nalignment. Falls back to last observation value when prior-year data is unavailable\nor zero.\n\nDeviation: None from the planner direction. The implementation follows the specified\nformula exactly: for i in range(3), compute ratio_i = val_i / prior_i where both\nexist and prior_i > 0; prediction = target_prior * clip(mean(ratios), 0.25, 4.0)\nfor short gaps; prediction = target_prior for large gaps.",
+  "prompt_sha256": "953f23ae6c462e3fbe0ca535534f9baf8240065c670b19f81c2a17e749d56e25",
+  "response_sha256": "8bdf6affaf052bc33a065d6074a3457b18fe68cd2e29678d910fbea20a0bf993",
+  "code_sha256": "0cc6f585c15825a7cc617b565a01e4fdf3740d97f63e1f85edec68cdac40dfba",
+  "direction": {
+    "direction_id": "n021-d000",
+    "hypothesis": "Averaging the 52-week seasonal ratio over the last 3 available weeks reduces single-week noise in the ratio estimate, producing more stable forecasts for the 28 short-lag origins where week-to-week influenza admissions vary substantially during the seasonal ramp.",
+    "implementation_instructions": "Read task.json and history.csv as in the parent. Compute gap = (target_end_date - last_date).days. If gap <= 21: for i in range(3): compute date_i = last_date - i*7 days; get val_i at date_i and prior_i at date_i - 364 days. Collect ratios where both val_i and prior_i exist and prior_i > 0. If at least 1 ratio exists, prediction = target_prior * clip(mean(ratios), 0.25, 4.0). If target_prior is unavailable or zero, fall back to last_val. If gap > 21: use target_prior directly (same as parent), falling back to last_val if unavailable. Clamp to nonnegative finite.",
+    "rationale": "The parent computes a single ratio (last_val/last_prior) which is sensitive to one week's noise. In the short_lag case, recent admissions show high variability (2, 1, 5, 12, 27, 34), so a single-week ratio of 34/54≈0.63 may over- or under-state the true seasonal adjustment. A 3-week mean ratio smooths this while preserving the core seasonal-scaling mechanism.",
+    "title": "Multi-week smoothed seasonal ratio",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2024-11-02",
+        "2024-10-26"
+      ],
+      "expected": "Forecast equals target_prior (102 at 2023-11-25) multiplied by the mean of the up-to-3 weekly ratios computed from these dates and their 364-day priors, clipped to [0.25,4]; result is a positive finite number."
+    }
+  },
+  "direction_sha256": "4e086e7dabe27935e3346b043bb6808816015450275d057fca14f14b1e6ca4b4",
+  "planning_parent_id": "n021",
+  "planning_sha256": "dbbddf2428c629f9df4b52e765b3eee4c1da9ae6c14117fbe02480bccebf32e0"
+}

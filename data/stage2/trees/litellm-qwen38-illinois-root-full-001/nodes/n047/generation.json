@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 42.39492054099992,
+  "input_tokens": 2769,
+  "output_tokens": 5422,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n047",
+  "data_overview_sha256": "1bebb05d4cbaa22080ec9ddb4f436858b86daa48af16229b004203906dea41f2",
+  "plan": "Long-lag annual analogue scaled by current/prior tail ratio for weekly Illinois\ninfluenza hospital admissions.\n\nMechanism:\n- Compute lag_days = (target_end_date - last_observed_date).days.\n- If lag_days <= 28 (short-lag branch): Use pure persistence — the last observed\n  admissions value as the forecast.\n- If lag_days > 28 (long-lag branch):\n  1. Compute base using annual-analogue logic: anchor = target_end_date - 364d,\n     nearest within 7 days, else nearest within 14 days, else prior-year same-month\n     median, else overall median. On ties choose the earlier date.\n  2. Compute current_tail = last observed admissions.\n  3. Compute prior_tail: observation nearest to (last_date - 364d) within 14 days,\n     else the overall nearest if within 21 days, else None. On ties choose earlier date.\n  4. Compute factor:\n     - If prior_tail is None/non-finite/<=0: factor = 1.0\n     - If current_tail is None/non-finite/<0: factor = 1.0\n     - If current_tail == 0: factor = 0.75\n     - Else: ratio = current_tail/prior_tail, factor = clip(ratio, 0.75, 1.25)\n  5. forecast = base * factor, clamped to max(0, forecast).\n\nRationale: The prior-year analogue alone doesn't account for whether the current\nseason is stronger or weaker. The tail ratio (last observation vs. its prior-year\ncounterpart) captures this seasonal intensity shift and is clipped to limit\nextrapolation risk.",
+  "prompt_sha256": "995984d5174f0c873b764d0fa35c786cde1e010be5c6a8e9e0ad91f86eec8976",
+  "response_sha256": "94839eb53e65fbf8c98a78d5f3364a81d9a3f5458b42cb96ff44d438c7b06034",
+  "code_sha256": "5e90e997454bb46d2e8ddeabeb743ea88590a1dab578ebcdd97ee40c6079352c",
+  "direction": {
+    "direction_id": "n022-d001",
+    "hypothesis": "For lag_days>28, the parent uses only the prior-year target week. The current season's last released week, compared with the prior-year week 364 days earlier, indicates whether this year's season is stronger or weaker. Multiplying the prior-year analogue by a clipped current/prior tail ratio should move long-lag forecasts toward current-season intensity and reduce underprediction when the current season tail is higher, while clipping limits extrapolation risk.",
+    "implementation_instructions": "Read ./input/task.json and ./input/history.csv; parse dates, sort ascending, and use only rows already in history. If history is empty or target_end_date is unavailable, write 0. Compute lag_days. For lag_days<=28 retain the parent persistence branch. For lag_days>28: compute base with the parent annual-analogue logic: anchor=target_end_date-364d, nearest within 7 days, else nearest within 14 days, else prior-year same-month median, else overall median; if base is None or non-finite, use the overall median, else 0. Compute current_tail=last admissions. Compute prior_tail as the observation nearest to last_date-364d within 14 days, else the overall nearest if within 21 days, else None; on ties choose the earlier date. If prior_tail is None, non-finite, or <=0, set factor=1.0. Else if current_tail is None, non-finite, or <0, set factor=1.0. Else if current_tail==0, set factor=0.75. Otherwise ratio=current_tail/prior_tail and factor=min(1.25, max(0.75, ratio)). forecast=base*factor. Replace non-finite values with 0, clamp to max(0, forecast), and write finite JSON.",
+    "rationale": "The fixed long_lag case has prior-year target analogue 2023-11-18=72, but also last available 2024-04-27=86 versus prior-year 2023-04-29=19, showing a much stronger 2024 season tail than the prior-year analogue alone uses.",
+    "title": "Long-lag annual analogue scaled by current/prior tail ratio",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2023-11-18",
+        "2024-04-27",
+        "2023-04-29"
+      ],
+      "expected": "Long-lag branch; base=72, tail ratio=86/19=4.526 capped to 1.25, so prediction=72*1.25=90.0."
+    }
+  },
+  "direction_sha256": "822346290f842e54a55aa9fb491654164931809c425abbb69144cebbe278ec23",
+  "planning_parent_id": "n022",
+  "planning_sha256": "eb20942e1163772af909c089da8e031574bda1fae24cc0bfa94082ac97ff95b8"
+}

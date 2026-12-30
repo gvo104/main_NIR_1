@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 39.930451582993555,
+  "input_tokens": 3532,
+  "output_tokens": 5617,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n064",
+  "data_overview_sha256": "1bebb05d4cbaa22080ec9ddb4f436858b86daa48af16229b004203906dea41f2",
+  "plan": "Multi-week ratio smoothing for short-lag forecasting of weekly Illinois influenza hospital admissions.\n\nMechanism:\n1. Read history.csv and task.json.\n2. Compute target_lag = (target_end_date - last_obs_date).days.\n3. Find A = closest history value to (target_end_date - 365) within 42 days.\n4. If target_lag <= 56 (short-lag path):\n   a. k = max(2, min(4, n-1)) weeks to use.\n   b. For each of the last k weeks (dates d_i), find its 365-day-prior analogue a_i within 42 days.\n   c. Collect valid pairs where a_i is not None and a_i > 0.\n   d. If at least 2 valid pairs: ratio = mean(valid_current) / mean(valid_prior), clamped to [0.2, 5.0].\n   e. If fewer than 2 valid pairs: fall back to single-week ratio (last_obs_value / B).\n   f. prediction = A * ratio.\n5. If target_lag > 56: season-peak ratio scaling (unchanged from parent).\n6. Clamp to max(0, prediction); ensure finite.\n\nRationale: The parent's short-lag path uses a single-week ratio (last_obs / its analogue),\nwhich is noisy when the last observation is at an unusual point in the seasonal curve.\nAveraging the ratio over the last 3-4 weeks (each compared to its own 365-day-prior analogue)\nreduces variance in the ratio estimate, especially on the 28 short-lag origins where the\nsingle-week ratio is dominated by one data point.\n\nControl check (sample n064):\n- target_end_date = 2024-11-23, last_obs = 2024-11-09 (34), target_lag = 14 <= 56\n- k = 4, last 4 weeks: 2024-10-19(5), 2024-10-26(12), 2024-11-02(27), 2024-11-09(34)\n- A: analogue of 2024-11-23 is 2023-11-23, closest is 2023-11-25 (102)\n- Analogues for the 4 weeks found in history (e.g., 2023-11-11=54 for 2023-11-09)\n- mean_current = (5+12+27+34)/4 = 19.5, mean_prior = mean of their analogues\n- ratio = 19.5 / mean_prior, clamped to [0.2, 5.0]\n- prediction = 102 * ratio (differs from single-week prediction of ~64.2)",
+  "prompt_sha256": "ef7ab77fcc3dc80aa49a6382423d76118c58da7fc76c7b1451548c57952a56d8",
+  "response_sha256": "c52c8eaf189e94b2009ba6718c1a353152246598c965ec638a5511ac857230d6",
+  "code_sha256": "c77af1454ec27efdc314572a1a9d8ff3e5b94773507c24bbb112579ffec8714b",
+  "direction": {
+    "direction_id": "n031-d000",
+    "hypothesis": "Averaging the year-over-year ratio over the last 3-4 weeks (each week compared to its own 365-day-prior analogue) reduces variance in the ratio estimate versus using only the single last week. This should improve MAE on the 28 short-lag origins where the single-week ratio is noisy, especially when the last observation is at an unusual point in the seasonal curve.",
+    "implementation_instructions": "1. Read history.csv and task.json as in the parent. 2. Compute target_lag = (target_end_date - last_obs_date).days. 3. If target_lag <= 56 (short-lag path): a. Determine k = min(4, n-1) weeks to use (at least 2). b. For each of the last k weeks (dates d_i), find its analogue a_i = closest history row to (d_i - 365 days) within 42 days. c. Compute mean_current = mean of the k weekly values. d. Compute mean_prior = mean of the k analogue values (exclude any where analogue is None or value is 0; if fewer than 2 valid pairs, fall back to single-week ratio). e. ratio = mean_current / mean_prior, clamped to [0.2, 5.0]. f. prediction = A * ratio where A is the target's analogue as in the parent. 4. If target_lag > 56: keep the parent's season-peak scaling unchanged. 5. Clamp to max(0, prediction); ensure finite. Fallback: if fewer than 2 valid (current, analogue) pairs exist, use the parent's single-week ratio. If no analogue for target, use last_obs_value.",
+    "rationale": "The parent's short-lag path uses ratio = last_obs_value / B where B is the single-week analogue of the last observation. In the short_lag case, the last 6 weeks show values 2, 1, 5, 12, 27, 34 — a clear upward trend. The single-week ratio (34/54 ≈ 0.63) is dominated by one data point. Averaging over 3-4 weeks gives a more stable estimate of the seasonal intensity ratio.",
+    "title": "Multi-week ratio smoothing for short-lag",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2024-11-02",
+        "2024-10-26"
+      ],
+      "expected": "Prediction is positive, finite, and the ratio is computed from at least 3 weekly values (34, 27, 12) divided by the mean of their respective 365-day-prior analogues, yielding a value different from the single-week ratio prediction of approximately 64.2."
+    }
+  },
+  "direction_sha256": "0e9012e550bcccd925bbb2b59a2a12f04d3761b54ff2ee15f520aa9c50a936ce",
+  "planning_parent_id": "n031",
+  "planning_sha256": "63d80c78000ee53fa95fd46a13940a44a50cb713ffc87059d7e6a2289efc199b"
+}

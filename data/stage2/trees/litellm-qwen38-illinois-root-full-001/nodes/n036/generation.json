@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 40.06413630799943,
+  "input_tokens": 3355,
+  "output_tokens": 5096,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n036",
+  "data_overview_sha256": "1bebb05d4cbaa22080ec9ddb4f436858b86daa48af16229b004203906dea41f2",
+  "plan": "Multiplicative Holt-Winters Seasonal Model for weekly Illinois influenza hospital admissions.\n\nMechanism:\n  1. Read history.csv and task.json. Parse target_end_date.\n  2. Sort by date, deduplicate.\n  3. Resample to W-SAT frequency over the full date range; fill gaps with linear interpolation then ffill.\n  4. Compute steps = (target_end_date - last_date).days // 7. If steps <= 0, forecast = last value.\n  5. If n_obs >= 105: fit ExponentialSmoothing(y+1, trend='add', seasonal='mul', seasonal_periods=52,\n     initialization_method='estimated'); forecast = fit.forecast(steps)[-1] - 1.\n     The +1 shift avoids zero/negative values in the multiplicative seasonal component.\n  6. If n_obs < 105 or multiplicative fit raises an exception: fall back to\n     ExponentialSmoothing(y, trend='add', seasonal='add', seasonal_periods=52, initialization_method='estimated')\n     if n_obs >= 105, else ExponentialSmoothing(y, trend='add', damped_trend=True, initialization_method='estimated').\n  7. Clamp forecast to >= 0.\n  8. Write {'prediction': float(forecast)} to ./working/prediction.json.\n\nApplicability:\n  - Flu admissions exhibit proportional seasonal variation (peak ~200+ vs off-season ~0-20).\n  - Multiplicative seasonal HW captures this proportional relationship: the seasonal amplitude\n    scales with the level, which is the correct structure for this data.\n  - Particularly effective for short-lag origins (within active seasonal cycle) where the\n    seasonal component is well-estimated from recent in-season data.\n\nDeviation from parent:\n  - Replaces additive seasonal HW with multiplicative seasonal HW (trend='add', seasonal='mul').\n  - Removes the seasonal naive blend; the multiplicative HW alone should capture the\n    seasonal pattern more accurately for this proportional-amplitude data.",
+  "prompt_sha256": "ccf98a5b792742232f57d5dcd0c340da218610cde39bc53265c2e074fb8965a9",
+  "response_sha256": "8a3a3bc8ba759e47448e59df379f0d7184ca0698eafdaaf77cb3aa92fd894be2",
+  "code_sha256": "d1f37cdad5243e66439441b19f570fbf4cd3f37ad9e6d9db89ad73f35fe6bd1d",
+  "direction": {
+    "direction_id": "n017-d000",
+    "hypothesis": "Flu admissions exhibit proportional seasonal variation (amplitude scales with level: peak ~200+ vs off-season ~0-20). Multiplicative HW should fit in-season data better than additive, particularly for the 28 short-lag origins where the model forecasts within the active seasonal cycle. Expected 2-5 MAE improvement over the parent's additive HW.",
+    "implementation_instructions": "1. Read history.csv and task.json. Parse target_end_date. Sort by date, deduplicate. 2. Resample to W-SAT frequency over the full date range; fill gaps with linear interpolation then ffill. 3. Compute steps = (target_end_date - last_date).days // 7. If steps <= 0, forecast = last value. 4. If n_obs >= 105: fit ExponentialSmoothing(y+1, trend='add', seasonal='mul', seasonal_periods=52, initialization_method='estimated'); forecast = fit.forecast(steps)[-1] - 1. The +1 avoids log(0) for zero admissions. 5. If n_obs < 105 or multiplicative fit raises an exception: fall back to ExponentialSmoothing(y, trend='add', seasonal='add', seasonal_periods=52, initialization_method='estimated') if n_obs>=105, else ExponentialSmoothing(y, trend='add', damped_trend=True, initialization_method='estimated'). 6. Clamp forecast to >= 0. 7. Write {'prediction': float(forecast)} to ./working/prediction.json.",
+    "rationale": "The parent's additive HW (n007, MAE=252.94) is the best ancestor. The data clearly shows the seasonal swing is proportional to level (peak ~216 vs off-season ~1-10), not a constant offset, which is the assumption additive HW makes.",
+    "title": "Multiplicative Holt-Winters Seasonal Model",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-02",
+        "2024-11-09"
+      ],
+      "expected": "With 111 rows >= 105, the multiplicative seasonal branch is taken. The forecast for target 2024-11-23 must be finite and > 0, reflecting the active seasonal ramp (recent values 27, 34; last year same period was 54-102)."
+    }
+  },
+  "direction_sha256": "ee6a2f251242cd6bb508ff301b484c9480b2ee527be5cbee63819b6c0a9d94cc",
+  "planning_parent_id": "n017",
+  "planning_sha256": "9e799e0a30ad13b4fd88de7a45b138b6ae7d2469111a9909347ef3164dd5c95d"
+}

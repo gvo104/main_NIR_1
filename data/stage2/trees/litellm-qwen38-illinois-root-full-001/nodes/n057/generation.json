@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 23.493269511000108,
+  "input_tokens": 3417,
+  "output_tokens": 3053,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n057",
+  "data_overview_sha256": "1bebb05d4cbaa22080ec9ddb4f436858b86daa48af16229b004203906dea41f2",
+  "plan": "Adaptive seasonal weight by proximity for weekly Illinois influenza hospital admissions.\n\nMechanism:\n- Compute lag_days = (target_end_date - last_observation_date).days\n- If lag_days <= 28 and len(df) >= 2:\n  (1) Compute trend_persistence: take last 6 observations, fit linear regression\n      (numpy polyfit degree 1) with x = week index (0-based), y = admissions.\n      Extrapolate to x = (target_end_date - first_date_in_window).days / 7.\n      Clamp to max(0, result). Then trend_persistence = 0.5*trend + 0.5*last.\n  (2) Find seasonal_ref: closest observation to target_end_date - 364 days\n      within 14 days tolerance.\n  (3) If seasonal_ref found and > 0: compute r = trend_persistence / seasonal_ref.\n      Set adaptive weight w based on r:\n        - 0.7 <= r <= 1.3: w = 0.5 (seasonal confirms the level)\n        - 0.4 <= r < 0.7: w = 0.3 (moderate divergence)\n        - r < 0.4: w = 0.15 (early onset, seasonal likely ahead of current phase)\n        - 1.3 < r <= 2.0: w = 0.3 (current trajectory above seasonal)\n        - r > 2.0: w = 0.15 (current far exceeds seasonal, trust trend more)\n      forecast = (1-w) * trend_persistence + w * seasonal_ref\n  (4) If seasonal_ref not found or <= 0: forecast = trend_persistence.\n  (5) Clamp to max(0, forecast).\n- If lag_days <= 28 and len(df) == 1: use the single value.\n- If lag_days > 28: annual analogue logic (closest to target_end_date - 364\n  with ±7 then ±14 tolerance, then same-month prior-year median, then overall median).\n- Fallback: if any step produces NaN or the window is empty, use 0.0.\n\nThis adaptive weighting reduces systematic bias: when the current trajectory\nis far below the seasonal reference (early onset), the seasonal carries less\nweight to avoid over-anchoring upward; when they are close, the seasonal\nconfirms the expected level and carries more weight.",
+  "prompt_sha256": "41cd97267a807e24fa1665ae44ad48e6f4a92c71c945009a7dc5bcab610a7300",
+  "response_sha256": "26d0ccf9e26ed2a7c48ba9bba7403b5ea9c0d250d87d49fff8f7b09c1708f13d",
+  "code_sha256": "5a5daf45ae348b37aae88789c38878d316f7c5d6bfcd71c97a615a782bf16535",
+  "direction": {
+    "direction_id": "n027-d001",
+    "hypothesis": "The informativeness of the seasonal reference depends on how close the current trajectory is to the seasonal level. When trend_persistence is far below the seasonal reference (early onset, ratio < 0.4), the seasonal is likely ahead of the current phase and should carry less weight. When they are close (ratio 0.7-1.3), the seasonal confirms the level and should carry more weight. This adaptive weighting reduces systematic bias in both early-onset and peak-exceeded scenarios compared to a fixed 0.3 weight.",
+    "implementation_instructions": "Read task.json and history.csv as in parent. Compute lag_days = (target_end_date - last_obs_date).days. If lag_days > 28: use parent's annual analogue logic unchanged. If lag_days <= 28 and len(df) >= 2: (1) Compute trend_persistence exactly as parent (last 6 obs, polyfit degree 1, extrapolate, clamp; 0.5*trend + 0.5*last). (2) Find seasonal_ref: closest obs to target_end_date - 364 within 14 days. (3) If seasonal_ref found and > 0: compute r = trend_persistence / seasonal_ref. Set weight w based on r: if 0.7 <= r <= 1.3 then w=0.5; elif 0.4 <= r < 0.7 then w=0.3; elif r < 0.4 then w=0.15; elif 1.3 < r <= 2.0 then w=0.3; else (r > 2.0) w=0.15. forecast = (1-w) * trend_persistence + w * seasonal_ref. (4) If seasonal_ref not found or <= 0: forecast = trend_persistence. (5) Clamp to max(0, forecast). Fallback: if any step yields NaN or df is empty, output 0.0. No new inputs required beyond what the parent already reads.",
+    "rationale": "In the short_lag case, trend_persistence (39.5) is only ~39% of the seasonal reference (102), indicating the season is still in early ramp-up. The parent's fixed 0.3 weight on the seasonal over-anchors the forecast upward by ~9 units relative to a weight of 0.15.",
+    "title": "Adaptive seasonal weight by proximity",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2024-11-02",
+        "2023-11-25"
+      ],
+      "expected": "r = 39.5/102 ≈ 0.39 < 0.4, so w=0.15, forecast = 0.85*39.5 + 0.15*102 ≈ 48.9, below parent's 58.25"
+    }
+  },
+  "direction_sha256": "1262f4bb6e8139b7d946e6040c93f1898abf87748b01840444fc0af020c78155",
+  "planning_parent_id": "n027",
+  "planning_sha256": "7abaea6f98c6aa84131e014d31ec9418c8a2c80883a97837286307c4165275dd"
+}

@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 29.211719033999543,
+  "input_tokens": 2997,
+  "output_tokens": 3982,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n072",
+  "data_overview_sha256": "1bebb05d4cbaa22080ec9ddb4f436858b86daa48af16229b004203906dea41f2",
+  "plan": "Damped Seasonal Ratio for All Lags.\n\nMechanism:\n- For all target_lag_days (both short <= 30 and long > 30):\n  - Find analogue_at_target: closest observation to (target_end_date - 365 days)\n  - Find analogue_at_last: closest observation to (last_date - 365 days)\n  - If both found and analogue_at_last > 5:\n    ratio = analogue_at_target / analogue_at_last\n    prediction = last_obs * (1.0 + 0.5 * (ratio - 1.0))\n  - Else: prediction = last_obs (persistence fallback)\n\n- Clamp to max(0, prediction); if not finite, set 0.\n\nThis replaces the parent's multi-year seasonal average for long lags with the\nsame damped ratio formula used for short lags. The damped ratio incorporates\nthe current season's level (last_obs), making it responsive to whether the\ncurrent season is stronger or weaker than past years. Ancestor n016 (damped\nratio for all lags, MAE 264.84) outperformed n035 (multi-year average for\nlong lag, MAE 275.80) by 11 points, directly implicating the multi-year\naverage as the source of regression on the 7 long-lag origins.\n\nNo distance cap is needed for the long-lag branch because history always spans\nat least ~1.6 years (minimum 83 weekly rows), ensuring the 365-day analogue\ndates fall within the available history.\n\nCheck trace (target_end_date=2024-11-16, last_date=2024-04-27, last_obs=86, lag=203):\n  Long lag branch (203 > 30):\n  analogue_target_date = 2024-11-16 - 365 = 2023-11-16\n  Closest observation: 2023-11-18 (2 days) -> 72\n  analogue_last_date = 2024-04-27 - 365 = 2023-04-27\n  Closest observation: 2023-04-29 (2 days) -> 19\n  analogue_at_last = 19 > 5:\n  ratio = 72/19 ≈ 3.789\n  prediction = 86 * (1.0 + 0.5 * (3.789 - 1.0)) = 86 * 2.395 ≈ 206",
+  "prompt_sha256": "073beb1339cdefa1d2aae50aa4e743bdabcfbb3e5302de6839f7975cb514d5d7",
+  "response_sha256": "3e4accb97002c92d61cbaa8a61b0b46317fad9f2c92651de7b9250f390476d48",
+  "code_sha256": "030f1972b6b3600b363bd65fcbdba35edc1fe274f4e267affb22e827aaf29d5d",
+  "direction": {
+    "direction_id": "n035-d000",
+    "hypothesis": "Replacing the multi-year seasonal average with the damped ratio for long-lag origins will reduce MAE because it incorporates the current season's level (last_obs), which the multi-year average discards. The damped ratio scales the current level by the expected seasonal change, making it responsive to whether the current season is stronger or weaker than past years.",
+    "implementation_instructions": "In the else branch (target_lag_days > 30), replace the multi-year seasonal average with the same damped ratio formula used in the short-lag branch. Steps: (1) Compute analogue_target_date = target_end_date - 365 days; find the closest observation (no distance cap needed here since history spans multiple years). (2) Compute analogue_last_date = last_date - 365 days; find the closest observation. (3) If both are found and analogue_at_last > 5: ratio = analogue_at_target / analogue_at_last; prediction = last_obs * (1.0 + 0.5 * (ratio - 1.0)). (4) Fallback: if either analogue is not found or analogue_at_last <= 5, prediction = last_obs. Required inputs: history.csv, task.json (same as parent). No new dependencies.",
+    "rationale": "Ancestor n016 (damped ratio for all lags, MAE 264.84) outperformed n035 (multi-year average for long lag, MAE 275.80) by 11 points. The only code difference between them is the long-lag branch, directly implicating the multi-year average as the source of regression on the 7 long-lag origins.",
+    "title": "Damped Ratio for Long Lag",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2023-11-18",
+        "2023-04-29"
+      ],
+      "expected": "Enters damped ratio branch (not multi-year average); analogue_at_target=72 (2023-11-18), analogue_at_last=19 (2023-04-29), ratio=72/19>5 so formula applies; prediction=86*(1+0.5*(72/19-1))≈206"
+    }
+  },
+  "direction_sha256": "5faecdcf707def0ba61e3df8e9328f7e2261dc145f8740f143940efe6c0366bf",
+  "planning_parent_id": "n035",
+  "planning_sha256": "5e90efe7840d9d922004ec12f7a1a26e9583683f78173c29472b1c463fac2d9e"
+}

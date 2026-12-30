@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 18.118449699999474,
+  "input_tokens": 3185,
+  "output_tokens": 2587,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n077",
+  "data_overview_sha256": "1bebb05d4cbaa22080ec9ddb4f436858b86daa48af16229b004203906dea41f2",
+  "plan": "Season Exit-Rate Calibration for Long Lag.\n\nMechanism:\n- For target_lag_days <= 30 (short lag): seasonal ratio scaling (parent logic unchanged)\n  - analogue_at_target = admissions closest to (target_end_date - 365d)\n  - analogue_at_last = admissions closest to (last_date - 365d)\n  - If analogue_at_last > 5: prediction = last_obs * (analogue_at_target / analogue_at_last)\n  - Else: prediction = analogue_at_target\n\n- For target_lag_days > 30 (long lag):\n  1. Current season window: [Oct 1 of (last_date.year - 1), last_date]\n  2. Last-year season window: same window shifted back 365 days\n  3. current_tail = mean of the last min(8, len) rows in current_season_rows\n  4. last_tail = mean of the last min(8, len) rows in last_year_season_rows\n  5. If last_tail > 5: calibration = current_tail / last_tail; else calibration = 1.0\n  6. If either window has zero rows: calibration = 1.0\n  7. analogue_at_target = admissions of row closest to (target_end_date - 365d)\n  8. prediction = analogue_at_target * calibration\n\n- Clamp to max(0, prediction); if not finite, set to 0.0.\n\nRationale: The parent's full-season mean (MAE 283.10) uses the entire season as the\ncalibration signal. The tail weeks (the declining phase) capture the season's exit\nvelocity, which may better predict the next season's entry level. By focusing on the\nlast 8 weeks of each season, we get a signal that reflects how activity was winding\ndown, potentially correlating with the buildup rate of the upcoming season.\n\nCheck trace (n037-d001):\n  target_end_date=2024-11-16, last_date=2024-04-27, lag=203 days > 30\n  Current season: 2023-10-01 to 2024-04-27\n  Last-year season: 2022-10-01 to 2023-04-27\n  current_tail = mean of last 8 rows in [2023-10-01, 2024-04-27]\n  last_tail = mean of last 8 rows in [2022-10-01, 2023-04-27]\n  analogue_at_target: closest to 2023-11-16 -> 2023-11-18 -> 72\n  prediction = 72 * (current_tail / last_tail)",
+  "prompt_sha256": "b967d55db8ce652ed11133a04f5742da7fd68b118602e5d115363f209d9f8e86",
+  "response_sha256": "9ad9e4ffb697b7bb59eaac8b20f0a975ffca83e2ab32418537da68c9f2840015",
+  "code_sha256": "12bbe5d0b656e24b7195323b5b28bdae19cdfaf4053ce69e80e67ee18a07e93e",
+  "direction": {
+    "direction_id": "n037-d001",
+    "hypothesis": "The mean of the last 8 weeks of each flu season (the declining tail) captures the season's exit velocity, which may better predict the next season's entry level than the full-season mean or peak. For short lag, retain the parent's seasonal ratio scaling unchanged.",
+    "implementation_instructions": "Read task.json and history.csv as in parent. Compute target_lag_days. If target_lag_days <= 30: use parent's seasonal ratio scaling unchanged (analogue_at_target / analogue_at_last, fallback to analogue_at_target if denominator <= 5). If target_lag_days > 30: (1) Define current_season window [Oct 1 of (last_date.year-1), last_date] and last_year_season window shifted back 365 days. (2) current_tail = mean of the last min(8, len) rows in current_season_rows; last_tail = mean of the last min(8, len) rows in last_year_season_rows. (3) If last_tail > 5: calibration = current_tail / last_tail; else calibration = 1.0. (4) If either window has zero rows: calibration = 1.0. (5) analogue_at_target = admissions of row closest to (target_end_date - 365d). (6) prediction = analogue_at_target * calibration. Clamp to max(0, prediction); if not finite set to 0.0.",
+    "rationale": "The parent's full-season mean (MAE 283.10) and n017's peak (281.26) both use the entire season or its maximum as the calibration signal. The tail weeks (e.g., 2024-04-20: 122, 2024-04-27: 86 in the long_lag case) reflect how quickly activity declined and may correlate with the next season's buildup rate, providing a distinct predictive signal.",
+    "title": "Season Exit-Rate Calibration for Long Lag",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-20",
+        "2024-04-27"
+      ],
+      "expected": "target_lag_days = 203 > 30, long-lag branch taken. prediction = 72 * (current_tail_mean / last_tail_mean) where current_tail uses last 8 weeks ending 2024-04-27 and last_tail uses last 8 weeks of prior season; calibration is finite and positive."
+    }
+  },
+  "direction_sha256": "45807dd46df57fd64178cf226de865ef347d5e0e5ecd992a5d24968807896553",
+  "planning_parent_id": "n037",
+  "planning_sha256": "41559ff5041bbc0ca5810b1556538e92cc1499aa2474116eda4dd5a97b29d256"
+}

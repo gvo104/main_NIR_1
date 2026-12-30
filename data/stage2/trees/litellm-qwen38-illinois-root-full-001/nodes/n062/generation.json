@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 21.074286926999775,
+  "input_tokens": 3331,
+  "output_tokens": 2728,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n062",
+  "data_overview_sha256": "1bebb05d4cbaa22080ec9ddb4f436858b86daa48af16229b004203906dea41f2",
+  "plan": "Lag-adaptive additive blend of SWLY and 4-week linear trend for weekly Illinois\ninfluenza hospital admissions.\n\nMechanism:\n  1. Read ./input/history.csv and ./input/task.json.\n  2. Compute swly_date = target_end_date - 364 days. Find the row in history\n     with date closest to swly_date within ±7 days. If found, swly = its admissions;\n     else swly = None.\n  3. Compute trend: take the last min(4, n) observations. Fit y = a + b*x where\n     x = 0, 1, ..., n-1 using OLS. weeks_ahead = (target_end_date - last_obs_date).days / 7.0.\n     trend = max(0.0, a + b*(n-1+weeks_ahead)). If n < 3, trend = last observation value.\n  4. Compute lag_days = (target_end_date - last_obs_date).days.\n     If lag_days <= 30: w_swly = 0.4, w_trend = 0.6.\n     Else: w_swly = 0.8, w_trend = 0.2.\n  5. If swly is not None: forecast = w_swly * swly + w_trend * trend.\n     Else: forecast = trend.\n  6. Clamp forecast = max(0.0, forecast).\n  7. Write {\"prediction\": forecast} to ./working/prediction.json.\n  Fallback: if history has fewer than 2 rows, forecast = 0.0.\n\nApplicability:\n  - In short-lag regimes (≤30 days), local 4-week trend captures momentum that\n    the pure SWLY value misses. The 0.6 weight on trend lets the model respond\n    to rapid seasonal ramps.\n  - In long-lag regimes (>30 days, e.g., spring-to-winter gap), trend extrapolation\n    over 20+ weeks is unreliable and SWLY should dominate. The 0.8 weight on SWLY\n    anchors the forecast to the seasonal baseline.\n  - This replaces the parent's multiplicative YoY ratio (MAE 438.50) with a\n    simpler additive blend that avoids ratio amplification in long-lag and\n    better captures local momentum in short-lag.\n\nDeviation from parent:\n  - Replaces the multiplicative seasonal ratio (swly * median_ratio) with a\n    lag-adaptive additive blend. The ratio approach amplifies errors when the\n    denominator is small or when the season is in a different phase. The additive\n    blend is more robust and the lag-dependent weights adapt to forecast horizon.",
+  "prompt_sha256": "5d5e7a973c495eb544bc65077a72d755d3f5433f2ba493d28058cf761c672ad3",
+  "response_sha256": "972f4077f5d022688774bf24e8e95615d9011678ff2188d312e6303077c2809d",
+  "code_sha256": "276760a446fc6a8f9d075f50ae85e7b138502295809f4f32e6436361cff6c290",
+  "direction": {
+    "direction_id": "n030-d000",
+    "hypothesis": "In short-lag (≤30 days), the local 4-week trend captures momentum that the pure multiplicative ratio misses; in long-lag (>30 days), trend extrapolation over 20+ weeks is unreliable and SWLY should dominate. Blending with lag-dependent weights (0.4 SWLY / 0.6 trend for short-lag; 0.8 SWLY / 0.2 trend for long-lag) should outperform the parent's uniform multiplicative ratio, which amplifies errors in long-lag and ignores local momentum in short-lag.",
+    "implementation_instructions": "1. Read ./input/history.csv (parse date column) and ./input/task.json (target_end_date). 2. Compute swly_date = target_end_date - 364 days. Find the row in history with date closest to swly_date within ±7 days. If found, swly = float(admissions at that row); else swly = None. 3. Compute trend: take last min(4, n) observations. Fit y = a + b*x where x = 0,1,...,n-1 using ordinary least squares. weeks_ahead = (target_end_date - last_obs_date).days / 7.0. trend = max(0.0, a + b*(n-1+weeks_ahead)). If n < 3, trend = last observation value. 4. Compute lag_days = (target_end_date - last_obs_date).days. If lag_days <= 30: w_swly = 0.4, w_trend = 0.6. Else: w_swly = 0.8, w_trend = 0.2. 5. If swly is not None: forecast = w_swly * swly + w_trend * trend. Else: forecast = trend. 6. Clamp forecast = max(0.0, forecast). 7. Write {\"prediction\": forecast} to ./working/prediction.json. Fallback: if history has fewer than 2 rows, forecast = 0.0.",
+    "rationale": "Ancestor n014 (MAE 233.85) used a fixed 50/50 additive blend of SWLY and 4-week trend, significantly outperforming parent n030 (MAE 438.50) which replaced the blend with a multiplicative YoY ratio. The 28 short-lag origins dominate the score. The short_lag case shows a clear upward ramp (2→34 over 6 weeks); the 4-week trend extrapolates to ~55 while SWLY is 102. The parent's ratio approach would give ~61 (102×0.6), underweighting the strong local momentum signal.",
+    "title": "Lag-adaptive additive blend of SWLY and 4-week trend",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2023-11-25",
+        "2024-11-02"
+      ],
+      "expected": "Lag = 14 days ≤ 30, so weights are 0.4/0.6. Last 4 obs (5,12,27,34) give trend = 55.2. SWLY at 2023-11-25 = 102. Forecast = 0.4×102 + 0.6×55.2 = 73.92."
+    }
+  },
+  "direction_sha256": "5390db6130b45e14c8844482ade69194417d84b28756fee571097109595b57ea",
+  "planning_parent_id": "n030",
+  "planning_sha256": "1880893b9f1f54271137ddaeb23e401a68139969a12dd94a1d71c981333fe12b"
+}

@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 22.654513152999243,
+  "input_tokens": 2856,
+  "output_tokens": 2929,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n070",
+  "data_overview_sha256": "1bebb05d4cbaa22080ec9ddb4f436858b86daa48af16229b004203906dea41f2",
+  "plan": "Short-lag momentum blend for weekly Illinois influenza hospital admissions.\n\nMechanism:\n  - Read ./input/history.csv and ./input/task.json; parse target_end_date.\n  - Sort history by date, deduplicate keeping last.\n  - Reindex to a complete W-SAT grid from first to last date; interpolate linearly, then ffill.\n  - Compute steps = max(0, (target_end_date - last_date).days // 7). If steps <= 0, write last value.\n  - Compute base: if grid length >= 105, fit additive seasonal ExponentialSmoothing (period=52)\n    and forecast steps ahead; otherwise fit damped additive trend. On exception, base = last value.\n  - Short-lag momentum blend: if gap_days = (target_end_date - last_date).days <= 14 and grid length >= 4:\n      * Fit a line to the last min(6, len) grid values using x = 0..k-1.\n      * trend = a + b*(k + steps - 1)  (extrapolate k+steps-1 steps from x=0)\n      * If k >= 3, the last three values are strictly increasing, and trend > last value:\n          prediction = 0.6 * base + 0.4 * trend\n      * Otherwise: prediction = base\n  - If base is not finite, use trend when available, else last value.\n  - Clamp to finite nonnegative and write prediction.json.\n\nApplicability:\n  - For the 28 origins with a 14-day target gap, admissions during winter onset can follow\n    short-term momentum. When the last three weekly admissions rise, blending the Holt-Winters\n    estimate with a six-week linear trend captures the accelerating ramp that the smoothed\n    seasonal/trend fit alone underestimates.\n  - For long-lag origins (>14 days), the pure Holt-Winters seasonal forecast is used unchanged.\n\nDeviation from planner:\n  - None. The implementation follows the planner's instructions directly.",
+  "prompt_sha256": "8746a4336cfc27f78fd601c971a8060ce2d2881ff3e1446664be0b6c2a1add61",
+  "response_sha256": "bca0d3e21cce357e895ffd36ff945e94cd8afcdce8ec07371b028ffcc0bee5a1",
+  "code_sha256": "d35532ad442ae5be4d7014b55eba559c0f1738d209b0e7a9377bc5f62e6288e9",
+  "direction": {
+    "direction_id": "n034-d000",
+    "hypothesis": "For the 28 origins with a 14-day target gap, admissions during winter onset can follow short-term momentum. When the last three weekly admissions rise, blending the parent Holt-Winters estimate with a six-week linear trend should reduce MAE on accelerating short-lag weeks.",
+    "implementation_instructions": "Read ./input/history.csv and ./input/task.json; parse target_end_date; sort and deduplicate dates; reindex to a complete W-SAT grid from first to last date, interpolate linearly and ffill. Compute steps = max(0, (target_end_date - last_date).days // 7); if steps <= 0, write the last value. Compute base exactly as parent: if grid length >= 105 fit additive seasonal ExponentialSmoothing with period 52 and forecast steps, otherwise fit damped additive trend; on exception set base to last value. If gap_days = (target_end_date - last_date).days is <= 14 and grid length >= 4, fit a line to the last min(6, len) grid values using x = 0..k-1, set trend = a + b*(k + steps - 1), and if k >= 3, y[-1] > y[-2] > y[-3], and trend > last value, write 0.6*base + 0.4*trend; otherwise write base. If base is not finite, use trend when available, else last value. Clamp to a finite nonnegative number and write prediction.json.",
+    "rationale": "The short_lag fixed input has last six values 2, 1, 5, 12, 27, 34 and target 2024-11-23 is two weeks after 2024-11-09. The parent, which repeats n007, uses only the smoothed seasonal/trend fit and discards the explicit recent slope available at forecast time.",
+    "title": "Short-lag momentum blend",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-10-26",
+        "2024-11-02",
+        "2024-11-09"
+      ],
+      "expected": "Because gap_days=14 and the last three supplied values 12, 27, 34 are strictly increasing, the code enters the increasing-ramp branch and writes 0.6*Holt-Winters + 0.4*six-week linear trend rather than the pure parent estimate."
+    }
+  },
+  "direction_sha256": "7f5ca20d76b67fa0dce580945bcf0ab09e8e205f6363e141f0d45dcec307ba2d",
+  "planning_parent_id": "n034",
+  "planning_sha256": "635cb540d6e1815710774e1944061a4dfc24bbbdfce43650acf19017816d28ab"
+}

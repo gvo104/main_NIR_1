@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 29.537431239998114,
+  "input_tokens": 2924,
+  "output_tokens": 4252,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n020",
+  "data_overview_sha256": "1bebb05d4cbaa22080ec9ddb4f436858b86daa48af16229b004203906dea41f2",
+  "plan": "Lag-adaptive persistence-seasonal blend for weekly Illinois influenza hospital admissions.\n\nMechanism:\n  1. Compute persistence = last observation in the series.\n  2. Compute seasonal_naive using the 52-week analogue with multiplicative level adjustment:\n     - Find the observation closest to (target_end_date - 364 days); call its value A.\n     - recent_mean = mean of the last 4 observations.\n     - base_mean = mean of up to 4 observations ending at the analogue date.\n     - ratio = recent_mean / base_mean (clipped to [0.1, 10]).\n     - seasonal_naive = A * ratio.\n  3. Compute gap_days = (target_end_date - last_observation_date).days.\n  4. If gap_days <= 21: prediction = 0.85 * persistence + 0.15 * seasonal_naive.\n     If gap_days > 21: prediction = 0.30 * persistence + 0.70 * seasonal_naive.\n  5. Clip to max(0, prediction).\n\nRationale: The persistence baseline (MAE 275) far outperforms the seasonal naive parent\n(MAE 427) because for the 28 short-lag origins the last observation is a strong predictor.\nBlending with weights conditioned on the data gap recovers most of persistence's advantage\non short-lag origins while retaining seasonal information where the last observation is\n4-6 months stale.\n\nFallbacks:\n  - If series is empty, prediction = 0.\n  - If seasonal_naive is non-finite, set it to persistence before blending.\n  - If base_mean is 0 or fewer than 2 base observations, ratio = 1.0.\n  - If the 52-week analogue is not within ±7 days, fall back to annual analogue.\n  - If fewer than 52 observations, use the annual analogue directly.",
+  "prompt_sha256": "a9ab3cbca00ef5d02f20703f5e72ac31b470d270168c2e78e8d0652628da59bb",
+  "response_sha256": "a6da1fd40a93e4b77b7e545c3f750bd431813837c24bcad1edbf164cb2596346",
+  "code_sha256": "d8db17690816e512b1309d3c6f899c5595f75ab401afd58a89caeb885b328693",
+  "direction": {
+    "direction_id": "n009-d000",
+    "hypothesis": "The persistence baseline (MAE 275) far outperforms the seasonal naive parent (MAE 427) because for the 28 short-lag origins the last observation is a strong predictor. Blending persistence and seasonal naive with weights conditioned on the data gap (last-observation-to-target lag) should recover most of persistence's advantage on short-lag origins while retaining seasonal information where the last observation is 4-6 months stale.",
+    "implementation_instructions": "1. Load history.csv and task.json as in the parent. 2. Compute persistence = last observation in series. 3. Compute seasonal_naive using the parent's exact mechanism (52-week analogue with multiplicative ratio, clipped [0.1,10]). 4. Compute gap_days = (target_end_date - series.index[-1]).days. 5. If gap_days <= 21: prediction = 0.85 * persistence + 0.15 * seasonal_naive. 6. If gap_days > 21: prediction = 0.30 * persistence + 0.70 * seasonal_naive. 7. Clip to max(0, prediction). Fallback: if series is empty, prediction = 0. If seasonal_naive is non-finite, set it to persistence before blending.",
+    "rationale": "Ancestor n000 (persistence) achieves MAE 275.23 versus parent n009 at 426.79, indicating the seasonal ratio adjustment introduces net error across the 35 origins. The 28 short-lag origins (14-day gap) dominate the score, and there the last observation is one week before target, making it a near-ideal predictor.",
+    "title": "Lag-adaptive persistence-seasonal blend",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-02",
+        "2024-11-09"
+      ],
+      "expected": "gap_days=14 so short-lag branch fires; prediction = 0.85*34 + 0.15*seasonal_naive, which must be in [28, 42] since persistence=34 dominates and seasonal_naive is positive but modest relative to 34"
+    }
+  },
+  "direction_sha256": "1179dfb9976208838858e623d62066f5f11f2d8f2872361d6114532290e5a5af",
+  "planning_parent_id": "n009",
+  "planning_sha256": "a305283720a13b87b6e64e2888037e6a748e90eaf212b8927a5db6faef02daa6"
+}

@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 34.546162766000634,
+  "input_tokens": 2751,
+  "output_tokens": 4826,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n017",
+  "data_overview_sha256": "1bebb05d4cbaa22080ec9ddb4f436858b86daa48af16229b004203906dea41f2",
+  "plan": "Season-Severity-Calibrated Analogue for Long Lag.\n\nMechanism:\n- For target_lag_days <= 30 (short lag): same as parent (seasonal ratio scaling)\n  - analogue_at_target = admissions closest to (target_end_date - 365d)\n  - analogue_at_last = admissions closest to (last_date - 365d)\n  - If analogue_at_last > 5: prediction = last_obs * (analogue_at_target / analogue_at_last)\n  - Else: prediction = analogue_at_target\n\n- For target_lag_days > 30 (long lag):\n  1. Current season window: [(last_date.year - 1)-10-01, last_date]\n  2. Last-year season window: same window shifted back 365 days\n  3. current_peak = max(admissions) in current season window\n  4. last_year_peak = max(admissions) in last-year season window\n  5. calibration = current_peak / last_year_peak (if last_year_peak > 5, else 1.0)\n  6. analogue_at_target = admissions of row closest to (target_end_date - 365d)\n  7. prediction = analogue_at_target * calibration\n  Fallback: if either season window has no rows, calibration = 1.0\n\n- Clamp to max(0, prediction); if not finite, set to 0.0.\n\nRationale: For long-lag origins the current flu season is already complete in the\nhistory. Comparing the current season's peak to last year's peak yields a severity\nratio that calibrates the annual analogue, leveraging the full current-season\ntrajectory rather than relying solely on a single last-year point.\n\nCheck trace (n007-d001):\n  target_end_date=2024-11-16, last_date=2024-04-27, lag=203 days > 30\n  Current season: 2023-10-01 to 2024-04-27, peak >= 216 (from 2024-03-23)\n  Last-year season: 2022-10-01 to 2023-04-27\n  analogue_at_target: closest to 2023-11-16 -> 2023-11-18 -> 72\n  prediction = 72 * (current_peak / last_year_peak), finite and nonnegative",
+  "prompt_sha256": "23572073be30f226dfd551f62a78d2c5d13999b7257a5f56762d93234ed9de02",
+  "response_sha256": "01bec71c3e7dab45f37fceb1489315eef591610a4f3fb57185932a490b219e9a",
+  "code_sha256": "d6347713a8898232dc4077f52847bcbb00d8b6d3951595595a0975f46956a38f",
+  "direction": {
+    "direction_id": "n007-d001",
+    "hypothesis": "For the 7 long-lag origins (161-203 days), the current flu season is complete in the history. Comparing the current season's peak to last year's peak yields a severity ratio that calibrates the annual analogue, using the full current-season trajectory the parent discards. This should improve forecasts when the current season is notably stronger or weaker than the previous year.",
+    "implementation_instructions": "Read task.json and history.csv. Compute target_lag_days. For target_lag_days > 30: (1) Define current season as rows with date >= (last_date's year - 1)-10-01 and date <= last_date. Compute current_peak = max(admissions) in that window. (2) Define last-year season as the same 7-month window shifted back 365 days. Compute last_year_peak = max(admissions) in that window. (3) If last_year_peak > 5: calibration = current_peak / last_year_peak. Else: calibration = 1.0. (4) analogue_at_target = closest row to (target_end_date - 365d). (5) prediction = analogue_at_target * calibration. Clamp to max(0, prediction). For target_lag_days <= 30: keep parent logic unchanged. Fallback: if either season window has no rows, set calibration = 1.0.",
+    "rationale": "The parent uses only a single point from last year (analogue_at_target) for long-lag origins, ignoring 83+ rows of current-season data that reveal the season's relative severity. The long_lag case shows a current-season peak of 216 (2024-03-23) versus last year's data available in the 83-row history, providing a calibration signal.",
+    "title": "Season-Severity-Calibrated Analogue for Long Lag",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2023-11-18",
+        "2023-04-29"
+      ],
+      "expected": "Code enters long-lag branch (lag=203>30), computes current_season_peak from rows in Oct 2023-Apr 2024 (peak>=216 from 2024-03-23), computes last_year_peak from Oct 2022-Apr 2023 rows, and outputs analogue_at_target(72) * calibration_factor, which is finite and nonnegative"
+    }
+  },
+  "direction_sha256": "11fb71e238f6561bf8ee77f141e78939ae6d6f4097ba1a7e4d4f3b28bbd910b8",
+  "planning_parent_id": "n007",
+  "planning_sha256": "1985471f42c3ef6220bea36949ab57acd1b46af0724bb3a40ab342254e594921"
+}

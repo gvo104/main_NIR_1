@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 25.422433159998036,
+  "input_tokens": 3194,
+  "output_tokens": 3519,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n075",
+  "data_overview_sha256": "1bebb05d4cbaa22080ec9ddb4f436858b86daa48af16229b004203906dea41f2",
+  "plan": "Tail-Ratio Calibration for Long Lag.\n\nMechanism:\n- For target_lag_days <= 30 (short lag):\n  Damped seasonal ratio (same as parent):\n  1. analogue_at_target = admissions of observation closest to (target_end_date - 365d)\n  2. analogue_at_last = admissions of observation closest to (last_date - 365d)\n  3. If analogue_at_last > 5:\n       ratio = analogue_at_target / analogue_at_last\n       prediction = last_obs * (1 + 0.5 * (ratio - 1))\n  4. If analogue_at_last <= 5:\n       prediction = analogue_at_target\n\n- For target_lag_days > 30 (long lag):\n  1. current_season = rows where date >= (last_date.year-1)-10-01 and date <= last_date\n  2. last_4 = last 4 rows of current_season\n  3. For each of the 4 dates in last_4, find the observation in history closest to (date - 365d);\n     collect their admissions as last_year_4\n  4. denom = mean(last_year_4); if denom > 5: calibration = mean(last_4_admissions)/denom,\n     else calibration = 1.0\n  5. analogue_at_target = closest obs to (target_end_date - 365d)\n  6. prediction = analogue_at_target * calibration\n  Fallback: if current_season has < 4 rows, use parent's peak-to-peak calibration.\n\n- Clamp to max(0, prediction); if not finite, set to 0.0.\n\nRationale:\nThe parent's peak-to-peak calibration uses a single potentially outlier peak week.\nThe tail-ratio uses the mean of the last 4 weeks of the current season relative to\nthe corresponding 4 weeks from the prior season, yielding a more stable calibration\nthat reflects the season's recent trajectory. This should reduce MAE on the 7\nlong-lag origins (161-203 day gaps) where the season is in its decline phase.\n\nCheck trace (n075):\n  target_end_date=2024-11-16, last_date=2024-04-27, lag=203 days > 30\n  current_season_start = 2023-10-01, current_season_end = 2024-04-27\n  last_4 dates: 2024-04-06(182), 2024-04-13(186), 2024-04-20(122), 2024-04-27(86)\n  mean(last_4) = 144\n  last_year_4: closest obs to 2023-04-06, 2023-04-13, 2023-04-20, 2023-04-27\n  (2023-04-29 with 19 is closest to 2023-04-27)\n  denom = mean of those 4 values (should be > 5 given the season data)\n  calibration = 144 / denom\n  analogue_at_target: closest to 2023-11-16 -> 2023-11-18 (72)\n  prediction = 72 * calibration",
+  "prompt_sha256": "bea6815fcb62d6d9cca8092e28073fd5a81b253b30f728764df04b1d080c9e9f",
+  "response_sha256": "d2436a466ca346b82f356cb7158266eecc98c8eb09e950a11f41ce7638aac5f6",
+  "code_sha256": "fa087af805f3a15cb5d754b2f97b4780e7a1fb27d1528e366b22c083932b7252",
+  "direction": {
+    "direction_id": "n036-d001",
+    "hypothesis": "Replacing peak-to-peak calibration with the ratio of the last 4 weeks' mean (current season) to the corresponding 4 weeks' mean (prior season) yields a more stable calibration that reflects the season's recent trajectory rather than a single potentially outlier peak week. This should reduce MAE on the 7 long-lag origins (161-203 day gaps).",
+    "implementation_instructions": "Read task.json and history.csv as in parent. For long lag (>30 days): (1) current_season = rows where date >= (last_date.year-1)-10-01 and date <= last_date. (2) last_4 = last 4 rows of current_season. (3) For each of the 4 dates in last_4, find the observation in history closest to (date - 365d); collect their admissions as last_year_4. (4) denom = mean(last_year_4); if denom>5: calibration = mean(last_4_admissions)/denom, else calibration=1.0. (5) analogue_at_target = closest obs to (target_end_date-365d). (6) prediction = analogue_at_target * calibration. Fallback: if current_season has <4 rows, use parent's peak-to-peak. For short lag (<=30 days): keep parent's damped ratio unchanged. Clamp to max(0,prediction); if not finite set 0.0.",
+    "rationale": "The parent's long-lag logic uses current_peak/last_year_peak for calibration. On the long_lag case, the last 4 observations (182,186,122,86) show a clear decline with mean=144, whereas the peak (186) overstates the season's late-stage level. A tail-ratio better captures where the season is heading.",
+    "title": "Tail-Ratio Calibration for Long Lag",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-06",
+        "2024-04-13",
+        "2024-04-27"
+      ],
+      "expected": "Enters long-lag branch (lag=203>30). Last 4 obs are (182,186,122,86) with mean=144>5 so denominator fallback is not triggered. The 4 corresponding last-year dates (2023-04-06,2023-04-13,2023-04-20,2023-04-27) are found via closest-match; 2023-04-29(19) is the closest to 2023-04-27. Prediction is finite and non-negative."
+    }
+  },
+  "direction_sha256": "84d919c4dd57e0b05d433b4272e127c11b2c70bb078187208a96b27339838af4",
+  "planning_parent_id": "n036",
+  "planning_sha256": "2e5c15b70beaf381252db2f815643996b9177edb6d52dbc0be16a7cf8fead3bb"
+}

@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 25.733348608999222,
+  "input_tokens": 2488,
+  "output_tokens": 3601,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n005",
+  "data_overview_sha256": "1bebb05d4cbaa22080ec9ddb4f436858b86daa48af16229b004203906dea41f2",
+  "plan": "Linear trend extrapolation for short-lag, annual analogue for long-lag.\n\nMechanism:\n- Compute lag_days = (target_end_date - last_observation_date).days\n- If lag_days <= 28: Take the last 6 observations (or all if fewer).\n  Fit a linear regression (numpy polyfit degree 1) with x = week index\n  (0-based from oldest in window) and y = admissions. Extrapolate to\n  x = (target_end_date - first_date_in_window).days / 7. Clamp to max(0, result).\n- If lag_days > 28: Use the annual analogue logic (find observation closest\n  to target_end_date - 364 days, with ±7 then ±14 day tolerance, then\n  same-month prior-year median, then overall median).\n- Fallback: if fewer than 2 observations available, use the single value or 0.0.\n\nThis captures the momentum of flu season onset or decline in short-lag\nregimes, while relying on seasonal analogy when no recent data is available.",
+  "prompt_sha256": "a16f6c2f351aeabb9780b2db860750c324248f9ab629592df4d7052bff7dc2ca",
+  "response_sha256": "c825c4543017bbe09d2a73c44b38c1c63f35be070f2df84d305370aecc10440a",
+  "code_sha256": "a6d99202eb2697186f9bd037842b8ae0149cff04f8a2056fe9d4250221c0b41b",
+  "direction": {
+    "direction_id": "n001-d001",
+    "hypothesis": "Fitting a linear trend to the last 4–6 weeks and extrapolating to target_end_date captures the momentum of flu season onset or decline better than flat persistence. During ramp-up (e.g., values rising from single digits to 30+), the trend forecast exceeds persistence; during decline, it falls below. This should improve MAE on the 28 short-lag origins relative to both pure persistence and the annual analogue.",
+    "implementation_instructions": "1. Read task.json and history.csv as before. Compute lag_days. 2. If lag_days <= 28: take the last 6 observations (or all if fewer). Fit a simple linear regression (numpy polyfit degree 1) with x = week index (0-based from oldest in the window) and y = admissions. Extrapolate to x = (target_end_date - first_date_in_window).days / 7. Clamp to max(0, result). 3. If lag_days > 28: use the parent's annual analogue logic unchanged. 4. Fallback: if fewer than 2 observations available, use the single value or 0.0. If the trend extrapolation yields a negative value, clamp to 0. 5. Write to ./working/prediction.json.",
+    "rationale": "The short_lag recent rows show a clear accelerating uptrend (2, 1, 5, 12, 27, 34 over six weeks), indicating active season onset where a flat persistence of 34 underestimates the likely next-week value. A linear fit extrapolated two weeks forward yields approximately 45, better reflecting the trajectory. The parent's annual analogue (102 from 2023-11-25) may overcorrect for early-season origins.",
+    "title": "Linear trend extrapolation for short-lag",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2024-11-02",
+        "2024-10-26"
+      ],
+      "expected": "Lag is 14 days (≤28), so the branch selects trend extrapolation. Fitting a line to the last 6 values (2,1,5,12,27,34) gives slope ≈7.0/week; extrapolating 2 weeks from the last point (34) yields approximately 45. Forecast should be in the range [40, 50]."
+    }
+  },
+  "direction_sha256": "19872eb5f79909074a0c5dd2221c42ca0e5443b1202df0b7c73e5ce18ab92085",
+  "planning_parent_id": "n001",
+  "planning_sha256": "f1436ce2f19a2dcf95f6504d52ec70ce2cc4915f30bc808626124c1565a5b60f"
+}

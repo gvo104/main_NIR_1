@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 29.933080210001208,
+  "input_tokens": 2913,
+  "output_tokens": 4394,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n013",
+  "data_overview_sha256": "1bebb05d4cbaa22080ec9ddb4f436858b86daa48af16229b004203906dea41f2",
+  "plan": "Seasonal-Anchored Trend for one-week-ahead forecasting of weekly Illinois\ninfluenza hospital admissions.\n\nMechanism:\n- Compute lag_days = (target_end_date - last_observation_date).days\n- If lag_days <= 28 and len(df) >= 2 (short-lag):\n  (1) Compute trend: take last 6 observations, fit linear regression\n      (numpy polyfit degree 1) with x = week index (0-based), y = admissions.\n      Extrapolate to x = (target_end_date - first_date_in_window).days / 7.\n      Clamp to max(0, result).\n  (2) Find the observation in history closest to (target_end_date - 364 days)\n      within ±14 day tolerance. If found, set seasonal = that observation's\n      admissions value. If not found, set seasonal = None.\n  (3) If seasonal is not None: final = 0.6 * trend + 0.4 * seasonal,\n      clamped to max(0, result). If seasonal is None: final = trend.\n- If lag_days <= 28 and len(df) == 1: use the single value.\n- If lag_days > 28 (long-lag): keep parent's annual analogue logic unchanged\n  (±7 day, then ±14 day, then same-month prior-year median, then overall median).\n- Fallback: if polyfit fails (e.g., all y values identical), use persistence\n  (last observed value).\n\nThe seasonal analogue encodes the expected seasonal level from the prior year,\nwhich a pure linear trend may underestimate when the flu season is ramping up\nalong a trajectory similar to the prior year. Blending 0.6 trend + 0.4 seasonal\ncaptures both the recent momentum and the seasonal context.",
+  "prompt_sha256": "3dfa1bc133661e78d6d456a43364ff483acfddec02dddac339fe039ad0b74d06",
+  "response_sha256": "3a7fd00084f8c8a39cceef4457507fbc0fd45b839a5b74bad4ecf76afffa89c4",
+  "code_sha256": "2fe995f6124dcb5af887c1897bbbfb574a1bc799fac5267440f614c1c4fc5e56",
+  "direction": {
+    "direction_id": "n005-d001",
+    "hypothesis": "The seasonal analogue (admissions at the same calendar position last year) encodes the expected seasonal level that the parent discards entirely in short-lag mode. When the flu season is ramping up, a pure linear trend may underestimate the eventual level if the season follows a trajectory similar to the prior year. Blending the trend with the seasonal analogue (0.6 trend + 0.4 seasonal) should improve accuracy when the seasonal pattern is intact.",
+    "implementation_instructions": "Read task.json and history.csv as in the parent. Compute lag_days = (target_end_date - last_observation_date).days. If lag_days <= 28 and len(df) >= 2: (1) Compute trend forecast exactly as the parent (6-week window, polyfit degree 1, extrapolate to target_end_date, clamp to 0). (2) Find the observation in history closest to (target_end_date - 364 days) within ±14 day tolerance. If found, set seasonal = that observation's admissions value. If not found, set seasonal = None. (3) If seasonal is not None: final forecast = 0.6 * trend + 0.4 * seasonal, clamped to max(0, result). If seasonal is None: final forecast = trend (fall back to pure trend). If lag_days <= 28 and len(df) == 1: use the single value. If lag_days > 28: keep the parent's annual analogue logic unchanged. Fallback: if polyfit fails (e.g., all y values identical), use persistence. Required inputs: history.csv (date, admissions), task.json (target_end_date).",
+    "rationale": "In the short_lag case, recent values (2, 1, 5, 12, 27, 34) show a rising flu season, while calendar_rows show 102 admissions at 2023-11-25 (exactly target_end_date minus 364 days). The parent's trend gives ~45, potentially underestimating if the season tracks last year. The seasonal signal is already validated in the long-lag branch and is available in the short-lag inputs via calendar_rows.",
+    "title": "Seasonal-Anchored Trend",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2023-11-25",
+        "2024-11-09",
+        "2024-10-26"
+      ],
+      "expected": "Forecast is approximately 67.8 (0.6*45 + 0.4*102), strictly between 45 and 102, using the seasonal analogue of 102 from 2023-11-25."
+    }
+  },
+  "direction_sha256": "c8d976fa229ef10b48b28839e061a10774120c4b778ffef70518f1f94ad3c494",
+  "planning_parent_id": "n005",
+  "planning_sha256": "8b26517d9039e6d09e20232173f164ba91b1eb91ebcf28c678bd1078a8c639af"
+}
