@@ -6,6 +6,7 @@ from .epsilon_greedy import EpsilonGreedyPolicy
 from .futs import FUTSPolicy
 from .greedy import GreedyPolicy
 from .random_policy import RandomPolicy
+from .switch import RootSwitch, SWITCH_OPTIONS
 
 POLICY_NAMES = (
     "random",
@@ -22,6 +23,8 @@ DETERMINISTIC_POLICIES = frozenset({"greedy", "futs", "bg_mcts"})
 def make_policy(
     name: str, *, epsilon: float = 0.1, c_puct: float = 1.0, adaptive=None
 ) -> Policy:
+    if name in SWITCH_OPTIONS:
+        return RootSwitch(**SWITCH_OPTIONS[name])
     adaptive = adaptive or {}
     factories = {
         "exts": lambda: AdaptivePolicy("exts", adaptive.get("exts")),
