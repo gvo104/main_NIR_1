@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 24.412178743999903,
+  "input_tokens": 2969,
+  "output_tokens": 3380,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n093",
+  "data_overview_sha256": "082267ce0a8a986679bead2b5ef76ab3a74599730cb2528033a50b3f096478eb",
+  "plan": "Multiplicative ratio-based YoY seasonal adjustment for weekly Texas influenza\nhospital admissions forecasting.\n\nMechanism:\n- Compute lag = (target_end_date - last_obs_date).days.\n- Compute seasonal_ref = target_end_date - 364 days; find closest history row -> seasonal_target.\n- Compute last_year_recent_ref = last_obs_date - 364 days; find closest history row -> seasonal_recent, record distance.\n- If lag <= 14 AND distance <= 14 days AND seasonal_recent > 10:\n    prediction = last_obs_value * (seasonal_target / seasonal_recent)\n- If lag <= 14 but seasonal_recent <= 10 or distance > 14:\n    Fall back to blend: 0.5 * median_last_4 + 0.5 * seasonal_naive_mean_pm7\n- If lag > 14:\n    prediction = mean of rows within +/-7 days of seasonal_ref (or last_obs_value if none)\n- Ensure prediction is finite and nonnegative.\n\nRationale: During seasonal transitions, the multiplicative ratio captures proportional\nseasonal acceleration better than additive changes. When the current season's level\ndiffers from last year's, the ratio scales the seasonal change proportionally to the\ncurrent level, avoiding over/under-prediction of the absolute jump.\n\nControl check (target_end_date=2024-11-23, last_obs=2024-11-09, value=182):\n  lag=14, seasonal_ref=2023-11-25 (value=534), last_year_recent_ref=2023-11-11\n  (value=427), ratio=534/427~1.2506, prediction=182*1.2506~227.6.",
+  "prompt_sha256": "ff7fca950b236e80c164f69cc240c9362aa14f1828977df58bbebcc67276c66f",
+  "response_sha256": "b7640f4d5fcfa28f57d25ebe1f546406902cb4e9b7e6da2d1840eecf6ac3ef03",
+  "code_sha256": "ae5457f30bc212a726ed128bf7008103e5198570f44cc73f14c4b2fc4126f623",
+  "direction": {
+    "direction_id": "n045-d001",
+    "hypothesis": "Replacing the parent's additive YoY change with a multiplicative ratio (last_obs * seasonal_target / seasonal_recent) better captures proportional seasonal acceleration when the current season's level differs from last year's. During a milder-than-last-year upturn, the additive approach over-predicts the absolute jump; the ratio scales the seasonal change proportionally to the current level.",
+    "implementation_instructions": "1. Read history.csv sorted by date. Read task.json for target_end_date. 2. Compute lag = (target_end_date - last_obs_date).days. 3. Compute seasonal_ref = target_end_date - 364 days; find closest row → seasonal_target. Compute last_year_recent_ref = last_obs_date - 364 days; find closest row → seasonal_recent, record distance. 4. If lag <= 14 AND distance <= 14 days AND seasonal_recent > 10: prediction = last_obs_value * (seasonal_target / seasonal_recent). 5. If lag <= 14 but seasonal_recent <= 10 or distance > 14: fall back to parent's blend (0.5 * median_last_4 + 0.5 * seasonal_naive_mean_pm7). 6. If lag > 14: prediction = mean of rows within ±7 days of seasonal_ref (or last_obs_value if none). 7. Ensure finite and nonnegative. Fallback for zero/near-zero denominator (seasonal_recent <= 10): use additive parent formula or seasonal naive.",
+    "rationale": "In the short_lag case, last year's ratio at the target week relative to the reference week is 534/427 ≈ 1.25. The parent's additive gives 182 + 107 = 289, while the ratio gives 182 × 1.25 ≈ 228. When this year's season is tracking below last year (182 vs 427 at the same relative point), the multiplicative approach avoids over-projecting last year's absolute growth onto a lower base.",
+    "title": "Ratio-based (multiplicative) YoY seasonal adjustment",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2023-11-25",
+        "2023-11-11"
+      ],
+      "expected": "lag=14, seasonal_recent=427 > 10, so multiplicative branch activates: prediction = 182 * (534/427) ≈ 227.6, which is finite and nonnegative."
+    }
+  },
+  "direction_sha256": "dd7a1c13931ecb49358ef21c04a3344b0b8ca1886340cd18d325266dbc365c94",
+  "planning_parent_id": "n045",
+  "planning_sha256": "05409ad30c8ad7d461d7553892f36a860c9b45e7105c775975fc62406fff13b8"
+}

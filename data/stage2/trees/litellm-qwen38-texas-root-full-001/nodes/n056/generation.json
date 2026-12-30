@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 13.38672533999852,
+  "input_tokens": 2836,
+  "output_tokens": 1764,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n056",
+  "data_overview_sha256": "082267ce0a8a986679bead2b5ef76ab3a74599730cb2528033a50b3f096478eb",
+  "plan": "Capped damped multiplicative seasonal ratio for long-lag origins in Texas influenza hospital admissions.\n\nMechanism:\n- If the last published observation is within 28 days of target_end_date (short-lag\n  origins), the last observation is the best predictor (short-run persistence).\n- If the last published observation is more than 28 days before target_end_date\n  (long-lag origins), we compute a multiplicative seasonal ratio:\n    ratio = seasonal_adm / ref_adm\n  where seasonal_adm is the observation closest to (target_end_date - 364 days)\n  and ref_adm is the observation closest to (last_obs_date - 364 days).\n  The ratio is capped to [0.5, 2.0] to prevent extreme seasonal swings from\n  causing large over- or under-predictions.\n  The prediction is: last_obs * (1 + 0.1 * (capped_ratio - 1))\n  This anchors the seasonal signal to the recent level via a conservative damping\n  factor alpha=0.1 combined with the ratio cap, limiting the adjustment magnitude\n  and pulling long-lag predictions closer to the known-good persistence baseline.\n- Fallback: if ref_adm is zero or not found, or seasonal_adm is not found,\n  use the last observation. If history is empty, use 0.0.\n\nDeviation from parent: The parent used alpha=0.2 with no ratio cap, which allowed\nextreme ratios (e.g., 3.39) to produce large adjustments. This version caps the\nratio to [0.5, 2.0] and reduces alpha to 0.1, limiting the maximum adjustment\nto +10% of last_obs (when ratio is capped at 2.0) or -50% (when ratio is 0.5).",
+  "prompt_sha256": "6b159e5e4887fc421b1d298075ffbf52ac6f42695cf0f0ba0d79bf6666e648d1",
+  "response_sha256": "e5c4288d8d5ba5b70ee46d026f555ee1075feddf8efe7f0f55095abf3fa5b62f",
+  "code_sha256": "27035535fb64b9ea515faa771a856a5876f86ba789128125c2299b2e612d849b",
+  "direction": {
+    "direction_id": "n027-d000",
+    "hypothesis": "The parent's seasonal ratio can be extreme (e.g., 373/110=3.39 in the long_lag case), causing over-prediction. Capping the ratio to [0.5, 2.0] and reducing alpha to 0.1 limits the adjustment magnitude, pulling long-lag predictions closer to the known-good n000 persistence baseline (MAE 514.29 vs parent 516.36). Expected effect: reduces MAE on the 7 long-lag origins where the ratio exceeds 2.0.",
+    "implementation_instructions": "Steps: (1) Read task.json and history.csv as in the parent. (2) If lag_days <= 28, use last observation (unchanged). (3) For long-lag: compute seasonal_target = target_end_date - 364d, ref_date = last_obs_date - 364d. Find closest observation within 7 days of each. (4) Compute ratio = seasonal_adm / ref_adm. (5) Cap ratio to [0.5, 2.0]. (6) prediction = max(0, last_obs * (1 + 0.1 * (capped_ratio - 1))). Fallback: if ref_adm is 0 or not found, or seasonal_adm not found, use last_obs. If history empty, use 0.0. Required inputs: ./input/history.csv, ./input/task.json.",
+    "rationale": "The parent (MAE 516.36) is 2.07 worse than n000 (MAE 514.29). Since the 28 short-lag origins are identical in both, the entire gap comes from the 7 long-lag origins where the multiplicative ratio adds ~10 units of error per origin on average. The ratio in the long_lag example is 3.39, well above 2.0, confirming that extreme ratios drive the over-prediction.",
+    "title": "Capped damped multiplicative seasonal ratio",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2023-11-18",
+        "2023-04-29",
+        "2024-04-27"
+      ],
+      "expected": "ratio = 373/110 = 3.39, capped to 2.0; prediction = 150*(1+0.1*(2.0-1)) = 165.0, which is between last_obs (150) and parent's 221.7"
+    }
+  },
+  "direction_sha256": "ea95fe1b8d9208f44a5f05412d73fd79ffba58fee4d183a04b93abed74398bd5",
+  "planning_parent_id": "n027",
+  "planning_sha256": "9ac3b7216d45c06c2e0039bc3099241db3c430f6963a7d3245999a1ddea272b3"
+}

@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 20.156745144000524,
+  "input_tokens": 2707,
+  "output_tokens": 2661,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n029",
+  "data_overview_sha256": "082267ce0a8a986679bead2b5ef76ab3a74599730cb2528033a50b3f096478eb",
+  "plan": "Long-lag seasonal anchor with shrunk spring ratio for weekly Texas influenza\nhospital admissions forecasting.\n\nMechanism:\n- Read ./input/task.json and ./input/history.csv.\n- Parse dates, sort by date, keep rows with date <= min(issue_date, target_end_date).\n- If no rows remain, write 0.\n- Let last_date be the maximum remaining date and target_lag_days = target_end_date - last_date.\n- If target_lag_days <= 28: prediction = admissions of the last row.\n- If target_lag_days > 28 (long-lag branch):\n  1. A = nearest admissions row to (target_end_date - 365 days) within 7 days\n     (tie: earlier date); if none, use nearest within 35 days.\n  2. C = admissions at last_date.\n  3. S = nearest admissions row to (last_date - 365 days) within 7 days\n     (tie: earlier date).\n  4. If A is missing: prediction = median of last min(12, len) rows, or median of all.\n  5. If A is found:\n     - factor = 1.0\n     - If S is found and S > 0: r = C / S, clip r to [0.8, 1.25],\n       factor = 1 + 0.25 * (r - 1)\n     - prediction = A * factor\n- Clip to >= 0 and write finite JSON.\n\nRationale: The parent (seasonal naive) uses the prior-year same-week value directly.\nThis direction adds a bounded current-spring/prior-spring ratio, shrunk 25% toward 1,\nto incorporate additional released intensity information without the full-ratio noise\nseen in n005 (MAE 704.5 vs parent 685.6). The shrinkage keeps adjustments modest.\n\nCheck trace (sample n029):\n  target_end_date=2024-11-16, last_date=2024-04-27, lag=203 > 28 → long branch.\n  anchor = 2023-11-17; nearest within 7d is 2023-11-18 (A=373).\n  C = 150 (at 2024-04-27).\n  S anchor = 2023-04-27; nearest within 7d is 2023-04-29 (S=110).\n  r = 150/110 = 1.3636 → clipped to 1.25.\n  factor = 1 + 0.25*(1.25-1) = 1.0625.\n  prediction = 373 * 1.0625 = 396.3125. ✓",
+  "prompt_sha256": "27fb3de11888b278f97651b55c341e4b78887cfd8856aa559149b13c6dcdeed1",
+  "response_sha256": "80a6abd310dc15b735ed7bdab142eacce2ab30b9a5e3a3b59594e770393d6b30",
+  "code_sha256": "e6b044ab74e58aa0c5807fa4beadf7dacdf1bd83e626ebac0abf0ed96133aca8",
+  "direction": {
+    "direction_id": "n013-d001",
+    "hypothesis": "For target_lag_days > 28, the prior-year same-week value is the primary seasonal signal. A bounded current-spring/prior-spring ratio, shrunk 25% toward 1, uses additional released intensity information without the full-ratio noise seen in n005; it should improve long-lag MAE when the current season is unusually strong or weak.",
+    "implementation_instructions": "Read ./input/task.json and ./input/history.csv. Parse dates, sort by date, and keep rows with date <= min(issue_date, target_end_date). If no rows remain, write 0. Let last_date be the maximum remaining date and target_lag_days = target_end_date - last_date. If target_lag_days <= 28, prediction = admissions of the last row. If target_lag_days > 28, let A be the nearest admissions row to target_end_date - 365 days within 7 days, breaking ties by earlier date; if none, use nearest within 35 days. Let C be the admissions at last_date. Let S be the nearest admissions row to last_date - 365 days within 7 days, breaking ties by earlier date. If A is missing, prediction = median of the last min(12, len) rows, or median of all rows. If A is found, set factor = 1.0; if S is found and S > 0, r = C / S, clip r to [0.8, 1.25], and factor = 1 + 0.25 * (r - 1). If S is missing or S <= 0, keep factor = 1.0. prediction = A * factor. Clip to >=0 and write finite JSON. This avoids zero-denominator division and keeps long-lag fallbacks target-specific rather than a single repeated constant.",
+    "rationale": "n005 full seasonal ratio scaling has MAE 704.4987, worse than parent MAE 685.6, indicating full multiplicative seasonal scaling is too aggressive.",
+    "title": "Long-lag seasonal anchor with shrunk spring ratio",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2023-04-29",
+        "2023-11-18"
+      ],
+      "expected": "target_lag_days=203 selects long branch; A=373, C=150, S=110, clipped ratio 1.25 gives factor 1.0625 and prediction 396.3125."
+    }
+  },
+  "direction_sha256": "7831e258a1ea74be9c2bf991e0c93b62d1417665bcf6844dd5b0745d0c5a2a86",
+  "planning_parent_id": "n013",
+  "planning_sha256": "edf70d6a3f123f95e650dfdea36300148f89460f98c14f9a5f3cadf74d0cf676"
+}

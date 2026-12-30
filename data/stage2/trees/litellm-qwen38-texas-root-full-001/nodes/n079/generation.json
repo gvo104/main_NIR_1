@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 31.02711941400048,
+  "input_tokens": 3105,
+  "output_tokens": 4178,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n079",
+  "data_overview_sha256": "082267ce0a8a986679bead2b5ef76ab3a74599730cb2528033a50b3f096478eb",
+  "plan": "Smoothed Multiplicative Seasonal Ratio for weekly Texas influenza hospital admissions.\n\nMechanism:\n  1. Read task.json for target_end_date. Read history.csv, parse dates, sort ascending.\n  2. If history is empty, write prediction 0.\n  3. Compute last_observed_date and last_observed_value from the final row.\n  4. Compute target_last_year = target_end_date - 364 days. Find all rows in history\n     with date within ±7 days of target_last_year. If any exist, seasonal_target = mean\n     of their admissions. If none, seasonal_target = None.\n  5. Compute recent_last_year = last_observed_date - 364 days. Find all rows in history\n     with date within ±7 days of recent_last_year. If any exist, seasonal_recent = mean\n     of their admissions. If none, seasonal_recent = None.\n  6. If seasonal_target is not None AND seasonal_recent is not None AND seasonal_recent > 0:\n       forecast = last_observed_value * (seasonal_target / seasonal_recent)\n  7. Elif seasonal_target is not None: forecast = seasonal_target.\n  8. Else: forecast = last_observed_value.\n  9. Clamp forecast to max(0, forecast). Ensure finite. Write to ./working/prediction.json.\n\nRationale:\n  Averaging seasonal reference values over a ±7-day window (up to 3 weeks) reduces\n  single-week noise in both the ratio denominator and numerator, producing a more\n  stable multiplicative forecast. When a neighboring week last year had an outlier\n  (spike or dip), the point ratio is distorted but the smoothed ratio is robust.\n\n  Deviation from parent: The parent uses a single closest point for seasonal references\n  and switches between additive (short lag) and multiplicative (long lag) forms.\n  This implementation always uses the multiplicative form with smoothed (mean) seasonal\n  references, which is simpler and more robust to single-week anomalies.\n\nControl input trace:\n  target_end_date = 2024-11-16\n  last_observed_date = 2024-04-27, last_observed_value = 150\n  target_last_year = 2024-11-16 - 364 = 2023-11-18\n  recent_last_year = 2024-04-27 - 364 = 2023-04-29\n  seasonal_target = mean of admissions for dates in [2023-11-11, 2023-11-25]\n  seasonal_recent = mean of admissions for dates in [2023-04-22, 2023-05-06]\n  Since seasonal_recent ≈ 110 > 0 and seasonal_target > 0:\n    forecast = 150 * (seasonal_target / seasonal_recent)\n  This should be > 373 since this year's spring level (150) exceeds last year's\n  spring level (~110), making the ratio > 1.",
+  "prompt_sha256": "f529372cd260b8b970f7aab935e6ba3e907f89198912c4bde15a6e8bdc16cadd",
+  "response_sha256": "a8dae224507a170f2cfd316e7ba3d87843173764d2976fae7849ab92ce74aa63",
+  "code_sha256": "08dbb621b5458225a37d7309eed5baf2b1411dadee1a7ac9034122b358a1dca3",
+  "direction": {
+    "direction_id": "n038-d001",
+    "hypothesis": "Averaging seasonal reference values over a ±7-day window (up to 3 weeks) reduces single-week noise in the ratio denominator and numerator, producing a more stable multiplicative forecast. Expected benefit: when a neighboring week last year had an outlier (spike or dip), the point ratio is distorted but the smoothed ratio is robust. This refinement is expected to help most on origins where the seasonal reference week had unusual volatility.",
+    "implementation_instructions": "1. Read task.json for target_end_date. Read history.csv, parse dates, sort ascending.\n2. If history is empty, write prediction 0.\n3. Compute last_observed_date and last_observed_value from the final row.\n4. Compute target_last_year = target_end_date - 364 days. Find all rows in history with date within ±7 days of target_last_year. If any exist, seasonal_target = mean of their admissions. If none, seasonal_target = None.\n5. Compute recent_last_year = last_observed_date - 364 days. Find all rows in history with date within ±7 days of recent_last_year. If any exist, seasonal_recent = mean of their admissions. If none, seasonal_recent = None.\n6. If seasonal_target is not None AND seasonal_recent is not None AND seasonal_recent > 0: forecast = last_observed_value * (seasonal_target / seasonal_recent).\n7. Elif seasonal_target is not None: forecast = seasonal_target.\n8. Else: forecast = last_observed_value.\n9. Clamp forecast to max(0, forecast). Ensure finite. Write to ./working/prediction.json.\nFallback: if the ±7-day window contains only one row, the mean equals that single value (reduces to point ratio). If seasonal_recent mean is 0 or negative, fall through to seasonal_target or last_obs.",
+    "rationale": "In the short_lag case, the point seasonal_target is 534 (2023-11-25) while the adjacent week 2023-11-18 is only 373 (from long_lag calendar rows). A ±7-day smoothed average would be (534+373+next_week)/3 ≈ 440-480, yielding a lower ratio and a more conservative forecast. This smoothing reduces sensitivity to single-week anomalies in the seasonal reference.",
+    "title": "Smoothed Multiplicative Seasonal Ratio",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2023-11-18",
+        "2023-04-29"
+      ],
+      "expected": "Smoothed multiplicative branch taken (seasonal_recent≈110>0); forecast = 150*(smoothed_target/smoothed_recent) > 373 because this year's spring level (150) exceeds last year's spring level (110), so the ratio > 1."
+    }
+  },
+  "direction_sha256": "1254f4aadca93af916210ca6c7db1bf4880159420131c2dfa20377c83617a43e",
+  "planning_parent_id": "n038",
+  "planning_sha256": "d21ca29e0bbd18afe13bd323e71d8257d0eae97bbffa1ad65ee06e620679649f"
+}

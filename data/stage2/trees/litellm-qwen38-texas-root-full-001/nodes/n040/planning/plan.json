@@ -1,0 +1,62 @@
+{
+  "parent_id": "n040",
+  "context_sha256": "42e4e37e298b31f2035d8f2cf9e8c8d7b99ed84aba40721c5b30f71d3a920263",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n040-d000",
+      "hypothesis": "Using the additive offset (last_obs + seasonal_target - seasonal_recent) uniformly for all lag lengths outperforms the ratio-scaled branch for long lags. The ratio over-adjusts when the current season's level differs from last year's, inflating MAE on the 7 long-lag origins.",
+      "implementation_instructions": "Read task.json for target_end_date; read history.csv sorted by date. If empty, predict 0. Compute target_last_year = target_end_date - 364 days; find seasonal_target via exact or ±7-day match. Compute recent_last_year = last_observed_date - 364 days; find seasonal_recent via exact or ±7-day match. If both seasonal_target and seasonal_recent are not None: forecast = last_obs + (seasonal_target - seasonal_recent). Elif seasonal_target is not None: forecast = seasonal_target. Else: forecast = last_obs. Clamp to max(0, forecast), ensure finite. Write to ./working/prediction.json.",
+      "rationale": "n019 (additive offset for all lags) achieved MAE 399.43 while n040 (additive for short, ratio for long) achieved 418.33. The 18.9 MAE degradation is attributable entirely to the 7 long-lag origins where the multiplicative ratio amplifies the seasonal level difference rather than adding it.",
+      "title": "Additive seasonal offset for all lags",
+      "check": {
+        "case_id": "long_lag",
+        "observation_dates": [
+          "2024-04-27",
+          "2023-11-18",
+          "2023-04-29"
+        ],
+        "expected": "forecast = 150 + (373 - 110) = 413.0"
+      }
+    },
+    {
+      "direction_id": "n040-d001",
+      "hypothesis": "Replacing the single last observation with the mean of the last two observations reduces forecast variance from weekly noise. The 2-week window is short enough to track seasonal trends while smoothing out single-week spikes. Expected benefit when the most recent week is an outlier relative to the recent trajectory.",
+      "implementation_instructions": "Read task.json for target_end_date; read history.csv sorted by date. If empty, predict 0. Compute current_level = mean of last 2 observations (or last 1 if only 1 row available). Compute target_last_year = target_end_date - 364 days; find seasonal_target via exact or ±7-day match. Compute recent_last_year = last_observed_date - 364 days; find seasonal_recent via exact or ±7-day match. If both seasonal_target and seasonal_recent are not None: forecast = current_level + (seasonal_target - seasonal_recent). Elif seasonal_target is not None: forecast = seasonal_target. Else: forecast = last_obs. Clamp to max(0, forecast), ensure finite. Write to ./working/prediction.json.",
+      "rationale": "Weekly flu admissions are noisy: the short_lag recent rows show 2, 79, 46, 63, 95, 182. The last value (182) is the series maximum and may overstate the current level. A 2-week average (138.5) provides a more stable base for the seasonal offset, reducing sensitivity to single-week anomalies.",
+      "title": "Two-week averaged additive seasonal offset",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09",
+          "2024-11-02",
+          "2023-11-25"
+        ],
+        "expected": "current_level = (182+95)/2 = 138.5; forecast = 138.5 + (534-427) = 245.5"
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "42e4e37e298b31f2035d8f2cf9e8c8d7b99ed84aba40721c5b30f71d3a920263",
+      "response_sha256": "1657c8cbb91356135553fe48764d3c1c074d783697ce425e5772fe0a402439ba",
+      "result_sha256": "c3d3adab272eaf4c54bfd4a9d890200bb4bf1fa6569f31c3a106bdd694e1374e"
+    }
+  ]
+}

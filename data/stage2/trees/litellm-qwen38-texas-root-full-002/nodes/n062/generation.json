@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 18.729405927000016,
+  "input_tokens": 3109,
+  "output_tokens": 2427,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n062",
+  "data_overview_sha256": "082267ce0a8a986679bead2b5ef76ab3a74599730cb2528033a50b3f096478eb",
+  "plan": "Extended seasonal ratio forecast for weekly Texas influenza hospital admissions.\n\nMechanism:\n1. Compute S (seasonal anchor): the observation closest to (target_end_date - 365 days)\n   within 14 days, tie-breaking to the earlier date. If none found, S = median of\n   the last min(12, n) observations.\n2. For ALL origins (regardless of lag), compute a robust ratio R from the last\n   min(4, n) observations and their prior-year equivalents:\n   - For each recent observation (d, v), find the closest observation to (d - 365 days)\n     within 14 days. If found with prior value p > 0, compute r = v/p.\n   - If at least 2 valid ratios exist: r0 = median(ratios), R = 1 + 0.6*(r0 - 1),\n     clip R to [0.25, 4]. Prediction = S * R.\n   - Otherwise, prediction = S.\n3. Fallback: if n == 0, prediction = 0.0.\n\nDeviation from parent: The parent only applied the ratio adjustment when\nlag_days <= 42 (short-lag branch). This implementation removes that condition\nand applies the ratio adjustment to all origins, including long-lag cases where\nthe last observation can be up to 203 days before target_end_date. The rationale\nis that recent observations from the current season (even if from a different\nseason like spring vs. fall) still carry information about the season-to-season\nlevel shift, which should be applied to the prior-year same-week anchor S.",
+  "prompt_sha256": "a92ecf238b9177f13a5978dacd3578ba2c81cc4530d1819559a3cb1a0328acf3",
+  "response_sha256": "effe6fa5a91f9ece519c150a1a0484c76b9b8693299549e01f2747faa5e3275f",
+  "code_sha256": "75ecf9e9808853bdb489e58ace5cb9f9d4ba6ff831f400e9cd4be77827aa6195",
+  "direction": {
+    "direction_id": "n030-d000",
+    "hypothesis": "The season-to-season level shift estimated from recent observations (even from a different season) should apply to the target season. When the current season is running above or below the prior year, the prior-year same-week anchor S should be scaled by the same ratio used in the short-lag branch. Expected effect: improved accuracy on the 7 long-lag origins (161-203 day gaps) where the parent currently uses unadjusted S.",
+    "implementation_instructions": "1. Read task.json and history.csv as in the parent. Filter to date <= issue_date. 2. Compute S (seasonal anchor) exactly as in the parent: closest observation to (target_end_date - 365 days) within 14 days; fallback to median of last min(12,n) observations. 3. For ALL origins (remove the lag_days <= 42 condition), compute ratios from the last min(4, n) observations: for each recent observation (d, v), find the closest observation to (d - 365 days) within 14 days; if found with prior value p > 0, compute r = v/p. 4. If at least 2 valid ratios exist: r0 = median(ratios), R = 1 + 0.6*(r0 - 1), clip R to [0.25, 4]. Prediction = S * R. 5. If fewer than 2 valid ratios: Prediction = S. 6. Fallback: if n == 0, prediction = 0.0. Ensure finite and nonnegative before writing.",
+    "rationale": "The parent's long-lag branch (gap > 42 days) simply returns S (seasonal naive) without any ratio adjustment, despite having recent observations whose prior-year equivalents are available in history. In the long_lag case, the last observation 2024-04-27 (150) has a prior-year equivalent 2023-04-29 (110), giving a ratio of ~1.36, indicating the 2024 season is running ~36% higher than 2023. This information is currently discarded.",
+    "title": "Extend seasonal ratio to long-lag origins",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2024-04-20",
+        "2023-04-29"
+      ],
+      "expected": "Prediction should exceed 373 (the seasonal anchor S from 2023-11-18) because the ratio of 2024-04-27 (150) to its prior-year equivalent 2023-04-29 (110) is approximately 1.36 > 1, so R > 1 and S*R > S = 373."
+    }
+  },
+  "direction_sha256": "aacb75de7cee8cf14b86a818231bbf0304f780a271984b73ad7ef295bed63675",
+  "planning_parent_id": "n030",
+  "planning_sha256": "9b1526c85ece0faa8049d462ddd1a5468b300b0a833345c107335001eaa28b37"
+}

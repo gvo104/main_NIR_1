@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 37.87747102600042,
+  "input_tokens": 2922,
+  "output_tokens": 5001,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n030",
+  "data_overview_sha256": "082267ce0a8a986679bead2b5ef76ab3a74599730cb2528033a50b3f096478eb",
+  "plan": "Robust short-lag seasonal ratio forecast for weekly Texas influenza hospital admissions.\n\nMechanism:\n1. Compute S (seasonal anchor): the observation closest to (target_end_date - 365 days)\n   within 14 days, tie-breaking to the earlier date. If none found, S = median of\n   the last min(12, n) observations.\n2. If the gap between the last observation and target_end_date is <= 42 days\n   (short-lag case), compute a robust ratio R from the last min(4, n) observations\n   and their prior-year equivalents:\n   - For each recent observation (d, v), find the closest observation to (d - 365 days)\n     within 14 days. If found with prior value p > 0, compute r = v/p.\n   - If at least 2 valid ratios exist: r0 = median(r), R = 1 + 0.6*(r0 - 1),\n     clip R to [0.25, 4]. Prediction = S * R.\n   - Otherwise, prediction = S.\n3. If the gap is > 42 days (long-lag case), prediction = S (seasonal naive).\n\nDeviation from parent: Instead of using the mean ratio (mean_current / mean_prior),\nthis uses the median of individual ratios shrunk toward 1 with a shrinkage factor\nof 0.6 and clipped to [0.25, 4]. This is more robust to isolated high or zero weeks\nthat can distort the mean ratio, reducing short-lag MAE when weekly admissions are noisy.",
+  "prompt_sha256": "25a67492398fdad2cdbf076615210b775e8595c53c550e082fef5f6c6785ba73",
+  "response_sha256": "174e77424db97668cea3ba6e888329dcf2671605e89e730bf5eead404c214109",
+  "code_sha256": "3e6a0bc950f116205134238f981992dd6ffec75801cd3b0e46d2f330fd8726a1",
+  "direction": {
+    "direction_id": "n014-d000",
+    "hypothesis": "For the 28 origins with a 14-day lag, the parent's mean ratio of the last four weeks to their prior-year equivalents can be distorted by isolated high or zero weeks. A clipped median ratio, shrunk toward 1, preserves the useful season-to-season level shift but lowers variance, expected to reduce short-lag MAE when weekly admissions are noisy.",
+    "implementation_instructions": "Read ./input/task.json and ./input/history.csv; parse dates, sort by date, keep rows with date <= issue_date. If n=0, write 0. Compute S as the observation closest to target_end_date - 365 days if within 14 days; tie-break earlier date; if none, S=median of the last min(12,n) values. If (target_end_date - last_date).days <= 42, take the last min(4,n) rows. For each row (d,v), find the closest observation to d - 365 days within 14 days; if found with prior value p > 0, add r = v/p. If at least 2 valid r values exist, set r0=median(r), R=1+0.6*(r0-1), clip R to [0.25,4], and prediction=S*R; otherwise prediction=S. If lag > 42, prediction=S. Clamp the final value to finite and nonnegative.",
+    "rationale": "short_lag recent rows show 2024-10-05=2, 2024-11-02=95, and 2024-11-09=182, so the mean current level is sensitive to one large week, which the parent uses directly.",
+    "title": "Robust short-lag seasonal ratio",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-02",
+        "2024-11-09",
+        "2023-11-25"
+      ],
+      "expected": "target_lag_days=14 takes short-lag branch; S=534 from 2023-11-25; last-4 window includes 2024-11-02=95 and 2024-11-09=182; output is finite nonnegative, with fallback to 534 if fewer than 2 valid ratios."
+    }
+  },
+  "direction_sha256": "8f57a79b95ae045122194bf730b4747cb1e728e4e2024317b36cb27cf203a758",
+  "planning_parent_id": "n014",
+  "planning_sha256": "a280ed9a70835185129a56b358d54831145acf526236c945b81c48acc0511bc3"
+}

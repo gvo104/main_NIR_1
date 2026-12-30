@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 17.369585475999997,
+  "input_tokens": 3391,
+  "output_tokens": 2308,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n084",
+  "data_overview_sha256": "082267ce0a8a986679bead2b5ef76ab3a74599730cb2528033a50b3f096478eb",
+  "plan": "Narrow seasonal anchor window (±7 days) for weekly Texas influenza hospital admissions.\n\nMechanism:\n- Compute target_ref_date = target_end_date - 365 days.\n- Find target_anchor as a distance-weighted average of prior-year rows within ±7 days\n  of target_ref_date. Weight = 1.0 / (1.0 + abs(date_diff_days)).\n  If no rows within ±7 days, expand to ±14 days. If still none, use median of all admissions.\n- Compute recent_ref_date = last_observed_date - 365 days.\n- Find recent_anchor the same way (±7 days primary, ±14 days fallback).\n- ratio = latest_admission / recent_anchor, clipped to [0.1, 5.0].\n- prediction = target_anchor * ratio, clipped to 0.\n- If recent_anchor is zero/non-finite/None, use target_anchor directly.\n\nRationale:\n- The parent used ±21-day windows which included prior-year rows from different phases\n  of the seasonal curve, biasing the weighted anchor away from the nearest date.\n- A ±7-day window centers on the closest observation, reducing bias when the prior-year\n  season changes rapidly (e.g., 2023-11-11=427 vs 2023-11-25=534, a 25% change over 14 days).\n- The ancestor n003 (single nearest row, MAE 360.65) outperformed the parent's\n  multi-analogue approach (MAE 373.36), confirming proximity matters more than averaging\n  in steep seasonal phases.\n\nCheck trace (short_lag case):\n  target_end_date = 2024-11-23\n  target_ref_date = 2024-11-23 - 365 = 2023-11-23\n  Rows within ±7 days of 2023-11-23 (window 2023-11-16 to 2023-11-30):\n    2023-11-25: diff=2, weight=1/3, admissions=534\n    (2023-11-11 is 12 days away, excluded)\n  target_anchor = 534\n\n  last_date = 2024-11-09, latest_admission = 182\n  recent_ref_date = 2024-11-09 - 365 = 2023-11-09\n  Rows within ±7 days of 2023-11-09 (window 2023-11-02 to 2023-11-16):\n    2023-11-11: diff=2, weight=1/3, admissions=427\n  recent_anchor = 427\n\n  ratio = 182 / 427 ≈ 0.426 (within [0.1, 5.0])\n  prediction = 534 * 0.426 ≈ 227.5",
+  "prompt_sha256": "448ab31fdc5220689c5404a278e127efca9f733559f0be86102280300d1b438f",
+  "response_sha256": "7a67c2ab8360c68b2f59b89f0f5438bd3bc10c6fa3cfead034791d4022207df4",
+  "code_sha256": "2a62440e5529fc024eae13cbdae79ea189ca56732769949074e478842e294f6a",
+  "direction": {
+    "direction_id": "n041-d000",
+    "hypothesis": "The fixed ±21-day window includes prior-year rows from different phases of the seasonal curve, biasing the weighted anchor away from the nearest date. A ±7-day window centers on the closest observation, reducing bias when the prior-year season changes rapidly. Expected benefit: lower MAE on short-lag origins (28/35) where the prior-year season is in a steep phase and the nearest row is the most representative.",
+    "implementation_instructions": "Modify weighted_anchor calls in main(): change primary tolerance_days from 21 to 7, and fallback tolerance_days from 35 to 14. All other logic remains identical: ratio = latest_admission / recent_anchor, clip ratio to [0.1, 5.0], prediction = target_anchor * ratio, clip to 0. Required inputs: ./input/history.csv (date, admissions), ./input/task.json (target_end_date). Fallback: if no prior-year rows within ±7 days of target_ref_date, expand to ±14; if still none, use median of all admissions as prediction. Same fallback chain for recent_anchor. Deterministic, no new dependencies.",
+    "rationale": "In the short_lag case, 2023-11-11=427 and 2023-11-25=534 show a 25% change over 14 days. The parent's ±21-day window includes both, pulling the weighted anchor toward ~514 instead of the nearer 534. The ancestor n003 (single nearest row, MAE 360.65) outperformed the parent's multi-analogue approach (MAE 373.36), confirming that proximity matters more than averaging in steep seasonal phases.",
+    "title": "Narrow seasonal anchor window to ±7 days",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2023-11-25",
+        "2023-11-11"
+      ],
+      "expected": "target_ref_date=2023-11-23; only 2023-11-25 (diff=2d) falls within ±7 days, so target_anchor≈534 (not the parent's ~514); 2023-11-11 (diff=12d) is excluded; prediction≈534×ratio where ratio=182/recent_anchor"
+    }
+  },
+  "direction_sha256": "aaab4d713506e73131f9f7dba546c63cc3c87240c0d9ee07891e7bd945d48f13",
+  "planning_parent_id": "n041",
+  "planning_sha256": "715b03a03dd8084bfc7e4879460a38228f42c8c6ebdac4671ee659eee79afdad"
+}

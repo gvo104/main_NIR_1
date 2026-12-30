@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 15.346524016999979,
+  "input_tokens": 2921,
+  "output_tokens": 2037,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n090",
+  "data_overview_sha256": "082267ce0a8a986679bead2b5ef76ab3a74599730cb2528033a50b3f096478eb",
+  "plan": "Short-lag blend of seasonal ratio and latest persistence for weekly Texas\ninfluenza hospital admissions.\n\nMechanism:\n- Compute gap_days = (target_end_date - last_date).days\n- Compute seasonal_ratio_forecast:\n    target_ref = target_end_date - 365 days\n    target_anchor = nearest observation to target_ref within ±14 days,\n      expanding to ±28 days, else overall median.\n    recent_ref = last_date - 365 days\n    recent_anchor = nearest observation to recent_ref within ±14 days,\n      expanding to ±28 days, else overall median.\n    ratio = latest_admission / recent_anchor, clipped to [0.1, 5.0]\n      (if recent_anchor <= 0, ratio = 1.0)\n    seasonal = max(0, target_anchor * ratio)\n- If gap_days <= 30: prediction = 0.7 * seasonal + 0.3 * latest_admission\n- If gap_days > 30: prediction = seasonal\n\nRationale:\nFor short-lag origins (gap <= 30 days), the latest observation is only\n~2 weeks before the target and carries current-season state. The parent\nseasonal-ratio discards this as a direct anchor. Blending 70% seasonal\nratio with 30% latest persistence should reduce error from noisy\nprior-year target anchors while preserving seasonal timing.\n\nDeviations from parent:\nThe parent used pure seasonal-ratio for all origins. This version adds\na 30% latest-persistence component when gap_days <= 30, per direction\nn044-d000.\n\nFallbacks:\n- Empty history -> 0\n- One row -> that row's value\n- Missing anchors after expansion -> overall median\n- Non-finite final prediction -> 0",
+  "prompt_sha256": "725009e13a60cded88cba13287f43cef1ee5c259bd1e85b95651c79ffa3c0371",
+  "response_sha256": "a5f810dab5617f66a832a5f36610efc214a20dc37be578042799c401225928f2",
+  "code_sha256": "cd73f3b1901237fefaddfd6b7b78b5e897a451d02b5e3636fc36228cc9e2a650",
+  "direction": {
+    "direction_id": "n044-d000",
+    "hypothesis": "For gap<=30 origins, the latest admission is only two weeks before target and contains current-season state; the parent seasonal ratio discards it as a direct anchor. Blending 70% parent seasonal ratio with 30% latest persistence should reduce error from noisy prior-year target anchors while preserving seasonal timing, mainly on the 28 short-lag origins.",
+    "implementation_instructions": "Read task.json (issue_date, target_end_date) and history.csv; sort by date and keep rows with date <= issue_date and <= target_end_date. If empty output 0; if one row output its admissions. Compute last_date and latest. Define parent seasonal_ratio: target_ref=target_end_date-365d, target_anchor=nearest admissions within +/-14d else +/-28d else overall median; recent_ref=last_date-365d, recent_anchor=nearest within +/-14d else +/-28d else median; if recent_anchor>0 ratio=clip(latest/recent_anchor,0.1,5) else 1; seasonal=max(0,target_anchor*ratio). If (target_end_date-last_date).days <=30: prediction=0.7*seasonal + 0.3*latest. Else prediction=seasonal. Fallbacks: if an anchor is missing use the expanding-window/median rule above; if recent_anchor<=0 set ratio=1; if any value is nonfinite replace the final prediction with 0. Write one finite nonnegative number to ./working/prediction.json.",
+    "rationale": "short_lag shows 2024-11-09=182 after a rise from 63 and 95, while prior-year anchors 2023-11-25=534 and 2023-11-11=427 imply a seasonal-ratio forecast near 227.6; a direct latest-value component can anchor the forecast to the current observed level.",
+    "title": "Short-lag blend of seasonal ratio and latest persistence",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2023-11-25",
+        "2023-11-11"
+      ],
+      "expected": "gap=14 selects the short-lag blend; forecast = 0.7*(534*182/427)+0.3*182, approximately 213.9, finite nonnegative."
+    }
+  },
+  "direction_sha256": "b23579ebbf67ae3a4595eaef67f5e05c888a9f78ecd2ece8cac9c403eafe0bee",
+  "planning_parent_id": "n044",
+  "planning_sha256": "5c6a8c7d386369dd0f96b899db059b6c166be9d75475226b6c48cfdead089a51"
+}

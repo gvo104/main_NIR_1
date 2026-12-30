@@ -1,0 +1,60 @@
+{
+  "parent_id": "n007",
+  "context_sha256": "318a69af26c1cc79b81d9ead4a248be680235253864fcaa3c32fb47b7811830e",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n007-d000",
+      "hypothesis": "The single 52-week seasonal analogue with a 14-day matching tolerance is the dominant predictor for this series. The parent's regression from 470.77 to 739.03 came from tightening tolerance to 7 days (increasing fallbacks to the poor mean-of-last-3 strategy) and averaging with the 104-week analogue (introducing cross-year bias when flu intensity varies between seasons). Reverting to the single 52-week analogue with 14-day tolerance should recover the grandparent's 470.77 MAE.",
+      "implementation_instructions": "1. Read task.json to get target_end_date and issue_date. 2. Read history.csv, parse dates, sort by date, filter to rows on or before issue_date. 3. If history is empty, predict 0. 4. Compute d0 = target_end_date minus 364 days (exactly 52 weeks). 5. Find the history row whose date is closest to d0 within 14 days (absolute calendar difference). Use its admissions value as the prediction. 6. If no row is within 14 days of d0, compute the mean of the last 4 observations (or fewer if less than 4 rows exist). 7. Clamp prediction to be finite and nonnegative. 8. Write to ./working/prediction.json. Required inputs: ./input/history.csv, ./input/task.json. Fallback: mean of last 4 observations; if history empty, predict 0.",
+      "rationale": "n002 achieved MAE 470.77 using a single 52-week analogue with 14-day tolerance; n007 (the parent) degraded to 739.03 by adding a 104-week analogue and tightening tolerance to 7 days, causing more fallbacks and cross-year averaging bias.",
+      "title": "52-Week Analogue with 14-Day Tolerance",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2023-11-25",
+          "2023-11-11"
+        ],
+        "expected": "The 52-week analogue date is 2023-11-23; the closest history row within 14 days is 2023-11-25 (2 days away, value 534), so the prediction equals 534."
+      }
+    },
+    {
+      "direction_id": "n007-d001",
+      "hypothesis": "Averaging all history rows within a ±14-day window around the 52-week analogue date reduces single-week noise in the seasonal estimate. Flu admissions can spike or dip in any given week due to reporting artifacts or local outbreaks; using 2-3 adjacent weeks from the same season provides a more stable estimate of the seasonal level without the cross-year intensity mismatch that harmed the parent's 52-week + 104-week average.",
+      "implementation_instructions": "1. Read task.json to get target_end_date and issue_date. 2. Read history.csv, parse dates, sort by date, filter to rows on or before issue_date. 3. If history is empty, predict 0. 4. Compute d0 = target_end_date minus 364 days. 5. Find all history rows whose dates fall within ±14 days of d0 (inclusive). 6. If at least one row is found in this window, prediction = mean of their admissions values. 7. If no rows are found within ±14 days, expand the window to ±21 days and repeat. 8. If still no rows found, fallback to the mean of the last 4 observations (or fewer). 9. Clamp prediction to be finite and nonnegative. 10. Write to ./working/prediction.json. Required inputs: ./input/history.csv, ./input/task.json. Fallback: expand window to ±21 days, then mean of last 4 observations, then 0.",
+      "rationale": "The parent averaged across years (52-week and 104-week analogues), which introduced bias when the two flu seasons had different peak intensities. Averaging across adjacent weeks within the same season preserves the seasonal signal while reducing week-to-week variance, a fundamentally different smoothing direction.",
+      "title": "Seasonal Window Mean around 52-Week Analogue",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2023-11-25",
+          "2023-11-11"
+        ],
+        "expected": "The 52-week analogue date is 2023-11-23; both 2023-11-25 (534, 2 days away) and 2023-11-11 (427, 12 days away) fall within ±14 days, so the prediction is the mean of all rows in this window (at minimum the mean of 534 and 427, i.e. between 427 and 534)."
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "318a69af26c1cc79b81d9ead4a248be680235253864fcaa3c32fb47b7811830e",
+      "response_sha256": "2e9f695450acf9cbab947dfb4e4a467510c597604f63c8567e3aee83b202738c",
+      "result_sha256": "eea4545e03ce240046b4658f63a15be6177012cd52bab5f4b56763e9e35f356c"
+    }
+  ]
+}

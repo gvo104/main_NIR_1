@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 9.982686909999757,
+  "input_tokens": 2588,
+  "output_tokens": 1298,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n028",
+  "data_overview_sha256": "082267ce0a8a986679bead2b5ef76ab3a74599730cb2528033a50b3f096478eb",
+  "plan": "Simple persistence for short-lag, seasonal match for long-lag origins in Texas\ninfluenza hospital admissions.\n\nMechanism:\n- Read task.json for issue_date and target_end_date.\n- Read history.csv, filter to rows with date <= issue_date.\n- If no rows remain, predict 0.0.\n- Compute lag_days = (target_end_date - last_obs_date).days.\n- If lag_days <= 28 (short-lag): prediction = max(0, last_obs_admissions).\n  This is pure persistence — no trend adjustment. The parent's trend adjustment\n  (adding half the 2-week change) was found to add noise without improving\n  accuracy, so it is removed here.\n- If lag_days > 28 (long-lag): compute seasonal_target = target_end_date - 364 days.\n  Find the history row whose date is closest to seasonal_target. If within 7 days,\n  use that row's admissions; otherwise fall back to the last observation.\n- Write {\"prediction\": value} to ./working/prediction.json.\n\nDeviation from parent: The parent added 0.5 * (last_obs - obs_2_weeks_ago) when\nthe 2-week trend was positive. This direction removes that adjustment entirely,\nusing pure persistence for all short-lag origins. The rationale is that n000\n(pure persistence) scored MAE 514.29 and n005 (persistence + seasonal) scored\n529.8, both substantially better than the parent's 564.67.",
+  "prompt_sha256": "efcee1d53a2b2d7e70abeac73b42c42fb7bf5adb71d215316466d0ae487467cc",
+  "response_sha256": "de846e1277ead595c75d6fbe4ca63d62e564decdc96902cbba15f2d54b347134",
+  "code_sha256": "159e124ef62066dcc3beb32d1097aeec3bf3bb2ee21d24ec1f3f43e7f9463702",
+  "direction": {
+    "direction_id": "n013-d000",
+    "hypothesis": "The 2-week trend extrapolation (adding half the 2-week change) adds noise without improving accuracy. The last observation alone is a more robust short-horizon predictor for weekly flu admissions. Expected MAE improvement from ~565 to ~530 by removing the harmful trend component.",
+    "implementation_instructions": "Read task.json and history.csv. Filter to rows with date <= issue_date. If empty, predict 0.0. Compute lag_days = (target_end_date - last_obs_date).days. If lag_days <= 28: prediction = max(0, last_obs_admissions). If lag_days > 28: compute seasonal_target = target_end_date - 364 days; find the history row whose date is closest to seasonal_target; if within 7 days, prediction = max(0, that row's admissions); otherwise prediction = max(0, last_obs_admissions). Write {\"prediction\": value} to ./working/prediction.json.",
+    "rationale": "n000 (pure last-observation persistence) scored MAE 514.29 and n005 (persistence for short-lag + seasonal for long-lag) scored 529.8, both substantially better than the parent's 564.67. The trend adjustment in the parent consistently degrades performance across the 28 short-lag origins.",
+    "title": "Revert to simple persistence for short-lag, keep seasonal for long-lag",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2024-11-02",
+        "2024-10-26"
+      ],
+      "expected": "lag_days = 14 <= 28, so short-lag branch; forecast equals last observation value 182.0"
+    }
+  },
+  "direction_sha256": "9337f910fe5a7df0afbc4363f6ac59c5327b179c65406237a722c3a71bcf6d0d",
+  "planning_parent_id": "n013",
+  "planning_sha256": "85b2ca251ec0a79c58879dc3cf70461f86b5f34ca60aec7780172c77e3d184ea"
+}

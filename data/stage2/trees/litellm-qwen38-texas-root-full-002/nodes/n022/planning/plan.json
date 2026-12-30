@@ -1,0 +1,85 @@
+{
+  "parent_id": "n022",
+  "context_sha256": "108e4f5b42e1e83b44e937daf1560453f3abf55e11f770eb069fa96921d9fdce",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n022-d000",
+      "hypothesis": "The 3-week mean ratio (parent) dilutes trend signals during surges and declines, causing systematic under-forecasting during uptrends. The single-week ratio (n010) scored 339.18 vs parent's 403.53, confirming less smoothing is better for this volatile weekly series. Expected MAE improvement of ~64 points on the 28 short-lag origins.",
+      "implementation_instructions": "In the short-lag branch (target_lag_days <= 28), change W from min(3, len(df)) to W=1. This means: recent_value = last_value (single most recent observation). Compute anchor_last = last_date - 365 days, find nearest row within 7 days -> py_recent. Compute anchor_target = target_end_date - 365 days, find nearest row within 7 days -> py_target. If py_recent is not None and py_recent > 0 and py_target is not None: prediction = py_target * (recent_value / py_recent). Fallback: if any prerequisite fails (missing prior-year value, zero denominator), prediction = last_value (persistence). Keep the long-lag branch unchanged. Clip to nonnegative.",
+      "rationale": "Ancestor n010 (single-week ratio) achieved MAE 339.18, while the parent n022 (3-week mean ratio) regressed to 403.53. In the short_lag case, the recent values show a sharp surge (2→79→46→63→95→182); the 3-week mean (113.3) understates the current level relative to the prior-year ratio, while the single-week value (182) captures the surge.",
+      "title": "Revert short-lag to single-week seasonal ratio",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09",
+          "2023-11-11",
+          "2023-11-25"
+        ],
+        "expected": "Short-lag branch taken (lag=14<=28). With W=1: recent_value=182 (2024-11-09), py_recent=427 (2023-11-11, 2 days from anchor 2023-11-09), py_target=534 (2023-11-25, 2 days from anchor 2023-11-23). prediction = 534*(182/427) ≈ 227.6."
+      }
+    },
+    {
+      "direction_id": "n022-d001",
+      "hypothesis": "For long-lag origins (161-203 day gap), the raw prior-year target value ignores inter-year level shifts. Scaling by the ratio of current level to prior-year level at the last observation date corrects for seasonal severity differences. Expected to reduce error on the 7 long-lag origins where the current season may run hotter or cooler than the prior year.",
+      "implementation_instructions": "In the long-lag branch (target_lag_days > 28): (1) Compute anchor_target = target_end_date - 365 days. Find nearest row within 7 days -> py_target. (2) Compute anchor_last = last_date - 365 days. Find nearest row within 7 days -> py_last. (3) If py_target is not None and py_last is not None and py_last > 0: prediction = py_target * (last_value / py_last). (4) Fallback: if py_target is found but py_last is missing or zero, use py_target (raw prior-year). (5) If py_target is not found, use median of last min(12, len(df)) values. Clip to nonnegative.",
+      "rationale": "In the long_lag case, the last observation (2024-04-27) shows 150 admissions while the prior-year equivalent (2023-04-29) shows 110, indicating the current season is running ~36% hotter. The raw prior-year target (373 from 2023-11-18) would under-forecast if this level shift persists into fall.",
+      "title": "Scale long-lag forecast with inter-year level ratio",
+      "check": {
+        "case_id": "long_lag",
+        "observation_dates": [
+          "2024-04-27",
+          "2023-11-18",
+          "2023-04-29"
+        ],
+        "expected": "Long-lag branch taken (lag=203>28). py_target=373 (2023-11-18, 2 days from anchor 2023-11-16). py_last=110 (2023-04-29, 2 days from anchor 2023-04-27). last_value=150. prediction = 373*(150/110) ≈ 508.6."
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "108e4f5b42e1e83b44e937daf1560453f3abf55e11f770eb069fa96921d9fdce",
+      "response_sha256": "a66f5131b3b9ab42fbdda5cd80c355174c0e9d1d434841a4d731b7433550609b",
+      "result_sha256": "d8aa3ec6bfdeefcb5a462acd850fa0248f9c7178b8360efc5e43dc2b6138481b"
+    },
+    {
+      "directory": "attempts/0002",
+      "role": "primary",
+      "trigger": "primary_retry",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "diagnostic": {
+        "reason": "response_format"
+      },
+      "prompt_sha256": "108e4f5b42e1e83b44e937daf1560453f3abf55e11f770eb069fa96921d9fdce",
+      "response_sha256": "79bc67939861604a112cb9b8e972b21ff2e0c990482bcd21d75e19116882c927",
+      "result_sha256": "655055077e7593af4aef75d6642112fcfb05eb81472ca3a275a8e830ec438b31"
+    }
+  ]
+}

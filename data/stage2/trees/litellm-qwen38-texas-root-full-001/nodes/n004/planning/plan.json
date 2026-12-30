@@ -1,0 +1,65 @@
+{
+  "parent_id": "n004",
+  "context_sha256": "8517eab278d7d298ad84cd06ca780cd888c2c8fab518db1524511f729d8634b2",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n004-d000",
+      "hypothesis": "Flu admissions follow an annual path. The prior-year ratio from the latest week to the target week estimates the seasonal step while respecting the better last-observation signal over multi-week averages. It should reduce MAE when the target week differs from the latest week, especially the 28 short-lag origins, and it makes predictions vary with target_end_date rather than repeat the latest value.",
+      "implementation_instructions": "Read ./input/task.json for issue_date and target_end_date and ./input/history.csv; sort by date and keep only date <= issue_date. Compute T as the nearest kept row to target_end_date shifted one year back, using windows of 7, 14, and 21 days, ties later date. Let d0/v0 be the latest non-missing row. If d0 is missing, predict T if finite else 0. Otherwise compute L as the nearest kept row to d0 shifted one year back using the same windows. If v0 is finite, T and L exist, and L > 0, set r=T/L, truncate r to [0.25, 4], and predict max(0, v0*r). Else predict T if finite, else v0 if finite, else 0. If the result is not finite, use 0. Write a finite nonnegative number to ./working/prediction.json under key prediction. Deterministic, pandas/standard library only.",
+      "rationale": "short_lag releases 2024-11-09=182, 2023-11-11=427, and 2023-11-25=534, a released seasonal progression that parent's last-observation rule discards.",
+      "title": "Prior-year ratio seasonal scale",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09",
+          "2023-11-25",
+          "2023-11-11"
+        ],
+        "expected": "Branch: latest 2024-11-09=182, prior-year target 2023-11-25=534, prior-year latest 2023-11-11=427; prediction = 182*534/427 = 227.6066."
+      }
+    },
+    {
+      "direction_id": "n004-d001",
+      "hypothesis": "The seven long-lag origins can share a stale spring latest observation while their target weeks move from early October to mid-November, so persistence can repeat the same prediction. A prior-year target anchor uses the released seasonal level at each target week and should reduce MAE on the 161-203 day lag origins while preserving short-lag behavior when lag is 21 days or less.",
+      "implementation_instructions": "Read ./input/task.json for issue_date and target_end_date and ./input/history.csv; sort by date and keep only date <= issue_date. Let d0/v0 be the latest non-missing row. If d0 is missing, go directly to the anchor step. Compute lag=(target_end_date-d0).days. If lag <= 21, predict max(0, v0). Else anchor step: shift target_end_date back one year and choose the nearest kept row within 7 days, expanding to 14 then 21 days, ties later date. If found, predict max(0, its admissions). Else repeat with two-year shift; else use the median of kept rows within 7 days of the one-year target anchor; else v0 if finite; else 0. If the result is not finite, use 0. Write a finite nonnegative number to ./working/prediction.json under key prediction. Deterministic, pandas/standard library only.",
+      "rationale": "long_lag releases 2024-04-27=150, target 2024-11-16, and prior-year target 2023-11-18=373, showing a stale latest observation and a released target-week anchor.",
+      "title": "Lag-gated prior-year target anchor",
+      "check": {
+        "case_id": "long_lag",
+        "observation_dates": [
+          "2024-04-27",
+          "2023-11-18"
+        ],
+        "expected": "Branch: lag from 2024-04-27 to 2024-11-16 is 203 days > 21, so select prior-year target 2023-11-18=373 instead of latest 150; prediction = 373.0."
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "expert",
+      "trigger": "stagnation",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 32768,
+        "temperature": 1.0,
+        "reasoning_effort": "xhigh",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "diagnostic": {
+        "reason": "repeated_predictions",
+        "ancestor_id": "n000"
+      },
+      "prompt_sha256": "6532ad44db38c1aed3e937df038f53505f5a6c67a0efba83eb844c9451303d17",
+      "response_sha256": "5ec5a4a7d5769fbaa9c723f5713074b9bb004c76e93c631fed578cd28ed15b90",
+      "result_sha256": "f141184af9c7bf29faac6f2087e7e1dc535a9e12c97a891cbb7a071d359d9942"
+    }
+  ]
+}

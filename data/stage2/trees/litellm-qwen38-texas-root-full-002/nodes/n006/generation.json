@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 24.08204952199958,
+  "input_tokens": 2916,
+  "output_tokens": 2887,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n006",
+  "data_overview_sha256": "082267ce0a8a986679bead2b5ef76ab3a74599730cb2528033a50b3f096478eb",
+  "plan": "Seasonal naive forecast (prior-year same-week) for weekly Texas influenza hospital admissions.\n\nMechanism: Compute the prior-year target date (target_end_date - 365 days).\nFind the observation in history whose date is closest to this prior-year target.\nIf the closest observation is within 14 days, use its value as the forecast.\nOtherwise, fall back to the median of the last min(12, n) observations.\n\nApplicability: Works for all forecast origins (both short-lag and long-lag).\nThe seasonal naive approach leverages the recurring annual pattern in influenza\nhospitalizations, which is more reliable than trend extrapolation for this domain.\n\nDeviation from parent: Replaces the 6-week linear trend extrapolation with a\ndirect seasonal anchor. The parent's trend extrapolation (MAE 538.4) was worse\nthan the persistence baseline (MAE 514.3), indicating that extrapolating a\nnoisy short trend adds error rather than reducing it. The prior-year same-week\nvalue captures the seasonal level directly without introducing trend noise.",
+  "prompt_sha256": "f3f88b4bccfc3d590dd0ec62fefa61bf91764592528556bccdf2d115e2c59295",
+  "response_sha256": "e5d5ddcd3def7444b89e89a9960ee98af3b3f8a008e5a18213629bbb41b78359",
+  "code_sha256": "f683c7e87c9844a7dde4d613561d1c032fa4e8ae84af8e0dc03c3a360db781dc",
+  "direction": {
+    "direction_id": "n002-d000",
+    "hypothesis": "For short-lag origins (target 14 days ahead), the prior-year same-week value captures the seasonal level more reliably than a 6-week linear trend extrapolation. Influenza peaks are driven by recurring seasonal drivers, so the value from ~52 weeks before the target week is a better single-point forecast than extrapolating a noisy 6-week trend 2 more weeks. Expected effect: lower MAE on the 28 short-lag origins by removing trend-extrapolation overshoot/undershoot.",
+    "implementation_instructions": "1. Read ./input/task.json to get target_end_date. Read ./input/history.csv, parse dates, sort by date, filter to date <= target_end_date.\n2. Compute prior_year_target = target_end_date - 365 days.\n3. Find the row in history whose date is closest to prior_year_target (minimize |date - prior_year_target|). Let its date be anchor_date and its value be anchor_val.\n4. If |anchor_date - prior_year_target|.days <= 14: forecast = anchor_val.\n5. Fallback: if no observation within 14 days of prior_year_target, use the median of the last min(12, n) observations.\n6. Clip forecast to max(0, forecast). Ensure finite.\n7. Write {\"prediction\": forecast} to ./working/prediction.json.\n\nRequired inputs: history.csv (date, admissions), task.json (target_end_date). No learned model needed. Deterministic, O(n) scan.",
+    "rationale": "The parent (n002, MAE 538.4) is worse than the persistence baseline (n000, MAE 514.3), indicating the 6-week linear trend extrapolation adds error. The calendar_rows in the short_lag fixed input show 2023-11-25 (534) and 2023-11-11 (427), confirming prior-year same-period data is available in history and provides a seasonally-aligned anchor that the parent only uses as a fallback for long-lag.",
+    "title": "Seasonal naive (prior-year same-week) for short-lag",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2023-11-25",
+        "2024-11-09",
+        "2024-11-02"
+      ],
+      "expected": "target_end_date 2024-11-23 minus 365d = 2023-11-23; closest history observation is 2023-11-25 (2 days off, within 14-day tolerance), so the branch selects anchor_val = 534 as the forecast."
+    }
+  },
+  "direction_sha256": "3cac87eb19afd3c2d90df97376078a55817db50423631cc9e00813b926b25f26",
+  "planning_parent_id": "n002",
+  "planning_sha256": "8002dd5e4696f214fab6ca5eaeb06df69b1653931a2c7049032b31fc489fd54e"
+}

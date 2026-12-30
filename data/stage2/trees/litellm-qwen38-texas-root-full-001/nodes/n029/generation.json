@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 23.868355374000203,
+  "input_tokens": 2749,
+  "output_tokens": 2940,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n029",
+  "data_overview_sha256": "082267ce0a8a986679bead2b5ef76ab3a74599730cb2528033a50b3f096478eb",
+  "plan": "Seasonal ratio method for short-lag origins in Texas influenza hospital admissions.\n\nMechanism:\n- If the last published observation is within 28 days of target_end_date (short-lag\n  origins), we use a seasonal ratio forecast:\n  1. Compute ref_date = last_obs_date - 364 days (same week last year as the last observation).\n  2. Find the history row closest to ref_date; if within 7 days and its admissions > 0,\n     compute ratio = last_obs_admissions / that_admissions.\n  3. Compute seasonal_target = target_end_date - 364 days (same week last year as the target).\n  4. Find the history row closest to seasonal_target; if within 7 days,\n     prediction = max(0, ratio * that_admissions).\n  Fallbacks: if either seasonal row is not found within 7 days, or the denominator\n  is <= 0, use prediction = max(0, last_obs_admissions).\n\n- If the last published observation is more than 28 days before target_end_date\n  (long-lag origins), use the same-week-last-year observation (target_end_date\n  minus 364 days) as the forecast. Fallback: if no seasonal match within 7 days,\n  use the last observation.\n\n- If history is empty, predict 0.0.\n\nThis method captures the current flu season's relative intensity via the ratio of\nthe latest observation to its same-week-last-year counterpart, then projects that\nintensity onto last year's target-week value. It adapts to both seasonal timing\nand interannual variation, which pure persistence or trend extrapolation cannot.",
+  "prompt_sha256": "83cd2f693348541a6a2e2edee56f01acedd92988488b47bcb34056b38c8c1c7a",
+  "response_sha256": "d338d1237cee98619412b57abb6837f6cffcefa998dfc99567a7702da5db3914",
+  "code_sha256": "9af8d1367ad06633a331e1acf2c0df53c93116ef9cbd3b382a99f55bbcee7a0d",
+  "direction": {
+    "direction_id": "n013-d001",
+    "hypothesis": "The ratio of the latest observation to its same-week-last-year counterpart captures the current flu season's relative intensity. Multiplying this ratio by last year's target-week value yields a forecast that adapts to both seasonal timing and interannual variation. Expected to outperform pure persistence when current-season intensity differs from last year (ratio deviates from 1).",
+    "implementation_instructions": "Read task.json and history.csv, filter to date <= issue_date, sort by date. If empty, predict 0.0. Compute lag_days = (target_end_date - last_obs_date).days. If lag_days <= 28 (short-lag): (1) Compute ref_date = last_obs_date - 364 days; find history row closest to ref_date; if within 7 days and its admissions > 0, set ratio = last_obs / that_admissions. (2) Compute seasonal_target = target_end_date - 364 days; find history row closest to seasonal_target; if within 7 days, prediction = max(0, ratio * that_admissions). Fallbacks: if either seasonal row not found within 7 days, or denominator <= 0, use prediction = max(0, last_obs_admissions). If lag_days > 28 (long-lag): compute seasonal_target = target_end_date - 364 days; find closest history row; if within 7 days, prediction = max(0, that row's admissions); else prediction = max(0, last_obs_admissions). Write result to ./working/prediction.json.",
+    "rationale": "The parent discards the seasonal pattern entirely for short-lag origins, using only recent values. The supplied calendar rows (2023-11-11: 427, 2023-11-25: 534) provide a seasonal anchor, while recent rows (2024-11-09: 182) provide the current intensity signal, enabling a ratio-based adjustment that the parent does not exploit.",
+    "title": "Seasonal ratio method for short-lag origins",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2023-11-11",
+        "2023-11-25"
+      ],
+      "expected": "ratio = 182/427 ≈ 0.426; seasonal target row 2023-11-25 has value 534; forecast ≈ 0.426 × 534 ≈ 227.6"
+    }
+  },
+  "direction_sha256": "9ef54ec2c8cfce01f2241cb3b80720c8ffc880caa0be390f27852ba4c09b7180",
+  "planning_parent_id": "n013",
+  "planning_sha256": "85b2ca251ec0a79c58879dc3cf70461f86b5f34ca60aec7780172c77e3d184ea"
+}

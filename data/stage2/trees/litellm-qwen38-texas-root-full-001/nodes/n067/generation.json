@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 14.716721064000012,
+  "input_tokens": 2692,
+  "output_tokens": 1914,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n067",
+  "data_overview_sha256": "082267ce0a8a986679bead2b5ef76ab3a74599730cb2528033a50b3f096478eb",
+  "plan": "Seasonal forecast with long-lag guard for weekly Texas influenza hospital admissions.\n\nMechanism:\n1. Compute d0 = target_end_date - 364 days (52-week analogue date).\n2. Find val_d0 = admissions at d0 (exact or nearest within 14 days).\n3. Compute gap_days = (target_end_date - last_observation_date).days.\n4. If gap_days > 56 and val_d0 is not None:\n   - The most recent observation comes from a different flu season (spring/summer low).\n   - Multiplying by a ratio would produce a systematically biased forecast.\n   - Use val_d0 directly as the prediction (the 52-week analogue is the best available estimate).\n5. If gap_days <= 56 (recent observations are informative):\n   - Find val_d0_28 = admissions at d0 - 28 days (exact or nearest within 14 days).\n   - If both val_d0 and val_d0_28 available and val_d0_28 > 0:\n     ratio = val_d0 / val_d0_28\n     prediction = most_recent_admissions * ratio\n   - Else if val_d0 is not None: prediction = val_d0\n   - Else: prediction = mean of last 3 observations\n6. Clamp to nonnegative finite.\n\nApplicability: The long-lag guard (gap_days > 56) handles origins where the last\npublished observation is 2+ months before the target, meaning it belongs to a\ndifferent seasonal regime. In such cases the direct 52-week analogue is far more\nrepresentative than a ratio-scaled recent value. For short-lag origins (gap <= 56),\nthe ratio mechanism leverages the informative recent observation.\n\nMaterial deviation: None. The implementation follows the planner instructions exactly.",
+  "prompt_sha256": "f89cc3f096d309597aa5270627666d407189ef033c2c0b273f42d3f9ee232651",
+  "response_sha256": "91732063318dd79f05cd0f05b17e9fbb127bf207f074bf2408f4096d1f3a086b",
+  "code_sha256": "a65aeff7893aa64f526aaae895d59cc7d71c24e1e194ef5b409cebf35bded6c6",
+  "direction": {
+    "direction_id": "n032-d001",
+    "hypothesis": "When the most recent observation is >56 days before target (161-203 day lag origins), it comes from a different flu season (spring/summer low). Multiplying this low value by a peak-season ratio produces a systematically biased forecast. The direct 52-week analogue is the best available estimate for these origins.",
+    "implementation_instructions": "After computing d0 and val_d0, compute gap_days = (target_end_date - df['date'].iloc[-1]).days. If gap_days > 56 and val_d0 is not None, set prediction = val_d0 directly (skip the ratio mechanism). Otherwise, proceed with the existing ratio logic (using d0-14 per direction 1 if combined, or d0-28 if standalone). Fallback: if val_d0 is None, use mean of last 3 observations. Required inputs: history.csv, task.json. No new dependencies.",
+    "rationale": "The long_lag fixed input shows target_lag_days=203, most_recent=150 (2024-04-27, a summer week), while the 52-week analogue at 2023-11-18 is 373. The parent would compute 150*ratio (likely ~180-200), but the direct analogue 373 is far more representative of a November peak-week value.",
+    "title": "Direct 52-week analogue for long-lag origins",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2023-11-18",
+        "2024-04-27"
+      ],
+      "expected": "gap_days=203>56, so prediction=val_d0=373 (direct analogue), not most_recent(150)*ratio"
+    }
+  },
+  "direction_sha256": "6cc709ab043947316ad1b6b05047c237566631e750ce35ffb290176318182b10",
+  "planning_parent_id": "n032",
+  "planning_sha256": "d3a38c23b776b77b00b097c17474ae9bcc233568108890d9d5f452a0c1357e99"
+}

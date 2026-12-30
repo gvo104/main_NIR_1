@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 10.661876526000015,
+  "input_tokens": 2577,
+  "output_tokens": 1378,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n044",
+  "data_overview_sha256": "082267ce0a8a986679bead2b5ef76ab3a74599730cb2528033a50b3f096478eb",
+  "plan": "Single closest seasonal row for weekly Texas influenza hospital admissions.\n\nMechanism:\n- Compute the lag between the last published observation and target_end_date.\n- Compute a seasonal reference date: target_end_date - 364 days (one 52-week year).\n- Find the single history row with the minimum absolute date difference to the\n  seasonal reference date. Set seasonal_estimate = that row's admissions value.\n- If no rows exist (empty history), set seasonal_estimate = 0.0.\n- Compute recent_level: median of last min(4, n) values.\n- If lag <= 14 days: forecast = 0.5 * recent_level + 0.5 * seasonal_estimate.\n- If lag > 14 days: forecast = seasonal_estimate.\n\nDeviation from parent (n021): Instead of averaging all rows within ±7 days of\nthe seasonal reference, we select only the single closest row. This reduces\nestimation noise by avoiding dilution from adjacent-week rows that may be at\na different phase of the seasonal curve. Expected MAE improvement of ~3-4\npoints based on n009 (454.24) vs n021 (458.07).\n\nControl check: target_end_date=2024-11-23, last_obs=2024-11-09, lag=14<=14,\nseasonal_ref=2023-11-25, closest row is 2023-11-25 (admissions=534),\nrecent_level=median([46,63,95,182])=79,\nforecast=0.5*79+0.5*534=306.5.",
+  "prompt_sha256": "c0ab65240463738bad88cf79d20b285e23eb74628cdbb934f373471797d0cf10",
+  "response_sha256": "dc0848ed4e82f880170b7252d10e885a470b52d2ef19dfa2909f7728538e5f41",
+  "code_sha256": "a9ca79e14c7460c27de8e7745ea5b9f49b4b461dcdd739cca93821b6a407cf6a",
+  "direction": {
+    "direction_id": "n021-d000",
+    "hypothesis": "Replacing the ±7-day window mean with the single closest row to the 364-day seasonal reference reduces estimation noise, particularly for the 7 long-lag origins where the seasonal estimate is the sole forecast and for short-lag origins where the window may include a row from a different phase of the seasonal curve. Expected MAE improvement of ~3-4 points, consistent with n009 (454.24) vs n021 (458.07).",
+    "implementation_instructions": "1. Read task.json and history.csv as in the parent. 2. Compute seasonal_ref = target_end_date - 364 days. 3. Instead of finding all rows within ±7 days and taking their mean, find the single row with the minimum absolute date difference to seasonal_ref. Set seasonal_estimate = that row's admissions value. 4. Fallback: if no rows exist (empty history), set seasonal_estimate = 0.0. 5. Keep the rest of the logic identical: recent_level = median of last min(4,n) values; if lag <= 14: prediction = 0.5*recent_level + 0.5*seasonal_estimate; else: prediction = seasonal_estimate. 6. Ensure prediction is finite and nonnegative. Required inputs: ./input/history.csv, ./input/task.json. No additional packages needed beyond pandas and json.",
+    "rationale": "n009 used the single closest row and achieved MAE 454.24, while n021 (parent) averaged all rows within ±7 days and achieved MAE 458.07. The 3.8-point degradation suggests the wider window dilutes the seasonal signal by including rows from adjacent weeks that may be at a different level.",
+    "title": "Single closest seasonal row",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2023-11-25",
+        "2024-11-09"
+      ],
+      "expected": "seasonal_estimate equals 534 (the admissions value at 2023-11-25, the single closest row to the seasonal reference 2023-11-25), and forecast = 0.5*79 + 0.5*534 = 306.5"
+    }
+  },
+  "direction_sha256": "02754f5e5d8b59aefdb13602da2549d4960c9f86215fbdeea9f5481a766d643d",
+  "planning_parent_id": "n021",
+  "planning_sha256": "02dfdf9fac6e96dc63ca65d20f1aec98fe5d385d3e5ddd04b3bff2d65124c040"
+}

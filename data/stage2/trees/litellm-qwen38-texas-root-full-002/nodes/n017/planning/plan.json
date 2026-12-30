@@ -1,0 +1,62 @@
+{
+  "parent_id": "n017",
+  "context_sha256": "10e4d949a1dbd5b845688aebdca12c2a0aa24eb543b45b09239801855c3d4647",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n017-d000",
+      "hypothesis": "Using the last observation as the forecast for all origins (regardless of lag) should reduce MAE below the parent because the persistence baseline (n000) already achieved 514.29 vs the parent's 539.25, and the only methodological difference is the long-lag seasonal blend which appears to add net error on the 7 long-lag origins.",
+      "implementation_instructions": "1. Read ./input/task.json to get target_end_date and issue_date. 2. Read ./input/history.csv, parse dates, sort by date. 3. Filter to rows with date <= min(issue_date, target_end_date). 4. If no rows remain, set prediction = 0.0. 5. Otherwise, set prediction = float(last row's admissions). 6. Clamp to [0, inf): if not finite or < 0, set to 0.0. 7. Write {\"prediction\": prediction} to ./working/prediction.json. Fallback: empty history -> 0. No other prerequisites needed.",
+      "rationale": "n000 (pure persistence) scored MAE 514.29, which is 25 points better than the parent n017 (539.25). Both use identical short-lag logic (persistence for lag<=28d), so the entire MAE difference comes from the 7 long-lag origins where the seasonal blend underperforms simple persistence.",
+      "title": "Global persistence",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09",
+          "2024-11-02",
+          "2024-10-26"
+        ],
+        "expected": "prediction equals 182 (the last observation value on 2024-11-09)"
+      }
+    },
+    {
+      "direction_id": "n017-d001",
+      "hypothesis": "Replacing the ratio-adjusted blend with the raw prior-year target value alone should reduce long-lag MAE because the single-pair ratio (150/110=1.36) inflates the forecast beyond the prior-year level; when the true inter-annual ratio is near 1, the unadjusted prior-year value has lower absolute error.",
+      "implementation_instructions": "1. Read ./input/task.json for target_end_date and issue_date. 2. Read ./input/history.csv, parse dates, sort by date. 3. Filter to date <= min(issue_date, target_end_date). 4. If no rows, prediction=0.0. 5. Compute lag_days = (target_end_date - last_date).days. 6. If lag_days <= 28: prediction = last observation (persistence). 7. If lag_days > 28: compute prior_target_date = target_end_date - 52 weeks. Find the observation in history closest to prior_target_date within 14 calendar days (tie-break: earliest date). If found, prediction = that observation's admissions. If not found, prediction = median of last min(12, n) observations. 8. Clamp: if not finite or < 0, set to 0.0. 9. Write {\"prediction\": prediction} to ./working/prediction.json.",
+      "rationale": "In the long_lag fixed input, the parent computes ratio=150/110≈1.36 and outputs 0.5*373+0.5*508.6≈441. The raw prior-year value is 373. Since n000 (persistence, MAE 514.29) beats the parent (539.25), the ratio-adjusted blend is adding error; removing the ratio while retaining the seasonal anchor should land between persistence and the parent, likely closer to n000's level.",
+      "title": "Raw prior-year seasonal for long-lag",
+      "check": {
+        "case_id": "long_lag",
+        "observation_dates": [
+          "2023-11-18",
+          "2024-04-27",
+          "2024-04-20"
+        ],
+        "expected": "prediction equals 373 (the prior-year target value from 2023-11-18, which is 52 weeks before target 2024-11-16)"
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "10e4d949a1dbd5b845688aebdca12c2a0aa24eb543b45b09239801855c3d4647",
+      "response_sha256": "f91b5594662887683ede43f50db7bae7ca56da83f49c040432ab94ef3468dca2",
+      "result_sha256": "da194f5c867ed70b117ef88cdf21ca17284edb82fb3fa998f98b862f577df688"
+    }
+  ]
+}

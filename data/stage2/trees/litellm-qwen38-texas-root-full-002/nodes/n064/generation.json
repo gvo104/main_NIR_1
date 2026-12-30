@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "debug",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 18.270780055000046,
+  "input_tokens": 3636,
+  "output_tokens": 2387,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n064",
+  "data_overview_sha256": "082267ce0a8a986679bead2b5ef76ab3a74599730cb2528033a50b3f096478eb",
+  "plan": "Long-lag season-scale seasonal forecast for weekly Texas influenza hospital admissions.\n\nMechanism:\n1. Read task.json and history.csv; parse dates, sort, keep date <= issue_date.\n2. If n=0, write 0.\n3. Compute S: observation closest to (target_end_date - 365 days) within 14 days;\n   tie-break earlier date (naturally handled by sorted order + argmin).\n   If none within 14 days, S = median of last min(12, n) values.\n4. Short-lag (lag_days <= 42): last min(4,n) rows, mean current / mean matched\n   prior-year values; if >= 2 pairs and R in [0.1,10], prediction = S*R, else S.\n5. Long-lag (lag_days > 42): take last min(12,n) rows; for each (d,v), find closest\n   d-365 within 14 days; if p>0 add r=v/p. If >= 4 valid ratios, R = median(r)\n   clipped to [0.25, 4], prediction = S*R; otherwise prediction = S.\n6. Clamp to finite nonnegative.\n\nRepair from parent: numpy.timedelta64 scalars (obtained via .values on a\ntimedelta64 Series) lack a .days attribute. Wrapping with pd.Timedelta() restores\nthe .days property at all three sites where timedelta values are extracted from\nthe .values array. All other logic is preserved identically.",
+  "prompt_sha256": "61da206e2f0cfa55872f3a7a911e86842731f6efb0ba62d94d6e38109bbaff76",
+  "response_sha256": "a540999b7f1b6e8bf4f0069496b9f75751707f788161bf4ec9ce5ba58b14b453",
+  "code_sha256": "0d280e54fbd987e7e95f2bfe9a750320e11f51b0d9fedc3e992c962519156b49",
+  "direction": {
+    "direction_id": "n031-d000",
+    "hypothesis": "The parent crashes because numpy.timedelta64 scalars lack a .days attribute. Wrapping with pd.Timedelta() restores the .days property, preserving the intended seasonal-ratio method for both short-lag and long-lag branches. Expected effect: all 35 origins produce finite nonnegative predictions, recovering the MAE that the method would have achieved.",
+    "implementation_instructions": "1. Read task.json and history.csv as in the parent; parse dates, sort, filter date <= issue_date.\n2. Replace every occurrence of int(series.values[idx].days) with int(pd.Timedelta(series.values[idx]).days). There are exactly three sites:\n   a) The S-computation: min_diff_days = int(pd.Timedelta(date_diffs.values[min_idx]).days)\n   b) The short-lag inner loop: diff_days = int(pd.Timedelta(diffs.values[idx]).days)\n   c) The long-lag inner loop: diff_days = int(pd.Timedelta(diffs.values[idx]).days)\n3. Keep all other logic identical: S fallback to median of last min(12,n); short-lag uses last min(4,n) rows with mean ratio R in [0.1,10]; long-lag uses last min(12,n) rows with median ratio R clipped to [0.25,4]; final clamp to finite nonnegative.\n4. Fallback: if n==0 write 0. If no observation within 14 days of prior-year target, S = median of last min(12,n) values. If fewer than 2 (short) or 4 (long) valid ratio pairs, prediction = S.",
+    "rationale": "The traceback shows the exact failure at line 56: date_diffs.values[min_idx].days raises AttributeError because .values on a timedelta64 Series yields numpy.timedelta64 scalars, not Python datetime.timedelta objects. The same pattern appears in two inner loops (short-lag and long-lag ratio computation), so all three sites must be fixed.",
+    "title": "Fix timedelta64 .days with pd.Timedelta wrapper",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2024-11-02",
+        "2024-10-26"
+      ],
+      "expected": "Code runs without error; enters short-lag branch (lag_days=14<=42); S=534 (2023-11-25 is 2 days from 2023-11-23); prediction is a finite nonnegative number."
+    }
+  },
+  "direction_sha256": "7bb5adf1548c6acc321972c78d71305e39ee5b44562b23245f0e1e8a42316e26",
+  "planning_parent_id": "n031",
+  "planning_sha256": "b02b7b30f8a0acd635c38f0c27daa9b75b8a539f1200c7851bc5a8f2d7db2239"
+}

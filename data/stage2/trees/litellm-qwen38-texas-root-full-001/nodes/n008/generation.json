@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 8.852075951999723,
+  "input_tokens": 2580,
+  "output_tokens": 1098,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n008",
+  "data_overview_sha256": "082267ce0a8a986679bead2b5ef76ab3a74599730cb2528033a50b3f096478eb",
+  "plan": "Seasonal Naive (52-week lookup) forecast for weekly Texas influenza hospital admissions.\n\nMechanism:\n  1. Compute target_last_year = target_end_date - 364 days (exactly 52 weeks, same day-of-week).\n  2. Find the row in history whose date equals target_last_year. Use its admissions value.\n  3. Fallback: if no exact match, find the closest row within ±7 days of target_last_year.\n  4. Fallback: if no row within ±7 days, use the last observed admissions value.\n  5. Fallback: if history is empty, forecast = 0.\n  6. Clamp to max(0, forecast) and ensure finite.\n\nRationale:\n  The parent (two-point linear trend, MAE 568.34) extrapolates a recent slope forward.\n  For long-lag origins (161-203 days), the last observations are from spring with a\n  declining slope, which is directionally wrong for November targets. The seasonal\n  naive directly uses the actual value from the same calendar week last year,\n  capturing the seasonal level without spurious trend extrapolation.\n\nControl input trace:\n  target_end_date = 2024-11-23\n  target_last_year = 2024-11-23 - 364 days = 2023-11-25\n  History contains row 2023-11-25 with admissions=534\n  Forecast = 534.0",
+  "prompt_sha256": "bab7aead4310a2c3b68fc8ea4f8b60038531e8dbea2572b4c76291c3e8ccce70",
+  "response_sha256": "c991fd4f55894569cb04f276c92bfa8e8b7de002a665139dfc7d5905fea7cf0c",
+  "code_sha256": "4affe90fc5f22f406a18dbe147e30e1100794169df5f5f087532256679729389",
+  "direction": {
+    "direction_id": "n003-d000",
+    "hypothesis": "The value from exactly 52 weeks before target_end_date captures the seasonal level of influenza admissions. For long-lag origins (161-203 days), the parent's linear trend extrapolates a spring declining slope into November, producing large errors. The seasonal naive uses the actual November value from last year, which should be far more accurate. For short-lag origins, it provides a seasonal anchor that may outperform a noisy two-point trend.",
+    "implementation_instructions": "1. Read ./input/task.json to get target_end_date. Read ./input/history.csv, parse date column, sort by date.\n2. Compute target_last_year = target_end_date - Timedelta(days=364). This is exactly 52 weeks prior and lands on the same day-of-week (Saturday).\n3. Search history for a row where date equals target_last_year. If found, set forecast = float(that row's admissions).\n4. Fallback: if no exact match, search for a row within ±7 days of target_last_year and use the closest one.\n5. Fallback: if no row within ±7 days, use the last observation's admissions.\n6. Fallback: if history is empty, forecast = 0.\n7. Clamp to max(0, forecast). Ensure finite.\n8. Write {\"prediction\": forecast} to ./working/prediction.json.",
+    "rationale": "The parent (MAE 568.34) is worse than the persistence baseline (MAE 514.29). The 7 long-lag origins have last observations from spring (e.g., 2024-04-27 with 150 admissions) but targets in November, where the calendar_rows show values like 373 (2023-11-18) and 534 (2023-11-25). The parent's slope extrapolation from spring values is directionally wrong for the target season.",
+    "title": "Seasonal Naive (52-week lookup)",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2023-11-25",
+        "2024-10-26"
+      ],
+      "expected": "Forecast equals 534, the admissions value at 2023-11-25 (exactly 52 weeks before target_end_date 2024-11-23)."
+    }
+  },
+  "direction_sha256": "c0d50a3996672f103237ced60cac4342c93129715eae89c5a8da745dbc1b6855",
+  "planning_parent_id": "n003",
+  "planning_sha256": "e7df99e0cfdc9a9772bbd0b4e565db18e6789dae855e03d87d1b61770a6e653c"
+}

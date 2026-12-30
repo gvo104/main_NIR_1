@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 24.71785519200057,
+  "input_tokens": 3142,
+  "output_tokens": 3392,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n048",
+  "data_overview_sha256": "082267ce0a8a986679bead2b5ef76ab3a74599730cb2528033a50b3f096478eb",
+  "plan": "Single-year seasonal ratio for Texas influenza hospital admissions.\n\nMechanism:\n1. Load task.json and history.csv.\n2. Find d0 (latest date <= issue_date) and v0 (its admissions value).\n3. Compute target_y = target_end_date - 1 year.\n4. Find T_1 = nearest row to target_y (windows 7, 14, 21 days).\n5. Compute d0_y = d0 - 1 year.\n6. Find L_1 = nearest row to d0_y (same windows).\n7. If both found and L_1 > 0: r = T_1 / L_1, clip r to [0.25, 4.0],\n   prediction = max(0, v0 * r).\n8. Fallback if T_1 found but L_1 missing or zero: prediction = max(0, T_1).\n9. Fallback if neither found: prediction = max(0, v0).\n10. If no history: prediction = 0.\n\nRationale: The 2-year-prior ratio adds noise rather than signal. For origins where\n2-year data is available, the 2-year ratio often differs substantially from the\n1-year ratio (different seasonal patterns year-to-year), and averaging them pulls\nthe estimate away from the better 1-year signal. Removing the 2-year offset should\nrecover the n010-level performance (~359 MAE vs parent's 479.8).\n\nNo material deviation from the selected planner direction.",
+  "prompt_sha256": "b9c88f403853ef35572a728e0c40bcf0c421685b40ad53a26b5ce7a4513a127c",
+  "response_sha256": "9de751121a96c197ab8f83238a9771dceb65ef2e9a0e1c557ac06eea16603e53",
+  "code_sha256": "87e9364b90cc24f111a24afca7a2bd7ff85960d551ddaf8946a958a8bf841ba6",
+  "direction": {
+    "direction_id": "n023-d000",
+    "hypothesis": "The 2-year-prior ratio adds noise rather than signal. For origins where 2-year data is available, the 2-year ratio often differs substantially from the 1-year ratio (different seasonal patterns year-to-year), and averaging them pulls the estimate away from the better 1-year signal. Removing the 2-year offset should recover the n010-level performance (~359 MAE vs current 479.8).",
+    "implementation_instructions": "1. Load task.json and history.csv as in parent. 2. Find d0 (latest date <= issue_date) and v0. 3. Compute target_y = target_end_date - 1 year. Find T_1 = nearest row to target_y (windows 7,14,21 days). 4. Compute d0_y = d0 - 1 year. Find L_1 = nearest row to d0_y (same windows). 5. If both found and L_1 > 0: r = T_1/L_1, clip r to [0.25, 4.0], prediction = max(0, v0 * r). 6. Fallback if T_1 found but L_1 missing or zero: prediction = max(0, T_1). 7. Fallback if neither found: prediction = max(0, v0). 8. If no history: prediction = 0. 9. Ensure finite nonnegative output. Write to ./working/prediction.json.",
+    "rationale": "Ancestor n010 (single-year ratio) achieved MAE 359.05, but the parent n023 (multi-year averaging) regressed to 479.80. The 2-year offset requires data from d0-2yr, which is only available when d0 >= 2024-10-01 given history starts 2022-10-01. For origins where it is available, the 2-year ratio introduces a noisy estimate that degrades the average.",
+    "title": "Single-year seasonal ratio (remove 2-year averaging)",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2023-11-25",
+        "2023-11-11"
+      ],
+      "expected": "d0=2024-11-09 (v0=182), T_1=534 at 2023-11-25, L_1=427 at 2023-11-11. r=534/427≈1.251. prediction≈182*1.251≈227.6, finite and positive."
+    }
+  },
+  "direction_sha256": "bcd251bc2a97e9250d3ac52b85db83bb72a6a36162c7a63db3dc686d4f1c2952",
+  "planning_parent_id": "n023",
+  "planning_sha256": "283e36b562e1a4e8e368e1e493818421981dccca528df88ad9dd32ff9e6d8314"
+}

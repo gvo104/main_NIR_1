@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 26.51995880600043,
+  "input_tokens": 2540,
+  "output_tokens": 3416,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n024",
+  "data_overview_sha256": "082267ce0a8a986679bead2b5ef76ab3a74599730cb2528033a50b3f096478eb",
+  "plan": "Damped 4-week trend for short lag with seasonal anchor for long lag.\n\nMechanism:\n- If the target end date is within 28 days of the latest observation (short lag):\n  1. Find the row closest to (last.date - 28 days), accepting only if within 14 days.\n  2. If found, compute slope = (last.admissions - old.admissions) / ((last.date - old.date).days / 7).\n     If the denominator is zero (same date), set slope = 0.\n  3. prediction = last.admissions + 0.5 * slope (damped trend).\n  4. If no suitable old row exists, fall back to persistence (last.admissions).\n- If the gap exceeds 28 days (long lag):\n  1. Compute anchor = target_end_date - 365 days.\n  2. Find the nearest row within 14 days of anchor (tie-break: earlier date).\n  3. If found, prediction = that row's admissions.\n  4. Fallback: persistence (last.admissions).\n- Output is clipped to nonnegative.\n\nDeviation from parent:\n- The short-lag branch now adds a damped 4-week slope instead of pure persistence.\n  This captures recent momentum when admissions are clearly rising or falling,\n  while producing nearly the same forecast when the trend is flat.",
+  "prompt_sha256": "c5a586dba5ec566df0d2ee8a9a0d6bff12de2bb36c24028d99e2436dc9e54899",
+  "response_sha256": "54e9ea45a83bad31453d759029fe0f30e079590c51d8596b36d5118fca9457f9",
+  "code_sha256": "3d4cfe36f0b78c537e78aa11ea608435080cffffc5997a60f0b0b16eb378e962",
+  "direction": {
+    "direction_id": "n011-d000",
+    "hypothesis": "For origins within 28 days of the latest observation, the parent's last value preserves current level but discards recent momentum. Adding a damped 4-week slope should reduce MAE when admissions are clearly rising or falling, while producing nearly the same persistence forecast when the slope is absent or flat, and it creates date-specific forecasts rather than sticky repeated values.",
+    "implementation_instructions": "Read ./input/task.json and ./input/history.csv. Sort by date and keep only date <= target_end_date. If empty, prediction=0.0. Let last be the final row and lag=(target_end_date-last.date).days. If lag <= 28: find the row closest to last.date - 28 days, accepting it only if within 14 days. If no such row exists, prediction=last.admissions. If found, if (last.date-old.date).days == 0 set slope=0 to avoid a zero denominator; otherwise slope=(last.admissions-old.admissions)/((last.date-old.date).days/7). prediction=last.admissions + 0.5*slope. If lag > 28: use the parent's long rule, anchor=target_end_date-365 days, nearest row within 14 days, tie earlier; if none, use last.admissions. Clip prediction to >=0 and write {\"prediction\": prediction} to ./working/prediction.json.",
+    "rationale": "n001's 3-week mean MAE of 685.6 is much worse than n000 persistence MAE of 514.3, so averaging old levels is harmful, but the fixed short_lag recent rows show a positive 4-week change from 79 on 2024-10-12 to 182 on 2024-11-09, a momentum signal the parent's last-value branch discards.",
+    "title": "Damped 4-week trend for short lag",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-10-12",
+        "2024-11-09"
+      ],
+      "expected": "lag=14 uses short branch; old=79 on 2024-10-12, last=182 on 2024-11-09, slope=25.75/week, damped correction=12.875, prediction=194.875."
+    }
+  },
+  "direction_sha256": "6f1d92364cd6df84103042c99763f98db2b9e5d2f21776eed1c9fc69beefca4a",
+  "planning_parent_id": "n011",
+  "planning_sha256": "0774109365cdbf9b848f5e6dcb423dc2a527167d7dfb19185d76ca08e57f3be4"
+}

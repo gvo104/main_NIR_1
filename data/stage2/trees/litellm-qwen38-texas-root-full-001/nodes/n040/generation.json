@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 16.785871633999704,
+  "input_tokens": 3130,
+  "output_tokens": 2261,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n040",
+  "data_overview_sha256": "082267ce0a8a986679bead2b5ef76ab3a74599730cb2528033a50b3f096478eb",
+  "plan": "Season-ratio scaled seasonal naive for weekly Texas influenza hospital admissions.\n\nMechanism:\n  1. Read task.json for target_end_date; read history.csv, sort by date.\n  2. Compute target_last_year = target_end_date - 364 days (exactly 52 weeks).\n     Find seasonal_target via exact or ±7-day match in history.\n  3. Compute recent_last_year = last_observed_date - 364 days.\n     Find seasonal_recent via exact or ±7-day match in history.\n  4. Compute target_lag_days = (target_end_date - last_observed_date).days.\n  5. If target_lag_days <= 42 AND seasonal_recent is not None AND seasonal_target is not None:\n       forecast = last_obs + (seasonal_target - seasonal_recent)  [additive offset]\n  6. Elif target_lag_days > 42 AND seasonal_target is not None AND seasonal_recent is not None\n     AND seasonal_recent > 0:\n       ratio = last_obs / seasonal_recent, clamped to [0.2, 5.0]\n       forecast = seasonal_target * ratio  [ratio-scaled seasonal naive]\n  7. Elif seasonal_target is not None: forecast = seasonal_target.\n  8. Else: forecast = last_obs.\n  9. If history empty, forecast = 0.\n  10. Clamp to max(0, forecast), ensure finite.\n\nRationale:\n  The parent (additive seasonal offset, MAE 399.43) uses additive offset for short\n  lags (≤42 days) and pure seasonal naive for long lags (>42 days). For long-lag\n  origins (7 of 35), the last observed value may indicate a different seasonal level\n  than last year. The ratio scaling captures this: if the current season is running\n  higher (or lower) than last year at the same calendar point, we scale the seasonal\n  target accordingly. The ratio is clamped to [0.2, 5.0] to prevent extreme scaling\n  when seasonal_recent is very small.\n\nControl input trace:\n  target_end_date = 2024-11-16\n  last_observed_date = 2024-04-27, last_observed_value = 150\n  target_lag_days = (2024-11-16 - 2024-04-27).days = 203\n  target_last_year = 2024-11-16 - 364 days = 2023-11-18 → seasonal_target = 373\n  recent_last_year = 2024-04-27 - 364 days = 2023-04-29 → seasonal_recent = 110\n  Since 203 > 42 and seasonal_recent = 110 > 0:\n    ratio = 150 / 110 ≈ 1.3636 (within [0.2, 5.0])\n    forecast = 373 * 1.3636 ≈ 508.6",
+  "prompt_sha256": "f0f5ac53540ce1e8c68bca37c2e4b78559e1647788d985ea5e231f8d8e8bd3bd",
+  "response_sha256": "7d65ae4f6a31909eeb84596694fe1623508b33957301eb080c9eb1960a7efabe",
+  "code_sha256": "6bd003c42d7d3e2d602c6fff594d6c60e727102ac751350bd2ebef88c9ce2df3",
+  "direction": {
+    "direction_id": "n019-d000",
+    "hypothesis": "For long-lag origins (161-203 days), the current flu season's overall level may differ from last year. Scaling the seasonal naive prediction by the year-over-year ratio at the last observation point should improve accuracy when seasons differ in magnitude, since the parent simply copies last year's value without adjustment.",
+    "implementation_instructions": "1. Read task.json for target_end_date; read history.csv, sort by date. 2. Compute target_last_year = target_end_date - 364 days. Find seasonal_target via exact or ±7-day match. 3. Compute recent_last_year = last_observed_date - 364 days. Find seasonal_recent via exact or ±7-day match. 4. Compute target_lag_days = (target_end_date - last_observed_date).days. 5. If target_lag_days <= 42 AND seasonal_recent is not None AND seasonal_target is not None: use parent's additive offset: forecast = last_obs + (seasonal_target - seasonal_recent). 6. Elif target_lag_days > 42 AND seasonal_target is not None AND seasonal_recent is not None AND seasonal_recent > 0: compute ratio = last_obs / seasonal_recent. Clamp ratio to [0.2, 5.0]. forecast = seasonal_target * ratio. 7. Elif seasonal_target is not None: forecast = seasonal_target. 8. Else: forecast = last_obs. 9. If history empty, forecast = 0. 10. Clamp to max(0, forecast), ensure finite. Fallback: if seasonal_recent is 0 or None, skip ratio scaling and use seasonal_target directly.",
+    "rationale": "The parent's long-lag branch (7 of 35 origins) uses pure seasonal naive (value 52 weeks before target). In the long_lag case, the last observed value is 150 (2024-04-27) while the same date last year was 110 (2023-04-29), indicating a ~36% stronger season. The parent ignores this signal and forecasts 373, but a ratio-scaled forecast of ~509 better reflects the current season's elevated level.",
+    "title": "Season-ratio scaled seasonal naive for long-lag",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2023-11-18",
+        "2023-04-29"
+      ],
+      "expected": "Forecast equals 373 * (150/110) ≈ 509, which is greater than the parent's 373 (seasonal naive fallback)"
+    }
+  },
+  "direction_sha256": "693bcef7f06c2aef8d1d1d01aaad79b18259ebe961ac5f10ee0819bf683bbb8a",
+  "planning_parent_id": "n019",
+  "planning_sha256": "d12e8bdd7264adaab8bbe90a5dbfbc71873703df7411bfef6b432d07670ce83a"
+}

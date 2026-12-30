@@ -1,0 +1,62 @@
+{
+  "parent_id": "n012",
+  "context_sha256": "53cb3c531e9f1bc3f56afc0364d36f37c3e5012dbc6e3f2f6fed4465d01e2e0a",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n012-d000",
+      "hypothesis": "The last observed value is a more reliable one-step-ahead predictor than linear trend extrapolation over 6 weeks, because the trend overfits to short-term noise. Expected MAE improvement on the 28 short-lag origins where the parent's trend branch operates.",
+      "implementation_instructions": "Read history.csv and task.json as before. Compute target_lag_days = (target_end_date - last_date).days. If target_lag_days <= 28: set prediction = last observation value (df['admissions'].iloc[-1]). If target_lag_days > 28: keep the parent's seasonal ratio scaling branch unchanged (find prior-year target within 7 days of target_end_date - 365, find prior-year same-period within 7 days of last_date - 365, scale if denominator > 0, fallback to prior-year target, then median of last 12). Clip to nonnegative. Fallback for empty history: prediction = 0.0.",
+      "rationale": "The persistence baseline (n000, MAE 514.29) outperforms the linear trend parent (n012, MAE 593.82) by 79.5 points. Since 28 of 35 origins are short-lag, the trend branch is the primary source of excess error. The trend assumes a constant rate of change that does not hold in noisy weekly influenza counts.",
+      "title": "Last-observation persistence for short-lag",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09",
+          "2024-11-02",
+          "2024-10-26"
+        ],
+        "expected": "Prediction equals 182, the admissions value on 2024-11-09 (the last observation), rather than a trend-extrapolated value."
+      }
+    },
+    {
+      "direction_id": "n012-d001",
+      "hypothesis": "The prior-year target-period value alone is a more robust long-lag predictor than ratio-scaled scaling, because the end-of-season-to-prior-year ratio (last_obs / prior_year_same) is a noisy single-point estimate that does not reliably predict peak-season intensity ratios. Expected improvement on the 7 long-lag origins.",
+      "implementation_instructions": "Read history.csv and task.json as before. Compute target_lag_days = (target_end_date - last_date).days. If target_lag_days <= 28: use the last observation value (persistence). If target_lag_days > 28: find the nearest row to (target_end_date - 365 days) within 7 days and use its admissions value directly as the prediction. If no row is found within 7 days, fall back to the median of the last min(12, len(df)) rows. If history is empty, prediction = 0.0. Clip to nonnegative. No ratio computation is performed in the long-lag branch.",
+      "rationale": "In the long_lag case, the parent computes 373 * (150/110) = 508, inflating the prior-year peak by 36% based on a single late-season comparison. The ratio assumes the current season's relative intensity at the end of the season matches its relative intensity at peak, which is not guaranteed. The prior-year target (373) directly encodes the seasonal peak magnitude without this uncertain adjustment.",
+      "title": "Unscaled prior-year seasonal value for long-lag",
+      "check": {
+        "case_id": "long_lag",
+        "observation_dates": [
+          "2023-11-18",
+          "2024-04-27",
+          "2023-04-29"
+        ],
+        "expected": "Prediction equals 373, the admissions value at 2023-11-18 (the prior-year target within 7 days of 2024-11-16 - 365 = 2023-11-16), without the ratio multiplier 150/110."
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "53cb3c531e9f1bc3f56afc0364d36f37c3e5012dbc6e3f2f6fed4465d01e2e0a",
+      "response_sha256": "9190234d496fcc072634af4334ad678a391c34123463f198d8372fd8474347f7",
+      "result_sha256": "d7e819fc668257513c5a43da372eb6b8b2e3131529c47a0e3fdc33528e877f6c"
+    }
+  ]
+}

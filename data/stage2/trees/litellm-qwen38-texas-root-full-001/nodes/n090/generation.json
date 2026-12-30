@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 28.693322371998875,
+  "input_tokens": 2731,
+  "output_tokens": 3870,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n090",
+  "data_overview_sha256": "082267ce0a8a986679bead2b5ef76ab3a74599730cb2528033a50b3f096478eb",
+  "plan": "Short-lag lead-week seasonal ratio for weekly Texas influenza hospital admissions.\n\nMechanism:\n- Read task.json and history.csv; sort by date; filter rows to date <= issue_date\n  (or date <= target_end_date if no issue_date).\n- Compute lag_days = (target_end_date - last_date).days.\n- Compute seasonal_ref = target_end_date - 364 days.\n- seasonal_estimate = admissions of the single closest row to seasonal_ref\n  (ties broken by earliest date).\n- If lag_days <= 14:\n  - current_lead = admissions at last_date.\n  - prev_lead_date = seasonal_ref - lag_days days.\n  - prev_lead = admissions of closest row to prev_lead_date (ties by earliest date).\n  - If current_lead <= 0 or prev_lead <= 0: fall back to parent blend\n    0.5*median(last min(4,n)) + 0.5*seasonal_estimate.\n  - Otherwise: ratio = clip(current_lead/prev_lead, 0.25, 4.0);\n    prediction = seasonal_estimate * ratio.\n- If lag_days > 14: prediction = seasonal_estimate.\n\nDeviation from parent (n044): Replaces the parent's additive 0.5*recent_median +\n0.5*seasonal blend for short lags with a multiplicative seasonal-ratio approach\nthat uses the prior season's week-by-week shape scaled by the current season's\nrelative intensity at the same phase. This should reduce MAE on the 28 short-lag\norigins when the current season is clearly above or below the prior year.\n\nControl check: target_end_date=2024-11-23, last_obs=2024-11-09, lag=14,\nseasonal_ref=2023-11-25, seasonal_estimate=534, current_lead=182,\nprev_lead_date=2023-11-11, prev_lead=427,\nratio=182/427≈0.4262, prediction=534*0.4262≈227.61.",
+  "prompt_sha256": "1731aa257cdf8e78fcd8a8f0e6c9c8f472d3c14540c4dace7ea27a796d3dd407",
+  "response_sha256": "737249e61877da701edb5df59915b58d37ed54bec3764f57604ba5f13903bd1f",
+  "code_sha256": "b33b989da24cd555636f916e3544c4161c827fae9b99c153b41553448503b196",
+  "direction": {
+    "direction_id": "n044-d000",
+    "hypothesis": "For lag <= 14 days, the latest published observation is a lead week for target_end_date. Multiplying the previous-year target week by current lead week / previous-year lead week uses the prior season's week-by-week shape and the current season's relative intensity. This differs from the parent's additive 0.5 recent-median + 0.5 seasonal-row blend and should reduce MAE on the 28 short-lag origins when the current season is clearly above or below the prior year at the same phase.",
+    "implementation_instructions": "Read ./input/task.json and ./input/history.csv; sort by date and keep rows with date <= issue_date if issue_date exists, otherwise date <= target_end_date. If no rows remain, write 0.0. Compute last_date and lag_days=(target_end_date-last_date).days. Set seasonal_ref=target_end_date-364 days and seasonal_estimate to the admissions value of the single closest row to seasonal_ref, breaking ties by earliest date; if no rows exist use 0.0. If lag_days <= 14: current_lead is the admissions value at last_date; prev_lead_date=seasonal_ref-lag_days days; prev_lead is the closest admissions value to prev_lead_date, earliest date on ties. If current_lead is missing or <= 0, or prev_lead is missing or <= 0, fall back to the parent short-lag blend 0.5*median(last min(4,n) admissions) + 0.5*seasonal_estimate. Otherwise ratio=clip(current_lead/prev_lead, 0.25, 4.0) and prediction=seasonal_estimate*ratio. If lag_days > 14: prediction=seasonal_estimate. Finally coerce to a finite nonnegative number and write ./working/prediction.json.",
+    "rationale": "Fixed short_lag supplies the exact inputs: target 2024-11-23, previous target week 2023-11-25=534, previous lead week 2023-11-11=427, and current lead week 2024-11-09=182. The parent discards 2023-11-11 and uses median(last 4)=79, giving 306.5. Using the prior lead week creates an input-specific ratio branch rather than repeating the n009/n044 seasonal-blend forecast.",
+    "title": "Short-lag lead-week seasonal ratio",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2023-11-25",
+        "2023-11-11"
+      ],
+      "expected": "lag=14 ratio branch active; forecast=534*(182/427)≈227.61, not the parent 306.5."
+    }
+  },
+  "direction_sha256": "08fcd62ef0454abb0ae82a9766d5ce05d63512de8fd675d269d0b87ba9964e0a",
+  "planning_parent_id": "n044",
+  "planning_sha256": "2cc29e277f24d543861b45b86e2bd514cc9bdd447a4316860f89f546f8a7f420"
+}

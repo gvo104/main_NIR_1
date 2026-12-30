@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 10.157772217000002,
+  "input_tokens": 2548,
+  "output_tokens": 1356,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n052",
+  "data_overview_sha256": "082267ce0a8a986679bead2b5ef76ab3a74599730cb2528033a50b3f096478eb",
+  "plan": "Seasonal-dominant long-lag blend (n025-d000).\n\nMechanism:\n- Read task.json and history.csv. Sort by date, keep only rows with date <= target_end_date.\n- If no rows remain, prediction = 0.0.\n- Let last be the final row and lag = (target_end_date - last.date).days.\n- If lag <= 28: prediction = last.admissions (persistence).\n- If lag > 28:\n  1. Compute anchor = target_end_date - 365 days.\n  2. Find the nearest row to anchor within 14 days (tie-break: earlier date).\n  3. If found, seasonal = that row's admissions; otherwise seasonal = last.admissions.\n  4. prediction = 0.3 * last_admissions + 0.7 * seasonal.\n- Clip prediction to >= 0.\n\nDeviation from parent (n011-d001): The blend weights for the long-lag branch are\nchanged from 0.9/0.1 (persistence/seasonal) to 0.3/0.7 (persistence/seasonal).\nRationale: when the last observation is 5+ months stale and from a different\nseason (e.g., April observation used to predict November flu peak), the prior-year\nsame-period value is a far better predictor of the target week's magnitude.\nThe 30/70 blend gives seasonal dominance while retaining a small persistence\ncomponent to capture year-over-year level shifts.",
+  "prompt_sha256": "5fa615610543905b63939116d7e0bd9a1b20b7285959b45c47df6e1e42423cb9",
+  "response_sha256": "84cfd19ec9866e2e70f4a3df33cbe4b6c7ff46ccca6de10f3fb0dc10249f2c3a",
+  "code_sha256": "1586b2acb0982c6b95bee29369569a6df41e9e880d968c8df9d7fcc6694f5e75",
+  "direction": {
+    "direction_id": "n025-d000",
+    "hypothesis": "For long-lag origins (161-203 days stale), the prior-year same-period value is a far better predictor of the target week than the stale last observation. Shifting the blend from 90/10 to 30/70 (persistence/seasonal) should reduce MAE on the 7 long-lag origins where the last observation is 5+ months old and from a different season.",
+    "implementation_instructions": "Same structure as parent. Read task.json and history.csv, filter to date <= target_end_date, sort by date. If no rows, prediction=0. Compute lag = (target_end_date - last_date).days. If lag <= 28: prediction = last_admissions (unchanged). If lag > 28: compute anchor = target_end_date - 365 days. Find nearest row to anchor within 14 days (tie-break: earlier date). If found, seasonal = that row's admissions; else seasonal = last_admissions. prediction = 0.3 * last_admissions + 0.7 * seasonal. Clip to >= 0. Write to ./working/prediction.json.",
+    "rationale": "In the long_lag fixed input, the last observation is 150 (2024-04-27, April) while the target is 2024-11-16 (November flu season). The prior-year anchor 2023-11-18 has 373 admissions. The parent's 90/10 blend gives 0.9*150+0.1*373=172.3, heavily anchored on a stale April value that is in a completely different season. A 30/70 blend gives 0.3*150+0.7*373=306.1, much closer to the expected November magnitude.",
+    "title": "Seasonal-dominant long-lag blend",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2023-11-18",
+        "2024-03-23"
+      ],
+      "expected": "Forecast is approximately 306 (0.3*150 + 0.7*373), which is > 200, confirming seasonal dominance over the stale April persistence value of 150."
+    }
+  },
+  "direction_sha256": "52202eeecf4d843a6ed14bf05d1e70f8ceea4a552544cdfb1a1da52c2ccd747e",
+  "planning_parent_id": "n025",
+  "planning_sha256": "41d7fd63afa3e0affd278ecdd42fd8b636e3cd1f2619b07f0d0ecd6d8b79a2f8"
+}

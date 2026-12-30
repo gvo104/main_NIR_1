@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 33.716599919000146,
+  "input_tokens": 3071,
+  "output_tokens": 4528,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n021",
+  "data_overview_sha256": "082267ce0a8a986679bead2b5ef76ab3a74599730cb2528033a50b3f096478eb",
+  "plan": "Hybrid persistence + seasonal ratio for weekly Texas influenza hospital\nadmissions forecasting.\n\nMechanism:\n- Compute gap_days = (target_end_date - last_date).days\n- If gap_days <= 30 (short-lag branch):\n  Use weighted persistence: 0.5*last + 0.3*second_last + 0.2*third_last\n  (adjusted for fewer available observations: 0.6*last + 0.4*second_last\n  for 2 obs, just the single value for 1 obs)\n- If gap_days > 30 (long-lag branch):\n  Compute target_anchor = nearest observation to (target_end_date - 365),\n  expanding search window from ±14 to ±28 days, else overall median.\n  Compute recent_anchor = nearest observation to (last_date - 365),\n  expanding search window from ±14 to ±28 days, else overall median.\n  ratio = latest_admission / recent_anchor, clipped [0.1, 5.0]\n  (if recent_anchor == 0, ratio = 1.0)\n  prediction = max(0, target_anchor * ratio)\n\nRationale:\n28 of 35 validation origins have exactly 14-day lag. For these, the epidemic\ncurve has barely changed and the last observation is near-optimal. The parent\napplies seasonal-ratio to all origins, adding noise to the majority short-lag\ncases. This hybrid leverages the bimodal lag structure directly.\n\nNo material deviations from the plan.",
+  "prompt_sha256": "07308f80df3b8f08a668e133936ddcc6ba4ea224687efea7d1049b7e7c80ee13",
+  "response_sha256": "2a8403eca27a3563294b13ff8b5a3d1451d28069048a09133db1cbef86055eda",
+  "code_sha256": "3f86cf5ab2ad8754605c854482f6222f246b9242f75bca49c3c9534bbca065f6",
+  "direction": {
+    "direction_id": "n009-d001",
+    "hypothesis": "For 14-day lag origins (28 of 35), the last observation is only 2 weeks before target and is the strongest predictor; seasonal adjustment adds unnecessary variance. For long-lag origins (7 of 35, gap 161-203 days), the current level is from a completely different season and the prior-year seasonal ratio is essential. An explicit 30-day threshold switch leverages this bimodal lag structure directly.",
+    "implementation_instructions": "1. Read task.json and history.csv as before. 2. Compute gap_days = (target_end_date - last_date).days. 3. If gap_days <= 30 (short-lag branch): take the last min(3, len(df)) observations. prediction = 0.5*last + 0.3*second_last + 0.2*third_last (if only 1 obs, prediction = that obs; if 2, use 0.6*last + 0.4*second_last). 4. If gap_days > 30 (long-lag branch): compute target_ref = target_end_date - 365; find nearest row within ±14 days (expand to ±28 if needed, else overall median) → target_anchor. Compute recent_ref = last_date - 365; find nearest row within ±14 days (expand to ±28, else first-year median) → recent_anchor. ratio = latest / recent_anchor (if recent_anchor==0, ratio=1.0), clipped [0.1, 5.0]. prediction = max(0, target_anchor * ratio). 5. Write to ./working/prediction.json. Fallback: if df has 1 row, prediction = that row's value regardless of gap. If long-lag branch has no prior-year data at all, prediction = mean of all df values.",
+    "rationale": "28 of 35 validation origins have exactly 14-day lag. In influenza hospital admissions, a 2-week gap means the epidemic curve has barely changed; the last observation (or mean of last 2) is near-optimal. The parent applies the same seasonal-ratio mechanism to all origins, adding noise to the majority short-lag cases.",
+    "title": "Hybrid: persistence for short-lag, seasonal ratio for long-lag",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2023-11-18",
+        "2023-04-29"
+      ],
+      "expected": "prediction > 300 (well above last observation of 150) because gap=203>30 triggers seasonal branch; prior-year target anchor (373 on 2023-11-18) divided by prior-year recent anchor (110 on 2023-04-29) gives ratio≈1.36, so prediction ≈ 373*(150/110) ≈ 509."
+    }
+  },
+  "direction_sha256": "f848f58d18a5cd15dff7d341603eb1d23cc109777b01b9c3cf0868821e3455a4",
+  "planning_parent_id": "n009",
+  "planning_sha256": "f4ada655d8154c9a9caf1370787d656e6a2b7005e33ed5a879d70ef31bf38e03"
+}

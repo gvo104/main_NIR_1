@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 19.51960216400039,
+  "input_tokens": 3110,
+  "output_tokens": 2635,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n089",
+  "data_overview_sha256": "082267ce0a8a986679bead2b5ef76ab3a74599730cb2528033a50b3f096478eb",
+  "plan": "Adaptive trend-seasonal blend with median seasonal window for weekly Texas\ninfluenza hospital admissions.\n\nMechanism:\n- Compute the lag between the last published observation and target_end_date.\n- Compute a seasonal naive forecast using a median window: find all rows where\n  |date - (target_end_date - 364 days)| <= 14 days, and take the median of\n  their admissions values. Fallback: expand to ±21 days; if still none, use\n  the single closest row; if n==0, use 0.0.\n- If target_lag_days <= 14 (short-lag origins): compute a linear slope from the\n  last two observations, extrapolate to the target date (clamped nonnegative),\n  and blend with the seasonal naive using an adaptive weight.\n- The adaptive weight is determined by the coefficient of variation (CV) of\n  week-over-week changes in the last min(6, n) observations:\n  * CV < 0.5  -> weight_trend = 0.7 (consistent trend, trust it more)\n  * CV > 1.5  -> weight_trend = 0.3 (noisy trend, rely on seasonal anchor)\n  * otherwise -> weight_trend = 0.5 (moderate, equal blend)\n- If target_lag_days > 14 (long-lag origins): use seasonal naive alone.\n\nDeviation note: The parent used a single closest row (within ±7 days) for the\nseasonal anchor. This implementation replaces that with the median of all\nobservations within ±14 days of the 52-week-ago date, reducing sensitivity to\nsingle-week outliers at the seasonal anchor position.\n\nControl check trace (issue_date=2024-11-13, target_end_date=2024-11-23):\n- anchor_date = 2024-11-23 - 364d = 2023-11-24\n- Rows within ±14 days: 2023-11-11 (427), 2023-11-25 (534)\n- seasonal_naive = median(427, 534) = 480.5\n- target_lag_days = 14 (short-lag branch)\n- slope = (182-95)/1.0 = 87, trend_estimate = 182 + 87*2 = 356\n- CV of changes [77,-33,17,32,87] ≈ 1.21 → weight_trend = 0.5\n- prediction = 0.5*356 + 0.5*480.5 = 418.25",
+  "prompt_sha256": "981b8f44d778659c9691a4a4ffd5fa7f309740122263ae92b6a9f961f58cfe5a",
+  "response_sha256": "94192894510a6c6530e8087fc13297a1c5e3755f10f78f1440fbe906ed66b732",
+  "code_sha256": "3ef98dd08d38cef85ea287acfc95250f430c4675234113f81aa4e33014e97b6e",
+  "direction": {
+    "direction_id": "n043-d001",
+    "hypothesis": "Using the median of all observations within ±14 days of the 52-week-ago date reduces single-week outlier noise in the seasonal anchor, improving both short-lag and long-lag MAE where the point lookup lands on an atypical week.",
+    "implementation_instructions": "Modify the seasonal_naive computation (used by both short-lag and long-lag branches). Steps: (1) Compute anchor_date = target_end_date - 364 days. (2) Find all rows where |date - anchor_date| <= 14 days. (3) If at least one row exists, set seasonal_naive = median of their admissions values. (4) Fallback: if no rows within ±14 days, expand to ±21 days; if still none, use the single closest row; if n==0, use 0.0. All other logic (trend computation, blending, long-lag branch) unchanged.",
+    "rationale": "In the short_lag case the 364-day-ago date is 2023-11-24. Two calendar rows fall within ±14 days: 2023-11-11 (427) and 2023-11-25 (534). The parent picks only 534 (nearest), but the median of both (480.5) better represents the typical level for that calendar position.",
+    "title": "Median seasonal window",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2023-11-11",
+        "2023-11-25",
+        "2024-11-09"
+      ],
+      "expected": "Seasonal anchor becomes median(427, 534) = 480.5 instead of 534, reducing the parent's forecast by ~27 (from 445 to ~418 with the unchanged 2-point trend)."
+    }
+  },
+  "direction_sha256": "72331dc8d295c823b3fe5e8c11d7a06a3859d4b20e1390267127da16e920e8cd",
+  "planning_parent_id": "n043",
+  "planning_sha256": "92029c14ade9af97cfc828d63f89c2d2655f782688ab0ed8dfc64363e3e1d1d1"
+}

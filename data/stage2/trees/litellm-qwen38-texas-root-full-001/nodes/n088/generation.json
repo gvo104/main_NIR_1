@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 30.283923235998373,
+  "input_tokens": 3150,
+  "output_tokens": 4189,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n088",
+  "data_overview_sha256": "082267ce0a8a986679bead2b5ef76ab3a74599730cb2528033a50b3f096478eb",
+  "plan": "Regression-based trend-seasonal blend for weekly Texas influenza hospital admissions.\n\nMechanism:\n- Compute the lag between the last published observation and target_end_date.\n- Compute a seasonal naive forecast: the value from 364 days (52 weeks) before\n  target_end_date, with fallback to the closest row within ±7 days, then to the\n  last observation.\n- If target_lag_days <= 14 (short-lag origins): fit a linear regression (OLS,\n  degree-1 polyfit) on the last min(6, n) observations with x = 0..k-1 as week\n  indices. Extrapolate to the target date using weeks_to_target =\n  target_lag_days/7.0, computing trend_estimate = intercept + slope*(k-1 +\n  weeks_to_target). Clamp to nonnegative. Blend 50/50 with seasonal naive.\n- If n < 3, fall back to the original 2-point slope computation.\n- If n < 2, use last_obs as trend_estimate.\n- If target_lag_days > 14 (long-lag origins): use seasonal naive alone.\n\nDeviation from parent: The parent used an adaptive weight based on CV of\nweek-over-week changes. This implementation uses a fixed 50/50 blend as\nspecified by the planner direction, and replaces the 2-point slope with a\nregression on up to 6 recent points for a more stable trend estimate.\n\nApplicability: During volatile upturns where a single recent jump would\ndominate a 2-point slope, the regression-based approach provides a more\nstable trend estimate by averaging over multiple recent observations.",
+  "prompt_sha256": "2449822f7bc7c61c8e395ef5c19300afb3c6f0c429143371d3067c91d5d03d41",
+  "response_sha256": "273319ade30adc88cf4edf8dfff8bab23134551a63af23e612b7a6295e4c2488",
+  "code_sha256": "05f269c2d67f59a86314f56c46129c6d3ea058786207b0d08deb3c7229ac6f7c",
+  "direction": {
+    "direction_id": "n043-d000",
+    "hypothesis": "A linear regression on the last 6 observations yields a more stable slope than the 2-point difference, reducing over-extrapolation during volatile upturns. Expected to lower short-lag MAE by cutting variance in the trend component.",
+    "implementation_instructions": "Replace the 2-point slope computation in the short-lag branch. Steps: (1) Take the last k=min(6,n) rows; assign x=0..k-1 as week indices. (2) Fit OLS (numpy polyfit degree 1) to get slope and intercept. (3) Extrapolate to the target: weeks_to_target = target_lag_days/7.0; trend_estimate = intercept + slope*(k-1+weeks_to_target). (4) Clamp to 0. (5) Blend 50/50 with seasonal_naive (same weight as parent default). Fallback: if n<3, fall back to the original 2-point slope; if n<2, use last_obs as trend_estimate. All other logic (seasonal naive, long-lag branch, safety clamps) unchanged.",
+    "rationale": "In the short_lag case the 2-point slope is (182-95)/1 = 87/week, extrapolating to 356 after 2 weeks. A regression on all 6 recent points [2,79,46,63,95,182] gives slope ≈ 27.6/week and a trend estimate near 200, far less sensitive to the single most recent jump.",
+    "title": "Regression-based trend blend",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-10-05",
+        "2024-11-02",
+        "2024-11-09"
+      ],
+      "expected": "Regression slope on last 6 points is ~28/week (vs 87 for 2-point), trend estimate ~200, blended forecast ≈ 0.5*200+0.5*534 ≈ 367, well below the parent's 445."
+    }
+  },
+  "direction_sha256": "2f845f4668ab8f7430a0863ec221079ca3421c77e2fb41167ff027def16dfbc3",
+  "planning_parent_id": "n043",
+  "planning_sha256": "92029c14ade9af97cfc828d63f89c2d2655f782688ab0ed8dfc64363e3e1d1d1"
+}

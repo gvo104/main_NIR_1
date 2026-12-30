@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 26.864242690999163,
+  "input_tokens": 3177,
+  "output_tokens": 3616,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n086",
+  "data_overview_sha256": "082267ce0a8a986679bead2b5ef76ab3a74599730cb2528033a50b3f096478eb",
+  "plan": "Exponentially-weighted OLS trend with seasonal blend for weekly Texas influenza hospital admissions.\n\nMechanism:\n- Compute the lag between the last published observation and target_end_date.\n- Compute a seasonal naive forecast: the value from 364 days (52 weeks) before\n  target_end_date, with fallback to the closest row within ±7 days, then to the\n  last observation.\n- If target_lag_days <= 14 (short-lag origins where recent data is from the same\n  season): take the last min(6, n) rows, assign x = 0, 1, ..., k-1, fit weighted\n  OLS with exponential decay weights (half-life 2 weeks), and predict at\n  x = k + weeks_to_target where weeks_to_target = target_lag_days / 7.0.\n  Blend 50/50 with seasonal naive.\n- If target_lag_days > 14 (long-lag origins where recent data is from a different\n  season): use seasonal naive alone.\n\nDeviation from parent: Replaces equal-weight OLS with weighted OLS using\nexponential decay weights w_i = 0.5^((k-1-i)/2) for i=0..k-1. This upweights\nrecent observations, producing a steeper slope during rapid seasonal upturns\nand reducing MAE on short-lag origins.\n\nControl check: target_end_date=2024-11-23, last 6 rows:\n  y = [2, 79, 46, 63, 95, 182]\n  Weights: [0.1768, 0.25, 0.3536, 0.5, 0.7071, 1.0]\n  Weighted OLS slope ≈ 33.55/week (vs parent's 27.57)\n  weeks_to_target = 2.0, predict at x = 8\n  trend_estimate ≈ 259.0 (exceeds parent's 229.5)\n  seasonal_naive = 534\n  forecast ≈ 0.5*259 + 0.5*534 ≈ 396.5 (exceeds 382 as expected)",
+  "prompt_sha256": "ba6d4702d79e6b5b47c4ca52d7c33ffb2bddbed7f50442f0b05b771aa33fc817",
+  "response_sha256": "8fd92c822201b33c92e8256b96254ede41cc478fc31cf537fb7e0af7c867d728",
+  "code_sha256": "dd0bf38b21b1bd91bf00c6851456781c672b165c838be54e04b90116305af272",
+  "direction": {
+    "direction_id": "n042-d000",
+    "hypothesis": "During rapid seasonal upturns the trend accelerates, so equal-weight OLS on 6 weeks underestimates the current trajectory. Exponential weighting (half-life 2 weeks) upweights recent observations, producing a steeper slope and higher trend estimate, which should reduce MAE on the 28 short-lag origins where the parent's 50/50 blend is anchored to a too-low trend.",
+    "implementation_instructions": "Replace the equal-weight OLS in the short-lag branch with weighted OLS using exponential decay weights. Steps: (1) Take the last min(6, n) rows as before. (2) Assign weights w_i = 0.5^((k-1-i)/2) for i=0..k-1 (half-life 2 weeks, most recent gets weight 1.0). (3) Compute weighted x_mean, y_mean, Sxx_w = sum(w_i*(x_i-x_mean)^2), Sxy_w = sum(w_i*(x_i-x_mean)*(y_i-y_mean)). (4) slope = Sxy_w/Sxx_w (fallback slope=0, intercept=weighted_y_mean if Sxx_w==0). (5) intercept = weighted_y_mean - slope*weighted_x_mean. (6) Predict at x = k + weeks_to_target as before. (7) Clamp to nonnegative. (8) Blend 50/50 with seasonal_naive as in the parent. Fallback: if n<2, use last_obs as trend_estimate. If all weights produce Sxx_w==0, fall back to equal-weight OLS. Required inputs: history.csv, task.json (same as parent).",
+    "rationale": "In the short_lag fixed input, the last 6 values are 2, 79, 46, 63, 95, 182. The parent's equal-weight OLS gives slope 27.57 and trend estimate 229.5 at x=8. The most recent three values (63, 95, 182) show clear acceleration that equal-weight OLS dilutes with the early low values (2, 79).",
+    "title": "Exponentially-weighted OLS trend for short-lag",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2024-11-02",
+        "2024-10-26"
+      ],
+      "expected": "Trend estimate exceeds 229 (parent's equal-weight OLS), so blended forecast exceeds 382"
+    }
+  },
+  "direction_sha256": "e24c05c5cbbc23438f8510a967e62fea667c7be7adcf7b0bd99684cf9010ba32",
+  "planning_parent_id": "n042",
+  "planning_sha256": "910ad5d0555e2d6fcc496e6889bdbd5cb84c7c5681280e5d26b5981260e413e9"
+}

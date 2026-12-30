@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 17.973838417000024,
+  "input_tokens": 2712,
+  "output_tokens": 2291,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n077",
+  "data_overview_sha256": "082267ce0a8a986679bead2b5ef76ab3a74599730cb2528033a50b3f096478eb",
+  "plan": "Two-week mean for short-lag, persistence for long-lag.\n\nMechanism:\n- Read task.json for issue_date and target_end_date.\n- Read history.csv, parse dates, sort, filter to date <= min(issue_date, target_end_date).\n- If no rows remain: prediction = 0.0.\n- Compute lag_days = (target_end_date - last_date).days.\n- If lag_days <= 28 and n >= 2: prediction = mean of the last 2 admissions values.\n- If lag_days <= 28 and n == 1: prediction = the single observation.\n- If lag_days > 28: prediction = last observation (persistence fallback).\n- Clamp to 0.0 if not finite or negative.\n\nRationale:\nThe parent (MAE 529.8) used raw prior-year seasonal values for long-lag origins,\nwhich performed worse than pure persistence (MAE 514.29). The 28 short-lag origins\n(14-day lag) dominate the score. Averaging the last two weekly observations for\nshort-lag origins reduces variance from single-week noise without introducing\ntrend bias, since no consistent directional trend exists (n002's 6-week trend\nunderperformed persistence). For long-lag origins, persistence is used as a\nsimple, low-variance fallback since the prior-year approach added error.\n\nControl check (n077):\n- last_date=2024-11-09, last_val=182, second_last=2024-11-02, val=95\n- target=2024-11-23, lag_days=14 <= 28, n>=2\n- prediction = (182 + 95) / 2 = 138.5",
+  "prompt_sha256": "5f2a10392dd8fea93b12627591b57c49d46e2998083c7b8dabdb99181b41eb25",
+  "response_sha256": "70aac642c30091d2622fece03a3e848eaa7213b091684e3f49e26c8c31181042",
+  "code_sha256": "9d0f5512c284da3e9ee253ef63064c3068bc7af6d36717a1b95b9d7a5da3eb79",
+  "direction": {
+    "direction_id": "n037-d001",
+    "hypothesis": "Averaging the last two weekly observations for short-lag origins (lag <= 28 days) reduces variance from single-week noise without introducing trend bias. Since n002 (6-week trend, MAE 538.4) underperformed persistence (514.29), there is no consistent directional trend to exploit, so mild smoothing should reduce MAE on the 28 short-lag origins that dominate the score.",
+    "implementation_instructions": "1. Read ./input/task.json to get issue_date and target_end_date. 2. Read ./input/history.csv, parse dates, sort by date, filter to rows where date <= min(issue_date, target_end_date). 3. If no rows remain, set prediction = 0.0. 4. Compute lag_days = (target_end_date - last_date).days. 5. If lag_days <= 28 and n >= 2: prediction = mean of the last 2 admissions values. If lag_days <= 28 and n == 1: prediction = the single observation. 6. If lag_days > 28: prediction = last observation (persistence fallback for long-lag). 7. If prediction is not finite or negative, clamp to 0.0. 8. Write {\"prediction\": prediction} to ./working/prediction.json.",
+    "rationale": "The 28 short-lag origins (14-day lag) dominate the MAE. n002 showed that extrapolating a linear trend adds error, implying week-to-week fluctuations are largely noise rather than signal. The mean of the last 2 observations is a minimal-variance estimator that is less sensitive to a single anomalous week than pure persistence, while remaining close to the last observation when the series is stable.",
+    "title": "Two-week mean for short-lag",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2024-11-02",
+        "2024-10-26"
+      ],
+      "expected": "prediction equals (182 + 95) / 2 = 138.5, the mean of the last two observations (2024-11-09 and 2024-11-02)"
+    }
+  },
+  "direction_sha256": "c840aae1f3d82f80afc21a1addf13e403223852a9e4330bdcafa9cbe5ffb56aa",
+  "planning_parent_id": "n037",
+  "planning_sha256": "0f83eca72cffecf67f4bdb950cdb427b435983f8c5c10627557fe63b5d6fb69c"
+}

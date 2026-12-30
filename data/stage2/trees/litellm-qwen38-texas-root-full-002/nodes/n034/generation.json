@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 44.96421858100075,
+  "input_tokens": 2901,
+  "output_tokens": 5909,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n034",
+  "data_overview_sha256": "082267ce0a8a986679bead2b5ef76ab3a74599730cb2528033a50b3f096478eb",
+  "plan": "Multi-week ratio averaging for short-lag seasonal-ratio forecast.\n\nMechanism:\n- Short-lag (target within 28 days of last observation): Instead of using a\n  single ratio from the last observation, iterate over the last min(4, n) rows.\n  For each row, compute its 52-week-prior date (row_date - 364 days) and find\n  the closest observation within 14 days. If both the current value and the\n  prior value exist and the prior value > 0, record the ratio current/prior.\n  Compute the arithmetic mean of all valid ratios. Multiply this mean ratio by\n  the prior-year target value (find_closest at target - 52 weeks).\n\n  Fallbacks:\n  - If fewer than 2 valid ratios are found, fall back to the parent's\n    single-week ratio (prior_target_val * last_val / prior_anchor_val).\n  - If no valid ratios, use prior_target_val directly.\n  - If prior_target_val is None, use median of last min(12, n) observations.\n  - If n == 0, prediction = 0.\n\n- Long-lag (target more than 28 days beyond last observation): Use the\n  52-week-prior target value directly.\n\nControl check (n034):\n- last_date=2024-11-09, last_val=182, target_end_date=2024-11-23, lag=14d\n- prior_target = 2024-11-23 - 364d = 2023-11-25 -> closest obs 2023-11-25 -> 534\n- Last 4 rows: 2024-10-19(46), 2024-10-26(63), 2024-11-02(95), 2024-11-09(182)\n- For 2024-11-09: prior_date = 2023-11-11 -> closest obs 2023-11-11 -> 427\n  ratio = 182/427 ≈ 0.426\n- If at least 2 valid ratios found, prediction = 534 * mean(ratios)\n- Expected prediction in range [150, 350]",
+  "prompt_sha256": "6a2bc0ec7e085ede06d55606e506c0fff1868bdc20e0729fe72cfe7a12a704c2",
+  "response_sha256": "fbeafd3a9fda83e7623c9f6c25f7cad8df6792a6a2c36a51ff0be255043a950b",
+  "code_sha256": "e797c3d826bb438d19b1f2ca25d382fec934cc09f4f510e6ff1a6231f6238a41",
+  "direction": {
+    "direction_id": "n016-d000",
+    "hypothesis": "Averaging the 52-week ratio over the last 3-4 weeks reduces single-week noise in the inter-annual level estimate, yielding more stable predictions at the 28 short-lag origins where the parent's single-week ratio can be distorted by one anomalous week.",
+    "implementation_instructions": "Modify the short-lag branch (lag_days <= 28). Instead of computing a single ratio from the last observation, iterate over the last min(4, n) rows. For each row i, compute its 52-week-prior date (row_date - 364 days) and find the closest observation within 14 days using find_closest. If both the current value and the prior value exist and the prior value > 0, record the ratio current/prior. Compute the arithmetic mean of all valid ratios. Multiply this mean ratio by the prior-year target value (find_closest at target - 52 weeks). Fallbacks: if fewer than 2 valid ratios are found, fall back to the parent's single-week ratio; if no valid ratios, use prior_target_val directly; if prior_target_val is None, use median of last min(12,n) observations; if n==0, prediction=0. Clamp to [0, inf].",
+    "rationale": "The recent short_lag values (2, 79, 46, 63, 95, 182) show high week-to-week variability. The parent's ratio 182/427≈0.43 relies on a single week; if that week is atypically high or low relative to its prior-year counterpart, the prediction is biased. Averaging over 3-4 weeks smooths this out while preserving the seasonal-ratio mechanism.",
+    "title": "Multi-week ratio averaging for short-lag",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2024-11-02",
+        "2024-10-26"
+      ],
+      "expected": "Prediction is the prior-year target 534 multiplied by the mean of at least 2 weekly ratios (each week's value divided by its 52-week-prior value). The most recent ratio is 182/427≈0.426. Expected prediction in range [150, 350]."
+    }
+  },
+  "direction_sha256": "17cd5bf38b5678dc759cb728661f5daf0052e745d8143f8b01bee360d1d39f52",
+  "planning_parent_id": "n016",
+  "planning_sha256": "c487b3fbc671c74191eb89a47a5788f8dfeb15ef4a822ad6bce8249de5587d76"
+}

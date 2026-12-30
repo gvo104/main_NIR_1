@@ -1,0 +1,62 @@
+{
+  "parent_id": "n010",
+  "context_sha256": "34aa35e27defd8e71b84cb71341ec46b10559c910c427695b1e1c2549e18b692",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n010-d000",
+      "hypothesis": "Using the mean of the last 3 weeks divided by the mean of the prior-year corresponding 3 weeks as the scaling ratio reduces noise from single-week variability (e.g., the anomalously low 2 on 2024-10-05). This should lower MAE on the 28 short-lag origins by producing a more stable ratio estimate, especially during early-season weeks with high week-to-week variance.",
+      "implementation_instructions": "1. Read task.json and history.csv as before. Filter df to date <= target_end_date. 2. Compute target_lag_days = (target_end_date - last_date).days. 3. If target_lag_days <= 28 (short-lag branch): a) Let W = min(3, len(df)) be the number of recent weeks to average. b) recent_mean = mean of last W admissions values. c) For each of the last W dates d_i, compute anchor_i = d_i - 365 days. Find the nearest row within 7 days; collect those values into list py_recent_vals. d) If len(py_recent_vals) == W and all > 0: py_recent_mean = mean(py_recent_vals). e) Compute anchor_target = target_end_date - 365. Find nearest row within 7 days; call it py_target. f) If py_target is not None and py_recent_mean > 0: prediction = py_target * (recent_mean / py_recent_mean). g) Fallback: if any prerequisite fails (missing prior-year values, zero denominator), prediction = last_value (persistence). 4. If target_lag_days > 28: use the long-lag branch from direction 2. 5. Clip to nonnegative. Write to ./working/prediction.json.",
+      "rationale": "In the short_lag fixed input, the last 6 weeks are 2, 79, 46, 63, 95, 182. The single-week ratio (182/427=0.426) is sensitive to one noisy observation. A 3-week mean ratio (113.3 / prior-year 3-week mean) would be more robust and less affected by single-week outliers like the value 2 on 2024-10-05.",
+      "title": "Multi-week seasonal ratio for short lag",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09",
+          "2024-11-02",
+          "2024-10-26"
+        ],
+        "expected": "Short-lag branch taken. The 3-week ratio is computed (recent mean 113.33 divided by prior-year 3-week mean). Prediction equals py_target * (recent_mean / py_recent_mean), which is a single finite nonnegative number."
+      }
+    },
+    {
+      "direction_id": "n010-d001",
+      "hypothesis": "For long-lag origins (7 of 35), the current season's relative strength versus the prior year is observable from the last available data. Scaling the prior-year target by the ratio of current to prior-year at the last observation date should improve accuracy when the current season is running above or below last year's trajectory.",
+      "implementation_instructions": "1. Read task.json and history.csv. Filter df to date <= target_end_date. 2. Compute target_lag_days = (target_end_date - last_date).days. 3. If target_lag_days > 28 (long-lag branch): a) anchor_target = target_end_date - 365 days. Find nearest row within 7 days; call it py_target. b) anchor_last = last_date - 365 days. Find nearest row within 7 days; call it py_last. c) If py_target is not None: if py_last is not None and py_last > 0: prediction = py_target * (last_value / py_last). Else: prediction = py_target (fallback to raw prior-year). d) If py_target is None: prediction = median of last min(12, len(df)) values. e) If df is empty: prediction = 0. 4. If target_lag_days <= 28: use the short-lag branch from direction 1. 5. Clip to nonnegative. Write to ./working/prediction.json.",
+      "rationale": "In the long_lag fixed input, the last observation (2024-04-27, value 150) is 36% above the prior-year value at the comparable date (2023-04-29, value 110). The parent uses the raw prior-year target (373) ignoring this 36% seasonal strength difference. Scaling by 150/110 gives ~509, better reflecting the current season's trajectory.",
+      "title": "Current-season scaled prior-year for long lag",
+      "check": {
+        "case_id": "long_lag",
+        "observation_dates": [
+          "2024-04-27",
+          "2023-11-18",
+          "2023-04-29"
+        ],
+        "expected": "Long-lag scaling branch taken. py_target=373 (from 2023-11-18), py_last=110 (from 2023-04-29), last_value=150. Prediction = 373*(150/110) ≈ 508.7, a finite nonnegative number."
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "34aa35e27defd8e71b84cb71341ec46b10559c910c427695b1e1c2549e18b692",
+      "response_sha256": "1756d05c53c998918f1d0737cef1f248e34f2f8ca92c6e5d902434f73155b9be",
+      "result_sha256": "789f2bd375df67f6746cc648ff44d08333e3f86b093e526ba1ad799d7edf54f8"
+    }
+  ]
+}

@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 16.851452060000014,
+  "input_tokens": 3092,
+  "output_tokens": 2192,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n048",
+  "data_overview_sha256": "082267ce0a8a986679bead2b5ef76ab3a74599730cb2528033a50b3f096478eb",
+  "plan": "Short-lag ratio clipping for weekly Texas influenza hospital admissions forecasting.\n\nMechanism:\n- If the target end date is within 28 days of the latest observation (short-lag):\n  (1) Compute anchor_last = last_date - 365 days. Find the row in df whose\n      date is closest to anchor_last within 7 days; call its value py_last.\n  (2) Compute anchor_target = target_end_date - 365 days. Find the row in df\n      whose date is closest to anchor_target within 7 days; call its value py_target.\n  (3) If both py_last and py_target are found, py_last > 0, and last_value > 0:\n      ratio = last_value / py_last\n      ratio = clip(ratio, 0.5, 2.0)\n      prediction = py_target * ratio\n  (4) Fallback: if either prior-year observation is not found within 7 days,\n      py_last == 0, or last_value == 0, use prediction = last_value (persistence).\n\n- If the gap exceeds 28 days (long-lag):\n  (1) Compute anchor_target = target_end_date - 365 days. Find the row in df\n      whose date is closest to anchor_target within 7 days; call its value py_target.\n  (2) Compute anchor_last = last_date - 365 days. Find the row in df whose\n      date is closest to anchor_last within 7 days; call its value py_last.\n  (3) If py_target is not None:\n      - If py_last is not None and py_last > 0:\n          prediction = py_target * (last_value / py_last)\n      - Else (py_last is None or py_last == 0):\n          prediction = py_target (fallback to raw prior-year)\n  (4) If py_target is None:\n      prediction = median of last min(12, len(df)) values.\n\n- Output is clipped to be nonnegative.\n\nDeviation from parent: The short-lag branch now clips the seasonal ratio\n(last_value / py_last) to [0.5, 2.0] before scaling py_target. This prevents\nextreme underforecasting when a single noisy low week or a late seasonal start\nproduces an unreasonably low ratio, while leaving moderate ratios unchanged.",
+  "prompt_sha256": "7660a667e7f3b6618d717df372e9e49d01a66204761f5d0231624550de66b91e",
+  "response_sha256": "9ed7d9eb260e837467b34a13a176581e9d7423eae798721a16c727ad9114c785",
+  "code_sha256": "47e3fa72df6414d225059a555b0473aa8a2a2fc15fa6ef9d74dde63f7749feea",
+  "direction": {
+    "direction_id": "n023-d000",
+    "hypothesis": "Extreme low current/prior-year ratios in the short-lag branch often come from a single noisy week or a late seasonal start; clipping the ratio to [0.5, 2.0] should reduce underforecasting when the current season is rising, while leaving moderate ratios unchanged.",
+    "implementation_instructions": "Patch only the short-lag branch (target_lag_days <= 28) of the parent program. Read ./input/task.json and ./input/history.csv; parse dates, sort by date, and keep rows with date <= min(issue_date, target_end_date) when issue_date is present. If no rows remain, write prediction 0. Keep the parent 7-day nearest-date lookup. For short-lag, compute py_last from last_date - 365 days and py_target from target_end_date - 365 days. If both exist and py_last > 0 and last_value > 0, compute ratio = last_value / py_last, clip ratio to [0.5, 2.0], and set prediction = py_target * ratio. If either prior-year value is missing, py_last == 0, or last_value == 0, fallback to prediction = last_value. Finally clip to nonnegative and write ./working/prediction.json as {\"prediction\": number}. Deterministic, standard I/O only.",
+    "rationale": "In the supplied short_lag case, last date 2024-11-09=182, prior-year last anchor 2023-11-11=427, and prior-year target 2023-11-25=534, so the unclipped ratio is 0.426 even though recent weeks rose from 2 to 182.",
+    "title": "Short-lag ratio clipping",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2023-11-11",
+        "2023-11-25"
+      ],
+      "expected": "short_lag enters the short-lag branch, ratio 182/427=0.426 is clipped to 0.5, so prediction is 534*0.5=267.0."
+    }
+  },
+  "direction_sha256": "10b57c599773dd0880237cf280aa91012d2a143f9a30ba4a04ab5f1a27970406",
+  "planning_parent_id": "n023",
+  "planning_sha256": "6ae47ef5694c78e39a9939fb38dd709926c5278b3106bc77e8e6870a6caf3570"
+}

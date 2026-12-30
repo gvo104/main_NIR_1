@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 24.03856147800002,
+  "input_tokens": 2810,
+  "output_tokens": 3110,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n069",
+  "data_overview_sha256": "082267ce0a8a986679bead2b5ef76ab3a74599730cb2528033a50b3f096478eb",
+  "plan": "Multi-year seasonal reference blended with recent level for short-lag origins.\n\nMechanism:\n1. For each year offset k = 1, 2, 3, compute the reference date = target_end_date - 365*k days.\n   Find all observations whose date falls within ±14 days of this reference date.\n2. Collect all such observations across all k values. The seasonal reference is the\n   median of all collected admissions values.\n3. Fallback: if no observations are found for any k, use the median of the last\n   min(12, n) observations.\n4. Determine short-lag: (target_end_date - last_obs_date).days <= 28.\n5. If short-lag: forecast = 0.7 * seasonal_reference + 0.3 * median of last min(3, n) observations.\n6. If long-lag: forecast = seasonal_reference.\n7. Clamp to finite nonnegative.\n\nRationale: A single prior-year observation is a noisy estimate of the typical seasonal\nlevel at the target date. Pooling observations from all available prior years within\n±14 days of the corresponding date reduces variance in the seasonal reference,\nparticularly beneficial for long-lag origins where the seasonal reference is the\nsole signal.\n\nDeviation from parent: The parent uses only k=1 (single prior year). This implementation\nextends to k=1,2,3 to pool multi-year seasonal evidence, reducing variance in the\nseasonal reference estimate.",
+  "prompt_sha256": "a0a2ad61e8e2837746456f78fb02fb624ce96979061e639ed4dc619a026bb8f5",
+  "response_sha256": "cb0b39a43b7c983bd13ea8480799e6f4f2cc58923bdd7520898cb18177656424",
+  "code_sha256": "561fd64fe12efedfda21ffb2d22966a5577c5c77af7374c9236fdaea783a788e",
+  "direction": {
+    "direction_id": "n033-d001",
+    "hypothesis": "A single prior-year observation is a noisy estimate of the typical seasonal level at the target date. Pooling observations from all available prior years within ±14 days of the corresponding date reduces variance in the seasonal reference. Expected effect: more stable seasonal estimate, particularly beneficial for the 7 long-lag origins where the seasonal reference is the sole signal, and a modest improvement on short-lag origins where it carries 0.7 weight.",
+    "implementation_instructions": "1. Read history.csv and task.json as in the parent. 2. For each year offset k = 1, 2, 3 (up to the range covered by the data), compute the reference date = target_end_date - 365*k days. Find all observations whose date falls within ±14 days of this reference date. 3. Collect all such observations across all k values. The seasonal reference is the median of all collected admissions values. 4. Fallback: if no observations are found for any k, use the median of the last min(12, n) observations (same as parent). 5. Determine short-lag: (target_end_date - last_obs_date).days <= 28. 6. If short-lag: forecast = 0.7 * seasonal_reference + 0.3 * median of last min(3, n) observations (same blend as parent, but with the improved multi-year seasonal reference). 7. If long-lag: forecast = seasonal_reference. 8. Clamp to finite nonnegative. Write to ./working/prediction.json.",
+    "rationale": "The long_lag fixed input has 83 rows spanning 2022-10-01 through 2024-04-27, meaning observations near 2022-11-16 are available. The parent uses only the 2023-11-18 value (373) as the seasonal reference, discarding the 2022 November information that could confirm or correct the seasonal level.",
+    "title": "Multi-year seasonal reference",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2023-11-18",
+        "2024-04-20",
+        "2024-04-27"
+      ],
+      "expected": "Seasonal reference is the median of all observations within ±14d of 2023-11-16 AND ±14d of 2022-11-16. The 2023-11-18=373 is included; if a 2022 observation exists in [2022-11-02, 2022-11-30], the reference becomes median({373, that_value}) rather than the parent's single value 373, and the long-lag forecast equals this multi-year median."
+    }
+  },
+  "direction_sha256": "a53354bdac9cbc0adfcf1e4b09c5da441e8ca8f1926457e79374e0738e38515e",
+  "planning_parent_id": "n033",
+  "planning_sha256": "12c5eab5e145248b2a8217a126416b8cf0184a837a0f417bcd0a05f01ce7ad91"
+}

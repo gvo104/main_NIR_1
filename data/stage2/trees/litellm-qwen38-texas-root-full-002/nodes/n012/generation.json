@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 18.5423359969991,
+  "input_tokens": 2814,
+  "output_tokens": 2431,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n012",
+  "data_overview_sha256": "082267ce0a8a986679bead2b5ef76ab3a74599730cb2528033a50b3f096478eb",
+  "plan": "Linear trend extrapolation for short-lag forecasting of weekly Texas influenza hospital admissions.\n\nMechanism:\n- If the target end date is within 28 days of the latest observation (short lag):\n  1. Take the last min(6, len(df)) rows.\n  2. If len >= 3, assign x = 0, 1, ..., n-1 and fit a linear OLS (numpy polyfit degree 1).\n  3. Predict at x = n (one step beyond the last observation).\n  4. Clip to nonnegative.\n  5. Fallback: if fewer than 3 rows, use the last observation directly.\n\n- If the gap exceeds 28 days (long lag):\n  1. Find prior-year target value: nearest row to target_end_date - 365 within 7 days.\n  2. Find prior-year same-period value: nearest row to last_obs_date - 365 within 7 days.\n  3. If both exist and prior_year_same_period > 0:\n     prediction = prior_year_target * (last_obs / prior_year_same_period)\n  4. Fallback if prior_year_same_period is 0 or not found: use prior_year_target directly.\n  5. If prior_year_target not found either: median of last 12 rows, else median of all.\n\nApplicability: The linear trend captures momentum during surges or declines in the\nshort-lag case, where a flat mean of recent values would underpredict (or overpredict)\nthe next week. The long-lag branch uses seasonal ratio scaling to handle the large\ncalendar gaps common in influenza data where the last observation may lag the target\nby up to 203 days.\n\nDeviation from planner: None. The implementation follows the instructions exactly.",
+  "prompt_sha256": "dfa862700b27a837b6f8389f90680f1f93638cef9c86c9b15891daf7409badc4",
+  "response_sha256": "7d1796bad32a291bb2b3ef20b155d95f3ffcccf22c9df2b24440a983207f4ff3",
+  "code_sha256": "f762e4295d482d7e5b774fc811c8154529f7b69453ce9b52939132ccd1fe6984",
+  "direction": {
+    "direction_id": "n005-d000",
+    "hypothesis": "When admissions are in a strong surge or decline (as in the short_lag case where values rise from 2 to 182 over 6 weeks), a flat mean of the last 3 weeks underpredicts the next week. A linear trend extrapolation captures the direction and magnitude of change, reducing MAE on the 28 short-lag origins where recent momentum is informative.",
+    "implementation_instructions": "Replace the short-lag branch (target_lag_days <= 28) as follows: 1) Take the last min(6, len(df)) rows. 2) If len >= 3, assign x = 0, 1, ..., n-1 to these rows and fit OLS (numpy polyfit degree 1 or manual slope/intercept). 3) Predict at x = n (one step beyond the last observation). 4) Clip to nonnegative. 5) Fallback: if fewer than 3 rows, use the last observation directly. 6) If the slope is negative and the predicted value would be negative, clip to 0. Required inputs: history.csv (date, admissions columns), task.json (target_end_date). No new dependencies beyond numpy/pandas already available.",
+    "rationale": "The short_lag fixed input shows a clear upward surge: 2, 79, 46, 63, 95, 182 over the last 6 weeks. The mean of last 3 is 113.33, but the last observation alone is 182 and a linear fit on the last 4 points (46, 63, 95, 182) extrapolates to approximately 206, suggesting the flat mean discards the slope information that is most predictive during rapid transitions.",
+    "title": "Linear trend extrapolation for short-lag branch",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2024-11-02",
+        "2024-10-26"
+      ],
+      "expected": "The trend-based prediction should exceed 113.33 (the mean of last 3: 63, 95, 182) because the recent slope is strongly positive; specifically it should be above 150 given the last 4-point linear extrapolation yields approximately 206."
+    }
+  },
+  "direction_sha256": "4754a0ac0883f06447f33615d398f424f107565a5667c58bd55a8cc99af52503",
+  "planning_parent_id": "n005",
+  "planning_sha256": "db0c9199ce0ecde3a8f3adf5a306923b541b48fee68e258be9b9737079fdd3e0"
+}

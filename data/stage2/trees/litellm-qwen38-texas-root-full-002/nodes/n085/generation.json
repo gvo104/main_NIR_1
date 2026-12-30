@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 28.00931500799993,
+  "input_tokens": 3395,
+  "output_tokens": 3840,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n085",
+  "data_overview_sha256": "082267ce0a8a986679bead2b5ef76ab3a74599730cb2528033a50b3f096478eb",
+  "plan": "Distance-weighted multi-analogue seasonal anchor with long-lag guard for weekly Texas influenza hospital admissions.\n\nMechanism:\n- Compute a distance-weighted average of ALL prior-year rows within ±21 days of the anchor date\n  (target_end_date - 365 days) as the target_anchor.\n- Weight for each row = 1.0 / (1.0 + abs(date_diff_days)).\n- Compute lag_days = (target_end_date - last_date).days.\n- If lag_days > 100: the last observation is too far from the target to serve as a reliable\n  level-shift proxy. The ratio between the current period and the prior-year same period spans\n  a full seasonal cycle and is an unreliable multiplier. Use target_anchor directly.\n- If lag_days <= 100: compute ratio = latest_admission / recent_anchor (where recent_anchor is\n  the distance-weighted average of prior-year rows within ±21 days of last_date - 365 days).\n  Clip ratio to [0.1, 5.0]. prediction = target_anchor * ratio.\n- Fallback: if target_anchor is None (no prior-year rows within ±21 or ±35 days), use median of all admissions.\n- Clip final prediction to 0.\n\nCheck trace (long_lag case, sample n085):\n  target_end_date = 2024-11-16\n  last_date = 2024-04-27\n  lag_days = (2024-11-16 - 2024-04-27).days = 203 > 100\n  target_ref_date = 2023-11-16\n  Rows within ±21 days of 2023-11-16: 2023-11-18 (diff=2, weight=1/3, admissions=373)\n  target_anchor ≈ 373\n  Since lag_days > 100: prediction = target_anchor ≈ 373\n  The 2024-04-27 value (150) is NOT used in any ratio computation.",
+  "prompt_sha256": "c01a5e52317d10880a8d6b4f33c354df70d8e69222a9b8edd0c93c9fae39a820",
+  "response_sha256": "987439b4ec66403d2fa070e2064ce0aeabc63fb4c291123dc5938263a9e6c429",
+  "code_sha256": "3556a647a429596557bc93a6beebe4b41c57d15e8f98a2c339ee97426120e74e",
+  "direction": {
+    "direction_id": "n041-d001",
+    "hypothesis": "When the last observation is more than 100 days before the target, the ratio between the current period and the prior-year same period spans a full seasonal cycle and is an unreliable proxy for the level shift at the target period. Using the prior-year seasonal anchor directly without ratio scaling should reduce error on the 7 long-lag origins (161–203 day lags).",
+    "implementation_instructions": "After computing last_date and target_anchor in main(), compute lag_days = (target_end_date - last_date).days. If lag_days > 100, set prediction = target_anchor directly (skip ratio computation entirely). Otherwise, proceed with the existing ratio logic unchanged (ratio = latest_admission / recent_anchor, clip to [0.1, 5.0], prediction = target_anchor * ratio). Required inputs: ./input/history.csv, ./input/task.json. Fallback: if target_anchor is None (no prior-year rows within ±21 or ±35 days), use median of all admissions. If lag_days > 100 and target_anchor is None, use median directly. Deterministic, no new dependencies.",
+    "rationale": "In the long_lag case, the last observation is 2024-04-27 (150 admissions) and the target is 2024-11-16 (lag=203 days). The parent computes ratio=150/recent_anchor where recent_anchor≈110 (from 2023-04-29), giving ratio≈1.36, then prediction≈373×1.36≈507. This April-to-April ratio is used to scale a November anchor, spanning an entire seasonal cycle where influenza dynamics change dramatically, making the ratio a noisy multiplier.",
+    "title": "Skip ratio scaling for long-lag origins (lag>100d)",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2023-11-18",
+        "2024-04-27"
+      ],
+      "expected": "lag_days=203>100, so prediction=target_anchor≈373 (from 2023-11-18, diff=2d from ref 2023-11-16) without ratio scaling; the 2024-04-27 value (150) is not used in any ratio computation"
+    }
+  },
+  "direction_sha256": "87f0be84d2fc027321b31a5401f8fde2b1c06c72f194538fa071a88efd39436b",
+  "planning_parent_id": "n041",
+  "planning_sha256": "715b03a03dd8084bfc7e4879460a38228f42c8c6ebdac4671ee659eee79afdad"
+}

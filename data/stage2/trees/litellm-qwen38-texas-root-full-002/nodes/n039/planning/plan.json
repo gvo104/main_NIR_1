@@ -1,0 +1,62 @@
+{
+  "parent_id": "n039",
+  "context_sha256": "354d86166bf11a17b3ed451c28242e99cd1bf66a71d8765d8389f28b828a2100",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n039-d000",
+      "hypothesis": "The most recent current-to-prior-year ratio best captures the current season's intensity. The parent's median of 4 ratios dilutes this signal during rapid seasonal transitions, explaining why n003 (single ratio, MAE 360.65) outperformed the parent (MAE 469.07). Using only the latest ratio should improve both short- and long-lag origins.",
+      "implementation_instructions": "1. Read history.csv and task.json as in the parent. 2. Find the last row (last_date, latest). 3. Find prior_at_latest: the row in df nearest to (last_date - 365d), trying offsets 365/364/366 with 7-day tolerance. 4. Find target_anchor: the row in df nearest to (target_end_date - 365d), trying offsets 365/364/366 with 7-day tolerance. 5. If prior_at_latest exists and its value > 0: ratio = latest / prior_at_latest_value. If ratio is nonfinite, set ratio = 1.0. 6. If target_anchor exists and its value > 0: prediction = target_anchor_value * ratio. 7. Fallbacks: if target_anchor missing or value <= 0, prediction = latest. If prior_at_latest missing, prediction = latest (ratio defaults to 1.0 so target_anchor * 1.0, but if no target_anchor either, use latest). If history empty, prediction = 0. 8. Clip to max(0, prediction). No blending with additive or trend.",
+      "rationale": "n003 in the ancestor path achieved MAE 360.65 using a single latest/prior ratio, while the parent's multi-point median approach regressed to 469.07. The 28 short-lag origins (lag=14d) are where the parent's blend with additive+trend likely introduces error by averaging a responsive ratio signal with slower-moving components.",
+      "title": "Most-recent-ratio multiplicative seasonal",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09",
+          "2023-11-11",
+          "2023-11-25"
+        ],
+        "expected": "ratio = 182/427 ≈ 0.426; target_anchor = 534; prediction ≈ 227.5 (finite, nonnegative, in range [200, 260])"
+      }
+    },
+    {
+      "direction_id": "n039-d001",
+      "hypothesis": "For 14-day lag origins, the target is one week after the last observation. The additive seasonal (latest + seasonal_difference) directly anchors on the current level, and adding half the last week's change (momentum) captures the short-term acceleration visible in the recent uptrend (e.g., 95→182). This mechanism is fundamentally different from ratio scaling: it preserves the absolute level rather than rescaling a prior-year anchor.",
+      "implementation_instructions": "1. Read history.csv and task.json. 2. Find last_date, latest, second_latest (second-to-last row). 3. Find target_anchor: nearest row to (target_end_date - 365d) with 7-day tolerance, trying offsets 365/364/366. 4. Find recent_anchor: nearest row to (last_date - 365d) with 7-day tolerance, trying offsets 365/364/366. 5. Compute lag_days = (target_end_date - last_date).days. 6. If lag_days <= 30 (short lag): momentum = 0.5 * (latest - second_latest) if second_latest exists, else 0. 7. If lag_days > 30 (long lag): momentum = 0. 8. If target_anchor and recent_anchor both exist: prediction = latest + (target_anchor_value - recent_anchor_value) + momentum. 9. Fallbacks: if only target_anchor exists, prediction = latest + momentum. If only recent_anchor exists, prediction = latest + momentum. If neither exists, prediction = latest + momentum. If history has < 2 rows, second_latest = latest so momentum = 0. If history empty, prediction = 0. 10. Clip to max(0, prediction).",
+      "rationale": "The parent's 4-way blend (scale + additive + trend) for short lags dilutes the most informative signal—the current level—by mixing it with a prior-year-scaled estimate. The recent rows for short_lag show a strong uptrend (2, 79, 46, 63, 95, 182) where the last week's jump (+87) is the most relevant predictor for the next week.",
+      "title": "Additive seasonal with momentum for short lags",
+      "check": {
+        "case_id": "long_lag",
+        "observation_dates": [
+          "2024-04-27",
+          "2023-04-29",
+          "2023-11-18"
+        ],
+        "expected": "lag_days=203 so momentum=0; latest=150, target_anchor=373, recent_anchor=110; prediction = 150 + (373-110) + 0 = 413 (finite, nonnegative, exactly 413)"
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "354d86166bf11a17b3ed451c28242e99cd1bf66a71d8765d8389f28b828a2100",
+      "response_sha256": "78ecd3a4d4029dcc7c555e26d429e51d98da8a22d9b0e2b75ba50b4a4158caee",
+      "result_sha256": "cf6da116979da14d5ee0f55d24451e87f2595729363a2eddcfcc34ffff06ab38"
+    }
+  ]
+}

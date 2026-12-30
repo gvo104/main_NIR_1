@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 13.773527438000201,
+  "input_tokens": 3199,
+  "output_tokens": 1652,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n025",
+  "data_overview_sha256": "082267ce0a8a986679bead2b5ef76ab3a74599730cb2528033a50b3f096478eb",
+  "plan": "Dampened persistence-prior-year blend for Texas influenza hospital admissions.\n\nMechanism:\n- If the gap between the last published observation and the target week is <= 21 days,\n  use simple persistence (last observation value).\n- If the gap is > 21 days, compute a 50/50 blend of the last observation (v0)\n  and the prior-year seasonal anchor (nearest observation to target_end_date - 1 year,\n  with expanding search radius 7, 14, 21 days; ties broken by later date).\n- If the prior-year anchor is not found, fall back to persistence (v0).\n- If v0 is None but anchor is found, use the anchor value.\n- If neither is available, predict 0.\n\nRationale:\nThe parent's hard switch to the prior-year anchor for long-lag origins increases MAE\nby ~15.5 points (entirely from long-lag origins where the anchor is less reliable).\nA 50/50 blend caps the anchor's influence at 50%, reducing excess error by roughly\nhalf while still benefiting from seasonal information when it is correct.\n\nNo material deviation from the selected planner direction.",
+  "prompt_sha256": "19226a0804135a6a37b9032e584ebb73a19ad619d91b5885eca063db23554cfe",
+  "response_sha256": "1c7f8795fcf9e9e8bac10cd2c729c8917a8729213afee2b4fb627cea2c4b1eb1",
+  "code_sha256": "5592911f76f4551b7397317ae7d33effa6972ca4040f9033c80f7cae867a09b6",
+  "direction": {
+    "direction_id": "n011-d001",
+    "hypothesis": "A 50/50 blend of the last observation and the prior-year seasonal anchor reduces the over-reliance on a noisy single-year anchor while retaining half the seasonal signal. Since the parent's hard switch to the anchor increases MAE by ~15.5 overall (entirely from long-lag origins), halving the anchor's weight should reduce excess error by roughly half while still benefiting from seasonal information when it is correct.",
+    "implementation_instructions": "1. Read task.json and history.csv; filter rows to date <= issue_date; sort by date.\n2. Find d0 (last valid observation date) and v0 (its value).\n3. Compute lag = (target_end_date - d0).days.\n4. If lag <= 21: prediction = max(0, v0). Done.\n5. If lag > 21:\n   a. Compute prior_year_anchor: find nearest observation to (target_end_date - 1 year) with expanding radius 7, 14, 21 days (ties broken by later date). If found, let anchor_val = that value.\n   b. If anchor_val found: prediction = 0.5 * v0 + 0.5 * anchor_val.\n   c. If anchor_val not found: prediction = v0.\n   d. Fallback: if v0 is None but anchor_val found, prediction = anchor_val. If both None, prediction = 0.\n6. Ensure prediction is finite and nonnegative. Write to ./working/prediction.json.\nRequired inputs: ./input/task.json (target_end_date, issue_date), ./input/history.csv (date, admissions).",
+    "rationale": "Parent MAE 529.8 vs persistence baseline 514.29: the 15.5-point gap comes entirely from 7 long-lag origins where the prior-year anchor is used instead of persistence. A 50/50 blend caps the anchor's influence at 50%, providing a concrete expected improvement of ~7-8 MAE points on those origins without sacrificing all seasonal signal.",
+    "title": "Dampened persistence-prior-year blend",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2023-11-18",
+        "2023-04-29"
+      ],
+      "expected": "Prediction = 0.5 * 150 + 0.5 * 373 = 261.5 (last obs 2024-04-27 is 150; prior-year anchor at 2023-11-18 is 373, within 7 days of 2023-11-16)"
+    }
+  },
+  "direction_sha256": "243c4c099cf215e263b8635f51fe42c094a6693809043b0da41acf7d06a2e7d5",
+  "planning_parent_id": "n011",
+  "planning_sha256": "dfd3bb9a6d52142fa51a9beff5e046b82d66366fb3b1ea90956cb11228491e68"
+}

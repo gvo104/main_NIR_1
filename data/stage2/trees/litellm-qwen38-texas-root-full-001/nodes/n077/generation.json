@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 22.987672756999018,
+  "input_tokens": 2959,
+  "output_tokens": 3106,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n077",
+  "data_overview_sha256": "082267ce0a8a986679bead2b5ef76ab3a74599730cb2528033a50b3f096478eb",
+  "plan": "Long-gap seasonal anchor guard for weekly Texas influenza hospital admissions.\n\nMechanism: The primary signal is the 52-week seasonal analogue (last year's value\nat the same point in the season). When the latest released observation is far from\nthe target (gap > 112 days), the out-of-season ratio is a weak predictor of next\nwinter, so we use only the seasonal anchor without scaling. When the gap is <= 112\ndays, we use the parent's ratio rule to scale the anchor by the current season's\nrelative intensity.\n\nSteps:\n1. Read task.json and history.csv; parse dates, sort ascending, keep dates <= issue_date.\n2. If history is empty, write prediction 0 and stop.\n3. Compute latest_date = max(date) and gap = (target_end_date - latest_date).days.\n4. Compute A at target_end_date - 364 by exact match then nearest within 7 days;\n   if none, A = mean of last min(4, len) admissions.\n5. If gap > 112, set prediction = A (no ratio computed).\n6. If gap <= 112, use the parent ratio rule: scan rows from latest to oldest,\n   find the first row whose prior value at date-364 (exact or within 7 days) is\n   positive, set ratio = current/prior, and prediction = ratio * A.\n   If no valid ratio, prediction = A.\n7. Clamp nonfinite or negative prediction to 0.\n8. Write the JSON object with key prediction to ./working/prediction.json.\n\nApplicability: The long-gap guard prevents the use of a spring ratio (e.g.,\nApril/May values) to predict a winter target (e.g., November/December), which\nwould be a poor proxy for seasonal intensity. For short gaps, the ratio remains\nuseful as a same-season intensity indicator.\n\nControl trace (long_lag case):\n- target_end_date=2024-11-16, latest_date=2024-04-27, gap=203 > 112\n- d0 = 2024-11-16 - 364 = 2023-11-18, A = 373\n- prediction = 373.0 (no ratio applied)",
+  "prompt_sha256": "a665ebb207528b570d2b749620770839c85e7340b0c0fa49a82abb80911a61d9",
+  "response_sha256": "6a7b405c4556bb520912811ec5fc9bc6886df28de513c7f139e5fb9f1d931a08",
+  "code_sha256": "cc981cfadc4d591b93bdd74a27e6ed1d80a116de1f8fdfe3c376d183b207e93c",
+  "direction": {
+    "direction_id": "n037-d001",
+    "hypothesis": "When the latest released observation is far from target, an out-of-season spring ratio is a weak predictor of next winter; using only the 52-week seasonal anchor for gap >112 days leaves 14-day origins unchanged and should reduce long-lag MAE.",
+    "implementation_instructions": "Read ./input/task.json and ./input/history.csv; parse dates, sort ascending, keep dates <= issue_date. If history is empty, write prediction 0 and stop. Let latest_date=max(date) and gap=(target_end_date-latest_date).days. Compute A at target_end_date-364 by exact match then nearest within 7 days; if none, A=mean of last min(4,len) admissions. If gap >112, set prediction=A and do not compute a current-season ratio. If gap <=112, use the parent ratio rule: scan rows from latest to oldest, find the first row whose prior value at date-364 (exact or within 7 days) is positive, set ratio=current/prior, and prediction=ratio*A; if no valid ratio, prediction=A. Ignore zero or missing prior denominators. Clamp nonfinite or negative prediction to 0. Write the JSON object with key prediction to ./working/prediction.json.",
+    "rationale": "Parent's 361.9 MAE includes seven long-gap origins; long_lag has target_lag_days 203, latest row 2024-04-27=150, target anchor 2023-11-18=373, and the parent's first valid ratio would use the distant spring pair 2024-04-27/2023-04-29=150/110.",
+    "title": "Long-gap seasonal anchor guard",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2023-11-18",
+        "2024-04-27",
+        "2023-04-29"
+      ],
+      "expected": "gap=203 days triggers the long-gap branch; forecast uses 2023-11-18=373 as the seasonal anchor and does not multiply by 2024-04-27/2023-04-29, so prediction is 373.0."
+    }
+  },
+  "direction_sha256": "746290c0412370e11c5c64791096721355a97707ab06b3d0e3ec5392d8416174",
+  "planning_parent_id": "n037",
+  "planning_sha256": "0bf9cfd21e14dddf512fd3b476c520bc4354f19b4c8031bb57387939ec640dfd"
+}

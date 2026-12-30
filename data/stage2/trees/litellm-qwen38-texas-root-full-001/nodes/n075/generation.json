@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 15.425274509998417,
+  "input_tokens": 2564,
+  "output_tokens": 2010,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n075",
+  "data_overview_sha256": "082267ce0a8a986679bead2b5ef76ab3a74599730cb2528033a50b3f096478eb",
+  "plan": "Interpolated 52-Week Analogue for weekly Texas influenza hospital admissions.\n\nMechanism: The primary signal is annual seasonality. We use the observation at\nthe exact 52-week analogue date (target_end_date - 364 days). When that exact\ndate is not present in the history, we linearly interpolate between the released\nweeks immediately before and after d0 (both within 7 days), producing a\ndate-specific estimate rather than repeating the same value for adjacent target\ndates.\n\nSteps:\n1. Compute d0 = target_end_date - 364 days (exactly 52 weeks prior).\n2. If a row has date == d0, prediction = that admissions value.\n3. Else find the closest row before d0 (prev) and closest row after d0 (next),\n   both within 7 days of d0.\n   - If both exist and (next_date - prev_date).days > 0:\n     prediction = prev_val + (next_val - prev_val) * (d0 - prev_date).days / (next_date - prev_date).days\n   - If denominator is zero (shouldn't happen since prev < d0 < next), use mean.\n   - If only one side exists, use that row's admissions.\n4. If no row within 7 days of d0, fallback to mean of last min(4, len(df)) admissions.\n5. If history is empty, prediction = 0.\n6. Clamp to finite nonnegative.\n\nApplicability: Best when the history contains observations bracketing the 52-week\nanalogue date. Interpolation preserves the seasonal mechanism while making\nmissing-date estimates date-specific, avoiding the repeated-prediction artifact\nof the parent's nearest-within-7-days fallback.\n\nMaterial deviation: None. The implementation follows the planner instructions exactly.",
+  "prompt_sha256": "bbe0f5a899619c2afbaafc2958117ac636cf4a54727c72472cfe8741fee8c208",
+  "response_sha256": "01f356e0abb57b065ef0c644867cd917f5c87960a81c39450e90b05b5d2f7015",
+  "code_sha256": "7c73d2cb43e96236904f9ec2fc8f0716c81e9e1ea9e7cbea3ba812911e92cd1c",
+  "direction": {
+    "direction_id": "n036-d001",
+    "hypothesis": "The parent's nearest-within-7-days fallback can assign the same observed week to adjacent target dates when a 7-day gap surrounds the 52-week analogue date, producing repeated predictions. Linearly interpolating between the released weeks immediately before and after d0 preserves the successful seasonal mechanism while making missing-date estimates date-specific.",
+    "implementation_instructions": "Read ./input/task.json and ./input/history.csv; keep rows with date <= issue_date and sort by date. If empty, prediction=0. Compute d0=target_end_date-364 days. If a row has date == d0, prediction=that admissions. Else find prev row date<d0 and next row date>d0, both within 7 days of d0. If both exist and (next_date - prev_date).days > 0, prediction=prev_val+(next_val-prev_val)*(d0-prev_date).days/(next_date-prev_date).days. If denominator is zero, use the mean of admissions at that date. If only one side exists, use that row. If none within 7 days, use mean of last min(4,len(df)). Clamp to finite nonnegative and write ./working/prediction.json.",
+    "rationale": "The planning diagnostic for ancestor n002 is repeated_predictions, the released history has a largest calendar gap of 7 days, and the parent source uses a single nearest row when the exact 52-week date is absent.",
+    "title": "Interpolated 52-week analogue for missing seasonal weeks",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2023-11-18",
+        "2024-04-27"
+      ],
+      "expected": "Exact 52-week branch triggers because 2024-11-16 minus 364 days is 2023-11-18; prediction is 373.0, not the recent 2024-04-27 value 150."
+    }
+  },
+  "direction_sha256": "8b6d552020e98c06de1252c9b7b51375334cd44b4592d97bda7da24670d3119b",
+  "planning_parent_id": "n036",
+  "planning_sha256": "a7fb2241962331f4a78cfb76e3c2417e3527fb092fc32e1c4156a3d2ea42bf6b"
+}

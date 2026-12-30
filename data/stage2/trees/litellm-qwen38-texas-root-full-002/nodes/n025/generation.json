@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 32.34810753400052,
+  "input_tokens": 2478,
+  "output_tokens": 4158,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n025",
+  "data_overview_sha256": "082267ce0a8a986679bead2b5ef76ab3a74599730cb2528033a50b3f096478eb",
+  "plan": "Persistence-primary seasonal long lag (n011-d001).\n\nMechanism:\n- Read task.json and history.csv. Sort by date, keep only rows with date <= target_end_date.\n- If no rows remain, prediction = 0.0.\n- Let last be the final row and lag = (target_end_date - last.date).days.\n- If lag <= 28: prediction = last.admissions (persistence).\n- If lag > 28:\n  1. Compute anchor = target_end_date - 365 days.\n  2. Find the nearest row to anchor within 14 days (tie-break: earlier date).\n  3. If found, seasonal = that row's admissions; otherwise seasonal = last.admissions.\n  4. prediction = 0.9 * last.admissions + 0.1 * seasonal.\n- Clip prediction to >= 0.\n\nThis blends the current level (90% weight) with target-date-specific seasonality\n(10% weight) for stale-history origins, anchoring on the most recent observation\nwhile retaining enough target-specific seasonal variation to avoid repeated\nfallback forecasts.",
+  "prompt_sha256": "491d6b6d804ca7f7877e4fdef1a690e7fd692f72bb40c4e05ca355ff5bc4d0ab",
+  "response_sha256": "9abeb17994b36fa89f0c778f58a76c94118ffef00fed6e12ce96aae022b497e0",
+  "code_sha256": "810f63bcb95e76f322261a288b64693e4bbc6ef9732a7e04d1827eb92b16f6bd",
+  "direction": {
+    "direction_id": "n011-d001",
+    "hypothesis": "For stale-history origins more than 28 days after the latest observation, the nearest prior-year week gives target-date-specific seasonality, but the parent uses it as the whole forecast. A 90/10 blend of latest value and prior-year should lower MAE by anchoring on the current level while retaining enough target-specific seasonal variation to avoid repeated fallback forecasts.",
+    "implementation_instructions": "Read ./input/task.json and ./input/history.csv. Sort by date and keep only date <= target_end_date. If empty, prediction=0.0. Let last be the final row and lag=(target_end_date-last.date).days. If lag <= 28, prediction=last.admissions. If lag > 28, anchor=target_end_date-365 days and find the nearest row to anchor within 14 days, tie earlier. If found, seasonal=row.admissions; otherwise seasonal=last.admissions. prediction=0.9*last.admissions + 0.1*seasonal. Clip prediction to >=0 and write {\"prediction\": prediction} to ./working/prediction.json. Fallbacks: no history gives 0; no seasonal row gives prediction=last.admissions.",
+    "rationale": "n000 persistence MAE of 514.29 is lower than the parent MAE of 529.8, indicating the parent's raw prior-year long branch is too heavy, while the fixed long_lag input still supplies a distinct prior-year observation 2023-11-18=373 for target 2024-11-16.",
+    "title": "Persistence-primary seasonal long lag",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2023-11-18",
+        "2024-04-27"
+      ],
+      "expected": "lag=203 uses long branch; last=150 on 2024-04-27, seasonal=373 on 2023-11-18, prediction=0.9*150 + 0.1*373 = 172.3."
+    }
+  },
+  "direction_sha256": "8b9a17adeaf568401c522856199b7a1bce913a8cbbe41708b13f5247954a9900",
+  "planning_parent_id": "n011",
+  "planning_sha256": "0774109365cdbf9b848f5e6dcb423dc2a527167d7dfb19185d76ca08e57f3be4"
+}

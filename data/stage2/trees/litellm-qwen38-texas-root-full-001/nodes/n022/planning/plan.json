@@ -1,0 +1,85 @@
+{
+  "parent_id": "n022",
+  "context_sha256": "3895ceaad43fc4a6b5c8e29a0dcf6f5555f41f34f25a3b3da62f0612bf88f7ad",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n022-d000",
+      "hypothesis": "The parent's ±14-day window averaging degraded performance (n022 MAE 377 vs n010 MAE 359), suggesting the single nearest prior-year point is a more precise seasonal anchor. Reverting to nearest-point selection restores that precision. Additionally, when the ratio r=T/L is extreme (>2 or <0.5), the current season is at a very different scale than last year and the ratio extrapolates unreliably; blending with the absolute prior-year target level T provides a more stable forecast in those cases.",
+      "implementation_instructions": "1. Read task.json and history.csv as in parent. Filter to date <= issue_date.\n2. Find d0 (last non-NaN row) and v0.\n3. target_prior = target_end_date - 1 year; d0_prior = d0 - 1 year.\n4. T = admissions of the single row nearest to target_prior (search expanding windows 7,14,21,28,35 days; tie-break to later date).\n5. L = admissions of the single row nearest to d0_prior (same window expansion).\n6. If L > 0 and T finite: r = T/L, clipped to [0.25, 4.0].\n7. If 0.5 <= r <= 2.0: prediction = max(0, v0 * r).\n8. If r > 2.0 or r < 0.5: prediction = max(0, 0.5 * v0 * r + 0.5 * T). This blends the ratio prediction with the absolute prior-year target level, reducing extrapolation risk.\n9. Fallbacks: if T missing, predict v0. If L missing or zero, predict T if available else v0. If no history, predict 0.\n10. Ensure output is finite and nonnegative.",
+      "rationale": "n010 (single nearest point, MAE 359.05) outperformed n022 (window mean, MAE 377.46) by 18.4 MAE points across all 35 origins. The window averaging diluted the signal by mixing in less-representative observations, particularly harmful when the seasonal curve is steep (e.g., late-season flu where values change rapidly week to week).",
+      "title": "Nearest-point prior-year ratio with extreme-ratio blend",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2023-11-25",
+          "2023-11-11",
+          "2024-11-09"
+        ],
+        "expected": "T=534 (2023-11-25, 2d from target_prior 2023-11-23), L=427 (2023-11-11, 2d from d0_prior 2023-11-09), r=534/427≈1.25 which is in [0.5,2], so pure ratio branch: prediction=182*1.25≈227.5"
+      }
+    },
+    {
+      "direction_id": "n022-d001",
+      "hypothesis": "Using the prior-year ratio from 2 years ago as an independent seasonal estimate provides robustness against single-year anomalies (e.g., an unusually early or late flu season). When both 1-year and 2-year ratios are available, averaging them reduces variance in the seasonal estimate. When only 1-year is available (insufficient history depth), the method gracefully falls back to the standard prior-year ratio, preserving the parent's behavior.",
+      "implementation_instructions": "1. Read task.json and history.csv. Filter to date <= issue_date. Sort by date.\n2. Find d0, v0 as in parent.\n3. Compute 1-year ratio: target_prior1 = target_end_date - 1y, d0_prior1 = d0 - 1y. Find nearest rows T1, L1 (expanding windows 7,14,21,28,35). If L1>0: r1 = clip(T1/L1, 0.25, 4).\n4. Compute 2-year ratio: target_prior2 = target_end_date - 2y, d0_prior2 = d0 - 2y. Find nearest rows T2, L2 (same windows). If L2>0 and T2 finite: r2 = clip(T2/L2, 0.25, 4).\n5. If both r1 and r2 available: r = 0.5*r1 + 0.5*r2. If only r1: r = r1. If only r2: r = r2. If neither: skip to fallback.\n6. prediction = max(0, v0 * r).\n7. Fallbacks: if no ratio available but T1 finite, predict T1. If T1 also missing, predict v0. If no history, predict 0.\n8. Ensure output is finite and nonnegative.",
+      "rationale": "The history ranges from 83 to 138 rows (1.6 to 2.6 years). For origins with sufficient depth, a second independent seasonal ratio is available. The long_lag case (83 rows, starting 2022-10-01) has 2-year data for T2 (2022-11-16 is in range) but not for L2 (2022-04-27 is before history start), demonstrating the need for a clean fallback path.",
+      "title": "Two-year seasonal ratio blend",
+      "check": {
+        "case_id": "long_lag",
+        "observation_dates": [
+          "2023-11-18",
+          "2023-04-29",
+          "2024-04-27"
+        ],
+        "expected": "r1: T1=373 (2023-11-18, 2d from target_prior 2023-11-16), L1=110 (2023-04-29, 2d from d0_prior 2023-04-27), r1=373/110≈3.39. r2: d0_prior2=2022-04-27 is before history start 2022-10-01, so L2 unavailable, r2=None. Fallback to r1 only: prediction=150*3.39≈508.5"
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "3895ceaad43fc4a6b5c8e29a0dcf6f5555f41f34f25a3b3da62f0612bf88f7ad",
+      "response_sha256": "aa7ffcbe4b28a6a1f6be0891063b41d1fc0d70977ca8662f7693bfc0cfb26e31",
+      "result_sha256": "ae0f5b00dc7d69fd95b94b58bfe909d64c84e43e852e438a4d8406ef4479bfd7"
+    },
+    {
+      "directory": "attempts/0002",
+      "role": "primary",
+      "trigger": "primary_retry",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "diagnostic": {
+        "reason": "response_format"
+      },
+      "prompt_sha256": "3895ceaad43fc4a6b5c8e29a0dcf6f5555f41f34f25a3b3da62f0612bf88f7ad",
+      "response_sha256": "19fea8a004eb04888d2bbaf507097bc1348d72a52413c6fa7ecbcf7c944fff01",
+      "result_sha256": "926a0b0434ac118ded2f2c7d05ad1289e94d2584d82d781b072dccf22f0755c6"
+    }
+  ]
+}

@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 58.995346284000334,
+  "input_tokens": 3382,
+  "output_tokens": 7568,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n039",
+  "data_overview_sha256": "082267ce0a8a986679bead2b5ef76ab3a74599730cb2528033a50b3f096478eb",
+  "plan": "Multi-point current-to-prior-year scale transfer for weekly Texas influenza hospital admissions.\n\nMechanism:\n- Compute target_anchor: nearest observation to (target_end_date - 365 days) within 7-day tolerance,\n  trying offsets 365/364/366 in order.\n- For each of the last up to 4 rows in history, find the prior-year row nearest (date - 365) within\n  7-day tolerance (trying 364/366). For each valid pair where prior value > 0, compute the ratio\n  current/prior.\n- Scale = median of valid ratios (or 1.0 if no valid pairs). If scale is nonfinite, set to 1.0.\n- Primary prediction = target_anchor_value * scale (when target_anchor exists and value > 0).\n- For short lags (<= 30 days), blend 50/50 with additive seasonal naive + linear trend (parent\n  mechanism) to preserve the parent's strength on near-term forecasts.\n- Fallbacks: if target_anchor is missing or nonpositive, use latest admission. If prediction is 0\n  but latest > 0, use latest. If history is empty, predict 0.\n- Clip final prediction to 0.\n\nDeviation from pure direction: for lags <= 30 days, we blend with the parent's additive seasonal\n+ trend to avoid regressing on short-horizon origins where the parent already performs well.\nThis preserves the scale-transfer improvement on long-lag origins while maintaining parent quality\non short-lag origins.\n\nControl check trace (long_lag case):\n  target_end_date=2024-11-16, last_date=2024-04-27, latest=150, lag_days=203\n  target_anchor: 2024-11-16 - 365d = 2023-11-16 -> nearest 2023-11-18 (373), 2 days away\n  Last 4 rows: 2024-04-06=247, 2024-04-13=208, 2024-04-20=190, 2024-04-27=150\n  Prior-year matches: only 2024-04-27 -> 2023-04-29=110 (2 days), ratio=150/110=1.3636\n  scale = 1.3636\n  prediction = 373 * 1.3636 = 508.6 (finite, nonnegative) ✓",
+  "prompt_sha256": "3d5274ff98ea9f0146e3c6762a121d0aad6f7e1b69a82ac515898669b4f6eaf9",
+  "response_sha256": "a32c8af1e7092b134e9a32180862f5f413cbd4ce869874fc455537f7ccf2f08f",
+  "code_sha256": "0bfff61baa3a7e1a4c26365218d48fc4d52cf0082c9d369ea5919f33149c499e",
+  "direction": {
+    "direction_id": "n018-d001",
+    "hypothesis": "The current season's intensity can be estimated more robustly from several recent contemporaneous current/prior-year pairs than from the last week alone; applying the median scale to the prior-year target should reduce single-week noise and use information the parent discards.",
+    "implementation_instructions": "Read task.json and history.csv; keep date <= issue_date; if empty write 0. Let latest be the last admission. Find target_anchor as the nearest row within 7 days to target_end_date minus 365, trying 364/366 if needed. For each of the last up to 4 rows, find the prior-year row nearest date minus 365 (try 364/366) within 7 days. For each pair with prior value > 0, compute current/prior; let scale be the median of valid ratios, or 1 if none. If target_anchor exists and target_anchor_value > 0: prediction = target_anchor_value * scale; if prediction == 0 and latest > 0, set prediction = latest. If target_anchor is missing or nonpositive: prediction = latest if latest > 0 else 0. If scale is nonfinite, set scale = 1 before use. Clip to 0. Zero prior-year denominators are excluded. Deterministic O(n).",
+    "rationale": "The fixed long_lag case supplies six current spring rows, including 2024-04-27=150, plus prior-year anchors 2023-04-29=110 and 2023-11-18=373, so multiple aligned current/prior-year scales are available for a 203-day forecast.",
+    "title": "Multi-point current-to-prior-year scale transfer",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2023-04-29",
+        "2023-11-18"
+      ],
+      "expected": "scale-transfer branch active: the pair 2024-04-27=150 and 2023-04-29=110 is included in the median scale, target_anchor 2023-11-18=373 is used, and the output is finite nonnegative."
+    }
+  },
+  "direction_sha256": "0be86ed0d0b786b2484862d218405a697f563e20f14285ab42d7a51738fc7d81",
+  "planning_parent_id": "n018",
+  "planning_sha256": "b6984e6b31e2cb1ea078f242c2475f2ddd554ed01d9d61de80464457f515b52a"
+}

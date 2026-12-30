@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 43.27430579599968,
+  "input_tokens": 3018,
+  "output_tokens": 4866,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n007",
+  "data_overview_sha256": "082267ce0a8a986679bead2b5ef76ab3a74599730cb2528033a50b3f096478eb",
+  "plan": "Ratio-adjusted seasonal forecast for weekly Texas influenza hospital admissions.\n\nMechanism:\n- Short-lag (target within 28 days of last observation): Fit a least-squares\n  linear trend to the last 6 weekly observations and extrapolate to the target\n  week using the calendar-aligned horizon.\n- Long-lag (target more than 28 days beyond last observation): Use a ratio-\n  adjusted seasonal forecast. The prior-year target-period value is adjusted\n  by the ratio of the most recent observation to its own prior-year equivalent,\n  capturing inter-annual level shifts. This is particularly beneficial for\n  long-lag origins (161-203 days ahead) where the current season may deviate\n  significantly from the prior year.\n\nFallbacks:\n- If prior_last_val is 0 or not found within 14 days: use prior_target_val directly.\n- If prior_target_val not found within 14 days: use median of last min(12, n) observations.\n\nControl check (n007):\n- last_date=2024-04-27, last_val=150, target_end_date=2024-11-16, lag=203d\n- prior_year_last = 2024-04-27 - 365d = 2023-04-28; closest obs 2023-04-29 (1d) → 110\n- prior_year_target = 2024-11-16 - 365d = 2023-11-17; closest obs 2023-11-18 (1d) → 373\n- ratio = 150/110 ≈ 1.3636; forecast = 1.3636 * 373 ≈ 508.6",
+  "prompt_sha256": "8cfb6ceee2e6c08a10a9684a6b4c9a617e56c392e0575d151315cbe3e0b394ba",
+  "response_sha256": "234bcef6ae0fe0aad70aad1bf0bc9591124af7e70af00497bd5210e5e3e9dc49",
+  "code_sha256": "73820fe14febf1d742a6ec874736411cf00cbf369f23f4c53417122f5fb0eb84",
+  "direction": {
+    "direction_id": "n002-d001",
+    "hypothesis": "For long-lag origins (target 161-203 days ahead), the prior-year target-period value alone ignores inter-annual level shifts. Adjusting it by the ratio of the most recent observation to its own prior-year equivalent captures whether the current season is running above or below last year, yielding a more accurate level estimate. Expected effect: lower MAE on the 7 long-lag origins when the current season deviates from the prior year.",
+    "implementation_instructions": "1. Read ./input/task.json for target_end_date. Read ./input/history.csv, parse dates, sort, filter to date <= target_end_date.\n2. Let last_date = last observation date, last_val = its admissions.\n3. Compute prior_year_last = last_date - 365d. Find closest history observation to prior_year_last within 14 days. Let its value be prior_last_val.\n4. Compute prior_year_target = target_end_date - 365d. Find closest history observation to prior_year_target within 14 days. Let its value be prior_target_val.\n5. If prior_last_val > 0 and prior_target_val is found: ratio = last_val / prior_last_val; forecast = ratio * prior_target_val.\n6. Fallback A: if prior_last_val is 0 or not found within 14 days, use prior_target_val directly (if found).\n7. Fallback B: if prior_target_val not found within 14 days, use median of last min(12, n) observations.\n8. Clip forecast to max(0, forecast). Ensure finite.\n9. Write {\"prediction\": forecast} to ./working/prediction.json.\n\nRequired inputs: history.csv, task.json. Deterministic, O(n) scans. Handles zero denominators via Fallback A.",
+    "rationale": "In the long_lag fixed input, the last observation is 2024-04-27 (150) and the prior-year equivalent is 2023-04-29 (110), giving a ratio of ~1.36. The prior-year target is 2023-11-18 (373). The parent would forecast 373 directly, but the 2024 spring is running ~36% above 2023, suggesting the November peak will also be elevated. The ratio method would forecast ~509, better reflecting the inter-annual shift.",
+    "title": "Ratio-adjusted seasonal forecast for long-lag",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2023-04-29",
+        "2023-11-18"
+      ],
+      "expected": "last_val=150 (2024-04-27), prior_last_val=110 (2023-04-29), ratio=150/110≈1.364, prior_target_val=373 (2023-11-18), forecast≈1.364*373≈509. Branch takes the ratio path since prior_last_val>0."
+    }
+  },
+  "direction_sha256": "71a53d4019468147fd2ea61ca4c055ce832024b7c0b04baec88089e545b71395",
+  "planning_parent_id": "n002",
+  "planning_sha256": "8002dd5e4696f214fab6ca5eaeb06df69b1653931a2c7049032b31fc489fd54e"
+}

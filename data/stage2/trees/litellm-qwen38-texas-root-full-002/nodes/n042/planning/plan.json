@@ -1,0 +1,85 @@
+{
+  "parent_id": "n042",
+  "context_sha256": "b9781bdde6713cc5597a641afeb73377dcdd566949cf7ab4bc08ad81a8b5d1cf",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n042-d000",
+      "hypothesis": "The 50/50 blend with persistence for short-lag origins dilutes the seasonal ratio signal. The pure seasonal ratio (n020) achieved MAE 360.43 versus 446.68 with the blend, indicating the persistence term adds error rather than reducing variance.",
+      "implementation_instructions": "Remove the conditional branch `if target_lag_days <= 14: prediction = 0.5 * seasonal_ratio_pred + 0.5 * latest_admission`. Replace with unconditional `prediction = seasonal_ratio_pred`. All other logic (anchor finding via find_nearest_anchor, ratio clipping to [0.1, 5.0], zero-denominator fallback to ratio=1.0, None-anchor fallback to latest_admission) remains unchanged. Required inputs: history.csv, task.json. No new dependencies.",
+      "rationale": "n042 (parent) regressed from n020 by 86.25 MAE points. The only code change between them is the conditional blend `0.5 * seasonal_ratio_pred + 0.5 * latest_admission` for target_lag_days <= 14, which is the sole source of the regression.",
+      "title": "Remove persistence blend",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09",
+          "2023-11-25",
+          "2023-11-11"
+        ],
+        "expected": "prediction equals target_anchor * (latest/recent_anchor) = 534 * (182/427) ≈ 227.6, with no persistence term added"
+      }
+    },
+    {
+      "direction_id": "n042-d001",
+      "hypothesis": "A linear trend fit to the last 4 weeks, extrapolated one week forward, provides a better level estimate than the single latest observation for short-lag origins. During the rising phase it captures acceleration; during the declining phase it captures deceleration. This improves the ratio numerator and should reduce MAE below 360.43.",
+      "implementation_instructions": "For short-lag (target_lag_days <= 14): take the last min(4, available) weekly admissions values. Fit an OLS linear regression with x = [0, 1, ..., n-1]. Extrapolate to x = n (one week beyond the last observation) to get projected_level. Clip projected_level to [0, inf). Use projected_level as the numerator in the ratio (projected_level / recent_anchor) instead of latest_admission. For long-lag (>14 days): use latest_admission as before (identical to n020). Fallback: if fewer than 3 data points are available for the trend fit, fall back to latest_admission. All other logic (anchor finding, ratio clipping to [0.1, 5.0], zero-denominator handling) unchanged. Required inputs: history.csv, task.json. Uses numpy.polyfit or manual OLS (no new dependencies).",
+      "rationale": "The short_lag recent rows show clear acceleration (46, 63, 95, 182 over the last 4 weeks), indicating the latest value alone underestimates the target week during the rising phase. A linear extrapolation would project a higher level, improving the ratio.",
+      "title": "Trend-extrapolated seasonal ratio",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-10-19",
+          "2024-10-26",
+          "2024-11-09"
+        ],
+        "expected": "prediction strictly greater than 227.6 (the pure seasonal ratio) because the upward linear trend over the last 4 weeks extrapolates a projected level above the latest observation of 182"
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "b9781bdde6713cc5597a641afeb73377dcdd566949cf7ab4bc08ad81a8b5d1cf",
+      "response_sha256": "f53b1d88837a1040f1f54d0ea1818e0e6488e9fc645f8946fa4139c202b04927",
+      "result_sha256": "70a713e12c3939b13e49eb3739affdee625d5589a1e92b655e0d1532975fa258"
+    },
+    {
+      "directory": "attempts/0002",
+      "role": "primary",
+      "trigger": "primary_retry",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "diagnostic": {
+        "reason": "response_format"
+      },
+      "prompt_sha256": "b9781bdde6713cc5597a641afeb73377dcdd566949cf7ab4bc08ad81a8b5d1cf",
+      "response_sha256": "04c9263100c7811943f723e8b332554b4eb43cbb7c6bd6254d02c0bfa05459c3",
+      "result_sha256": "3c335016f9f91c735bf343e92869f570e6ba589b384a9fcd11c7d612520aad86"
+    }
+  ]
+}

@@ -1,0 +1,62 @@
+{
+  "parent_id": "n019",
+  "context_sha256": "49609adedbc216375db58cc971fecd1354eb93a7540f6709334244a06ad8c3bd",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n019-d000",
+      "hypothesis": "The parent's 50/50 OLS-trend blend (short lag) and ratio damping (long lag) both degrade MAE relative to the pure seasonal ratio (n003 MAE 360.65 vs n019 MAE 479.32). Replacing the single-week ratio with a 3-week smoothed ratio reduces noise while removing both harmful modifications should recover and exceed n003 performance.",
+      "implementation_instructions": "1. Load history.csv, sort by date, filter to dates <= target_end_date. 2. Compute lag_days = (target_end_date - last_date).days. 3. Find target_anchor: search for rows within ±14 days of (target_end_date - 365). If found, use the nearest one (same as parent). If not, expand to ±28. If still none, use median of all admissions. 4. Compute smoothed ratio: take the last min(3, n) rows of current data. For each, find the prior-year counterpart (date - 365, within ±7 days). If at least 2 counterparts found, ratio = mean(current values) / mean(counterpart values). If only 1 counterpart, ratio = latest / counterpart. If 0 counterparts, ratio = None. 5. If ratio is None or not finite or outside [0.1, 5.0]: prediction = target_anchor_value. 6. Otherwise: prediction = target_anchor_value * ratio. 7. No damping, no trend blend, regardless of lag_days. 8. Clip prediction to max(0, prediction). Fallback: if history is empty, prediction = 0. If target_anchor not found at any tolerance, use median of all admissions as anchor.",
+      "rationale": "n003 (undamped ratio, no trend blend) achieved MAE 360.65, substantially better than n019's 479.32. The 28 short-lag origins dominate the score, and the OLS linear trend projected 2 weeks forward is a poor model for flu dynamics, adding error through the 50/50 blend. The damping for long lag biases predictions toward the prior-year level, which is harmful when the current season differs in magnitude.",
+      "title": "Smoothed-ratio seasonal prediction without trend blend or damping",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09",
+          "2024-11-02",
+          "2024-10-26"
+        ],
+        "expected": "Branch: lag=14, smoothed 3-week ratio computed from values 182, 95, 63 divided by their prior-year counterparts. No trend blend applied. No damping applied. Prediction = target_anchor * smoothed_ratio, which should be a finite nonnegative number."
+      }
+    },
+    {
+      "direction_id": "n019-d001",
+      "hypothesis": "The single-nearest-row anchor is sensitive to date misalignment when the prior-year season changes rapidly near the target date. A distance-weighted average of all prior-year rows within ±21 days of the anchor date produces a more robust seasonal level, reducing variance in the prediction. The short_lag calendar rows (2023-11-11=427, 2023-11-25=534) show a 25% change over 2 weeks, confirming that anchor selection matters.",
+      "implementation_instructions": "1. Load history.csv, sort by date, filter to dates <= target_end_date. 2. Compute target_ref_date = target_end_date - 365 days. 3. Find all rows in history within ±21 days of target_ref_date. If none, expand to ±35. If still none, use median of all admissions as anchor. 4. Compute target_anchor = weighted average of admissions for those rows, with weight = 1.0 / (1.0 + abs(date_diff_days)) for each row. 5. Compute recent_ref_date = last_date - 365 days. Find all rows within ±21 days of recent_ref_date. If none, expand to ±35. Compute recent_anchor as distance-weighted average similarly. 6. If recent_anchor > 0 and finite: ratio = latest_admission / recent_anchor. 7. If ratio is finite and in [0.1, 5.0]: prediction = target_anchor * ratio. 8. If ratio out of bounds or recent_anchor is zero: prediction = target_anchor. 9. No damping, no trend blend. Clip to max(0, prediction). Fallback: if no prior-year rows found at any tolerance, prediction = median of all admissions.",
+      "rationale": "The calendar_rows for short_lag show 2023-11-11 (427) and 2023-11-25 (534), a 107-unit difference over 14 days. The target date 2023-11-23 falls between them. The parent selects only 2023-11-25 (2 days away), ignoring that the true value at 2023-11-23 might be closer to the interpolation. A distance-weighted average of both rows (and any others in the window) would give a more accurate anchor.",
+      "title": "Distance-weighted multi-analogue seasonal anchor",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09",
+          "2023-11-25",
+          "2023-11-11"
+        ],
+        "expected": "Target anchor is a distance-weighted average including 2023-11-25 (534, weight ~1/3) and 2023-11-11 (427, weight ~1/13), yielding an anchor between 427 and 534 but closer to 534 (approximately 510-520). Prediction = this weighted anchor * (182 / recent_anchor_weighted). No damping or trend blend applied."
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "49609adedbc216375db58cc971fecd1354eb93a7540f6709334244a06ad8c3bd",
+      "response_sha256": "b15feea345fe3d3d8965934d8d9dca19d8eec81d8292303b739ebb65f5800851",
+      "result_sha256": "065cab820cadfb5685f77e600abef1b9b009c06f8f02b01d37daeaf8caad4285"
+    }
+  ]
+}

@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 24.07897808099915,
+  "input_tokens": 2902,
+  "output_tokens": 3244,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n035",
+  "data_overview_sha256": "082267ce0a8a986679bead2b5ef76ab3a74599730cb2528033a50b3f096478eb",
+  "plan": "52-week seasonal-ratio forecast for weekly Texas influenza hospital admissions.\n\nMechanism:\n- Both short-lag (target within 28 days of last observation) and long-lag\n  (target more than 28 days beyond last observation) use the same ratio\n  adjustment: prior_target_val * last_val / prior_anchor_val.\n  This captures inter-annual level shifts uniformly across all horizons.\n\n- prior_target_val: closest observation to (target_end_date - 52 weeks)\n- prior_anchor_val: closest observation to (last_observed_date - 52 weeks)\n- last_val: the most recent observed admissions value\n\nThe 'closest' function finds the nearest history date within 14 calendar days\nof a given date (ties broken by earliest date).\n\nFallbacks:\n- If prior_anchor_val is None or <= 0: use prior_target_val directly.\n- If prior_target_val is None: use median of last min(12, n) observations.\n- If n == 0: prediction = 0.\n\nControl check (n016-d001):\n- last_date=2024-04-27, last_val=150, target_end_date=2024-11-16, lag=203d\n- prior_target = 2024-11-16 - 52w = 2023-11-18 -> closest obs 2023-11-18 -> 373\n- prior_anchor = 2024-04-27 - 52w = 2023-04-30 -> closest obs 2023-04-29 -> 110\n- prediction = 373 * 150 / 110 ≈ 508.6",
+  "prompt_sha256": "59b5d34b63aaed75af0c0a80f3dac96647ff7022415a8f212a81e8df3a2faad4",
+  "response_sha256": "fd538e2a9788920225151a7fa68001001783bc5e558c11c0b556bda63177f3c7",
+  "code_sha256": "09b75f564d1a901a2740a327e8b96f4e725d2290021bc2c83fa3e46df673c972",
+  "direction": {
+    "direction_id": "n016-d001",
+    "hypothesis": "The inter-annual level shift that the parent correctly captures for short-lag origins also applies to long-lag origins. Applying the ratio of the last observation to its 52-week prior to the prior-year target should reduce systematic bias at the 7 long-lag origins where the parent currently uses the unadjusted prior-year value.",
+    "implementation_instructions": "Modify the long-lag branch (lag_days > 28). Compute prior_target_val = find_closest(df, target - 52 weeks). Compute last_val = df['admissions'].iloc[-1] and prior_anchor_val = find_closest(df, last_date - 52 weeks). If prior_target_val is not None: if prior_anchor_val is not None and prior_anchor_val > 0, set prediction = prior_target_val * last_val / prior_anchor_val; otherwise prediction = prior_target_val. If prior_target_val is None: use median of last min(12,n) observations. If n==0: prediction=0. Clamp to [0, inf]. This makes the long-lag branch use the same ratio mechanism as short-lag, unifying the logic.",
+    "rationale": "In the long_lag case, the last observation (2024-04-27, val=150) is 36% higher than its 52-week prior (2023-04-29, val=110), indicating a level shift. The parent ignores this and predicts 373 (the 2023-11-18 value) directly, potentially under-predicting if the level shift persists into the target season.",
+    "title": "Extend ratio adjustment to long-lag origins",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2023-04-29",
+        "2023-11-18"
+      ],
+      "expected": "Prediction equals 373 * (150/110) ≈ 509, using the ratio of the last observation (150 on 2024-04-27) to its 52-week prior (110 on 2023-04-29) applied to the prior-year target (373 on 2023-11-18)."
+    }
+  },
+  "direction_sha256": "5b9ebb73932e043253ccdb25813c9a2b9267b580e9a6fcf571ba55bcd3e9296a",
+  "planning_parent_id": "n016",
+  "planning_sha256": "c487b3fbc671c74191eb89a47a5788f8dfeb15ef4a822ad6bce8249de5587d76"
+}

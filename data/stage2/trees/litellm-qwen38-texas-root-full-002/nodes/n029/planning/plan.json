@@ -1,0 +1,61 @@
+{
+  "parent_id": "n029",
+  "context_sha256": "d363cae665e87df9c2185f9c0a54a7fbce434504aeb930f56a1f52e5634b629a",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n029-d000",
+      "hypothesis": "The most recent observation is the best single predictor for both short-lag and long-lag origins. For short-lag (28/35 origins), the last observation is 2 weeks before target and captures the current level. For long-lag (7/35 origins), the spring level is empirically a better predictor than the prior-year fall value, as evidenced by n000 (MAE 514.29) outperforming n029 (MAE 533.05). Expected effect: reduce MAE from 533 to ~514 by eliminating the seasonal anchor error on long-lag origins.",
+      "implementation_instructions": "Read ./input/task.json and ./input/history.csv. Parse dates, sort by date, filter to rows with date <= min(issue_date, target_end_date). If no rows remain, write prediction 0. Otherwise, set prediction to the admissions value of the last row. Clip to >= 0. Write {\"prediction\": value} to ./working/prediction.json. No additional inputs or fallbacks needed beyond the empty-history guard.",
+      "rationale": "n000 (persistence baseline) achieved MAE 514.29, which is 18.75 points better than the parent n029 (533.05). The difference arises entirely from the 7 long-lag origins where the seasonal anchor with shrunk ratio adds ~94 points of average error compared to simply using the last spring observation. This indicates flu season intensity is not reliably predictable from the prior year's same period, and the current spring level carries more signal.",
+      "title": "Pure persistence (last observation)",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09",
+          "2024-11-02",
+          "2024-10-26"
+        ],
+        "expected": "prediction equals 182.0 (the admissions value at the last available date 2024-11-09)"
+      }
+    },
+    {
+      "direction_id": "n029-d001",
+      "hypothesis": "During active flu seasons (short-lag origins), week-over-week momentum persists: if admissions are rising, the next week is likely higher than the last observed week, and vice versa. A damped linear extrapolation (adding 0.5 times the most recent week-over-week change) captures this momentum and should reduce error on trending origins. For long-lag origins, persistence remains best. Expected effect: reduce MAE below 514 on the 28 short-lag origins by capturing directional momentum, while not degrading long-lag performance.",
+      "implementation_instructions": "Read ./input/task.json and ./input/history.csv. Parse dates, sort by date, filter to rows with date <= min(issue_date, target_end_date). If no rows remain, write 0. Let last_date be the max remaining date and target_lag_days = (target_end_date - last_date).days. If target_lag_days <= 28 (short-lag branch): if len(df) >= 2, let last_val = admissions at last row, prev_val = admissions at second-to-last row, delta = last_val - prev_val, prediction = last_val + 0.5 * delta. If len(df) == 1, prediction = last_val. If target_lag_days > 28 (long-lag branch): prediction = last_val (persistence). Clip prediction to >= 0. Write to ./working/prediction.json. Fallback: if delta computation is not possible (only 1 row), use that single value.",
+      "rationale": "In the short_lag case, the last two observations show a strong upward trend (95 on 2024-11-02 to 182 on 2024-11-09, a +87 increase). Pure persistence predicts 182, but the actual 2024-11-23 value is likely higher given the rapid upswing. A damped extrapolation (182 + 0.5*87 = 225.5) better captures the expected continuation of the trend. The damping factor of 0.5 limits overshoot when trends reverse.",
+      "title": "Damped trend extrapolation for short-lag, persistence for long-lag",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09",
+          "2024-11-02"
+        ],
+        "expected": "prediction equals 225.5 (182 + 0.5*(182-95)), the damped trend extrapolation from the last two observations"
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "d363cae665e87df9c2185f9c0a54a7fbce434504aeb930f56a1f52e5634b629a",
+      "response_sha256": "2bba7d69f1526820a76dd9123083e6346c69ddde19d527beac5d1c1ae25546a9",
+      "result_sha256": "7586ac1efedd35b60100d21451df500f4a6d80c8bc2361332fd18a0a476e89a2"
+    }
+  ]
+}

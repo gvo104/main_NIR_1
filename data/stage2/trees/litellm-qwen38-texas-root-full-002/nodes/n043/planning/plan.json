@@ -1,0 +1,62 @@
+{
+  "parent_id": "n043",
+  "context_sha256": "12cf6f439910ebfbf1a7afe85749459bde96a805a6b6c54f25328190f03729a8",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n043-d000",
+      "hypothesis": "The parent's short-lag prediction equals latest * (target_anchor / recent_anchor), which applies the prior year's week-over-week growth rate. When that growth rate is extreme (e.g., the prior year had a sharp spike or dip in that specific week), the prediction is unreliable. Blending with persistence via geometric mean regularizes toward the recent level, reducing MAE on origins where the prior-year WoW rate was an outlier. Expected benefit: modest MAE reduction on a subset of the 28 short-lag origins where the prior-year growth rate deviates from typical.",
+      "implementation_instructions": "Read task.json and history.csv as in the parent. Compute target_lag_days = (target_end_date - last_date).days. If target_lag_days <= 14 (short-lag): (1) Find target_anchor as in parent (nearest row to target_end_date-365, within +/-14 days, expand to +/-28). Fallback: median of admissions. (2) Find recent_anchor as in parent (nearest row to last_date-365, within +/-14, expand to +/-28). Fallback: median of first 52 rows or overall median. (3) Compute P_yoy = target_anchor * (latest / recent_anchor), clipped to [0, inf]. If recent_anchor==0, P_yoy = latest. (4) P_persist = latest. (5) prediction = sqrt(max(0, P_yoy) * P_persist). If P_yoy is 0, prediction = 0. If target_lag_days > 14: use the parent's method unchanged (target_anchor * sqrt(ratio), ratio clipped to [0.1,5.0], fallback ratio=1.0). Write prediction to ./working/prediction.json.",
+      "rationale": "In the short_lag case, target_anchor=534 (2023-11-25) and recent_anchor=427 (2023-11-11), giving a WoW growth of 534/427=1.25. The parent predicts 182*1.25=227.5. If the prior year's growth was unusually high or low at that specific week, the prediction overshoots or undershoots. The geometric mean with persistence (182) gives sqrt(227.5*182)=203.5, a more conservative estimate.",
+      "title": "Geometric-mean blend of YoY growth and persistence for short-lag",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09",
+          "2024-11-02",
+          "2023-11-25"
+        ],
+        "expected": "prediction equals sqrt(P_yoy * 182) where P_yoy = 534*(182/427)≈227.5, giving ≈203.5, which is strictly between 182 and 227.5"
+      }
+    },
+    {
+      "direction_id": "n043-d001",
+      "hypothesis": "For long-lag origins, the parent scales last year's target by sqrt(this_spring/last_spring), assuming the YoY change in the target season equals the square root of the YoY change in spring. An alternative mechanism directly estimates the seasonal multiplier (target_season_level / spring_level) from historical years and applies it to the current spring level. This is more robust when the spring-to-target ratio is stable across years but the absolute spring level varies. Expected benefit: improved accuracy on the 7 long-lag origins where the spring level is a reliable indicator of season intensity.",
+      "implementation_instructions": "Read task.json and history.csv. Compute target_lag_days = (target_end_date - last_date).days. If target_lag_days <= 14: use the parent's method unchanged (target_anchor * ratio, ratio clipped to [0.1,5.0]). If target_lag_days > 14 (long-lag): (1) Define spring_ref = last_date (the latest observation, which is in the spring/early-summer period for these origins). (2) Find all rows in history where date is within +/-21 days of (target_end_date - 365). Call the nearest one target_anchor. (3) Find all rows in history where date is within +/-21 days of (last_date - 365). Call the nearest one spring_anchor_prior. (4) If both target_anchor and spring_anchor_prior are found and spring_anchor_prior > 0: seasonal_multiplier = target_anchor / spring_anchor_prior. Clip to [0.5, 10.0]. prediction = latest_admission * seasonal_multiplier. (5) If only one or neither is found: fallback to parent's method (target_anchor * sqrt(ratio) with ratio=1.0 if recent_anchor is missing or zero). (6) If multiple historical spring-to-target pairs exist (scan for other years' spring and target dates in history), compute the median multiplier and use that instead of the single-pair ratio. Write prediction to ./working/prediction.json.",
+      "rationale": "In the long_lag case, the parent computes 373*sqrt(150/110)=373*1.169=436. The direct multiplier approach computes 150*(373/110)=150*3.39=509. The two methods differ because the parent assumes Nov_2024/Nov_2023 = sqrt(Apr_2024/Apr_2023), while the alternative assumes Nov_2024/Apr_2024 = Nov_2023/Apr_2023. The latter is a direct seasonal-shape assumption that may be more stable for influenza.",
+      "title": "Direct seasonal multiplier from spring-to-target ratio for long-lag",
+      "check": {
+        "case_id": "long_lag",
+        "observation_dates": [
+          "2024-04-27",
+          "2023-04-29",
+          "2023-11-18"
+        ],
+        "expected": "prediction equals 150 * (373/110) ≈ 509, which is greater than the parent's ≈436 because the direct multiplier (3.39) exceeds sqrt(150/110)=1.17 applied to 373"
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "12cf6f439910ebfbf1a7afe85749459bde96a805a6b6c54f25328190f03729a8",
+      "response_sha256": "a3db34cd3ff8cf894a803c3d891986a6e290d14b6c855aa9dfec326eadc76e15",
+      "result_sha256": "4ecf36b59393c7183a6de7e099b2a4305665a0288c88de7b7b57192670d00e5d"
+    }
+  ]
+}

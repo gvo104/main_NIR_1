@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 25.93496517499989,
+  "input_tokens": 3021,
+  "output_tokens": 3514,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n044",
+  "data_overview_sha256": "082267ce0a8a986679bead2b5ef76ab3a74599730cb2528033a50b3f096478eb",
+  "plan": "Seasonal-ratio forecast for weekly Texas influenza hospital admissions.\n\nMechanism:\n- Compute gap_days = (target_end_date - last_date).days\n- For ALL origins (both gap_days <= 30 and gap_days > 30), use the same\n  seasonal-ratio routine:\n    target_anchor = nearest observation to (target_end_date - 365 days),\n      expanding search window from ±14 to ±28 days, else overall median.\n    recent_anchor = nearest observation to (last_date - 365 days),\n      expanding search window from ±14 to ±28 days, else overall median.\n    ratio = latest_admission / recent_anchor, clipped to [0.1, 5.0]\n      (if recent_anchor <= 0, ratio = 1.0)\n    prediction = max(0, target_anchor * ratio)\n\nDeviations from parent:\nThe parent used weighted persistence (0.5*last + 0.3*second_last + 0.2*third_last)\nfor gap_days <= 30. Per direction n021-d000, this is replaced with the same\nseasonal-ratio routine used in the long branch. The rationale is that prior-year\nseasonal shape combined with current level should outperform simple persistence\nfor the 28 14-day-lag origins, leveraging seasonal phase information.\n\nFallbacks:\n- Empty history -> 0\n- One row -> that row's value\n- Missing anchors after expansion -> overall median",
+  "prompt_sha256": "88ab41079a9671fd0169a69ea1a5ae75911c687aa8398ef9b45e0f3cd6b925d8",
+  "response_sha256": "16868d8bc22888dca8944efdf3f838c2d8fa2230f9237c9f419b8598e0433f6c",
+  "code_sha256": "dfb1f14723c5330b58c402c1b546c863f32a18794bf262e7e0db77cec0e16b4d",
+  "direction": {
+    "direction_id": "n021-d000",
+    "hypothesis": "For gap<=30 origins, the parent discards prior-year seasonal shape and uses only the last three rows. Replacing that with a prior-year seasonal-ratio estimate scaled by the latest week should lower MAE on the 28 14-day origins by using seasonal phase and current level.",
+    "implementation_instructions": "Keep input parsing and write one nonnegative prediction. Filter history to date <= min(issue_date, target_end_date). Compute gap_days=(target_end_date-last_date).days. For gap_days<=30, do not use weighted persistence; use the same seasonal-ratio routine as the long branch: target_anchor nearest to target_end_date-365, expanding search within 14 then 28 days; recent_anchor nearest to last_date-365, expanding search within 14 then 28 days; ratio=latest_admission/recent_anchor clipped to [0.1,5], with ratio=1 if recent_anchor<=0; prediction=max(0,target_anchor*ratio). Fallbacks: empty history ->0; one row ->that row; missing anchors after expansion ->overall median; keep the existing long branch unchanged.",
+    "rationale": "The selected parent has MAE 658.01 while earlier seasonal-ratio ancestors had 360.65 and 380.23, and 28 of 35 validation origins are 14-day lag. In fixed short_lag, last three weeks 63,95,182 give weighted persistence 132.1, while prior-year anchors 534 and 427 provide a different seasonal estimate.",
+    "title": "Short-lag seasonal-ratio branch",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2023-11-25",
+        "2023-11-11"
+      ],
+      "expected": "gap=14 triggers the short seasonal-ratio branch; nearest 365-day anchors are 534 on 2023-11-25 and 427 on 2023-11-11, so prediction=max(0,534*clip(182/427,0.1,5)), finite nonnegative, not 132.1."
+    }
+  },
+  "direction_sha256": "06e6ac2eb3669bc31795dbeec98e5413844e22a3372db6148ff92b65bd5044ca",
+  "planning_parent_id": "n021",
+  "planning_sha256": "17acf865968c5b82f8e412a0f69ea3dfb19ddb26872b9047a163ddfea90e85fe"
+}

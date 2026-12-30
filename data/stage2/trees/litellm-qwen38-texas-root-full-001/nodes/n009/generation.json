@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 20.84234661399978,
+  "input_tokens": 2622,
+  "output_tokens": 2764,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n009",
+  "data_overview_sha256": "082267ce0a8a986679bead2b5ef76ab3a74599730cb2528033a50b3f096478eb",
+  "plan": "Lag-adaptive seasonal blend for weekly Texas influenza hospital admissions.\n\nMechanism:\n- Compute the lag between the last published observation and target_end_date.\n- Compute a seasonal naive forecast: the value from the same week last year\n  (364 days = 52 weeks before target_end_date), with fallbacks to the closest\n  row within ±7 days, then to the last observation.\n- Compute a recent level: median of the last up to 4 observations.\n- If lag <= 14 days (short-lag origins where recent data is from the same season),\n  blend 50/50 between recent level and seasonal naive.\n- If lag > 14 days (long-lag origins where recent data is from a different season),\n  use seasonal naive alone.\n\nApplicability: For short-lag origins, the recent level carries information about\nthe current season's trajectory that a pure seasonal lookup misses. For long-lag\norigins, the recent level is from a different season and uninformative, so the\nforecast relies entirely on the seasonal naive. Blending by lag exploits both\nsignals where they are valid.\n\nControl check: target_end_date=2024-11-16, last_obs=2024-04-27, lag=203>14,\nseasonal_naive from 2023-11-18=373, forecast=373.",
+  "prompt_sha256": "7771fbb9f21f6fa8c073505d2324427a073369e38fd60c6061a30a4c8c76bcde",
+  "response_sha256": "254d3686ce2b07a246bdabd6e50c8aa3e275259ea3d80232a0c32d96ea0b1631",
+  "code_sha256": "4e9dc1ecd3860f1441d38028316da7050db71ec6430e78d03f83be49d838c693",
+  "direction": {
+    "direction_id": "n003-d001",
+    "hypothesis": "For short-lag origins (14 days), the recent level carries information about the current season's trajectory that a pure seasonal lookup misses. For long-lag origins (>14 days), the recent level is from a different season and is uninformative, so the forecast should rely entirely on the seasonal naive. Blending by lag exploits both signals where they are valid.",
+    "implementation_instructions": "1. Read ./input/task.json to get target_end_date. Read ./input/history.csv, parse dates, sort.\n2. Compute last_obs_date = date of last row. Compute target_lag_days = (target_end_date - last_obs_date).days.\n3. Compute seasonal_naive: find row where date == target_end_date - 364 days. If found, use its value. Fallback: closest row within ±7 days. Fallback: last observation.\n4. Compute recent_level: median of the last min(4, n) admissions values. If n==0, recent_level=0.\n5. If target_lag_days <= 14: forecast = 0.5 * recent_level + 0.5 * seasonal_naive.\n6. If target_lag_days > 14: forecast = seasonal_naive.\n7. Fallback: if seasonal_naive could not be computed (no history), forecast = recent_level.\n8. Clamp to max(0, forecast). Ensure finite.\n9. Write {\"prediction\": forecast} to ./working/prediction.json.",
+    "rationale": "The 28 short-lag origins have the last observation just 1 week before target (e.g., 2024-11-09 with 182 admissions), while the same-week-last-year (2023-11-25) shows 534. The true value likely falls between these, suggesting a blend is more accurate than either alone. For the 7 long-lag origins, the recent level (spring, ~150-340) is irrelevant to the November target, so seasonal naive alone is appropriate.",
+    "title": "Lag-adaptive seasonal blend",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2023-11-18",
+        "2024-04-13"
+      ],
+      "expected": "Since target_lag_days=203 > 14, the long-lag branch is taken and forecast equals 373 (the seasonal naive value from 2023-11-18, exactly 52 weeks before 2024-11-16)."
+    }
+  },
+  "direction_sha256": "23b41bf629260f7212e3f1e890ac1401958f84aada60ce2ed6d970b0b05dd6c8",
+  "planning_parent_id": "n003",
+  "planning_sha256": "e7df99e0cfdc9a9772bbd0b4e565db18e6789dae855e03d87d1b61770a6e653c"
+}

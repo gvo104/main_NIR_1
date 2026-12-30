@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 26.48392614899967,
+  "input_tokens": 2343,
+  "output_tokens": 3595,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n054",
+  "data_overview_sha256": "082267ce0a8a986679bead2b5ef76ab3a74599730cb2528033a50b3f096478eb",
+  "plan": "Short-lag seasonal-ratio persistence for Texas influenza hospital admissions.\n\nMechanism:\n- Read task.json for issue_date and target_end_date.\n- Read history.csv and filter to rows with date <= issue_date, sort by date.\n- If no rows remain or the last admission is missing, write 0.0.\n- Let d be the last date and v the last admission.\n- If (target_end_date - d).days > 28, set prediction = max(0.0, v) (pure persistence).\n- Otherwise (short-lag case):\n  - Find s_t: the row whose date is closest to (target_end_date - 364 days).\n    On ties, choose the earlier date. If the closest row is farther than 7 days,\n    treat as missing.\n  - Find s_b: the row whose date is closest to (d - 364 days).\n    On ties, choose the earlier date. If the closest row is farther than 7 days,\n    treat as missing.\n  - If either s_t or s_b is missing, or s_b <= 0, fall back to pure persistence.\n  - Otherwise, ratio = min(2.0, max(0.5, s_t / s_b)) and\n    prediction = max(0.0, v * ratio).\n\nRationale:\nWhen the latest observation is within 28 days of the target week, the prior-year\nweek-to-week change (ratio of the target-week's prior-year value to the last-observed\nweek's prior-year value) captures the seasonal trajectory. Multiplying the current\nlast observation by this ratio adjusts for the expected seasonal movement between\nthe last observed week and the target week, reducing underprediction in rising\nflu weeks.\n\nDeviation from parent:\nThe parent used pure persistence for all origins. This version adds a seasonal\nratio adjustment only for short-lag origins (gap <= 28 days), falling back to\npure persistence when the prior-year reference points are unavailable or\ndegenerate.",
+  "prompt_sha256": "24f1cce0315e7af81ee164ff83ecb17ee8038838db03580f5fa079bf591047c0",
+  "response_sha256": "97d52af7f977b5ef092ea5471a83a556fdbd418589ce3fd7ab3b4561bc3b8d66",
+  "code_sha256": "2b26744436954d2dc40c0d17f553e4317758d841f76896ff161dd3c35fa00de5",
+  "direction": {
+    "direction_id": "n026-d000",
+    "hypothesis": "When the latest observation is within 28 days of target_end_date, the prior-year week-to-week change between the target week and the last observed week is a short-horizon seasonal signal. Multiplying the current last observation by this ratio should reduce underprediction in rising short-lag flu weeks and make the forecast vary with target week instead of repeating the last value.",
+    "implementation_instructions": "Read ./input/task.json and ./input/history.csv. Parse date, keep rows with date <= issue_date, sort by date. If no rows remain or the last admission is missing, write 0.0. Let d be the last date and v the last admission. If (target_end_date - d).days > 28, set prediction = max(0.0, v). Otherwise find s_t among filtered rows closest to target_end_date - 364 days and s_b closest to d - 364 days; use exact dates when present, choose the earlier date on ties, and treat a match as missing if farther than 7 days. If either s_t or s_b is missing or s_b <= 0, set prediction = max(0.0, v). Otherwise ratio = min(2.0, max(0.5, s_t / s_b)) and prediction = max(0.0, v * ratio). Write a finite nonnegative number to ./working/prediction.json. All lookups use only rows already filtered by issue_date, so no future observations are used.",
+    "rationale": "The short_lag case has last observation 182 on 2024-11-09 and prior-year values 427 on 2023-11-11 and 534 on 2023-11-25, so the discarded seasonal ratio is 534/427, about 1.25, while the parent would output only 182.",
+    "title": "Short-lag seasonal-ratio persistence",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2023-11-25",
+        "2023-11-11"
+      ],
+      "expected": "gap=14 <= 28; s_t=534 on 2023-11-25 and s_b=427 on 2023-11-11; prediction=max(0, 182*534/427) about 227.6, not parent 182."
+    }
+  },
+  "direction_sha256": "3f60ef31aa72005546bba89654396dfafda8161d656c1e7dde47a952c14a65e9",
+  "planning_parent_id": "n026",
+  "planning_sha256": "ca2dca9999530a94a8a364b2b05f921e89fc07870cbd664b4e8b33eaa19baac3"
+}

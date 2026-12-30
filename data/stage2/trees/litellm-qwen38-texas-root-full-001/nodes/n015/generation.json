@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 35.54954108899983,
+  "input_tokens": 2931,
+  "output_tokens": 4672,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n015",
+  "data_overview_sha256": "082267ce0a8a986679bead2b5ef76ab3a74599730cb2528033a50b3f096478eb",
+  "plan": "Multi-point seasonal ratio with smoothed recent level for weekly Texas influenza hospital admissions.\n\nMechanism:\n1. Compute d0 = target_end_date - 364 days (52-week analogue date).\n2. Compute multi-point seasonal ratios: for k in [1, 3, 5], compute\n   ratio_k = value(d0) / value(d0 - 14*k days) using find_value_at_date with max_diff_days=14.\n   Discard any ratio where the denominator is 0 or missing. Average the remaining valid ratios.\n3. Compute smoothed recent: take the last 4 observations (or fewer if history is short),\n   apply exponential weights [0.4, 0.3, 0.2, 0.1] (normalized to sum to 1, adjusted if fewer\n   than 4 points). The most recent observation receives the highest weight.\n4. Prediction = smoothed_recent * average_ratio.\n5. Fallback: if average_ratio is unavailable (all denominators zero or missing), use the\n   direct analogue value at d0. If analogue is also missing, use mean of last 3 observations.\n6. Clamp to nonnegative finite.\n\nApplicability: Best when the current season is tracking at a different intensity than the\nprevious year. Averaging multiple seasonal slope estimates at different offsets (1-week,\n3-week, 5-week) reduces variance from single-week noise while preserving the core mechanism\nof scaling current intensity by expected seasonal slope. The smoothed recent base further\nreduces sensitivity to anomalous values in any single week.\n\nMaterial deviation: None. The implementation follows the planner instructions exactly.",
+  "prompt_sha256": "e32a808e9d395c7f7bd79797bf80b14328163f87dc9dbe814b0d0e9d50732146",
+  "response_sha256": "f733b359182dd982f1f365a1cfbfbb5fc231c1fa406e93729d1578fb1d9e474e",
+  "code_sha256": "b31c78985f81ec0b4d61a71c1f2c64519500353ee7818a85525a1708263af708",
+  "direction": {
+    "direction_id": "n006-d001",
+    "hypothesis": "The parent uses a single (analogue, pre_analogue) pair and a single recent observation, making the forecast sensitive to anomalous values in any one week. Computing the seasonal ratio at multiple offsets (1-week, 3-week, 5-week slopes) and averaging them, combined with a recency-weighted average of the last 4 observations, reduces variance from single-week noise while preserving the core mechanism of scaling current intensity by expected seasonal slope.",
+    "implementation_instructions": "1. Read task.json and history.csv as in the parent. 2. Compute d0 = target_end_date - 364 days. 3. Compute multi-point ratios: for k in [1, 3, 5], compute ratio_k = value(d0) / value(d0 - 14*k days) using find_value_at_date with max_diff_days=14. Discard any ratio where the denominator is 0 or missing. Average the remaining ratios. If no valid ratio, fall back to the parent's single ratio. 4. Compute smoothed recent: take the last 4 observations (or fewer if history is short), apply exponential weights [0.4, 0.3, 0.2, 0.1] (normalized to sum to 1, adjusted if fewer than 4 points). 5. Prediction = smoothed_recent * average_ratio. 6. Fallback: if average_ratio is unavailable (all denominators zero or missing), use the direct analogue. If analogue is also missing, use mean of last 3. 7. Clamp to nonnegative finite. Required inputs: history.csv, task.json. No new external data needed.",
+    "rationale": "In the short_lag fixed input, recent values are 63, 95, 182 (last 3 weeks). The parent uses only 182. A weighted average (e.g., weights 0.5, 0.25, 0.15, 0.1 for last 4 weeks) gives a slightly lower but more stable base. The seasonal ratio 534/427 ≈ 1.25 is based on one pair; averaging with ratios at wider offsets (e.g., value at target-392 and target-406) provides a more robust slope estimate.",
+    "title": "Multi-point seasonal ratio with smoothed recent level",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2024-11-02",
+        "2024-10-26"
+      ],
+      "expected": "The smoothed recent (weighted avg of 182, 95, 63, and the 4th-most-recent) differs from the parent's single 182, and the multi-point ratio differs from the single 534/427. The prediction should be a finite nonnegative number that differs from the parent's 182*(534/427)≈227.6, reflecting the averaged ratio and smoothed base."
+    }
+  },
+  "direction_sha256": "6313862dcca431deefe19e3124f9fbd85851b4bd4882c7f32043b479e53f7218",
+  "planning_parent_id": "n006",
+  "planning_sha256": "d6ea0e596c3f83730cdb632b268f35f10a51a45aa1fe8eed89f34934c07b4e3f"
+}

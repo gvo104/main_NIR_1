@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 31.444733600999825,
+  "input_tokens": 3447,
+  "output_tokens": 4238,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n018",
+  "data_overview_sha256": "082267ce0a8a986679bead2b5ef76ab3a74599730cb2528033a50b3f096478eb",
+  "plan": "Additive seasonal naive (seasonal differencing) for weekly Texas influenza hospital admissions.\n\nMechanism:\n- Compute target_anchor: nearest observation to (target_end_date - 365 days) within 7-day tolerance.\n- Compute recent_anchor: nearest observation to (last_date - 365 days) within 7-day tolerance.\n- Additive seasonal prediction: latest_admission + (target_anchor_value - recent_anchor_value).\n  This captures the prior-year week-over-week change as an additive adjustment, which better\n  reflects seasonal acceleration when the prior-year change is large relative to current level.\n- Fit OLS linear trend to the last min(8, n) rows, projected to target date.\n- If lag_days <= 30 and trend is available: prediction = 0.5 * additive_seasonal + 0.5 * trend_pred.\n- Otherwise: prediction = additive_seasonal.\n- Fallbacks: if recent_anchor is None, use target_anchor_value. If target_anchor is None,\n  use latest_admission. If both None, use median of all admissions.\n- Clip final prediction to 0.\n\nControl check trace:\n  target_end_date=2024-11-23, last_date=2024-11-09, latest=182, lag_days=14\n  target_anchor: 2024-11-23 - 365d = 2023-11-24 -> nearest is 2023-11-25 (534)\n  recent_anchor: 2024-11-09 - 365d = 2023-11-09 -> nearest is 2023-11-11 (427)\n  additive_seasonal = 182 + (534 - 427) = 289  (matches expected check)",
+  "prompt_sha256": "fb07c875b14b529bdd2e1d35771b564b7ecf0ab4891e1c06a80633f977b47c5f",
+  "response_sha256": "8e195ae038f911c030030619a473ffa66fa512db821f9c5b0074a053c28aea64",
+  "code_sha256": "12282fe8b99eec4d93399382f3d94fb744ab36052f2672371963ed8ca0680b0c",
+  "direction": {
+    "direction_id": "n008-d000",
+    "hypothesis": "Replacing the parent's multiplicative seasonal scaling (target_anchor × latest/recent_anchor) with additive seasonal differencing (latest + target_anchor − recent_anchor) better captures the expected absolute week-over-week change from the prior year. When the prior-year change is large relative to the current level, the additive form produces a higher prediction consistent with seasonal acceleration, reducing under-forecast bias during the rising phase of the flu season.",
+    "implementation_instructions": "1. Read history.csv and task.json as in the parent. Sort by date, filter to date <= target_end_date. 2. Compute target_anchor: nearest row to (target_end_date − 365 days) within 7-day tolerance. Compute recent_anchor: nearest row to (last_date − 365 days) within 7-day tolerance. 3. Compute additive_seasonal = latest_admission + (target_anchor_value − recent_anchor_value). 4. Fallbacks: if recent_anchor is None, use target_anchor_value as seasonal. If target_anchor is None, use latest_admission. If both are None, use median of all admissions. If recent_anchor_value is 0 (zero denominator not applicable here since additive uses difference, not division), no special handling needed. 5. Clip additive_seasonal to 0 if negative. 6. Compute trend_pred as in the parent: OLS linear fit on last min(8,n) rows, projected to target date, clipped to 0. If fewer than 4 rows, trend_pred = None. 7. Blend: if lag_days <= 30 and trend_pred is not None: prediction = 0.5 * additive_seasonal + 0.5 * trend_pred. Otherwise: prediction = additive_seasonal. 8. Clip final prediction to 0. Write to ./working/prediction.json.",
+    "rationale": "In the short_lag fixed input, the prior-year week-over-week change from 2023-11-11 (427) to 2023-11-25 (534) is +107 admissions. The parent's multiplicative formula gives 534×(182/427)≈228, while the additive formula gives 182+(534−427)=289. The current data shows a strong upward trend (2→79→46→63→95→182), suggesting the true late-November value is likely above 228, making the additive prediction of 289 more consistent with the observed seasonal acceleration.",
+    "title": "Additive seasonal naive (seasonal differencing)",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2023-11-25",
+        "2023-11-11"
+      ],
+      "expected": "Additive seasonal component = 182 + (534 - 427) = 289, exceeding the parent's multiplicative seasonal (~228) by the prior-year change of 107."
+    }
+  },
+  "direction_sha256": "2b55d0f82ac6e507dfd31bcf9bff94ea4dfeeac9da81d35e32e274c0a30a5e1c",
+  "planning_parent_id": "n008",
+  "planning_sha256": "d93fd5d451b2f16b4a3c953d1a669a0ee491e15a7d92512a89e024ad42a25e8d"
+}

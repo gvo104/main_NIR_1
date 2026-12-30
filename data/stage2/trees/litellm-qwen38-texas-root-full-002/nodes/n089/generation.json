@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 47.832629277000024,
+  "input_tokens": 3228,
+  "output_tokens": 6294,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n089",
+  "data_overview_sha256": "082267ce0a8a986679bead2b5ef76ab3a74599730cb2528033a50b3f096478eb",
+  "plan": "Direct seasonal multiplier from spring-to-target ratio for long-lag origins,\nfor weekly Texas influenza hospital admissions forecasting.\n\nMechanism:\n- For short-lag origins (target_lag_days <= 14): use the parent's method\n  unchanged (target_anchor * ratio, ratio clipped to [0.1, 5.0]).\n- For long-lag origins (target_lag_days > 14):\n  1. Scan back up to 4 years for historical (spring, target) pairs:\n     - target_ref_k = target_end_date - 365*k\n     - spring_ref_k = last_date - 365*k\n     For each k, find the nearest observation within ±21 days of each ref date.\n  2. For each valid pair (both anchors found, spring > 0), compute\n     multiplier_k = target_val_k / spring_val_k.\n  3. If at least one valid pair exists, use the median multiplier (clipped\n     to [0.5, 10.0]) and predict: latest_admission * median_multiplier.\n  4. If no valid pair exists, fallback to the parent's method:\n     target_anchor * sqrt(ratio), where ratio = latest_admission /\n     recent_anchor (clipped to [0.1, 5.0], or 1.0 if missing/zero).\n\nApplicability:\n- For long-lag origins, the direct seasonal-shape assumption (that the ratio\n  of target-season level to spring level is stable across years) is more\n  robust than the parent's cross-seasonal YoY ratio approach, which assumes\n  the YoY change in the target season equals the square root of the YoY\n  change in spring. The direct multiplier approach captures the seasonal\n  amplitude ratio directly.\n\nDeviation from plan: None. The implementation follows the planner direction.",
+  "prompt_sha256": "3e0f76269acf3fc5d7bd5786987341f1820051134bc2ae609ad0a4b3a5b36422",
+  "response_sha256": "84f2447477a24a4618949f121e056f055433296b299f7092763371dc2fa3183b",
+  "code_sha256": "e7abf48cd8a72f5d50f49068e92f5773dfc349618af60bcfd4688e1a23683a30",
+  "direction": {
+    "direction_id": "n043-d001",
+    "hypothesis": "For long-lag origins, the parent scales last year's target by sqrt(this_spring/last_spring), assuming the YoY change in the target season equals the square root of the YoY change in spring. An alternative mechanism directly estimates the seasonal multiplier (target_season_level / spring_level) from historical years and applies it to the current spring level. This is more robust when the spring-to-target ratio is stable across years but the absolute spring level varies. Expected benefit: improved accuracy on the 7 long-lag origins where the spring level is a reliable indicator of season intensity.",
+    "implementation_instructions": "Read task.json and history.csv. Compute target_lag_days = (target_end_date - last_date).days. If target_lag_days <= 14: use the parent's method unchanged (target_anchor * ratio, ratio clipped to [0.1,5.0]). If target_lag_days > 14 (long-lag): (1) Define spring_ref = last_date (the latest observation, which is in the spring/early-summer period for these origins). (2) Find all rows in history where date is within +/-21 days of (target_end_date - 365). Call the nearest one target_anchor. (3) Find all rows in history where date is within +/-21 days of (last_date - 365). Call the nearest one spring_anchor_prior. (4) If both target_anchor and spring_anchor_prior are found and spring_anchor_prior > 0: seasonal_multiplier = target_anchor / spring_anchor_prior. Clip to [0.5, 10.0]. prediction = latest_admission * seasonal_multiplier. (5) If only one or neither is found: fallback to parent's method (target_anchor * sqrt(ratio) with ratio=1.0 if recent_anchor is missing or zero). (6) If multiple historical spring-to-target pairs exist (scan for other years' spring and target dates in history), compute the median multiplier and use that instead of the single-pair ratio. Write prediction to ./working/prediction.json.",
+    "rationale": "In the long_lag case, the parent computes 373*sqrt(150/110)=373*1.169=436. The direct multiplier approach computes 150*(373/110)=150*3.39=509. The two methods differ because the parent assumes Nov_2024/Nov_2023 = sqrt(Apr_2024/Apr_2023), while the alternative assumes Nov_2024/Apr_2024 = Nov_2023/Apr_2023. The latter is a direct seasonal-shape assumption that may be more stable for influenza.",
+    "title": "Direct seasonal multiplier from spring-to-target ratio for long-lag",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2023-04-29",
+        "2023-11-18"
+      ],
+      "expected": "prediction equals 150 * (373/110) ≈ 509, which is greater than the parent's ≈436 because the direct multiplier (3.39) exceeds sqrt(150/110)=1.17 applied to 373"
+    }
+  },
+  "direction_sha256": "fe33ce7864b780cff3ed461f1a8dc02ac5d841df06a1d32791f6f3eceba45896",
+  "planning_parent_id": "n043",
+  "planning_sha256": "607b9ef9e1fb176d02a1ca748a305fc02d42141317d9fed11e259e92c5038c03"
+}

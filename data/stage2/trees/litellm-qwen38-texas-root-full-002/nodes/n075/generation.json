@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 16.223147813999958,
+  "input_tokens": 2454,
+  "output_tokens": 2111,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n075",
+  "data_overview_sha256": "082267ce0a8a986679bead2b5ef76ab3a74599730cb2528033a50b3f096478eb",
+  "plan": "Short-lag damped one-step momentum forecast for weekly Texas influenza hospital admissions.\n\nMechanism:\n- For short-lag origins (target_end_date within 28 days of the latest observation),\n  the most recent one-week change contains momentum signal. We add 25% of that\n  one-step change to the latest value, which captures acceleration/deceleration\n  with less overextrapolation than a full 6-week trend.\n- For long-lag origins (lag_days > 28) or when fewer than 2 valid observations\n  are available, we fall back to pure persistence.\n\nImplementation:\n1. Read ./input/task.json to get issue_date, target_end_date.\n2. Read ./input/history.csv, parse dates, sort ascending.\n3. Filter to rows with date <= min(issue_date, target_end_date).\n4. If no rows remain, write prediction 0.0.\n5. Let y1 = final admissions (last finite nonnegative value).\n6. Let y0 = immediately previous admissions.\n7. lag_days = (target_end_date - last_date).days.\n8. If lag_days > 28 or y0 is missing/nonfinite/negative: prediction = y1.\n9. Otherwise: prediction = y1 + 0.25 * (y1 - y0).\n10. Clamp to 0.0 if nonfinite or negative.\n11. Write {\"prediction\": prediction} to ./working/prediction.json.\n\nControl check (n036):\n- issue_date=2024-11-13, target_end_date=2024-11-23\n- cutoff = min(2024-11-13, 2024-11-23) = 2024-11-13\n- Last observation with date <= 2024-11-13: 2024-11-09, admissions=182\n- Previous observation: 2024-11-02, admissions=95\n- lag_days = (2024-11-23 - 2024-11-09).days = 14 <= 28\n- prediction = 182 + 0.25 * (182 - 95) = 182 + 21.75 = 203.75 ✓",
+  "prompt_sha256": "c95dbffc59c5ec26b440730fd5046099b3fd21e778c29f2c2655206d8c93955e",
+  "response_sha256": "7fe67aa3574e347e5e96e01b2e97fd1cc80a56b820a6ac895ccb320fc2d170c9",
+  "code_sha256": "ab7005ba58396d9e167c51d5e03de1016cd9d05b1bf6137b8118b10680a7d090",
+  "direction": {
+    "direction_id": "n036-d001",
+    "hypothesis": "For short-lag origins where target_end_date is within 28 days of the latest observation, the most recent one-week change contains momentum signal. Adding 25% of that one-step change to the latest value should reduce error when the series is accelerating or decelerating, with less overextrapolation than the 6-week trend ancestor.",
+    "implementation_instructions": "Read ./input/task.json and ./input/history.csv. Parse dates, sort ascending, and keep only rows with date <= min(issue_date, target_end_date). If no rows remain, write prediction 0.0. Let last_value be the final admissions and lag_days = (target_end_date - last_date).days. If lag_days > 28 or there are fewer than 2 finite nonnegative rows, use persistence: prediction = last_value (or 0.0 if no valid row). Otherwise let y1 be the final admissions and y0 be the immediately previous admissions, delta = y1 - y0, and prediction = y1 + 0.25 * delta. If y0 is missing or nonfinite, fall back to y1; if y1 is nonfinite, use the last finite nonnegative observation, else 0.0. No learned training or denominators are used. Clamp the final value to 0.0 if nonfinite or negative, and write the required JSON object to ./working/prediction.json.",
+    "rationale": "The short_lag fixed input has recent rows 2024-11-02 with admissions 95 and 2024-11-09 with admissions 182, a one-week increase that the parent persistence forecast ignores.",
+    "title": "Short-lag damped one-step momentum",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2024-11-02"
+      ],
+      "expected": "lag_days=14 <= 28, so the short-lag momentum branch is used; prediction = 182 + 0.25*(182-95) = 203.75."
+    }
+  },
+  "direction_sha256": "e7b1167718bfced6d8ab296bd740ac8c6f5e6584cfed15da36f5e0aadfa111bd",
+  "planning_parent_id": "n036",
+  "planning_sha256": "f6fa4951d716130e25ebbddefe8d5ddf8ac2327bc516106d6deb860f1215237a"
+}

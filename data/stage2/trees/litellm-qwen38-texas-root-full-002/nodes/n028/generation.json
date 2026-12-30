@@ -1,0 +1,44 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 22.661010818999785,
+  "input_tokens": 2526,
+  "output_tokens": 2996,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n028",
+  "data_overview_sha256": "082267ce0a8a986679bead2b5ef76ab3a74599730cb2528033a50b3f096478eb",
+  "plan": "Short-lag persistence with long-lag seasonal naive for weekly Texas influenza\nhospital admissions.\n\nMechanism:\n- Read ./input/task.json and ./input/history.csv.\n- Parse dates, sort by date, keep rows with date <= min(issue_date, target_end_date).\n- If no rows remain, write 0.\n- Compute target_lag_days = (target_end_date - last_date).days.\n- If target_lag_days <= 28: prediction = admissions of the last row (persistence).\n- If target_lag_days > 28:\n  1. anchor = target_end_date - 365 days.\n  2. Find nearest row to anchor within 7 days (ties broken by earlier date).\n  3. If none, find nearest row within 35 days.\n  4. If still none, prediction = median of last min(12, len) rows (or all if fewer).\n  5. If a seasonal row is found, prediction = that row's admissions.\n- Clip to >= 0 and write finite JSON.\n\nDeviation from parent: The parent used mean of last 3 weeks for short lag.\nThis implementation uses the single latest observation (persistence) for short lag,\nwhich is more responsive to recent level changes and avoids flattening across\nadjacent origins. A 35-day fallback window is added before the median fallback.",
+  "prompt_sha256": "349b85e1c33d6112af471ca1563221eb60887d387223dba5b8bb9a594baeb417",
+  "response_sha256": "78fa32ba05c12095112f638977e7591f9bda8a9726e74261317bf72d408075f8",
+  "code_sha256": "e80374ad5d92f63b5450cd058931f2c112d69e017c8d4b42516a6271532cf6dc",
+  "direction": {
+    "direction_id": "n013-d000",
+    "hypothesis": "For target_lag_days <= 28, the latest released week is the most direct signal of the current influenza hospitalization level. Persistence should lower MAE when admissions are rising or falling and avoids repeated flattened 3-week averages across adjacent origins. For target_lag_days > 28, the prior-year same-week anchor remains the main seasonal signal.",
+    "implementation_instructions": "Read ./input/task.json and ./input/history.csv. Parse dates, sort by date, and keep rows with date <= min(issue_date, target_end_date). If no rows remain, write 0. Let last_date be the maximum remaining date and target_lag_days = target_end_date - last_date. If target_lag_days <= 28, prediction = admissions of the last row. If target_lag_days > 28, anchor = target_end_date - 365 days. Find the nearest row to anchor within 7 days, breaking ties by earlier date; if none, find the nearest row within 35 days; if still none, prediction = median of the last min(12, len) rows, or median of all rows if fewer. If a seasonal row is found, prediction = that row's admissions. Clip to >=0 and write finite JSON. This preserves the parent interface and makes short-lag outputs depend on the latest target-specific observation rather than a shared average.",
+    "rationale": "Ancestor n000 persistence baseline has MAE 514.2857, lower than selected parent MAE 685.6.",
+    "title": "Short-lag persistence with long-lag seasonal naive",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09"
+      ],
+      "expected": "target_lag_days=14 selects the short branch, so prediction equals the latest released value 182."
+    }
+  },
+  "direction_sha256": "c0547254435502060e9f1d28d6da6978bd539a85aa13f10c9de3204abd645b25",
+  "planning_parent_id": "n013",
+  "planning_sha256": "edf70d6a3f123f95e650dfdea36300148f89460f98c14f9a5f3cadf74d0cf676"
+}

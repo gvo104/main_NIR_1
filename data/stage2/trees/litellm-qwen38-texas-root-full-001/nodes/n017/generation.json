@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 10.52361628699964,
+  "input_tokens": 2753,
+  "output_tokens": 1372,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n017",
+  "data_overview_sha256": "082267ce0a8a986679bead2b5ef76ab3a74599730cb2528033a50b3f096478eb",
+  "plan": "Seasonal Window Mean around 52-Week Analogue for weekly Texas influenza hospital admissions.\n\nMechanism: The primary signal is annual seasonality. Instead of averaging across\ndifferent flu seasons (which introduces bias when peak intensities differ), we\naverage across adjacent weeks within the same season to reduce week-to-week noise.\n\nSteps:\n1. Compute d0 = target_end_date - 364 days (the 52-week analogue date).\n2. Find all history rows whose dates fall within ±14 days of d0 (inclusive).\n3. If at least one row is found, prediction = mean of their admissions values.\n4. If no rows found in ±14 days, expand the window to ±21 days and repeat.\n5. If still no rows found, fallback to the mean of the last 4 observations (or fewer).\n6. If history is empty, predict 0.\n7. Clamp prediction to be finite and nonnegative.\n\nApplicability: Best when the history contains observations from the same season\napproximately one year prior to the target date. The ±14-day window captures\n2-3 adjacent weeks from the same seasonal period, providing a more stable\nestimate than a single-week analogue while avoiding cross-year intensity mismatch.\n\nMaterial deviation: None. The implementation follows the planner instructions exactly.",
+  "prompt_sha256": "8bbecb9637301e09355cadb9ed86fb682d895306b2642ebea31070ca126a8841",
+  "response_sha256": "91198be5ea89c0fb4fcdb5725e5e829a7e3bd3b68545652362c05a04e34639fc",
+  "code_sha256": "93e17f39acf6ebb9bb6e5998edf7be6b98b20450fb8f95a4561d39a2c5188dcc",
+  "direction": {
+    "direction_id": "n007-d001",
+    "hypothesis": "Averaging all history rows within a ±14-day window around the 52-week analogue date reduces single-week noise in the seasonal estimate. Flu admissions can spike or dip in any given week due to reporting artifacts or local outbreaks; using 2-3 adjacent weeks from the same season provides a more stable estimate of the seasonal level without the cross-year intensity mismatch that harmed the parent's 52-week + 104-week average.",
+    "implementation_instructions": "1. Read task.json to get target_end_date and issue_date. 2. Read history.csv, parse dates, sort by date, filter to rows on or before issue_date. 3. If history is empty, predict 0. 4. Compute d0 = target_end_date minus 364 days. 5. Find all history rows whose dates fall within ±14 days of d0 (inclusive). 6. If at least one row is found in this window, prediction = mean of their admissions values. 7. If no rows are found within ±14 days, expand the window to ±21 days and repeat. 8. If still no rows found, fallback to the mean of the last 4 observations (or fewer). 9. Clamp prediction to be finite and nonnegative. 10. Write to ./working/prediction.json. Required inputs: ./input/history.csv, ./input/task.json. Fallback: expand window to ±21 days, then mean of last 4 observations, then 0.",
+    "rationale": "The parent averaged across years (52-week and 104-week analogues), which introduced bias when the two flu seasons had different peak intensities. Averaging across adjacent weeks within the same season preserves the seasonal signal while reducing week-to-week variance, a fundamentally different smoothing direction.",
+    "title": "Seasonal Window Mean around 52-Week Analogue",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2023-11-25",
+        "2023-11-11"
+      ],
+      "expected": "The 52-week analogue date is 2023-11-23; both 2023-11-25 (534, 2 days away) and 2023-11-11 (427, 12 days away) fall within ±14 days, so the prediction is the mean of all rows in this window (at minimum the mean of 534 and 427, i.e. between 427 and 534)."
+    }
+  },
+  "direction_sha256": "b6fd48c6e962679755b13cd44bbcf4683a76d50085326ea44a8584a07b3b6178",
+  "planning_parent_id": "n007",
+  "planning_sha256": "634ad29c98f513ca9306bd56a47109080bacda55242f3be762b92ad1045480a2"
+}

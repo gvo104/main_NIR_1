@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 25.11051506199999,
+  "input_tokens": 2801,
+  "output_tokens": 3432,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n068",
+  "data_overview_sha256": "082267ce0a8a986679bead2b5ef76ab3a74599730cb2528033a50b3f096478eb",
+  "plan": "EWMA momentum blend for one-week-ahead forecasting of weekly Texas influenza hospital admissions.\n\nMechanism:\n1. Read history.csv and task.json.\n2. Compute the seasonal reference: median of observations within ±14 days of (target_end_date - 365).\n   Fallback: median of last min(12, n) observations if no observations fall within the window.\n3. Determine short-lag: (target_end_date - last_obs_date).days <= 28.\n4. If short-lag: compute EWMA with alpha=0.5 over the last min(6, n) observations in chronological order.\n   Initialize with the first of these observations, then ewma_t = 0.5 * x_t + 0.5 * ewma_{t-1}.\n   Forecast = 0.7 * seasonal_reference + 0.3 * ewma_value.\n5. If long-lag (gap > 28 days): forecast = seasonal_reference.\n6. Fallback: if n=0, prediction=0. If n=1, EWMA equals that single value.\n7. Clamp to finite nonnegative. Write to ./working/prediction.json.\n\nRationale: The EWMA with alpha=0.5 (half-life ~1 week) over the last 6 observations\ncaptures the current epidemic trajectory (acceleration or decay) better than a fixed\nmedian of 3 weeks. On short-lag origins where the epidemic is in a rapid growth or\ndecay phase, this momentum-consistent forecast should lower MAE compared to the\nparent's median-of-3 recent level.\n\nDeviation from parent: Replaces the median of last 3 observations with an EWMA\n(alpha=0.5) over the last min(6, n) observations for the recent-level component\nin the short-lag blend.",
+  "prompt_sha256": "4247b92f09be7cc709de4a671757a16f1bbb9af8c098d2b98c5a25b71c5a5bb5",
+  "response_sha256": "98c6fb287159eda9a05de7e3fd2b6f8646dbe32e0d0fc61ac74effa93c268fe1",
+  "code_sha256": "413a8d88cf126a87e7dd0cceb60b6820999a310f64d6e97e097c282c45c09129",
+  "direction": {
+    "direction_id": "n033-d000",
+    "hypothesis": "The epidemic's recent trajectory (acceleration or decay) contains predictive information that a fixed median of 3 weeks discards. An EWMA with alpha=0.5 (half-life 1 week) over the last 6 observations weights the most recent value most heavily, capturing momentum. Expected effect: lower MAE on short-lag origins where the epidemic is in a rapid growth or decay phase, because the forecast tracks the current direction rather than averaging over a stale window.",
+    "implementation_instructions": "1. Read history.csv and task.json as in the parent. 2. Compute the seasonal reference exactly as the parent (median of observations within ±14 days of target_end_date - 365; fallback to median of last min(12,n) observations). 3. Determine short-lag: (target_end_date - last_obs_date).days <= 28. 4. If short-lag: compute EWMA with alpha=0.5 over the last min(6, n) observations in chronological order. Initialize with the first of these observations, then ewma_t = 0.5 * x_t + 0.5 * ewma_{t-1}. Use this EWMA value as the recent level. Forecast = 0.7 * seasonal_reference + 0.3 * ewma_value. 5. If long-lag: forecast = seasonal_reference (unchanged from parent). 6. Fallback: if n=0, prediction=0. If n=1, EWMA equals that single value. 7. Clamp to finite nonnegative. Write to ./working/prediction.json.",
+    "rationale": "In the short_lag fixed input, recent values show clear acceleration (2, 79, 46, 63, 95, 182), yet the parent's median of last 3 (median of 46, 63, 95 = 63) substantially underweights the most recent spike of 182. The EWMA of the same sequence with alpha=0.5 yields approximately 128, nearly doubling the recent-level component and producing a higher, more momentum-consistent forecast.",
+    "title": "EWMA momentum blend",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2024-11-02",
+        "2024-10-26"
+      ],
+      "expected": "EWMA over last 6 obs [2,79,46,63,95,182] with alpha=0.5 yields ~128 (vs parent's median-of-3 = 63); forecast = 0.7*480.5 + 0.3*128 ≈ 374.8, which is greater than the parent's 355.3, confirming the branch takes the higher-momentum path."
+    }
+  },
+  "direction_sha256": "c090cd8b3abe2c3abf96c791e94da9daa2575a49eecc5d79b83c69c24b0a6993",
+  "planning_parent_id": "n033",
+  "planning_sha256": "12c5eab5e145248b2a8217a126416b8cf0184a837a0f417bcd0a05f01ce7ad91"
+}

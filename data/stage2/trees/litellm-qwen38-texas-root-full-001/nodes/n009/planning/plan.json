@@ -1,0 +1,84 @@
+{
+  "parent_id": "n009",
+  "context_sha256": "4b8c6906c1a8bed6c8698aa1b66699832c1cf8f54c86a45e414cad6abde05da0",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n009-d000",
+      "hypothesis": "During rapid seasonal transitions (autumn upturns), the slope of the last two observations predicts the target better than a flat median. Extrapolating the slope to the target date and blending 50/50 with the seasonal anchor captures both momentum and seasonal level, reducing under-prediction during upturns.",
+      "implementation_instructions": "1. Read task.json and history.csv as in parent. 2. Compute target_lag_days = (target_end_date - last_obs_date).days. 3. Compute seasonal_naive identically to parent (364 days before target, fallback to nearest within ±7 days, then last obs). 4. If target_lag_days <= 14: compute slope = (last_obs - second_last_obs) / weeks_between (where weeks_between = (last_obs_date - second_last_obs_date).days / 7.0, fallback to 1.0 if zero). Compute weeks_to_target = target_lag_days / 7.0. Compute trend_estimate = last_obs + slope * weeks_to_target. Clamp trend_estimate to max(0, trend_estimate). Forecast = 0.5 * trend_estimate + 0.5 * seasonal_naive. 5. If target_lag_days > 14: forecast = seasonal_naive (same as parent). 6. Fallback: if n < 2, use last_obs as trend_estimate. 7. Ensure finite nonnegative output.",
+      "rationale": "The short_lag case shows a clear uptrend (95 on 2024-11-02 to 182 on 2024-11-09, slope=87/week). The parent's flat median of last 4 (79) ignores this momentum, while the trend extrapolation (182+2*87=356) better reflects the trajectory toward the target two weeks out.",
+      "title": "Trend-extrapolated seasonal blend",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09",
+          "2024-11-02",
+          "2023-11-25"
+        ],
+        "expected": "slope=87/week, weeks_to_target=2, trend=356, seasonal=534, forecast=0.5*356+0.5*534=445"
+      }
+    },
+    {
+      "direction_id": "n009-d001",
+      "hypothesis": "A single seasonal point is noisy; averaging all available observations within ±7 days of the 364-day reference reduces variance and provides a more robust seasonal estimate, particularly for the 7 long-lag origins where the seasonal naive is the sole signal.",
+      "implementation_instructions": "1. Read task.json and history.csv as in parent. 2. Compute target_lag_days = (target_end_date - last_obs_date).days. 3. Compute seasonal reference date = target_end_date - 364 days. 4. Find all history rows with |date - seasonal_reference_date| <= 7 days. If any exist, seasonal_estimate = mean of their admissions. If none exist within ±7 days, fallback to last observation (same as parent). 5. If target_lag_days <= 14: compute recent_level = median of last min(4,n) values (same as parent). Forecast = 0.5 * recent_level + 0.5 * seasonal_estimate. 6. If target_lag_days > 14: forecast = seasonal_estimate. 7. Ensure finite nonnegative output. Fallback for zero rows in ±7 window: use last observation as seasonal_estimate.",
+      "rationale": "The long_lag case relies entirely on the seasonal naive (373 from 2023-11-18). Adjacent weeks in the same November 2023 period (e.g., 2023-11-11, 2023-11-25) are within the 83-row history (2022-10-01 to 2024-04-27) and would provide additional signal to reduce single-point estimation noise.",
+      "title": "Multi-week seasonal smoothing",
+      "check": {
+        "case_id": "long_lag",
+        "observation_dates": [
+          "2024-04-27",
+          "2023-11-18"
+        ],
+        "expected": "lag=203>14 so seasonal path taken; forecast = mean of all history values within ±7 days of 2023-11-18 (includes the value 373 shown on 2023-11-18)"
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "4b8c6906c1a8bed6c8698aa1b66699832c1cf8f54c86a45e414cad6abde05da0",
+      "response_sha256": "1e200042181ef12c05fa3bad9dc8ba33f34d22f7c2ebf92423d554d6c1ba5c9d",
+      "result_sha256": "3c3fed8e53d8ea89b811febc9dc8b20a565dd86f38618f52e2014116686cf576"
+    },
+    {
+      "directory": "attempts/0002",
+      "role": "primary",
+      "trigger": "primary_retry",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "diagnostic": {
+        "reason": "response_format"
+      },
+      "prompt_sha256": "4b8c6906c1a8bed6c8698aa1b66699832c1cf8f54c86a45e414cad6abde05da0",
+      "response_sha256": "27e56c9baa6ecee7c6254fad510d43c0489415719554406a69019bc9d86efb3c",
+      "result_sha256": "c5762e22f71e6c7d272ea83b4cb2b23890f9acd6bb97f05c7adf89d04141e285"
+    }
+  ]
+}

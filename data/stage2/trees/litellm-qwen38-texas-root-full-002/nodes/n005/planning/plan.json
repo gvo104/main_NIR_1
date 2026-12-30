@@ -1,0 +1,99 @@
+{
+  "parent_id": "n005",
+  "context_sha256": "b1a60666780c0e7a6c37d170a2a2589a2990faf3c8f14aca7f82b5144cf06213",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n005-d000",
+      "hypothesis": "When admissions are in a strong surge or decline (as in the short_lag case where values rise from 2 to 182 over 6 weeks), a flat mean of the last 3 weeks underpredicts the next week. A linear trend extrapolation captures the direction and magnitude of change, reducing MAE on the 28 short-lag origins where recent momentum is informative.",
+      "implementation_instructions": "Replace the short-lag branch (target_lag_days <= 28) as follows: 1) Take the last min(6, len(df)) rows. 2) If len >= 3, assign x = 0, 1, ..., n-1 to these rows and fit OLS (numpy polyfit degree 1 or manual slope/intercept). 3) Predict at x = n (one step beyond the last observation). 4) Clip to nonnegative. 5) Fallback: if fewer than 3 rows, use the last observation directly. 6) If the slope is negative and the predicted value would be negative, clip to 0. Required inputs: history.csv (date, admissions columns), task.json (target_end_date). No new dependencies beyond numpy/pandas already available.",
+      "rationale": "The short_lag fixed input shows a clear upward surge: 2, 79, 46, 63, 95, 182 over the last 6 weeks. The mean of last 3 is 113.33, but the last observation alone is 182 and a linear fit on the last 4 points (46, 63, 95, 182) extrapolates to approximately 206, suggesting the flat mean discards the slope information that is most predictive during rapid transitions.",
+      "title": "Linear trend extrapolation for short-lag branch",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09",
+          "2024-11-02",
+          "2024-10-26"
+        ],
+        "expected": "The trend-based prediction should exceed 113.33 (the mean of last 3: 63, 95, 182) because the recent slope is strongly positive; specifically it should be above 150 given the last 4-point linear extrapolation yields approximately 206."
+      }
+    },
+    {
+      "direction_id": "n005-d001",
+      "hypothesis": "The ratio scaling (prior_year_target * last_obs / prior_year_same) amplifies noise because flu seasons are largely independent; a strong or weak spring does not reliably predict the next fall's intensity. Using the prior-year target value directly (seasonal naive) provides a stable anchor at the same calendar period without introducing a noisy multiplicative factor, reducing MAE on the 7 long-lag origins.",
+      "implementation_instructions": "Replace the long-lag branch (target_lag_days > 28) as follows: 1) Compute anchor = target_end_date - 365 days. 2) Find the nearest row in df to anchor within 7 days (use the existing find_nearest_value function). 3) If found, prediction = that row's admissions value. 4) Fallback if not found: use the median of the last min(12, len(df)) rows. 5) Fallback if fewer than 3 rows: median of all. 6) Clip to nonnegative. Required inputs: history.csv, task.json. No new dependencies.",
+      "rationale": "In the long_lag fixed input, the prior-year target (2023-11-18) is 373 and the prior-year same-period (2023-04-29) is 110. The ratio 150/110 = 1.36 inflates the forecast to ~509. However, the April 2024 decline (339 to 150) reflects end-of-season winding down, not a signal about November intensity. The unscaled prior-year value of 373 is a more defensible anchor for the same calendar week.",
+      "title": "Seasonal naive for long-lag branch",
+      "check": {
+        "case_id": "long_lag",
+        "observation_dates": [
+          "2024-04-27",
+          "2024-04-20",
+          "2024-04-13"
+        ],
+        "expected": "The prediction should equal 373 (the admissions value at 2023-11-18, the nearest row to 2024-11-16 minus 365 days within 7 days), not the ratio-scaled value of approximately 509 that the parent produces."
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "expert",
+      "trigger": "stagnation",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 32768,
+        "temperature": 1.0,
+        "reasoning_effort": "xhigh",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "diagnostic": {
+        "reason": "mae_stagnation",
+        "path": [
+          {
+            "node_id": "n000",
+            "mae": 514.2857142857143
+          },
+          {
+            "node_id": "n001",
+            "mae": 685.6
+          },
+          {
+            "node_id": "n005",
+            "mae": 704.4987012987012
+          }
+        ]
+      },
+      "prompt_sha256": "4128276b7fddf82821c62eadd31feadaceafd3e5637327ee9f53a5c2ad58fb26",
+      "response_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "result_sha256": "ac9d29682abae3142cac467c640a5b647cf6b397b26c25eb70af800b9527f38c"
+    },
+    {
+      "directory": "attempts/0002",
+      "role": "primary",
+      "trigger": "manual",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "b1a60666780c0e7a6c37d170a2a2589a2990faf3c8f14aca7f82b5144cf06213",
+      "response_sha256": "c6f047f03fd9de64b12a301e97bc5d57bf4fdf2331bf15c03ec56f5d0002b559",
+      "result_sha256": "305dc8ae1e7b5e5a0990118d3dc6d04a6c46ef4f48ff8008bc433e82420860f0"
+    }
+  ]
+}

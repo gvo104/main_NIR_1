@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "debug",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 15.041365884999323,
+  "input_tokens": 4124,
+  "output_tokens": 1887,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n071",
+  "data_overview_sha256": "082267ce0a8a986679bead2b5ef76ab3a74599730cb2528033a50b3f096478eb",
+  "plan": "Year-to-Year Seasonal Ratio Scaling for weekly Texas influenza hospital admissions.\n\nMechanism: Uses the 52-week seasonal analogue (b) scaled by the current/prior-year\nratio computed from the latest observation. Specifically:\n- b = admissions value nearest to (target_end_date - 364 days) within 14 days\n- a = admissions value nearest to (d_last - 364 days) within 14 days, where d_last\n  is the most recent observation date\n- ratio = x_last / a, bounded to [0.25, 4.0]\n- prediction = max(0, b * ratio)\n\nFallbacks:\n- If a is missing or zero: predict b (if available)\n- If b is missing: predict mean of last 4 observations (or fewer)\n- If history is empty: predict 0\n\nApplicability: Best when the history contains both a prior-year target analogue\nand a prior-year value near the latest observation. This imports the current\nseason's intensity relative to the prior year, improving forecasts when seasons\ndiffer in level.\n\nMaterial deviation: Replaced the parent's boolean-indexing approach in\nfind_nearest_value with a positional numpy argmin lookup. The parent failed on\nall 35 origins with an IndexingError because `date_diff[mask]` produces a Series\nwith a filtered index that cannot be used as a boolean indexer on the original\nDataFrame. The argmin approach is index-agnostic and eliminates this class of\nerror entirely while producing identical predictions.",
+  "prompt_sha256": "902ac26be0b7b59966b5172754452888784c742908be0048b3bca057d4b3ffe2",
+  "response_sha256": "d327a33f1596bc7fbe2c8a3a2070d6ff20cb876d9f885e476585680e263a9806",
+  "code_sha256": "744041de43bc7d2eabda5fb27fbe7336cf4d5f7ca212d03b36bbdeec6a55fd0d",
+  "direction": {
+    "direction_id": "n034-d001",
+    "hypothesis": "An alternative repair that avoids boolean indexing entirely: use numpy argmin on the absolute date-difference array to find the closest row positionally, then verify the distance is within tolerance. This is robust to any index misalignment and preserves the same seasonal-ratio interface. Expected effect: identical predictions to the aligned-mask fix, all 35 origins succeed.",
+    "implementation_instructions": "1. Read ./input/task.json and ./input/history.csv as in the parent.\n2. Define find_nearest_value(df, target_date, tolerance_days=14): convert df['date'] to a numpy array of Timestamps; compute diffs = np.abs((dates - np.datetime64(target_date)).astype('timedelta64[D]').astype(int)); idx = int(np.argmin(diffs)); if diffs[idx] > tolerance_days return None; return float(df.iloc[idx]['admissions']). Note: if multiple rows tie at min distance, argmin returns the first (earliest) which satisfies the tie-breaking rule.\n3. In main: same logic as parent — compute d0, b, d_a, a, ratio, prediction with the same bounds and fallbacks.\n4. Fallbacks: if a is None or a==0 and b is not None, prediction=b; if b is None, prediction=mean of last min(4,len(df)) observations; if df empty, prediction=0.0.\n5. Ensure finite nonnegative, write to ./working/prediction.json.",
+    "rationale": "The n034 parent failed on all 35 origins with the same IndexingError, indicating a systematic bug in the boolean-indexing pattern rather than a data-dependent issue. A positional approach eliminates this class of error. The n016 ancestor (MAE 470.77) demonstrates the 52-week analogue is the dominant signal; the ratio scaling should improve on that when current-season intensity differs from prior year.",
+    "title": "Fix find_nearest_value with positional argmin lookup",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2023-11-18",
+        "2023-04-29",
+        "2024-04-27"
+      ],
+      "expected": "b=373 (at 2023-11-18), a=110 (at 2023-04-29), x_last=150; ratio=150/110≈1.364; prediction≈508.6"
+    }
+  },
+  "direction_sha256": "2cf9a4e77b7e1a009490e3563109689a58a95d9159a2b344541f2d8a53c1e4de",
+  "planning_parent_id": "n034",
+  "planning_sha256": "28241c51f6470d4455be572c33191d65a254d72e7c25a0d05ddee678c456aa66"
+}

@@ -1,0 +1,66 @@
+{
+  "parent_id": "n016",
+  "context_sha256": "9d8f0cbeaca8779ec6b73040c46791fc7b316f3a012d5caaf9b4166f34b93b9a",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n016-d000",
+      "hypothesis": "The parent uses only the prior-year target analogue, ignoring the latest observed level. Scaling that analogue by the latest current/prior-year same-week ratio imports the current season's intensity and should improve both short and long lead times when seasons differ in level.",
+      "implementation_instructions": "Read task.json and history.csv; keep rows on or before issue_date and sort by date. If empty, write 0. Let d_last/x_last be the latest date/value. Compute b as the nearest admissions value within 14 days of target_end_date minus 364 days, and a as the nearest admissions value within 14 days of d_last minus 364 days; if tied, use the earliest date. If a is available, a > 0, and b is available, predict max(0, b * ratio), where ratio = x_last / a bounded between 0.25 and 4.0. If a is missing or zero, predict b if available. If b is missing, predict the mean of the last 4 rows or fewer. Ensure the value is finite and nonnegative, then write ./working/prediction.json.",
+      "rationale": "long_lag releases 2024-04-27=150, 2023-04-29=110, and 2023-11-18=373, giving a usable current/prior ratio 150/110 that the 52-week analogue parent discards.",
+      "title": "Year-to-year seasonal ratio scaling",
+      "check": {
+        "case_id": "long_lag",
+        "observation_dates": [
+          "2024-04-27",
+          "2023-04-29",
+          "2023-11-18"
+        ],
+        "expected": "long_lag uses ratio branch: a=110 at 2023-04-29, b=373 at 2023-11-18, x=150 at 2024-04-27, prediction=373*(150/110) about 508.6."
+      }
+    },
+    {
+      "direction_id": "n016-d001",
+      "hypothesis": "For 14-day targets, the recent weeks' slope contains information about within-season acceleration or decline that a fixed prior-year analogue discards. Extrapolating the last 3 weeks should reduce errors when the current season is rising or falling faster than last year.",
+      "implementation_instructions": "Read task.json and history.csv; keep rows on or before issue_date and sort by date. If empty, write 0. Let d_last be the latest date. If 0 <= target_end_date - d_last <= 21 days, take the last 3 rows or fewer. With one row, predict that row's admissions. With two or more rows, fit y = alpha + beta * ((date - first_date).days / 7) by least squares, predict at target_end_date, and if the least-squares denominator is zero or the result is nonfinite, use the last row's value; then replace negative values by 0. If the trend branch is unavailable or the gap is longer, predict the nearest admissions value within 14 days of target_end_date minus 364 days; if that is missing, use the mean of the last 4 rows or fewer; if none, use 0. Ensure finite nonnegative and write ./working/prediction.json.",
+      "rationale": "short_lag has 2024-10-26=63, 2024-11-02=95, and 2024-11-09=182, a clear recent rise that the parent's 2023-11-25=534 analogue does not directly reflect.",
+      "title": "Short-lag 3-week linear trend",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-10-26",
+          "2024-11-02",
+          "2024-11-09"
+        ],
+        "expected": "short_lag uses trend branch on 2024-10-26=63, 2024-11-02=95, 2024-11-09=182; extrapolating 14 days beyond 2024-11-09 gives about 291.8."
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "expert",
+      "trigger": "stagnation",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 32768,
+        "temperature": 1.0,
+        "reasoning_effort": "xhigh",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "diagnostic": {
+        "reason": "repeated_predictions",
+        "ancestor_id": "n002"
+      },
+      "prompt_sha256": "6dd6675f20195eb987d2e700dcbf4d344790220a0483e8f0b1ebcb8813e24ff1",
+      "response_sha256": "e2065fab97c912ba94447fdd9a90aa8263fa98cf9068ec2653984774cee6724d",
+      "result_sha256": "90421ca6f846d2fa892fce987e570f232b550396663c47c9a6172bc599521467"
+    }
+  ]
+}

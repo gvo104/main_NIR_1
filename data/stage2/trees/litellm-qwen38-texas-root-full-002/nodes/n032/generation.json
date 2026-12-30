@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 11.905812586999673,
+  "input_tokens": 2404,
+  "output_tokens": 1534,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n032",
+  "data_overview_sha256": "082267ce0a8a986679bead2b5ef76ab3a74599730cb2528033a50b3f096478eb",
+  "plan": "Distance-weighted seasonal reference forecast for weekly Texas influenza hospital admissions.\n\nMechanism: Compute the prior-year target date (target_end_date - 365 days).\nFind all observations whose date falls within ±14 days of this prior-year target.\nFor each observation in the neighborhood, compute an exponential proximity weight:\n    weight = exp(-distance_days / 7.0)\nwhere distance_days is the absolute difference in days between the observation\ndate and the prior-year target date. The forecast is the weighted average of\nadmissions using these weights.\n\nThis improves over a flat median by giving more importance to observations\ncloser to the target date, which is beneficial when the seasonal curve is steep\n(rising or falling) within the ±14-day window.\n\nFallback: If no observations fall within ±14 days of the prior-year target,\nuse the median of the last min(12, n) observations.\n\nApplicability: Works for all forecast origins (both short-lag and long-lag).\nThe seasonal naive approach leverages the recurring annual pattern in influenza\nhospitalizations, which is more reliable than trend extrapolation for this domain.\n\nDeviation from parent: Replaces the flat median of neighborhood observations\nwith an exponential distance-weighted average, so that observations closer to\nthe prior-year target date contribute more to the forecast.",
+  "prompt_sha256": "9e73be7d2019665286235e63480ac235c467d56456354dd4ace44dab9bb66fa5",
+  "response_sha256": "ebfe0c65936a847f7efcfb2e566090177d2e46c6067365f7189cc7a52c07a079",
+  "code_sha256": "601a86c4ba9de019fff269bac6ea1a5e2c4d0d6f1a3e43eda8cc090ad9f55100",
+  "direction": {
+    "direction_id": "n015-d000",
+    "hypothesis": "Weighting prior-year observations by exponential proximity to the target date reduces bias when the seasonal curve is steep (rising or falling), because edge observations in the ±14-day window may represent a different phase of the epidemic. Expected effect: lower MAE on origins where the prior-year curve has significant slope within the window.",
+    "implementation_instructions": "1. Read task.json and history.csv as in the parent. 2. Compute prior_year_target = target_end_date - 365 days. 3. Find all observations within ±14 days of prior_year_target. 4. If at least one observation exists: compute weight for each as exp(-distance_days / 7.0) where distance_days is the absolute difference in days between the observation date and prior_year_target. Compute the weighted average of admissions using these weights. 5. Fallback: if no observations fall within ±14 days, use the median of the last min(12, n) observations (same as parent). 6. Ensure output is finite and nonnegative. Required inputs: ./input/task.json, ./input/history.csv. No additional packages beyond pandas and standard library.",
+    "rationale": "In the short_lag case, the two calendar observations are 2023-11-25 (534, 2 days from prior-year target 2023-11-23) and 2023-11-11 (427, 12 days away). The flat median gives 480.5, but the closer observation (534) is likely more representative of the target week's level on a rising seasonal curve.",
+    "title": "Distance-weighted seasonal reference",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2023-11-25",
+        "2023-11-11"
+      ],
+      "expected": "Forecast should be greater than 480.5 (the flat median of 534 and 427) and less than or equal to 534, because the distance-weighted average is pulled toward the closer observation (534 at 2 days) over the farther one (427 at 12 days)."
+    }
+  },
+  "direction_sha256": "afc2c852e4989c7510b80c2b8e1a862a5dd94437164c75848ba71fe4f1780b22",
+  "planning_parent_id": "n015",
+  "planning_sha256": "afde634953465ac89d2a7d1c78f7539e515bea89e42c412bac792e2d870f4477"
+}

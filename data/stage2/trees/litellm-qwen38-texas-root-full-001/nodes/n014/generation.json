@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 24.04857137900035,
+  "input_tokens": 2915,
+  "output_tokens": 3267,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n014",
+  "data_overview_sha256": "082267ce0a8a986679bead2b5ef76ab3a74599730cb2528033a50b3f096478eb",
+  "plan": "Seasonal Proximity Gating for weekly Texas influenza hospital admissions.\n\nMechanism:\n1. Compute d0 = target_end_date - 364 days (52-week analogue date).\n2. Compute the circular day-of-year distance between the last observation date\n   and target_end_date.\n3. If distance <= 90 days (same season): apply ratio scaling\n   (recent * analogue / pre_analogue, with fallbacks).\n4. If distance > 90 days (cross-season): use the direct 52-week analogue value.\n   If no analogue found, use mean of last 3 observations.\n5. Fallback for zero denominators in same-season branch: fall back to direct\n   analogue, then mean of last 3.\n6. Clamp to nonnegative finite.\n\nApplicability: The ratio scaling is physically meaningful only when the recent\nobservation is in the same season as the target. For long-lag origins where the\nlast observation is from a different season (e.g., spring value predicting fall),\nthe ratio product is nonsensical. The gate prevents this by falling back to the\ndirect analogue for cross-season cases.\n\nMaterial deviation: None. Implementation follows the planner instructions exactly.",
+  "prompt_sha256": "34cca6a6399de266a1645c014b1b7efab4b94c2805c08deea3ecc6f46ef2499e",
+  "response_sha256": "b9f533a49f89e47aacaf56c4c2ecefca37e393f86d154cbe6984395e6406dbe0",
+  "code_sha256": "63d65fff50a306d25483c3b72cd9dac443ce2be98a69e7a99013e62c75ed3e41",
+  "direction": {
+    "direction_id": "n006-d000",
+    "hypothesis": "The ratio scaling multiplies the most recent observation by a seasonal slope, which is physically meaningful only when the recent observation is in the same season as the target. For long-lag origins (161-203 days), the recent value is from a different season (e.g., spring value used to predict fall), making the product nonsensical. Gating on seasonal proximity and falling back to the direct 52-week analogue for cross-season cases should reduce error on the 7 long-lag origins without affecting the 28 short-lag origins.",
+    "implementation_instructions": "1. Read task.json and history.csv as in the parent. 2. Compute d0 = target_end_date - 364 days. 3. Compute the seasonal distance: take the last observation date, compute its day-of-year, and compute the circular day-of-year distance to target_end_date's day-of-year. If this distance exceeds 90 days, the recent observation is in a different season. 4. If same season (distance <= 90): apply the parent's ratio scaling exactly as before (recent * analogue / pre_analogue, with fallbacks). 5. If different season (distance > 90): use the direct 52-week analogue value (find_value_at_date at d0 with max_diff_days=14). If no analogue found, use mean of last 3 observations. 6. Fallback for zero denominators: if pre_analogue is 0 or missing in the same-season branch, fall back to the direct analogue. If analogue is also missing, use mean of last 3. 7. Clamp to nonnegative finite. Required inputs: history.csv, task.json. No new external data needed.",
+    "rationale": "In the long_lag fixed input, the last observation is 2024-04-27 (150 admissions, spring) while the target is 2024-11-16 (fall). The parent computes 150 * (373 / pre_analogue), multiplying a spring level by a fall seasonal ratio. The direct analogue at 2023-11-18 is 373, which is a much more appropriate base for a fall forecast.",
+    "title": "Seasonal proximity gating for cross-season long-lag origins",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2024-04-20",
+        "2024-04-13"
+      ],
+      "expected": "Last observation 2024-04-27 is ~203 days before target 2024-11-16; seasonal distance exceeds 90 days, so the gate triggers the cross-season branch and prediction equals the 52-week analogue value at 2023-11-18 (373), not 150 * ratio."
+    }
+  },
+  "direction_sha256": "fa91a9f1b965e1749d4eab44881684d6e5d1685ff5f83949194357f353f9ec4d",
+  "planning_parent_id": "n006",
+  "planning_sha256": "d6ea0e596c3f83730cdb632b268f35f10a51a45aa1fe8eed89f34934c07b4e3f"
+}

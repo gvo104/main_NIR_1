@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "debug",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 20.731538959000318,
+  "input_tokens": 4231,
+  "output_tokens": 2702,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n070",
+  "data_overview_sha256": "082267ce0a8a986679bead2b5ef76ab3a74599730cb2528033a50b3f096478eb",
+  "plan": "Year-to-Year Seasonal Ratio Scaling for weekly Texas influenza hospital admissions.\n\nMechanism: Uses the 52-week seasonal analogue (b) scaled by the current/prior-year\nratio computed from the latest observation. Specifically:\n- b = admissions value nearest to (target_end_date - 364 days) within 14 days\n- a = admissions value nearest to (d_last - 364 days) within 14 days, where d_last\n  is the most recent observation date\n- ratio = x_last / a, bounded to [0.25, 4.0]\n- prediction = max(0, b * ratio)\n\nFallbacks:\n- If a is missing or zero: predict b (if available)\n- If b is missing: predict mean of last 4 observations (or fewer)\n- If history is empty: predict 0\n\nApplicability: Best when the history contains both a prior-year target analogue\nand a prior-year value near the latest observation. This imports the current\nseason's intensity relative to the prior year, improving forecasts when seasons\ndiffer in level.\n\nMaterial deviation: Fixed the boolean indexer bug in find_nearest_value. The parent\nused date_diff[mask] == min_diff as a .loc indexer on df, but date_diff[mask] has a\nfiltered index that does not align with df's index. The fix constructs a single\naligned boolean mask (mask & (date_diff == min_diff)) before indexing df.",
+  "prompt_sha256": "7b96402bc611fa5fc9b6e849c153f68ec27c79f0000abc0a1c28ac52b1ec878b",
+  "response_sha256": "cca717aaf74405196983431cc00cecbf019c9c076cc416e222cca875d66b662e",
+  "code_sha256": "abaa1228c612182a3070f1a7d507b19186018f669c6110f81ee7ca957d69c419",
+  "direction": {
+    "direction_id": "n034-d000",
+    "hypothesis": "The parent's execution error stems from using a filtered boolean Series (date_diff[mask] == min_diff) as an indexer on df, whose index no longer matches. Combining the tolerance mask and min-diff condition into a single aligned boolean mask before indexing df fixes the bug while preserving the intended seasonal-ratio method. Expected effect: all 35 origins produce valid predictions, recovering the parent's intended MAE near the n016 baseline (~470).",
+    "implementation_instructions": "1. Read ./input/task.json for target_end_date and issue_date. Read ./input/history.csv, parse dates, sort by date, filter to rows <= issue_date.\n2. Define find_nearest_value(df, target_date, tolerance_days=14): compute date_diff = (df['date'] - pd.Timestamp(target_date)).dt.days.abs(); build mask = date_diff <= tolerance_days; if not mask.any() return None; min_diff = date_diff[mask].min(); build final_mask = mask & (date_diff == min_diff); return float(df[final_mask].sort_values('date').iloc[0]['admissions']).\n3. In main: d0 = target_end_date - timedelta(days=364); b = find_nearest_value(df, d0, 14). d_last = df.iloc[-1]['date']; x_last = float(df.iloc[-1]['admissions']); d_a = d_last - timedelta(days=364); a = find_nearest_value(df, d_a, 14).\n4. If a is not None and a > 0 and b is not None: ratio = x_last/a; ratio = max(0.25, min(4.0, ratio)); prediction = max(0.0, b * ratio). Elif b is not None: prediction = b. Else: prediction = float(df['admissions'].tail(min(4, len(df))).mean()).\n5. Fallback if df empty: prediction = 0.0. Ensure finite and nonnegative. Write to ./working/prediction.json.",
+    "rationale": "The traceback shows pandas.errors.IndexingError at line 46: date_diff[mask] has a filtered index that cannot be used to index df directly. The parent n016 (same 52-week analogue logic without ratio scaling) achieved MAE 470.77, confirming the core method is sound; only the ratio-scaling extension introduced the bug.",
+    "title": "Fix find_nearest_value with aligned boolean mask",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2023-11-25",
+        "2023-11-11",
+        "2024-11-09"
+      ],
+      "expected": "b=534 (at 2023-11-25), a=427 (at 2023-11-11), x_last=182; ratio=182/427≈0.426; prediction≈227.6"
+    }
+  },
+  "direction_sha256": "0f451488430519606932586467de3c96c380ab387e421bc69f8e1781eafb8250",
+  "planning_parent_id": "n034",
+  "planning_sha256": "28241c51f6470d4455be572c33191d65a254d72e7c25a0d05ddee678c456aa66"
+}

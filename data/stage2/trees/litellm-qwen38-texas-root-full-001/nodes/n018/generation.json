@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 24.620092028999807,
+  "input_tokens": 2601,
+  "output_tokens": 3372,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n018",
+  "data_overview_sha256": "082267ce0a8a986679bead2b5ef76ab3a74599730cb2528033a50b3f096478eb",
+  "plan": "Multiplicative Seasonal Ratio forecast for weekly Texas influenza hospital admissions.\n\nMechanism:\n  1. Read task.json to get target_end_date. Read history.csv, sort by date.\n  2. Compute target_last_year = target_end_date - 364 days. Find its admissions\n     (exact match or closest within ±7 days). Call this seasonal_target.\n  3. Compute recent_last_year = last_observed_date - 364 days. Find its admissions\n     (exact match or closest within ±7 days). Call this seasonal_recent.\n  4. Compute target_lag_days = (target_end_date - last_observed_date).days.\n  5. If target_lag_days <= 42 AND seasonal_recent is found and > 0:\n       forecast = last_observed_value * (seasonal_target / seasonal_recent)\n  6. Else: forecast = seasonal_target (seasonal naive fallback).\n  7. If seasonal_target not found, fall back to last_observed_value.\n  8. If history empty, forecast = 0.\n  9. Clamp to max(0, forecast), ensure finite.\n\nRationale:\n  The parent (seasonal naive, MAE 470.77) uses only last year's same-week value,\n  ignoring that this year's overall level may differ. The multiplicative ratio\n  scales the recent observation by the year-over-year seasonal shape ratio\n  (target_last_year / recent_last_year), capturing both the current season's\n  intensity and the expected seasonal progression. For short-lag origins (<=42 days),\n  this should reduce bias when this year's flu intensity differs from last year's.\n\nControl input trace:\n  target_end_date = 2024-11-23\n  last_observed_date = 2024-11-09, last_observed_value = 182\n  target_lag_days = 14\n  target_last_year = 2024-11-23 - 364 = 2023-11-25, seasonal_target = 534\n  recent_last_year = 2024-11-09 - 364 = 2023-11-11, seasonal_recent = 427\n  Since 14 <= 42 and 427 > 0:\n    forecast = 182 * (534/427) ≈ 227.6",
+  "prompt_sha256": "63d4d9d6922cb9743af1bd5c70ae0a5c6e3148cde1ff801cf7b93e70aebdf2aa",
+  "response_sha256": "7c7df93d065279dd4006a4121107e4b4deb86ad1855b8c44f4833ed47299de22",
+  "code_sha256": "d38aceab6ec6ed8bd16c66bdd733f9fe2e2fb54c3f7ba123d8b8ea0f7bbec02f",
+  "direction": {
+    "direction_id": "n008-d000",
+    "hypothesis": "Scaling the last observed value by the year-over-year seasonal ratio (target_last_year / recent_last_year) captures both the current season's intensity and the expected seasonal shape. For short-lag origins where the recent observation is 2 weeks before target, this should reduce bias when this year's flu intensity differs from last year's. Expected MAE improvement primarily on the 28 short-lag origins.",
+    "implementation_instructions": "1. Read task.json to get target_end_date. Read history.csv, sort by date. 2. Compute target_last_year = target_end_date - 364 days. Find its admissions (exact match or closest within ±7 days). Call this seasonal_target. 3. Compute recent_last_year = last_observed_date - 364 days. Find its admissions (exact match or closest within ±7 days). Call this seasonal_recent. 4. Compute target_lag_days = (target_end_date - last_observed_date).days. 5. If target_lag_days <= 42 AND seasonal_recent > 0: forecast = last_observed_value * (seasonal_target / seasonal_recent). 6. Else: forecast = seasonal_target (seasonal naive fallback). 7. If seasonal_target not found, fall back to last_observed_value. If history empty, forecast = 0. 8. Clamp to max(0, forecast), ensure finite.",
+    "rationale": "The parent (seasonal naive, MAE 470.77) uses only last year's same-week value, ignoring that this year's overall level may differ. In the short_lag case, last year's November ramp went 427→534 (ratio 1.25), but this year's recent level is 182 (much lower than last year's 427 at the same relative point), suggesting a lighter season. The ratio approach scales 182 by 1.25 to get ~228, which is more plausible than blindly using 534.",
+    "title": "Multiplicative Seasonal Ratio",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2023-11-25",
+        "2023-11-11"
+      ],
+      "expected": "target_lag=14≤42, seasonal_target=534, seasonal_recent=427, last_obs=182; forecast=182*(534/427)≈227.6, in range [200,260]"
+    }
+  },
+  "direction_sha256": "c66c1e097ea56ac0b0cd369f9b257edd964887cd43cfce753630930940f41d56",
+  "planning_parent_id": "n008",
+  "planning_sha256": "d3a5d34ea98105b0a1b56ad30a2f3ff98cd30607fe7449a5a8b9caf4c79f9f6d"
+}

@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 37.85422706100002,
+  "input_tokens": 2726,
+  "output_tokens": 4766,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n066",
+  "data_overview_sha256": "082267ce0a8a986679bead2b5ef76ab3a74599730cb2528033a50b3f096478eb",
+  "plan": "Seasonal ratio (multiplicative YoY adjustment) for weekly Texas influenza hospital admissions.\n\nMechanism:\n1. Compute prior_year_target = target_end_date - 365 days.\n2. Find prior-year target value: median of admissions for observations within ±14 days\n   of prior_year_target. If none found, fallback to median of last min(12, n) observations.\n3. Compute YoY ratios: take the last min(8, n) observations. For each, find the\n   observation within ±7 days of (obs_date - 365). If found and > 0, record\n   ratio = current_admissions / prior_year_admissions.\n4. If at least 3 valid ratios exist: forecast = prior_year_target_value * median(ratios).\n   Otherwise: forecast = prior_year_target_value (plain seasonal naive).\n5. If prior_year_target_value was unavailable, use median of last min(12, n) as base,\n   and multiply by median ratio if available.\n\nThis adapts the seasonal forecast to whether the current season is running hotter\nor cooler than last year by scaling the prior-year value with the observed YoY\nintensity ratio. Expected to improve MAE on short-lag origins where recent data\nreveals a level shift relative to the prior year.\n\nApplicability: Works for all forecast origins. The ratio mechanism is most beneficial\nwhen recent observations clearly show a different seasonal level than the prior year.",
+  "prompt_sha256": "30dc51e19f0d29fc50db5452d263f1ca4a2caa5c037982552f914edc45f8207b",
+  "response_sha256": "fd1adf9fffa9ddf1072f78203e6473ac551438cf9a200a9d25986ec7e051f10d",
+  "code_sha256": "5a3f14f9d6eb03c4acba4d1c05b0935192697274caa5a5e1752fc02f03b419f8",
+  "direction": {
+    "direction_id": "n032-d000",
+    "hypothesis": "The ratio of recent admissions to their prior-year counterparts captures year-over-year intensity shifts. Multiplying the prior-year target value by this ratio adapts the seasonal forecast to whether the current season is running hotter or cooler than last year. Expected to improve MAE on short-lag origins where recent data is available and the seasonal level has shifted.",
+    "implementation_instructions": "1. Read task.json (target_end_date) and history.csv (date, admissions). Sort by date. Filter to date <= target_end_date.\n2. Compute prior_year_target = target_end_date - 365 days.\n3. Find prior-year target value: median of admissions for observations within ±14 days of prior_year_target. If none found, fallback to median of last min(12, n) observations.\n4. Compute ratio: take the last min(8, n) observations. For each, compute its prior-year date (obs_date - 365). Find the observation within ±7 days of that prior-year date. If found and its admissions > 0, record ratio = current_admissions / prior_year_admissions.\n5. If at least 3 valid ratios exist: forecast = prior_year_target_value * median(ratios).\n6. Fallback: if fewer than 3 valid ratios, forecast = prior_year_target_value (plain seasonal naive).\n7. If prior_year_target_value was unavailable (no obs in ±14 days), use median of last min(12,n) observations as the base, and if ratios are available, multiply by median ratio; otherwise just use the median.\n8. Ensure prediction is finite and >= 0 (clip to 0 if negative). Write to ./working/prediction.json.",
+    "rationale": "The parent uses the absolute prior-year value directly, discarding information about whether the current season's level differs from last year. In the short_lag case, recent admissions (182 on 2024-11-09) are far below prior-year levels (534 on 2023-11-25), indicating a much weaker season. The parent would forecast ~500+ while the true level is likely much lower.",
+    "title": "Seasonal ratio (multiplicative YoY adjustment)",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2024-11-02",
+        "2023-11-25"
+      ],
+      "expected": "Forecast is less than 400. Recent admissions (182, 95, 63) are far below prior-year levels (534 on 2023-11-25, 427 on 2023-11-11), so the median ratio is well below 1, pulling the forecast down from the prior-year target value (~480) to roughly 100-250."
+    }
+  },
+  "direction_sha256": "7ceff5cc06cb83e2a1852cb6ba667281da5cca0e80675a770f11e9211c33c548",
+  "planning_parent_id": "n032",
+  "planning_sha256": "84662492ced5ee6b8a4011424c66d6a327e6f655153e96dabd4302bc761aee9f"
+}

@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 30.935205183000107,
+  "input_tokens": 2241,
+  "output_tokens": 4072,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n011",
+  "data_overview_sha256": "082267ce0a8a986679bead2b5ef76ab3a74599730cb2528033a50b3f096478eb",
+  "plan": "Lag-gated prior-year target anchor for Texas influenza hospital admissions.\n\nMechanism:\n- If the gap between the last published observation and the target week is <= 21 days,\n  use simple persistence (last observation value).\n- If the gap is > 21 days, use a prior-year seasonal anchor: find the observation\n  nearest to (target_end_date - 1 year) in the kept history, and use its value.\n  Search radius expands from 7 to 14 to 21 days; ties broken by later date.\n- Fallback chain: 1-year anchor → 2-year anchor → median of rows within 7 days\n  of the 1-year anchor → last valid observation → 0.\n\nRationale:\nDuring long-lag origins (161-203 days), the latest observation is from spring\n(stale) while the target is in autumn/winter. The prior-year value at the same\ncalendar week captures the seasonal level much better than persistence.\nFor short-lag origins (<= 21 days), persistence remains appropriate as the\nlatest observation is recent and relevant.\n\nNo material deviation from the selected planner direction.",
+  "prompt_sha256": "abd513aca34945700e04769ab32f0027fe2e5d7be4414ba76f3e136140f2cc7d",
+  "response_sha256": "ecd5e54f04093bd1cbc0e9b527a6ddc7c91826fb8821476daa3de81f4d328470",
+  "code_sha256": "2caa75c980d125b56d37abfa6ec170bc13ee8418c579f17a7a9c580c6778fa72",
+  "direction": {
+    "direction_id": "n004-d001",
+    "hypothesis": "The seven long-lag origins can share a stale spring latest observation while their target weeks move from early October to mid-November, so persistence can repeat the same prediction. A prior-year target anchor uses the released seasonal level at each target week and should reduce MAE on the 161-203 day lag origins while preserving short-lag behavior when lag is 21 days or less.",
+    "implementation_instructions": "Read ./input/task.json for issue_date and target_end_date and ./input/history.csv; sort by date and keep only date <= issue_date. Let d0/v0 be the latest non-missing row. If d0 is missing, go directly to the anchor step. Compute lag=(target_end_date-d0).days. If lag <= 21, predict max(0, v0). Else anchor step: shift target_end_date back one year and choose the nearest kept row within 7 days, expanding to 14 then 21 days, ties later date. If found, predict max(0, its admissions). Else repeat with two-year shift; else use the median of kept rows within 7 days of the one-year target anchor; else v0 if finite; else 0. If the result is not finite, use 0. Write a finite nonnegative number to ./working/prediction.json under key prediction. Deterministic, pandas/standard library only.",
+    "rationale": "long_lag releases 2024-04-27=150, target 2024-11-16, and prior-year target 2023-11-18=373, showing a stale latest observation and a released target-week anchor.",
+    "title": "Lag-gated prior-year target anchor",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2023-11-18"
+      ],
+      "expected": "Branch: lag from 2024-04-27 to 2024-11-16 is 203 days > 21, so select prior-year target 2023-11-18=373 instead of latest 150; prediction = 373.0."
+    }
+  },
+  "direction_sha256": "2f32e2d736768b6a3142bd5071eda62e7b982f0c69c4b4df6e3ac314ec9da1e2",
+  "planning_parent_id": "n004",
+  "planning_sha256": "2bae8169eda9f71a806c2f98100b73621672ac2532a4c9d75e7e3a0c903700c6"
+}

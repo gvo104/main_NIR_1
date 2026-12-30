@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 57.178450172,
+  "input_tokens": 3106,
+  "output_tokens": 7264,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n079",
+  "data_overview_sha256": "082267ce0a8a986679bead2b5ef76ab3a74599730cb2528033a50b3f096478eb",
+  "plan": "Window-smoothed multiplicative seasonal analogue for weekly Texas influenza hospital admissions.\n\nMechanism:\n- Compute target_anchor_value: for each offset in (365, 364, 366), compute\n  anchor_date = target_end_date - offset, collect all observations within ±7 days\n  of anchor_date, and return their mean. Use the first offset that yields ≥1 observation.\n- Compute recent_anchor_value: same procedure with base_date = last_date in history.\n- Multiplicative seasonal prediction: latest_admission * (target_anchor_value / recent_anchor_value).\n  This captures the prior-year week-over-week change as a multiplicative ratio.\n- Fallbacks:\n  * If recent_anchor_value == 0 (division undefined): use target_anchor_value if > 0, else latest.\n  * If latest == 0 but both anchors valid with target > 0: use target_anchor_value.\n  * If only target_anchor exists: use target_anchor_value when latest == 0, else latest.\n  * If neither anchor exists: use latest if present, else median of all admissions.\n- Clip final prediction to 0.\n\nDeviation from parent: Instead of using a single nearest observation as the anchor value,\nwe average all observations within a ±7-day window around the anchor date. With weekly\nSaturday data and no gaps >7 days, this typically averages 2 consecutive weeks, reducing\nsensitivity to single-week reporting anomalies (holidays, one-week spikes) while preserving\nthe multiplicative seasonal ratio structure.\n\nControl check trace:\n  target_end_date=2024-11-23, last_date=2024-11-09, latest=182\n  target_anchor: 2024-11-23 - 365d = 2023-11-23 -> window [2023-11-16, 2023-11-30]\n    includes 2023-11-18 and 2023-11-25 (534); if sole obs, smoothed = 534\n  recent_anchor: 2024-11-09 - 365d = 2023-11-09 -> window [2023-11-02, 2023-11-16]\n    includes 2023-11-04 and 2023-11-11 (427); if sole obs, smoothed = 427\n  If sole observations: prediction = 182 * 534/427 ≈ 227.61 (matches parent)\n  With both observations present: prediction = 182 * mean(window_t) / mean(window_r)",
+  "prompt_sha256": "6c6f0c918f5deb51f3a88e5d1ca915639767dcddaebd61ed8fb7b8023f18074d",
+  "response_sha256": "2f7c15e9f7a3122c8adf881c1a02b01b6221860c8a90e9c807c96522be8d8c27",
+  "code_sha256": "b862ccd61414d5c60eb3f3775559170a0c5dec599498a8142981ce3642d17f69",
+  "direction": {
+    "direction_id": "n038-d001",
+    "hypothesis": "Using the mean of all observations within ±7 days of each anchor date (instead of a single point) reduces the variance of the ratio estimate caused by a single anomalous week (e.g., holiday reporting suppression or a one-week spike). This yields more stable predictions across the 35 origins without changing the core multiplicative mechanism.",
+    "implementation_instructions": "Read task.json and history.csv as in the parent. Compute target_anchor_date = target_end_date - 365 days (try 365, 364, 366 offsets) and recent_anchor_date = last_date - 365 days (same offset logic). For each anchor date, collect all rows in df where |date - anchor_date| <= 7 days. If the window has >= 1 observation, set anchor_value = mean of admissions in the window. If the window is empty (should not occur since find_nearest already confirmed a row within 7 days), fall back to the single nearest observation as in the parent. Then compute ratio = target_anchor_value / recent_anchor_value with the same zero-division fallbacks. prediction = latest_admission * ratio. Clip to 0. No new inputs required.",
+    "rationale": "The parent uses single-point anchors; a one-week reporting anomaly at the anchor date would directly distort the ratio. In the short_lag fixed input, the target anchor is 2023-11-25 (534) and the recent anchor is 2023-11-11 (427). If either week had an atypical value, the ratio 534/427 ≈ 1.25 would be biased. Averaging over a ±7-day window (up to 3 weekly observations) provides a more robust local level estimate while preserving the multiplicative seasonal structure.",
+    "title": "Window-smoothed anchor values",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2023-11-25",
+        "2023-11-11",
+        "2024-11-09"
+      ],
+      "expected": "target_anchor window centered on 2023-11-23 includes 2023-11-25 (534); if it is the sole observation within ±7 days, smoothed target_anchor = 534 and prediction = 182 × 534/427 ≈ 227.6, matching the parent"
+    }
+  },
+  "direction_sha256": "f63cc4200b7aec94107cb06d0c9bab8b2d51876a4025e9ccee0802f417979385",
+  "planning_parent_id": "n038",
+  "planning_sha256": "7105e2045b17f96a705eafcaadf305596b97703002dbc0d88189f80ef9041586"
+}

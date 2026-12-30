@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 26.6918967,
+  "input_tokens": 2764,
+  "output_tokens": 3606,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n051",
+  "data_overview_sha256": "082267ce0a8a986679bead2b5ef76ab3a74599730cb2528033a50b3f096478eb",
+  "plan": "Level-adjusted seasonal anchor for long lag with damped 4-week trend for short lag.\n\nMechanism:\n- If the target end date is within 28 days of the latest observation (short lag):\n  1. Find the row closest to (last.date - 28 days), accepting only if within 14 days.\n  2. If found, compute slope = (last.admissions - old.admissions) / ((last.date - old.date).days / 7).\n     If the denominator is zero (same date), set slope = 0.\n  3. prediction = last.admissions + 0.5 * slope (damped trend).\n  4. If no suitable old row exists, fall back to persistence (last.admissions).\n- If the gap exceeds 28 days (long lag):\n  1. Compute seasonal_target_date = target_end_date - 365 days.\n     Find the row closest to this date within 14 days (tie-break: earlier date).\n     Call its admissions 'st_adm'.\n  2. Compute seasonal_current_date = last_date - 365 days.\n     Find the row closest to this date within 14 days (tie-break: earlier date).\n     Call its admissions 'sc_adm'.\n  3. If both found and sc_adm > 0:\n       scale = last_admissions / sc_adm\n       prediction = st_adm * scale\n  4. Fallback (either not found or sc_adm == 0): prediction = st_adm (parent behavior).\n     If st_adm also not found: prediction = last_admissions.\n- Output is clipped to nonnegative.\n\nRationale:\nWhen the current flu season is running at a different level than last year, the raw\nprior-year seasonal anchor is biased. Scaling by the ratio of current to prior-year\nlevels at the last observed date corrects for inter-year level shifts, reducing MAE\non long-lag origins where the current season's trajectory diverges from last year.",
+  "prompt_sha256": "0bdb468c11f7233a3f2b1c572f9a3e32624be2987a3a9541c5c7de1c64933c38",
+  "response_sha256": "c10948834ac87c38d0d77f0fd1083cf566b92cb22b21074f28a5edf36450a55f",
+  "code_sha256": "b40d102944885d4960275728750d849facffbf3bf469ca8a80acb004fd87cd92",
+  "direction": {
+    "direction_id": "n024-d001",
+    "hypothesis": "The prior-year seasonal value is biased when the current season's overall level differs from last year. Scaling the anchor by the ratio of current to prior-year levels at the last observed date corrects for inter-year level shifts. Expected to reduce MAE on the 7 long-lag origins where the current season's trajectory diverges from last year.",
+    "implementation_instructions": "1. Read task.json and history.csv as in parent. 2. For long lag (target_lag_days > 28): a) Compute seasonal_target_date = target_end_date - 365 days. Find the row in df closest to this date within 14 days (tie-break: earlier date). Call its admissions 'st_adm'. b) Compute seasonal_current_date = last_date - 365 days. Find the row in df closest to this date within 14 days (tie-break: earlier date). Call its admissions 'sc_adm'. c) If both found and sc_adm > 0: scale = last_admissions / sc_adm; prediction = st_adm * scale. d) Fallback (either not found or sc_adm == 0): prediction = st_adm (parent behavior). If st_adm also not found: prediction = last_admissions. 3. For short lag: keep parent's damped 4-week trend unchanged. 4. Clip to nonnegative, write output.",
+    "rationale": "For long_lag, the last observation is 2024-04-27 with 150 admissions, while the prior-year equivalent 2023-04-29 had only 110. The current season is running ~36% higher than last year at this point. The parent would predict 373 (prior-year Nov 18 value), but the level-adjusted prediction would be 373*(150/110)≈509, reflecting that the current flu season is stronger than last year.",
+    "title": "Level-adjusted seasonal anchor for long lag",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2023-11-18",
+        "2023-04-29"
+      ],
+      "expected": "prediction > 400 (373 * 150/110 ≈ 509), because the current season level (150) exceeds the prior-year equivalent (110), so the scale factor > 1"
+    }
+  },
+  "direction_sha256": "dc90f9982010de935b362d848ab555018003644292206d712349a6e207733df6",
+  "planning_parent_id": "n024",
+  "planning_sha256": "2e92d03876bf26d613ac760a955331376f2cfef279dd6a1e5e41534b116d4eff"
+}

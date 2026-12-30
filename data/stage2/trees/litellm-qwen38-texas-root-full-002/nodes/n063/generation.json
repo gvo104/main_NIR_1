@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 28.294341942000017,
+  "input_tokens": 3165,
+  "output_tokens": 3756,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n063",
+  "data_overview_sha256": "082267ce0a8a986679bead2b5ef76ab3a74599730cb2528033a50b3f096478eb",
+  "plan": "Geometric mean of last 2 ratios for short-lag weekly Texas influenza hospital admissions forecast.\n\nMechanism:\n1. Compute S (seasonal anchor): the observation closest to (target_end_date - 365 days)\n   within 14 days, tie-breaking to the earlier date. If none found, S = median of\n   the last min(12, n) observations.\n2. Compute lag_days = (target_end_date - last_obs_date).days.\n3. If lag_days <= 42 (short-lag):\n   - Take the last min(4, n) observations.\n   - For each, find the closest observation to (obs_date - 365 days) within 14 days.\n     If found with prior value p > 0, compute r = v/p.\n   - Collect valid ratios in chronological order.\n   - If >= 2 valid ratios: take the last 2 (most recent), compute r0 = sqrt(r_{n-1} * r_n)\n     (geometric mean). R = 1 + 0.6*(r0 - 1), clip R to [0.25, 4]. Prediction = S * R.\n   - If exactly 1 valid ratio: R = 1 + 0.6*(r - 1), clip to [0.25, 4]. Prediction = S * R.\n   - If 0 valid ratios: Prediction = S.\n4. If lag_days > 42 (long-lag): use the parent's shrunk median ratio approach:\n   - Take last min(4, n) observations, compute valid ratios as above.\n   - If >= 2 valid ratios: r0 = median(ratios), R = 1 + 0.6*(r0 - 1), clip [0.25, 4].\n     Prediction = S * R.\n   - Otherwise: Prediction = S.\n\nDeviation from parent: In the short-lag case, instead of using the median of all valid\nratios, we use the geometric mean of only the two most recent valid ratios. This makes\nthe estimate more responsive to recent acceleration or deceleration in the season while\nremaining stable (geometric mean is less sensitive to a single outlier than arithmetic\nmean). The long-lag case retains the parent's median-of-ratios approach.",
+  "prompt_sha256": "5113b8f1f1ebfa4d15f89d6a6fec1809426460431a731fc22710a25ac2dbdf57",
+  "response_sha256": "b42b2eca4d688f96b86908512c63056ba24def784062fff0a179cb7a6603b812",
+  "code_sha256": "c02d1755f8b34df4d86df10ae20e2e87a6907be4d230381cf865a5d7a31bbd79",
+  "direction": {
+    "direction_id": "n030-d001",
+    "hypothesis": "For a 14-day-ahead forecast, the two most recent ratios (last 2 weeks vs. their prior-year equivalents) best capture the current season-to-season dynamics at the target week. Using their geometric mean instead of the median of 4 ratios makes the estimate more responsive to recent acceleration or deceleration while remaining stable. Expected effect: reduced MAE on the 28 short-lag origins when the season is evolving (accelerating or decelerating) relative to the prior year.",
+    "implementation_instructions": "1. Read task.json and history.csv as in the parent. Filter to date <= issue_date. 2. Compute S (seasonal anchor) exactly as in the parent. 3. Compute lag_days = (target_end_date - last_obs_date).days. 4. If lag_days <= 42 (short-lag): take the last min(4, n) observations. For each, find the closest observation to (obs_date - 365 days) within 14 days; if found with prior value p > 0, compute r = v/p. Collect valid ratios in chronological order. If at least 2 valid ratios exist: take the last 2 (most recent) valid ratios, compute r0 = sqrt(r_{n-1} * r_n) (geometric mean of the two most recent). R = 1 + 0.6*(r0 - 1), clip R to [0.25, 4]. Prediction = S * R. If only 1 valid ratio: R = 1 + 0.6*(r - 1), clip to [0.25, 4], Prediction = S * R. If 0 valid ratios: Prediction = S. 5. If lag_days > 42 (long-lag): same as Direction 1 (compute ratio from last min(4,n) observations, apply shrunk median to S; fallback to S). 6. Ensure finite and nonnegative.",
+    "rationale": "In the short_lag case, admissions are accelerating sharply (63 -> 95 -> 182 over the last 3 weeks). The parent's median of 4 ratios includes observations from 3-4 weeks ago that may reflect different dynamics. The last ratio (182/427 ≈ 0.43) directly estimates the current season's level relative to last year at the same point, and is most relevant to the target week 14 days ahead.",
+    "title": "Geometric mean of last 2 ratios for short-lag",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2024-11-02",
+        "2023-11-11"
+      ],
+      "expected": "The prediction equals S * R where S = 534 (from 2023-11-25) and R is computed from the geometric mean of the last 2 valid ratios. Since the most recent ratio is 182/427 ≈ 0.43 (well below 1), R < 1 and the prediction should be substantially below 534, in the range [133, 400]."
+    }
+  },
+  "direction_sha256": "cb29671aba12651f2d7505e58ccb1368adc01c43b5eb726ace98856269dc2092",
+  "planning_parent_id": "n030",
+  "planning_sha256": "9b1526c85ece0faa8049d462ddd1a5468b300b0a833345c107335001eaa28b37"
+}

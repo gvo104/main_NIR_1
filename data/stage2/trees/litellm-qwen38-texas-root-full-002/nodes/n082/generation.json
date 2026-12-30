@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 13.544890232,
+  "input_tokens": 3128,
+  "output_tokens": 1761,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n082",
+  "data_overview_sha256": "082267ce0a8a986679bead2b5ef76ab3a74599730cb2528033a50b3f096478eb",
+  "plan": "Single-week ratio seasonal prediction for weekly Texas influenza hospital admissions.\n\nMechanism:\n- Load history.csv, parse dates, sort ascending, filter rows where date <= target_end_date.\n- If empty, prediction = 0.\n- Find target_anchor: compute target_date = target_end_date - 365 days. Search for nearest row within ±14 days; if none, expand to ±28 days; if still none, use median of all admissions.\n- Compute single-week ratio: take the last row (last_date, last_adm). Compute prior_year_date = last_date - 365 days. Find nearest row to prior_year_date within ±7 days. If found and its admissions > 0: ratio = last_adm / counterpart_adm.\n- If ratio is finite and 0.1 <= ratio <= 5.0: prediction = target_anchor * ratio. Otherwise: prediction = target_anchor.\n- prediction = max(0.0, prediction). Write {\"prediction\": prediction} to ./working/prediction.json.\n\nDeviation from parent (n040):\n- Replaced the 3-week smoothed ratio with a single-week ratio (last observation only).\n- Rationale: n003 (single-week ratio) achieved MAE 360.65 while n040 (3-week smoothed) achieved 442.75.\n  The 3-week window dilutes the most recent signal with older observations that may be in a different\n  seasonal phase, causing the smoothed ratio to lag behind rapid seasonal transitions.\n\nCheck trace (short_lag case):\n  last_date=2024-11-09, target_end=2024-11-23, lag=14 days\n  target_anchor: nearest to 2023-11-23 -> 2023-11-25 (534)\n  Single-week ratio: prior_year_date = 2024-11-09 - 365 = 2023-11-10\n  Nearest row within ±7 days: 2023-11-11 (427)\n  ratio = 182 / 427 ≈ 0.4262\n  prediction = 534 * 0.4262 ≈ 227.6",
+  "prompt_sha256": "f84fad31ac3dfd2904c9306d932ea1c03f833470ddb5639396efe40a1303ae5e",
+  "response_sha256": "2ea7701090708970f5a331b0c69ee44089d54d44ee2fd32fdc4d89a7fd6da218",
+  "code_sha256": "29c1fc19aa9d23d11de72703cfc203555c7c9eb5e728f801477f05d8fede8f12",
+  "direction": {
+    "direction_id": "n040-d000",
+    "hypothesis": "The parent's 3-week smoothed ratio lags behind rapid seasonal transitions. Using only the most recent observation's ratio captures the current season's level more accurately. Expected MAE improvement from ~443 toward ~361, matching n003's single-week ratio performance.",
+    "implementation_instructions": "1. Load history.csv, parse date column, sort ascending, filter rows where date <= target_end_date. If empty, prediction=0. 2. Find target_anchor: compute target_date = target_end_date - 365 days. Search for nearest row within ±14 days; if none, expand to ±28 days; if still none, use median of all admissions. 3. Compute single-week ratio: take the last row (last_date, last_adm). Compute prior_year_date = last_date - 365 days. Find nearest row to prior_year_date within ±7 days. If found and its admissions > 0: ratio = last_adm / counterpart_adm. 4. If ratio is finite and 0.1 <= ratio <= 5.0: prediction = target_anchor * ratio. Otherwise: prediction = target_anchor. 5. prediction = max(0.0, prediction). Write {\"prediction\": prediction} to ./working/prediction.json. Fallback: if no counterpart row found or counterpart_adm == 0, use target_anchor directly (ratio=None).",
+    "rationale": "n003 (single-week ratio) achieved MAE 360.65 while n040 (3-week smoothed ratio) achieved MAE 442.75, an 82-point degradation from smoothing. The 3-week window dilutes the most recent signal with older observations that may be in a different seasonal phase.",
+    "title": "Single-week ratio",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2024-11-02",
+        "2024-10-26"
+      ],
+      "expected": "Uses only last observation 182 (2024-11-09) divided by its prior-year counterpart 427 (2023-11-11) to get ratio≈0.426; prediction = 534 × 0.426 ≈ 227.5, NOT the 3-week mean ratio"
+    }
+  },
+  "direction_sha256": "ba73db7118da5bf4dc6f1faaaee74472d964f673a8946642d7c6c040739a9039",
+  "planning_parent_id": "n040",
+  "planning_sha256": "e76c088f350c227e75fd22954fd331a6882e16b555a331f350a8c890502d97c4"
+}

@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 36.91423665100001,
+  "input_tokens": 3301,
+  "output_tokens": 4977,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n071",
+  "data_overview_sha256": "082267ce0a8a986679bead2b5ef76ab3a74599730cb2528033a50b3f096478eb",
+  "plan": "Window-median prior-year anchor for weekly Texas influenza hospital admissions.\n\nMechanism:\n- For both short-lag and long-lag cases, the prior-year anchor is computed as\n  the median of all observations within ±14 days of (target_end_date - 364 days),\n  rather than a single closest observation. This reduces variance of the seasonal\n  anchor across forecast origins.\n\n- Short-lag (target within 28 days of last observation):\n  - prior_target_val = window_median(df, target - 364d)\n  - Compute multi-week ratios from last min(4, n) rows (unchanged from parent)\n  - prediction = prior_target_val * mean_ratio\n  - Fallbacks as in parent\n\n- Long-lag (target more than 28 days beyond last observation):\n  - prediction = window_median(df, target - 364d)\n  - Fallback: if no rows in window, use find_closest with max_days=28,\n    then median of last min(12, n) observations.\n\n- If n == 0, prediction = 0.\n\nControl check (n071):\n- target_end_date=2024-11-16, last_date=2024-04-27, lag=203d (long-lag)\n- anchor_date = 2024-11-16 - 364d = 2023-11-18\n- Window ±14d: 2023-11-04 to 2023-12-02\n- Contains 2023-11-18 (373) and likely adjacent weeks (2023-11-11, 2023-11-25)\n- Median of window used as prediction, expected in range [300, 450]",
+  "prompt_sha256": "ebd83b3c39d3fab8031b150432316ecd16653802bad3e834039019aea71eeb29",
+  "response_sha256": "3639f106313313fa49dc9ab74333d108fe93659bffa83baf1b18b07296852985",
+  "code_sha256": "40c804097b213eb19634645c89e5dc4d1bb8c36eea3cec4be39c581c2209812f",
+  "direction": {
+    "direction_id": "n034-d001",
+    "hypothesis": "A single week's prior-year value is noisy; using the median of all observations within ±14 days of (target - 364d) produces a more robust seasonal anchor. This is especially beneficial for long-lag origins where the prior-year value is the sole forecast signal, and for short-lag where it multiplies the ratio.",
+    "implementation_instructions": "Replace all uses of find_closest(df, target - 364d) with a window-median function: (1) Compute anchor_date = target - 364d. (2) Select all rows where |row_date - anchor_date| <= 14 days. (3) If at least 1 row exists, return the median of their admissions values. (4) If no rows in window, fall back to find_closest with max_days=28, then to median of last min(12,n) observations. Apply this to both short-lag (as prior_target_val) and long-lag (as the direct forecast). Keep the ratio computation (last 2 rows, geometric mean) from the parent's short-lag logic unchanged. Fallback: if n==0, prediction=0.",
+    "rationale": "The parent uses find_closest (single observation) for the prior-year target. For the long_lag case, target-364d = 2023-11-18 with value 373. Adjacent weeks (2023-11-11, 2023-11-25) are available in history. A 3-week median is more stable than a single week and reduces the variance of the anchor across the 35 origins.",
+    "title": "Window-median prior-year anchor",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2023-11-18"
+      ],
+      "expected": "target-364d = 2023-11-18. Window ±14d includes 2023-11-18 (373) and likely 2023-11-11, 2023-11-25. Median of window used as prediction. Expected prediction in range [300, 450], close to 373."
+    }
+  },
+  "direction_sha256": "84e4d71af78daa91c3fd1bad8e60c05ad7f5f54cabd36fee01bee964c61665f6",
+  "planning_parent_id": "n034",
+  "planning_sha256": "5e9557f79355269b35e1ad8e2b66d661163565d134f4d7c978aed931e7f87766"
+}

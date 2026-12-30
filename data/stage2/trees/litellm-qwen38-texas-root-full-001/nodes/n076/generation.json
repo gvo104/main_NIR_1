@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 39.19073588699939,
+  "input_tokens": 2986,
+  "output_tokens": 5236,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n076",
+  "data_overview_sha256": "082267ce0a8a986679bead2b5ef76ab3a74599730cb2528033a50b3f096478eb",
+  "plan": "Short-gap median seasonal ratio for weekly Texas influenza hospital admissions.\n\nMechanism: The 52-week seasonal analogue provides the base scale (A), and a\nratio estimated from recent current-season vs prior-season pairs provides the\nintensity adjustment. When the gap between the last observation and the target\nis short (<=56 days), we use the median of up to four recent ratios for a more\nstable estimate than a single latest ratio. When the gap is large (>56 days),\nwe fall back to the parent's single-latest-ratio approach.\n\nSteps:\n1. Read task.json and history.csv; filter to dates <= issue_date, sort ascending.\n2. If history is empty, write prediction 0 and stop.\n3. Compute A: the 52-week analogue at target_end_date - 364 days (exact match,\n   then nearest within 7 days). If none found, A = mean of last min(4, len) values.\n4. Compute gap = (target_end_date - latest_date).days.\n5. If gap <= 56 (short-gap branch):\n   a. Take the last up-to-4 rows.\n   b. For each row, find its 52-week prior (date - 364, exact then within 7 days).\n   c. Keep pairs where prior > 0; compute ratio = current / prior.\n   d. If 3+ ratios: ratio_est = median; if 2: mean; if 1: that ratio; if 0: None.\n6. If gap > 56 (long-gap branch):\n   a. Scan from latest to oldest; use the first row with a valid positive prior.\n   b. ratio_est = that single ratio, or None if none found.\n7. prediction = ratio_est * A if ratio_est is not None, else A.\n8. Clamp to finite nonnegative. Write to ./working/prediction.json.\n\nApplicability: Best when history spans at least two seasons. The median-of-ratios\napproach in the short-gap branch reduces sensitivity to anomalous single weeks\nwhile preserving the seasonal-scale mechanism when only one comparable pair exists.\n\nMaterial deviation from parent: The parent always uses a single latest ratio.\nThis implementation uses the median of up to 4 recent ratios when the gap is\nshort (<=56 days), which is more robust to reporting anomalies in individual\nweeks. For long gaps (>56 days), the behavior is identical to the parent.",
+  "prompt_sha256": "b112ab23388946edac0ee2815218e5fd720e43644a8009c5555e8eb0cfc20d97",
+  "response_sha256": "769a085caa1cc8bcda7b130926d098c34d24dcd8a4c2aaf80dfcde065bc0972e",
+  "code_sha256": "ba34254d3466fa8df1a50ccf9572dc87ef86731526b6d607c67b5522d2ec7c1b",
+  "direction": {
+    "direction_id": "n037-d000",
+    "hypothesis": "On 14-day origins, the median of the last up-to-four matched 52-week ratios estimates current-season intensity more stably than the parent's single latest ratio, reducing error from anomalous reporting weeks while preserving the parent's seasonal-scale mechanism when only one comparable pair exists.",
+    "implementation_instructions": "Read ./input/task.json and ./input/history.csv; parse dates, sort ascending, keep dates <= issue_date. If history is empty, write prediction 0 and stop. Let latest_date=max(date) and gap=(target_end_date-latest_date).days. Compute A at target_end_date-364 by exact match then nearest within 7 days; if none, A=mean of last min(4,len) admissions. If gap <=56, take the last up-to-4 rows. For each row r, find prior value at r.date-364 by exact match then within 7 days; keep pairs with prior value >0 and compute ratio=current/prior. If 3 or more ratios exist, ratio_est=median; if 2, mean; if 1, that ratio; if none, ratio_est=None. If gap >56, use the parent fallback: scan rows from latest to oldest and use the first positive prior ratio. If ratio_est is not None, prediction=ratio_est*A, else prediction=A. Ignore zero or missing prior denominators. Clamp nonfinite or negative prediction to 0. Write the JSON object with key prediction to ./working/prediction.json.",
+    "rationale": "Parent's 361.9 MAE supports the 52-week scale, but short_lag contains several recent current-season rows ending at 2024-11-09=182 with a published matched analogue 2023-11-11=427, while the parent scales target analogue 2023-11-25=534 using only the latest valid ratio.",
+    "title": "Short-gap median seasonal ratio",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2023-11-11",
+        "2023-11-25"
+      ],
+      "expected": "gap=14 days takes the short-gap branch; 2024-11-09/2023-11-11 is a valid positive ratio and 2023-11-25=534 is the seasonal anchor, so the method writes a finite nonnegative ratio-branch forecast."
+    }
+  },
+  "direction_sha256": "765c1178c2bdaab31d9278558449dfe5a813166d1d731605b104d56c7535068b",
+  "planning_parent_id": "n037",
+  "planning_sha256": "0bf9cfd21e14dddf512fd3b476c520bc4354f19b4c8031bb57387939ec640dfd"
+}

@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 38.31963625900062,
+  "input_tokens": 2850,
+  "output_tokens": 5045,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n057",
+  "data_overview_sha256": "082267ce0a8a986679bead2b5ef76ab3a74599730cb2528033a50b3f096478eb",
+  "plan": "Multi-week seasonal average for ratio components in Texas influenza hospital admissions.\n\nMechanism:\n- If the last published observation is within 28 days of target_end_date (short-lag\n  origins), the last observation is the best predictor (short-run persistence).\n- If the last published observation is more than 28 days before target_end_date\n  (long-lag origins), we compute a multiplicative seasonal ratio:\n    ratio = seasonal_adm / ref_adm\n  where seasonal_adm is the MEAN of all history observations within ±14 days of\n  (target_end_date - 364 days), and ref_adm is the MEAN of all history observations\n  within ±14 days of (last_obs_date - 364 days).\n  The prediction is: last_obs * (1 + 0.2 * (ratio - 1))\n  This uses a wider ±14-day window to average multiple weekly observations,\n  reducing variance in both the numerator and denominator of the ratio compared\n  to the parent's single-point (closest within 7 days) approach. The damping\n  factor alpha=0.2 anchors the seasonal signal to the recent level.\n- Fallback: if no observations exist in either window, or ref_adm is zero,\n  use the last observation. If history is empty, use 0.0.\n\nDeviation from parent: Replaced the single-point nearest-observation lookup\n(within 7 days) with a multi-week mean over all observations within ±14 days.\nThis reduces the impact of anomalously high or low single weeks on the ratio.",
+  "prompt_sha256": "3a63df9db017a045f800fa94e986d78f7f28e159e3a56f0ccc740168f241d240",
+  "response_sha256": "16fa513d96b6edafabc9835d5a0457126e07619d007286eb98baa755b2aac81f",
+  "code_sha256": "641be4d96023cd0865ff24d45ac623e1a7021fd8de97772c5383935b66c626a1",
+  "direction": {
+    "direction_id": "n027-d001",
+    "hypothesis": "A single-week observation for the seasonal reference is noisy. Averaging all history observations within ±14 days of the seasonal target and reference dates reduces variance in both the numerator and denominator of the ratio, yielding a more stable seasonal adjustment. Expected effect: smoother ratio estimates reduce over/under-prediction on long-lag origins where the single-point ratio is an outlier.",
+    "implementation_instructions": "Steps: (1) Read task.json and history.csv as in the parent. (2) If lag_days <= 28, use last observation (unchanged). (3) For long-lag: compute seasonal_target = target_end_date - 364d, ref_date = last_obs_date - 364d. (4) seasonal_adm = mean of all history admissions where |date - seasonal_target| <= 14 days. (5) ref_adm = mean of all history admissions where |date - ref_date| <= 14 days. (6) If no observations in either window, fall back to last_obs. (7) If ref_adm > 0: ratio = seasonal_adm / ref_adm; prediction = max(0, last_obs * (1 + 0.2 * (ratio - 1))). Otherwise fall back to last_obs. If history empty, use 0.0. Required inputs: ./input/history.csv, ./input/task.json.",
+    "rationale": "In the long_lag case, the seasonal target 2023-11-18 has value 373, but adjacent weeks 2023-11-11 (427) and 2023-11-25 (534) show high variance around that point. A 3-week average (444.67) better represents the seasonal level than a single week, reducing the chance that an anomalously low or high single week distorts the ratio.",
+    "title": "Multi-week seasonal average for ratio components",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2023-11-18",
+        "2023-04-29",
+        "2024-04-27"
+      ],
+      "expected": "Seasonal numerator is mean of observations within 14d of 2023-11-18 (includes 2023-11-11=427, 2023-11-18=373, 2023-11-25=534, giving ~444.67), so ratio > 373/110 and prediction differs from parent's 221.7; result is finite and nonnegative"
+    }
+  },
+  "direction_sha256": "37459823a1127d869453c449c5569418f5d6206be3f8ec96a76d43594c7c7b9b",
+  "planning_parent_id": "n027",
+  "planning_sha256": "9ac3b7216d45c06c2e0039bc3099241db3c430f6963a7d3245999a1ddea272b3"
+}

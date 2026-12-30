@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 26.966263047999746,
+  "input_tokens": 2561,
+  "output_tokens": 3560,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n019",
+  "data_overview_sha256": "082267ce0a8a986679bead2b5ef76ab3a74599730cb2528033a50b3f096478eb",
+  "plan": "Additive Seasonal Offset forecast for weekly Texas influenza hospital admissions.\n\nMechanism:\n  1. Read task.json to get target_end_date. Read history.csv, sort by date.\n  2. Compute target_last_year = target_end_date - 364 days (exactly 52 weeks, same day-of-week).\n     Find its admissions (exact match or closest within ±7 days). Call this seasonal_target.\n  3. Compute recent_last_year = last_observed_date - 364 days.\n     Find its admissions (exact match or closest within ±7 days). Call this seasonal_recent.\n  4. Compute target_lag_days = (target_end_date - last_observed_date).days.\n  5. If target_lag_days <= 42 AND seasonal_recent is found AND seasonal_target is found:\n       forecast = last_observed_value + (seasonal_target - seasonal_recent)\n  6. Else if seasonal_target is found: forecast = seasonal_target (seasonal naive fallback).\n  7. Else: forecast = last_observed_value.\n  8. If history empty, forecast = 0.\n  9. Clamp to max(0, forecast), ensure finite.\n\nRationale:\n  The parent (seasonal naive, MAE 470.77) always uses the value from the same\n  calendar week last year. The additive seasonal offset extends this: when the\n  gap between the last observation and the target is small (≤42 days), we add\n  the absolute seasonal change observed last year (seasonal_target - seasonal_recent)\n  to the last observed value. This captures the seasonal shape additively, which\n  is more stable than a multiplicative ratio when values are small (near-zero in\n  off-season) and avoids explosive scaling. When the current season's overall\n  level differs from last year, this adjustment provides a better estimate than\n  simply copying last year's target-date value.\n\nControl input trace:\n  target_end_date = 2024-11-16\n  last_observed_date = 2024-04-27\n  target_lag_days = (2024-11-16 - 2024-04-27).days = 203\n  Since 203 > 42, fallback branch is taken.\n  target_last_year = 2024-11-16 - 364 days = 2023-11-18\n  seasonal_target = 373 (exact match in history)\n  Forecast = 373.0",
+  "prompt_sha256": "11fb9f11f939835b3356a8f6b0448bbc39d01c88db8bce48545b39d38a1fce5f",
+  "response_sha256": "90cfd1e591846536d5e87352dce8c40cc75f9da80ef29a734d63f9a0bf3bcb38",
+  "code_sha256": "3f524aa256977043aad75fad71784f1f5d448512b55fbcf0bc0a766bb60bddea",
+  "direction": {
+    "direction_id": "n008-d001",
+    "hypothesis": "Adding the year-over-year absolute difference (target_last_year - recent_last_year) to the last observed value captures seasonal shape additively. Unlike the multiplicative ratio, this is more stable when values are small (near-zero admissions in off-season) and avoids explosive scaling. Expected to perform comparably or better than multiplicative when seasonal values are low.",
+    "implementation_instructions": "1. Read task.json to get target_end_date. Read history.csv, sort by date. 2. Compute target_last_year = target_end_date - 364 days. Find its admissions (exact match or closest within ±7 days). Call this seasonal_target. 3. Compute recent_last_year = last_observed_date - 364 days. Find its admissions (exact match or closest within ±7 days). Call this seasonal_recent. 4. Compute target_lag_days = (target_end_date - last_observed_date).days. 5. If target_lag_days <= 42 AND seasonal_recent is found: forecast = last_observed_value + (seasonal_target - seasonal_recent). 6. Else: forecast = seasonal_target (seasonal naive fallback). 7. If seasonal_target not found, fall back to last_observed_value. If history empty, forecast = 0. 8. Clamp to max(0, forecast), ensure finite.",
+    "rationale": "In the short_lag case, the absolute seasonal change from 2023-11-11 to 2023-11-25 was +107 (427→534). Adding this to this year's recent value of 182 gives 289. This is a different assumption from the multiplicative approach (which gives 228): it assumes the seasonal increment is constant in absolute terms rather than proportional. For flu admissions that can span 0-500+, the additive form avoids over-amplification when the base is small.",
+    "title": "Additive Seasonal Offset",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2023-11-18",
+        "2023-04-29"
+      ],
+      "expected": "target_lag=203>42, so fallback branch taken: forecast=seasonal_target=373 (same as parent seasonal naive)"
+    }
+  },
+  "direction_sha256": "3c75c47fe4da4db85222e60bce4e2a8f24f4fe2c181bd59286f641602016e11b",
+  "planning_parent_id": "n008",
+  "planning_sha256": "d3a5d34ea98105b0a1b56ad30a2f3ff98cd30607fe7449a5a8b9caf4c79f9f6d"
+}

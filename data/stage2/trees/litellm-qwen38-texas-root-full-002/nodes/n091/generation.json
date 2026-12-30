@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 18.832213814000056,
+  "input_tokens": 2965,
+  "output_tokens": 2401,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n091",
+  "data_overview_sha256": "082267ce0a8a986679bead2b5ef76ab3a74599730cb2528033a50b3f096478eb",
+  "plan": "Long-lag recent-season mean ratio forecast for weekly Texas influenza hospital admissions.\n\nMechanism:\n- Compute gap_days = (target_end_date - last_date).days\n- If gap_days > 90 (long-lag branch):\n    target_anchor = nearest observation to (target_end_date - 365 days),\n      expanding search window from ±14 to ±28 days, else overall median.\n    recent_anchor = nearest observation to (last_date - 365 days),\n      expanding search window from ±14 to ±28 days, else overall median.\n    current_level = mean of the last min(6, len(df)) admissions.\n    ratio = clip(current_level / recent_anchor, 0.1, 5.0)\n      (if recent_anchor <= 0, ratio = 1.0)\n    prediction = max(0, target_anchor * ratio)\n- Otherwise (short-lag branch, gap_days <= 90):\n    Same as parent: ratio = clip(latest / recent_anchor, 0.1, 5.0)\n    prediction = max(0, target_anchor * ratio)\n\nRationale:\nFor long-lag origins (gap > 90), the latest single week may be on a declining\ntrend away from the seasonal peak. Using the mean of the last six released\nweeks provides a more stable representation of the current season's level,\nyielding a more reliable ratio to the prior-year same-phase anchor.\n\nDeviations from parent:\nThe parent used only the latest single observation for the ratio in all cases.\nPer direction n044-d001, for gap > 90 we replace `latest_admission` with\n`current_level` (mean of last 6 weeks) to better capture the current-season\nlevel when the most recent observation is on a declining trajectory.\n\nFallbacks:\n- Empty history -> 0\n- One row -> that row's value\n- Missing anchors after expansion -> overall median\n- recent_anchor <= 0 -> ratio = 1.0\n- Non-finite values -> 0",
+  "prompt_sha256": "432803a1777af2c1cea31c070e6099a400c4298d0079268eeb6c74a6d74f2cd4",
+  "response_sha256": "271720754fe053a942a6bcf3d5e799c05a5a2394f202c2e7b658ec018730243f",
+  "code_sha256": "3cb94077b43022f7a8ef031574e872edc00d4908e52542f446385ad1f79170de",
+  "direction": {
+    "direction_id": "n044-d001",
+    "hypothesis": "For gap>90 origins, the latest week can be off the seasonal peak; long_lag declines from 339 to 150. Using the mean of the last six released weeks as the current-season level, instead of only the latest week, should give a more stable ratio to the prior-year same phase and reduce error on the seven long-lag origins while leaving short-lag behavior unchanged.",
+    "implementation_instructions": "Read task.json and history.csv; sort by date and keep rows with date <= issue_date and <= target_end_date. Empty -> 0; one row -> its value. Compute last_date and latest. If gap=(target_end_date-last_date).days >90: target_anchor=nearest admissions to target_end_date-365d within +/-14d else +/-28d else overall median; recent_anchor=nearest admissions to last_date-365d within +/-14d else +/-28d else median; current_level=mean(admissions of the last min(6,len(df)) rows); if recent_anchor>0 ratio=clip(current_level/recent_anchor,0.1,5) else ratio=1; prediction=max(0,target_anchor*ratio). Otherwise use the parent seasonal-ratio routine unchanged: ratio=clip(latest/recent_anchor,0.1,5) if recent_anchor>0 else 1, prediction=max(0,target_anchor*ratio). Fallbacks: if an anchor is missing use the expanding-window/median rule; if recent_anchor<=0 set ratio=1; if fewer than six rows are available use all available rows for current_level; if any value is nonfinite output 0. Write one finite nonnegative number to ./working/prediction.json.",
+    "rationale": "long_lag recent rows show a waning spring level: 2024-04-27=150 after 339,301,247,208,190; the parent uses only 150 in the ratio, whereas the six-week mean 239.17 better represents the observed current season.",
+    "title": "Long-lag recent-season mean ratio",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2023-04-29",
+        "2023-11-18"
+      ],
+      "expected": "gap=203 selects the long-lag branch; forecast = 373*clip(((339+301+247+208+190+150)/6)/110,0.1,5), approximately 810.99."
+    }
+  },
+  "direction_sha256": "9ae96c926f7844ea0a225d6d5087385f7ca44f302b51d552ee158e52b5ee6909",
+  "planning_parent_id": "n044",
+  "planning_sha256": "5c6a8c7d386369dd0f96b899db059b6c166be9d75475226b6c48cfdead089a51"
+}

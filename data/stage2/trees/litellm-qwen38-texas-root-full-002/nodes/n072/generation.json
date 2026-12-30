@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 28.302829898000027,
+  "input_tokens": 2845,
+  "output_tokens": 3851,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n072",
+  "data_overview_sha256": "082267ce0a8a986679bead2b5ef76ab3a74599730cb2528033a50b3f096478eb",
+  "plan": "Damped seasonal ratio for long-lag origins.\n\nMechanism:\n- Compute lag_days = (target_end_date - last_observed_date).days\n- Short-lag (lag_days <= 28): use parent's mechanism unchanged:\n  prior_target_val * last_val / prior_anchor_val\n- Long-lag (lag_days > 28): damp the ratio toward 1.0 to reduce\n  overcorrection when an April-to-April level shift is applied to a\n  fall/winter target:\n    ratio = last_val / prior_anchor_val\n    damped_ratio = 0.5 * 1.0 + 0.5 * ratio\n    prediction = prior_target_val * damped_ratio\n\n- prior_target_val: closest observation to (target_end_date - 52 weeks)\n- prior_anchor_val: closest observation to (last_observed_date - 52 weeks)\n- last_val: the most recent observed admissions value\n\nThe 'closest' function finds the nearest history date within 14 calendar days\nof a given date (ties broken by earliest date).\n\nFallbacks:\n- If prior_anchor_val is None or <= 0: use prior_target_val directly\n  (equivalent to ratio=1.0, damped_ratio=1.0).\n- If prior_target_val is None: use median of last min(12, n) observations.\n- If n == 0: prediction = 0.\n\nControl check (long_lag):\n- last_date=2024-04-27, last_val=150, target_end_date=2024-11-16, lag=203d\n- prior_target = 2023-11-18 -> 373\n- prior_anchor = 2023-04-29 -> 110\n- ratio = 150/110 = 1.3636\n- damped_ratio = 0.5 + 0.5*1.3636 = 1.1818\n- prediction = 373 * 1.1818 = 440.8",
+  "prompt_sha256": "ce63cc2310f47ed0da7f408f0dba471d5f183ac47fd33c5e2747a596d928c894",
+  "response_sha256": "04248a5e71fdbfe63156a8752e294aaa2b90571f5292445801c7dd8a5a78635c",
+  "code_sha256": "9d683c614c81aac4fc11e7e1c7c4e63c21663910bd13ee8701d60d37bc451d68",
+  "direction": {
+    "direction_id": "n035-d000",
+    "hypothesis": "The inter-annual ratio computed from a spring (April) observation does not reliably transfer to a fall/winter (November) target. Damping the ratio toward 1.0 (blending with the raw prior-year value) should reduce overcorrection on the 7 long-lag origins, recovering the performance gap between n016 (343.01) and n035 (361.91).",
+    "implementation_instructions": "Read task.json and history.csv as in the parent. Compute lag_days = (target_end_date - last_observed_date).days. If lag_days <= 28 (short-lag): use the parent's mechanism unchanged (prior_target * last_val / prior_anchor). If lag_days > 28 (long-lag): compute ratio = last_val / prior_anchor_val (fallback: ratio=1.0 if prior_anchor is None or <=0). Compute damped_ratio = 0.5 * 1.0 + 0.5 * ratio. prediction = prior_target_val * damped_ratio. If prior_target_val is None: use median of last min(12, n) observations. If n==0: prediction=0. Ensure prediction is finite and nonnegative (clip to 0 otherwise). Write to ./working/prediction.json.",
+    "rationale": "n016 (MAE 343.01) outperformed n035 (MAE 361.91) by 18.9 points. The only structural difference is the long-lag treatment (7 of 35 origins). The unified ratio in n035 applies an April-to-April level shift to a November target, which likely overcorrects because seasonal intensity varies independently across the year.",
+    "title": "Damped seasonal ratio for long-lag origins",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2023-11-18",
+        "2023-04-29"
+      ],
+      "expected": "prediction = 0.5*373 + 0.5*(373*150/110) = 186.5 + 254.3 = 440.8, which is strictly between the no-adjustment value 373 and the full-ratio value 508.6"
+    }
+  },
+  "direction_sha256": "28faaaf03a8a682d30cf9ed315b5acd9c44c6ddb171f7e3e1da0a0feef364447",
+  "planning_parent_id": "n035",
+  "planning_sha256": "8cd8d4270e422ce2b37669bfc8591190a37d0346a8df3633642313289c44230b"
+}

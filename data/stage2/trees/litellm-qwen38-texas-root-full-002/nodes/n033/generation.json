@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 11.487954086000173,
+  "input_tokens": 2475,
+  "output_tokens": 1493,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n033",
+  "data_overview_sha256": "082267ce0a8a986679bead2b5ef76ab3a74599730cb2528033a50b3f096478eb",
+  "plan": "Seasonal reference blended with recent level for short-lag origins.\n\nMechanism:\n1. Compute the prior-year target date (target_end_date - 365 days).\n2. Find all observations whose date falls within ±14 days of this prior-year target.\n   The seasonal reference is the median of those observations' admissions values.\n   Fallback: if no observations fall within ±14 days, use the median of the last min(12, n) observations.\n3. Determine if this is a short-lag origin: check if (target_end_date - last_observation_date).days <= 28.\n4. If short-lag: compute recent_median = median of the last 3 observations (or all available if fewer than 3).\n   Compute blend = 0.7 * seasonal_reference + 0.3 * recent_median.\n5. If long-lag (gap > 28 days): use seasonal_reference alone.\n6. Ensure output is finite and nonnegative.\n\nRationale: For origins where the last observation is within 28 days of the target,\nthe recent observations reflect the current epidemic level, which may differ from\nthe prior-year level due to inter-annual variation in epidemic intensity. A weighted\nblend hedges between the two signals, expected to lower MAE on short-lag origins\nwhere the current level deviates from the prior-year reference.\n\nDeviation from parent: Adds a blending step for short-lag origins that incorporates\nthe recent epidemic level (median of last 3 observations) with a 0.3 weight,\nreducing over-reliance on the prior-year seasonal reference when current conditions\ndiffer.",
+  "prompt_sha256": "d5b1454db3a6f76cb81c7a49ccf487173175027967a37881db21a5496c8be562",
+  "response_sha256": "a1ed06457a7ce5362b3cdcc9f3c0d222e9da20386909de8aeed41808daf36bba",
+  "code_sha256": "0babec7aaa9a726c1fa5044b15f3ce0c357c80bd7b8050b363bc159a4b781fe2",
+  "direction": {
+    "direction_id": "n015-d001",
+    "hypothesis": "For origins where the last observation is within 28 days of the target (short-lag), blending the seasonal reference with the median of the last 3 observations captures the current epidemic level, which may differ from the prior-year level due to inter-annual variation in epidemic intensity. Expected effect: lower MAE on the 28 short-lag origins where the current level deviates from the prior-year reference.",
+    "implementation_instructions": "1. Read task.json and history.csv. 2. Compute the seasonal reference exactly as in the parent (median of observations within ±14 days of prior-year target; fallback to median of last min(12,n) if none). 3. Determine if this is a short-lag origin: check if (target_end_date - last_observation_date).days <= 28. 4. If short-lag: compute recent_median = median of the last 3 observations. Compute blend = 0.7 * seasonal_reference + 0.3 * recent_median. 5. If long-lag (gap > 28 days): use seasonal_reference alone (no blending). 6. Ensure output is finite and nonnegative. Required inputs: ./input/task.json, ./input/history.csv. Fallback for missing recent data: if fewer than 3 observations exist, use all available for the recent median.",
+    "rationale": "In the short_lag case, the recent observations show a strong upward trend (2, 79, 46, 63, 95, 182) with the last 3-week median at 95, while the prior-year reference is around 480-534. A pure seasonal reference may over- or under-forecast if this year's epidemic intensity differs from last year's. A weighted blend hedges between the two signals.",
+    "title": "Seasonal reference blended with recent level for short-lag origins",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2024-11-02",
+        "2023-11-25"
+      ],
+      "expected": "Forecast should be strictly less than the pure seasonal reference (approximately 480, the median of 534 and 427) because the recent 3-week median (median of 63, 95, 182 = 95) pulls the blend downward via the 0.3 weight, and strictly greater than 95. Expected range: (95, 480)."
+    }
+  },
+  "direction_sha256": "2630c867c3218b6e57b9955757085c562f8671935dbab563f62c50759604b8a0",
+  "planning_parent_id": "n015",
+  "planning_sha256": "afde634953465ac89d2a7d1c78f7539e515bea89e42c412bac792e2d870f4477"
+}

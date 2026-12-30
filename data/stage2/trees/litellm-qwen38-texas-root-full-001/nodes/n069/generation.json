@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 30.763061532999927,
+  "input_tokens": 3247,
+  "output_tokens": 4171,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n069",
+  "data_overview_sha256": "082267ce0a8a986679bead2b5ef76ab3a74599730cb2528033a50b3f096478eb",
+  "plan": "Aligned one-week seasonal ratio for short-lag origins in weekly Texas influenza hospital admissions.\n\nMechanism:\n1. Read task.json and history.csv. Filter rows to date <= issue_date, sort by date.\n2. Compute lag_days = (target_end_date - last_observed_date).days.\n3. If lag_days > 100 (long-lag regime):\n   - Use direct 52-week analogue: d0 = target_end_date - 364 days.\n   - prediction = find_value_at_date(d0, 14 days), fallback to mean of last 3.\n4. If lag_days <= 100 (short-lag regime):\n   - d0 = target_end_date - 364 days.\n   - base = find_value_at_date(d0, 14 days) -- last year's value at the target week.\n   - recent = last observed admissions.\n   - aligned_denom_date = last_observed_date - 364 days -- last year's value at the\n     actual latest observation's own calendar week.\n   - denom = find_value_at_date(aligned_denom_date, 14 days).\n   - If base is missing: prediction = mean of last 3, or 0 if none.\n   - If denom is missing, denom <= 0, or base/denom nonfinite: prediction = base (if available),\n     else mean of last 3.\n   - Otherwise: ratio = base / denom, clip to [0.25, 4.0], prediction = recent * clipped_ratio.\n5. Clamp to nonnegative finite. Write to ./working/prediction.json.\n\nKey deviation from parent: In the short-lag branch, the denominator is aligned to the\nactual last observed date minus 364 days (rather than d0 - 28). For a 14-day lag, this\nyields last year's value at the week corresponding to the actual latest observation\n(e.g., 2023-11-11 when last obs is 2024-11-09), producing the correct one-week seasonal\nincrement from that week to the target week (2023-11-25), rather than a two-week step.",
+  "prompt_sha256": "e9cf5444caa0ae4cc6dcf1204a6875765eb33e79d86009ecbc38787dfd0dc3d4",
+  "response_sha256": "69370d949aaf38aa8f666b0982c772818acce0f5164587b21b7bd09c37925527",
+  "code_sha256": "e1cc3147f2ddf09d40aefed774aaf986588f822a1deec0f95c85ba5879cd5365",
+  "direction": {
+    "direction_id": "n033-d001",
+    "hypothesis": "For the 28 origins with a 14-day lag, the latest observation is one week before target. The historical step needed is last year's value at the latest observation's own calendar week to last year's target week, not a four-week step from d0-28 to d0. Aligning the seasonal ratio to the actual latest observation should reduce scaling bias and improve MAE on short-lag weeks by using the correct one-week seasonal increment.",
+    "implementation_instructions": "Read task.json and history.csv, filter rows to date <= issue_date, and sort by date. Compute lag_days = target_end_date - last_observed_date. Keep the parent behavior for lag_days > 100. For lag_days <= 100: set d0 = target_end_date - 364 days, base = find_value_at_date(d0, 14 days), recent = last observed admissions, and aligned_denom_date = last_observed_date - 364 days, which is d0 - 14 for the 14-day validation origins. Set denom = find_value_at_date(aligned_denom_date, 14 days). If base is missing, prediction = mean of the last 3 admissions, or 0 if none. If denom is missing, denom <= 0, or base/denom is nonfinite, prediction = base if base is available, otherwise mean of the last 3 admissions. Otherwise ratio = base / denom, clip ratio to [0.25, 4.0], and prediction = recent * clipped_ratio. Ensure the final prediction is finite and nonnegative, writing the required JSON. Runtime is trivial and deterministic.",
+    "rationale": "The short_lag case has latest 2024-11-09=182, target 2024-11-23, and calendar rows 2023-11-11=427 and 2023-11-25=534. The parent's denominator d0-28 skips the last year's week corresponding to the actual latest observation, so the supplied data contain the aligned denominator needed for a one-week seasonal step.",
+    "title": "Aligned one-week seasonal ratio for short-lag origins",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2023-11-11",
+        "2023-11-25"
+      ],
+      "expected": "short_lag enters the lag<=100 branch, uses recent 2024-11-09=182, base 2023-11-25=534, and aligned denominator 2023-11-11=427, returning 182*(534/427) approx 227.61, a finite nonnegative value."
+    }
+  },
+  "direction_sha256": "7979d6483bccb5e0172e8f12e802bb9c2bae665d6cbf674536ffc59b6044baa4",
+  "planning_parent_id": "n033",
+  "planning_sha256": "2a2bb6a856eaa8a514b70e743c8abc5dd14964aa7cd5fc2dcb69fdf038371eb0"
+}

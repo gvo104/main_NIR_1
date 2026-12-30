@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 47.1748218820012,
+  "input_tokens": 3801,
+  "output_tokens": 6047,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n040",
+  "data_overview_sha256": "082267ce0a8a986679bead2b5ef76ab3a74599730cb2528033a50b3f096478eb",
+  "plan": "Smoothed-ratio seasonal prediction without trend blend or damping for weekly Texas influenza hospital admissions.\n\nMechanism:\n- Load history, sort by date, filter to dates <= target_end_date.\n- Find target_anchor: nearest row to (target_end_date - 365) within ±14 days; expand to ±28 if needed; fallback to median of all admissions.\n- Compute smoothed ratio: take the last min(3, n) rows. For each, find its prior-year counterpart (date - 365, within ±7 days).\n  If >= 2 counterparts found: ratio = mean(current values) / mean(counterpart values).\n  If exactly 1 counterpart: ratio = that row's value / its counterpart value.\n  If 0 counterparts: ratio = None.\n- If ratio is valid (finite, in [0.1, 5.0]): prediction = target_anchor_value * ratio.\n- Otherwise: prediction = target_anchor_value.\n- No damping, no trend blend, regardless of lag_days.\n- Clip to max(0, prediction).\n\nDeviation from parent (n019):\n- Removed OLS trend blend (50/50 for short lag) which degraded MAE (n003 MAE 360.65 vs n019 MAE 479.32).\n- Removed ratio damping for long lag which biased predictions toward prior-year level.\n- Replaced single-week ratio with 3-week smoothed ratio to reduce noise while preserving signal.\n\nCheck trace (short_lag case):\n  last_date=2024-11-09, target_end=2024-11-23, lag=14 days\n  target_anchor: nearest to 2023-11-23 -> 2023-11-25 (534)\n  Last 3 rows: (2024-11-09, 182), (2024-11-02, 95), (2024-10-26, 63)\n  Prior-year counterparts found for all 3 (within ±7 days of date-365)\n  ratio = mean(182, 95, 63) / mean(c1, c2, c3)\n  prediction = 534 * ratio (finite nonnegative)",
+  "prompt_sha256": "d81f439626d08d5df9ed4ad981722fd8d3bcc50d93d770edac468a9d45a9b68a",
+  "response_sha256": "bcdd70795df34cbc659babd1c8221ab1bb6810a9b00b9072aa3caf2f8104a4fd",
+  "code_sha256": "3790fb609fe72a72abbfce344b4728b9773fa4c962d52276b20a8ef0e59d9871",
+  "direction": {
+    "direction_id": "n019-d000",
+    "hypothesis": "The parent's 50/50 OLS-trend blend (short lag) and ratio damping (long lag) both degrade MAE relative to the pure seasonal ratio (n003 MAE 360.65 vs n019 MAE 479.32). Replacing the single-week ratio with a 3-week smoothed ratio reduces noise while removing both harmful modifications should recover and exceed n003 performance.",
+    "implementation_instructions": "1. Load history.csv, sort by date, filter to dates <= target_end_date. 2. Compute lag_days = (target_end_date - last_date).days. 3. Find target_anchor: search for rows within ±14 days of (target_end_date - 365). If found, use the nearest one (same as parent). If not, expand to ±28. If still none, use median of all admissions. 4. Compute smoothed ratio: take the last min(3, n) rows of current data. For each, find the prior-year counterpart (date - 365, within ±7 days). If at least 2 counterparts found, ratio = mean(current values) / mean(counterpart values). If only 1 counterpart, ratio = latest / counterpart. If 0 counterparts, ratio = None. 5. If ratio is None or not finite or outside [0.1, 5.0]: prediction = target_anchor_value. 6. Otherwise: prediction = target_anchor_value * ratio. 7. No damping, no trend blend, regardless of lag_days. 8. Clip prediction to max(0, prediction). Fallback: if history is empty, prediction = 0. If target_anchor not found at any tolerance, use median of all admissions as anchor.",
+    "rationale": "n003 (undamped ratio, no trend blend) achieved MAE 360.65, substantially better than n019's 479.32. The 28 short-lag origins dominate the score, and the OLS linear trend projected 2 weeks forward is a poor model for flu dynamics, adding error through the 50/50 blend. The damping for long lag biases predictions toward the prior-year level, which is harmful when the current season differs in magnitude.",
+    "title": "Smoothed-ratio seasonal prediction without trend blend or damping",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2024-11-02",
+        "2024-10-26"
+      ],
+      "expected": "Branch: lag=14, smoothed 3-week ratio computed from values 182, 95, 63 divided by their prior-year counterparts. No trend blend applied. No damping applied. Prediction = target_anchor * smoothed_ratio, which should be a finite nonnegative number."
+    }
+  },
+  "direction_sha256": "a484c02f64677b29f36ab66248a5ee99c6a5ceb51b9982fdc8f580c3789a09da",
+  "planning_parent_id": "n019",
+  "planning_sha256": "df592327ac06e4277db74e974d4260c944509b85bed5112678d042d0fb5a0054"
+}

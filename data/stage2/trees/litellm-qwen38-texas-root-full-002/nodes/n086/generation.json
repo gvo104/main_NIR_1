@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 13.32108275500002,
+  "input_tokens": 2748,
+  "output_tokens": 1746,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n086",
+  "data_overview_sha256": "082267ce0a8a986679bead2b5ef76ab3a74599730cb2528033a50b3f096478eb",
+  "plan": "Single-point seasonal ratio forecast for weekly Texas influenza hospital admissions.\n\nMechanism:\n- Compute target_ref = target_end_date - 365 days. Find the single row in\n  history with date closest to target_ref (within ±14 days, expanding to\n  ±28 if needed). Call this target_anchor.\n- Compute recent_ref = last_date - 365 days. Find the single row in history\n  with date closest to recent_ref (within ±14 days, expanding to ±28 if\n  needed). Call this recent_anchor.\n- ratio = latest_admission / recent_anchor, clipped to [0.1, 5.0].\n  If recent_anchor == 0, ratio = 1.0.\n- prediction = max(0, target_anchor * ratio).\n- Fallback: if target_anchor or recent_anchor is None, prediction = latest_admission.\n\nApplicability:\n- The seasonal ratio captures the year-over-year scaling of flu activity.\n- For all origins (regardless of lag), the pure seasonal ratio is used\n  without blending with persistence.\n\nDeviation from parent:\n- Removed the conditional blend `0.5 * seasonal_ratio_pred + 0.5 * latest_admission`\n  for target_lag_days <= 14. Validation showed the pure seasonal ratio (n020)\n  achieved MAE 360.43 versus 446.68 with the blend, indicating the persistence\n  term adds error rather than reducing variance.",
+  "prompt_sha256": "3854d7860d2ea6d5511e8a62d7d75798292cf9b5ec96084bccb5d0f5af6fcbaa",
+  "response_sha256": "f3e659d5b20744edc5a4e2c4ade50167259ef5bdd92bf39aad332b93d1e7e516",
+  "code_sha256": "c0a4b4e2cf349a4b3bd2d2821f053a100a5f3e4dcab6ff991b7c4e1461938f19",
+  "direction": {
+    "direction_id": "n042-d000",
+    "hypothesis": "The 50/50 blend with persistence for short-lag origins dilutes the seasonal ratio signal. The pure seasonal ratio (n020) achieved MAE 360.43 versus 446.68 with the blend, indicating the persistence term adds error rather than reducing variance.",
+    "implementation_instructions": "Remove the conditional branch `if target_lag_days <= 14: prediction = 0.5 * seasonal_ratio_pred + 0.5 * latest_admission`. Replace with unconditional `prediction = seasonal_ratio_pred`. All other logic (anchor finding via find_nearest_anchor, ratio clipping to [0.1, 5.0], zero-denominator fallback to ratio=1.0, None-anchor fallback to latest_admission) remains unchanged. Required inputs: history.csv, task.json. No new dependencies.",
+    "rationale": "n042 (parent) regressed from n020 by 86.25 MAE points. The only code change between them is the conditional blend `0.5 * seasonal_ratio_pred + 0.5 * latest_admission` for target_lag_days <= 14, which is the sole source of the regression.",
+    "title": "Remove persistence blend",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2023-11-25",
+        "2023-11-11"
+      ],
+      "expected": "prediction equals target_anchor * (latest/recent_anchor) = 534 * (182/427) ≈ 227.6, with no persistence term added"
+    }
+  },
+  "direction_sha256": "8e029a690ed30a05f05c62c866782b390f11b19da4963bbbf70ef3a0cbc3a787",
+  "planning_parent_id": "n042",
+  "planning_sha256": "4754669f1300bce6cba5aacba0ae85f290a34a9496492566a23ef30986d69f0e"
+}

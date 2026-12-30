@@ -1,0 +1,79 @@
+{
+  "parent_id": "n007",
+  "context_sha256": "4d8bf31b9de81e958219a3eb245d27f335bf3917efef2cfaee26680a987b297b",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n007-d000",
+      "hypothesis": "At the 14-day short-lag origins, the target week is in the same seasonal phase as its 52-week-prior week. Adjusting that prior-year target by the ratio of the latest observed week to its 52-week-prior anchor captures interannual level shifts while avoiding least-squares trend overshoot; expect lower MAE on the 28 short-lag origins when recent level differs from the prior year.",
+      "implementation_instructions": "Read ./input/task.json and ./input/history.csv; parse date. target=pd.Timestamp(task['target_end_date']); cutoff=min(pd.Timestamp(task['issue_date']), target) if 'issue_date' in task else target. Keep rows with date <= cutoff, sort by date. If n==0, prediction=0. Otherwise last_date,last_val; lag_days=(target-last_date).days. Define closest(d): nearest history date to d within 14 calendar days, tie choose earliest, return admissions or None. If lag_days<=28: prior_target_val=closest(target-pd.Timedelta(weeks=52)); prior_anchor_val=closest(last_date-pd.Timedelta(weeks=52)); if prior_target_val is not None: if prior_anchor_val is not None and prior_anchor_val>0: prediction=prior_target_val*last_val/prior_anchor_val else prediction=prior_target_val; else prediction=median of last min(12,n) admissions. If lag_days>28: prior_target_val=closest(target-pd.Timedelta(weeks=52)); prediction=prior_target_val if prior_target_val is not None else median of last min(12,n) admissions. If prediction is nonfinite or <0, set 0. Write ./working/prediction.json as {\"prediction\": prediction}.",
+      "rationale": "The parent fits a 6-week linear trend for target_lag_days<=28 and discards prior-year anchors, while fixed short_lag supplies exact 52-week matches: target 2024-11-23 to 2023-11-25=534 and last 2024-11-09 to 2023-11-11=427.",
+      "title": "52-week seasonal-ratio short-lag",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09",
+          "2023-11-25",
+          "2023-11-11"
+        ],
+        "expected": "lag=14 enters short branch; 52-week prior target=2023-11-25 (534), prior anchor=2023-11-11 (427), last=182, so prediction=534*182/427, about 227.6."
+      }
+    },
+    {
+      "direction_id": "n007-d001",
+      "hypothesis": "The persistence ancestor had the lowest MAE in the supplied path, so 6-week trend extrapolation may add short-lag error; use the latest observation for lag<=28. For long-lag origins, retain the seasonal ratio intent but blend 50% with the prior-year target to reduce single-week ratio variance; expect lower MAE on the seven long-lag origins and more stable short-lag performance.",
+      "implementation_instructions": "Read ./input/task.json and ./input/history.csv; parse date. target=pd.Timestamp(task['target_end_date']); cutoff=min(pd.Timestamp(task['issue_date']), target) if 'issue_date' in task else target. Keep rows with date <= cutoff, sort by date. If n==0, prediction=0. Otherwise last_date,last_val; lag_days=(target-last_date).days. Define closest(d): nearest history date to d within 14 calendar days, tie choose earliest, return admissions or None. If lag_days<=28: prediction=last_val (persistence); if last_val is nonfinite set 0. If lag_days>28: prior_target_val=closest(target-pd.Timedelta(weeks=52)); prior_anchor_val=closest(last_date-pd.Timedelta(weeks=52)); if prior_target_val is not None: if prior_anchor_val is not None and prior_anchor_val>0: ratio=last_val/prior_anchor_val; ratio_pred=prior_target_val*ratio; prediction=0.5*prior_target_val+0.5*ratio_pred; else prediction=prior_target_val; else prediction=median of last min(12,n) admissions. If prediction is nonfinite or <0, set 0. Write ./working/prediction.json as {\"prediction\": prediction}.",
+      "rationale": "The supplied path shows the persistence baseline n000 had the lowest MAE (514.29) relative to the current parent (557.29), indicating trend extrapolation and unbounded long-lag ratio adjustment are not improving overall performance.",
+      "title": "Persistence short-lag and bounded long-lag seasonal blend",
+      "check": {
+        "case_id": "long_lag",
+        "observation_dates": [
+          "2024-04-27",
+          "2023-11-18",
+          "2023-04-29"
+        ],
+        "expected": "lag=203 enters long branch; 52-week prior target=2023-11-18 (373), ratio=2024-04-27/2023-04-29=150/110=1.3636, ratio_pred about 508.6, prediction=0.5*373+0.5*508.6, about 440.8."
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "expert",
+      "trigger": "stagnation",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 32768,
+        "temperature": 1.0,
+        "reasoning_effort": "xhigh",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "diagnostic": {
+        "reason": "mae_stagnation",
+        "path": [
+          {
+            "node_id": "n000",
+            "mae": 514.2857142857143
+          },
+          {
+            "node_id": "n002",
+            "mae": 538.3956462585035
+          },
+          {
+            "node_id": "n007",
+            "mae": 557.2943475572047
+          }
+        ]
+      },
+      "prompt_sha256": "ac1e447256256aa97240e62cf21ed6de9973a87ac2be658ffe91780d4079954f",
+      "response_sha256": "e398c97fb2d4c92f8ee3616ae73cfccdfba12fb84beabf651e06ff8494b5e887",
+      "result_sha256": "02610ae741aa5a1b5f9e137afd42c00026691a5ed50905addf954056929ae4d0"
+    }
+  ]
+}

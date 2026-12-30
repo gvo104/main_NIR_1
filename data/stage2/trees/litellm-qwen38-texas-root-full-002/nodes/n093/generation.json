@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 56.48846659499998,
+  "input_tokens": 3456,
+  "output_tokens": 7575,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n093",
+  "data_overview_sha256": "082267ce0a8a986679bead2b5ef76ab3a74599730cb2528033a50b3f096478eb",
+  "plan": "Seasonal ratio with 3-week weighted numerator for weekly Texas influenza\nhospital admissions forecasting.\n\nMechanism:\n- Always use the 52-week-aligned seasonal ratio approach.\n- target_anchor: find best seasonal match (offsets 364/365/366, nearest within\n  14d, expand to 28d, fallback median) relative to target_end_date.\n- recent_anchor: same procedure relative to the last observation date.\n- Numerator: weighted_3 = 0.5*last + 0.3*second_last + 0.2*third_last\n  (adjusted: 2 rows use 0.6/0.4, 1 row uses single value).\n- ratio = weighted_3 / recent_anchor, clipped to [0.1, 5.0].\n  If recent_anchor <= 0, ratio = 1.0.\n- prediction = max(0, target_anchor * ratio).\n- Fallback: if df empty, prediction = 0.\n\nDeviation from parent:\nThe parent used a short-lag/long-lag split (weighted persistence for gap <= 30,\nseasonal ratio with single-point numerator for gap > 30). This implementation\nremoves the split and always uses the seasonal ratio, with the key change being\nthe weighted 3-week numerator instead of the single latest observation. This\nstabilizes the ratio against weekly reporting noise while preserving recent\nmomentum, reducing MAE on origins where the latest week is an outlier relative\nto the trend.",
+  "prompt_sha256": "d0a358addc923c1538c3b3cfcfdc4cb2bd014552f4d317912ac468078e55717e",
+  "response_sha256": "e85be2ce87bb7da284bcff66e7fe37f862ecb0ee55147c089473e510aba0a15b",
+  "code_sha256": "15fd8b3ac8c009417e2911d5ae2d19fae5cfe6c6e2ca0c66af79b14063171abb",
+  "direction": {
+    "direction_id": "n045-d001",
+    "hypothesis": "Using a single latest observation for the ratio numerator makes the prediction sensitive to weekly reporting noise. Replacing it with a weighted average of the last 3 observations (0.5/0.3/0.2) stabilizes the ratio while preserving recent momentum, reducing MAE on origins where the latest week is an outlier relative to the trend.",
+    "implementation_instructions": "Keep the 52-week-aligned seasonal ratio structure (try offsets 364/365/366, nearest within 14d, expand to 28d, fallback median) for both target_anchor and recent_anchor. Change the ratio numerator from latest_admission to weighted_3 = 0.5*last + 0.3*second_last + 0.2*third_last (adjust weights if fewer than 3 rows available: 2 rows use 0.6/0.4, 1 row uses the single value). Denominator remains recent_anchor (single point). Clip ratio to [0.1, 5.0]; if recent_anchor <= 0, ratio = 1.0. prediction = max(0, target_anchor * ratio). Fallback: if df empty, prediction = 0. Required inputs: history.csv, task.json.",
+    "rationale": "In the short_lag case, the last 3 values are 63, 95, 182—a large week-over-week jump. The single-point ratio (182/427=0.426) may overstate the season's level if 182 is a spike. A weighted numerator (0.5*182+0.3*95+0.2*63=132.1) gives ratio 132.1/427=0.310, producing a more conservative and likely more accurate prediction.",
+    "title": "Seasonal ratio with 3-week weighted numerator",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2024-11-02",
+        "2023-11-25"
+      ],
+      "expected": "Ratio numerator = 0.5*182+0.3*95+0.2*63 = 132.1 (not 182). target_anchor=534, recent_anchor=427. Prediction = 534*(132.1/427) ≈ 165.7, which is lower than the single-point ratio prediction of ~227.5."
+    }
+  },
+  "direction_sha256": "7530060ce391e6462771631d00117e9082070549b02a0eaa7bd974553392e557",
+  "planning_parent_id": "n045",
+  "planning_sha256": "375b7d1fa2a6c4b5fe1d7900587859113195dcd9e59184d1db4b7be040b9c98c"
+}

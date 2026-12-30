@@ -1,0 +1,44 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 13.079297105000023,
+  "input_tokens": 2292,
+  "output_tokens": 1620,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n005",
+  "data_overview_sha256": "082267ce0a8a986679bead2b5ef76ab3a74599730cb2528033a50b3f096478eb",
+  "plan": "Seasonal persistence for long-lag origins in Texas influenza hospital admissions.\n\nMechanism:\n- If the last published observation is within 28 days of target_end_date (short-lag\n  origins, 28 of 35), the last observation is the best predictor (short-run persistence).\n- If the last published observation is more than 28 days before target_end_date\n  (long-lag origins, 7 of 35 with 161-203 day gaps), the same-week-last-year\n  observation (target_end_date minus 364 days) captures the seasonal level far\n  better than a stale spring value. We look up the history row closest to\n  target_end_date - 364 days (exact Saturday match expected) and use its admissions.\n- Fallback: if no history row exists within 7 days of the seasonal target, use the\n  last observation. If history is empty, use 0.0.\n\nThis improves over the parent (3-week average) on the 7 long-lag origins where the\nparent uses a stale spring value (e.g., April ~150) to predict a November flu-season\ntarget (e.g., ~373), systematically under-predicting.",
+  "prompt_sha256": "20371071959d9cadfab2bf0a41a50ce06fd9707bdc94e8f238383d6f05177214",
+  "response_sha256": "276956f1f102c99637319604672bdee454f7b84f2c9cb0418ca264e430303b1d",
+  "code_sha256": "53b97c79fa82b126b688289e02642aee5a7d11b1f5b7db533cb11795507528a9",
+  "direction": {
+    "direction_id": "n001-d001",
+    "hypothesis": "When the last observation is more than 28 days before target_end_date (the 7 long-lag origins with 161-203 day gaps), the same-week-last-year observation (target_end_date minus 364 days) captures the seasonal level far better than a 5-6 month stale value. For short-lag origins (28 of 35), the last observation remains the best predictor. Expected effect: substantial MAE reduction on the 7 long-lag origins where the parent uses a stale spring value to predict a November flu-season target.",
+    "implementation_instructions": "1. Read ./input/task.json for issue_date and target_end_date. 2. Read ./input/history.csv, parse dates, sort by date, filter to date <= issue_date. 3. If no rows, prediction = 0.0. 4. Compute lag_days = (target_end_date - last_obs_date).days. 5. If lag_days <= 28: prediction = max(0.0, last_obs_admissions). 6. If lag_days > 28: compute seasonal_target = target_end_date - timedelta(days=364). Find the row in history whose date is closest to seasonal_target (exact match preferred since all dates are Saturdays). If found and its admissions is non-NaN, prediction = max(0.0, that row's admissions). If no row within 7 days of seasonal_target exists, fall back to last_obs_admissions. 7. Ensure prediction is finite and nonnegative. 8. Write {\"prediction\": prediction} to ./working/prediction.json. Fallback: if seasonal lookup finds no match within 7 days, use the last observation. If history is empty, use 0.0.",
+    "rationale": "In the long_lag case, the last observation is 2024-04-27 (150 admissions, 203 days before target 2024-11-16), while the same-week-last-year 2023-11-18 shows 373 admissions. November is peak flu season; using the April value of 150 to predict a November target is systematically too low. The calendar_rows confirm 2023-11-18 is available in history.",
+    "title": "Seasonal persistence for long-lag origins",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2023-11-18"
+      ],
+      "expected": "prediction equals 373.0, the same-week-last-year value at 2023-11-18, since lag 203 > 28 triggers the seasonal branch and 2024-11-16 minus 364 days = 2023-11-18"
+    }
+  },
+  "direction_sha256": "8edf7fb2a795c93ce3ad72c4938d25bb4e429e3125dd01b7b30c1df4f090ae6c",
+  "planning_parent_id": "n001",
+  "planning_sha256": "b78a6b7255b0abef9d3ca01b3fd0df9a0db10dd8b7aa6ab2f7adef3578adae4a"
+}

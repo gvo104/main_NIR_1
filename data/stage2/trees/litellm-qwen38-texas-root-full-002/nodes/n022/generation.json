@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 33.84943376800038,
+  "input_tokens": 2946,
+  "output_tokens": 4533,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n022",
+  "data_overview_sha256": "082267ce0a8a986679bead2b5ef76ab3a74599730cb2528033a50b3f096478eb",
+  "plan": "Multi-week seasonal ratio for short lag, prior-year seasonal for long lag.\n\nMechanism:\n- If the target end date is within 28 days of the latest observation (short-lag branch):\n  (1) W = min(3, len(df)). Compute recent_mean = mean of last W admissions.\n  (2) For each of the last W dates d_i, compute anchor_i = d_i - 365 days.\n      Find the nearest row within 7 days; collect values into py_recent_vals.\n  (3) If all W prior-year values are found and all > 0:\n      py_recent_mean = mean(py_recent_vals).\n  (4) Compute anchor_target = target_end_date - 365. Find nearest row within 7 days -> py_target.\n  (5) If py_target is not None and py_recent_mean > 0:\n      prediction = py_target * (recent_mean / py_recent_mean).\n  (6) Fallback: if any prerequisite fails (missing prior-year values, zero denominator),\n      prediction = last_value (persistence).\n\n- If the gap exceeds 28 days (long-lag branch):\n  Nearest prior-year within 7 days of target-365, else median of last 12,\n  else median of all.\n\n- Output is clipped to be nonnegative.\n\nApplicability: The 3-week mean ratio is more robust than single-week ratio,\nreducing sensitivity to individual noisy observations (e.g., anomalously low\nvalues during early-season weeks with high week-to-week variance). This\nshould lower MAE on the 28 short-lag origins by producing a more stable\nratio estimate.\n\nDeviation from parent: Replaced single-week seasonal ratio in the short-lag\nbranch with a 3-week mean seasonal ratio, per planner direction n010-d000.",
+  "prompt_sha256": "31735e8c6f95a511b5951b66f50b38b7b1d5e00082fd9a0c8e5f5b077fa5a3aa",
+  "response_sha256": "52aa59cff61d044dcb7067f21ec3d9b286e8984c0686b0b83d31e60f6981005f",
+  "code_sha256": "838e61673eb85426c6ea09cb18040814e27a15c9c7673ffe009252e92cc6cd95",
+  "direction": {
+    "direction_id": "n010-d000",
+    "hypothesis": "Using the mean of the last 3 weeks divided by the mean of the prior-year corresponding 3 weeks as the scaling ratio reduces noise from single-week variability (e.g., the anomalously low 2 on 2024-10-05). This should lower MAE on the 28 short-lag origins by producing a more stable ratio estimate, especially during early-season weeks with high week-to-week variance.",
+    "implementation_instructions": "1. Read task.json and history.csv as before. Filter df to date <= target_end_date. 2. Compute target_lag_days = (target_end_date - last_date).days. 3. If target_lag_days <= 28 (short-lag branch): a) Let W = min(3, len(df)) be the number of recent weeks to average. b) recent_mean = mean of last W admissions values. c) For each of the last W dates d_i, compute anchor_i = d_i - 365 days. Find the nearest row within 7 days; collect those values into list py_recent_vals. d) If len(py_recent_vals) == W and all > 0: py_recent_mean = mean(py_recent_vals). e) Compute anchor_target = target_end_date - 365. Find nearest row within 7 days; call it py_target. f) If py_target is not None and py_recent_mean > 0: prediction = py_target * (recent_mean / py_recent_mean). g) Fallback: if any prerequisite fails (missing prior-year values, zero denominator), prediction = last_value (persistence). 4. If target_lag_days > 28: use the long-lag branch from direction 2. 5. Clip to nonnegative. Write to ./working/prediction.json.",
+    "rationale": "In the short_lag fixed input, the last 6 weeks are 2, 79, 46, 63, 95, 182. The single-week ratio (182/427=0.426) is sensitive to one noisy observation. A 3-week mean ratio (113.3 / prior-year 3-week mean) would be more robust and less affected by single-week outliers like the value 2 on 2024-10-05.",
+    "title": "Multi-week seasonal ratio for short lag",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2024-11-02",
+        "2024-10-26"
+      ],
+      "expected": "Short-lag branch taken. The 3-week ratio is computed (recent mean 113.33 divided by prior-year 3-week mean). Prediction equals py_target * (recent_mean / py_recent_mean), which is a single finite nonnegative number."
+    }
+  },
+  "direction_sha256": "79783264efbd3367b0d21d904b0d7921fe7e3e422dd8790cdcc80487d6f9901e",
+  "planning_parent_id": "n010",
+  "planning_sha256": "7d3cb7f8a7401c656421a481c37feebfa728f3cc970219bc5ef2c60f652c8a7a"
+}

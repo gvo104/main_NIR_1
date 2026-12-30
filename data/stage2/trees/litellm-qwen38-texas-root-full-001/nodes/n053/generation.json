@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 20.62260084800073,
+  "input_tokens": 2841,
+  "output_tokens": 2722,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n053",
+  "data_overview_sha256": "082267ce0a8a986679bead2b5ef76ab3a74599730cb2528033a50b3f096478eb",
+  "plan": "Upward momentum adjustment for short-lag origins with prior-year blend for long-lag.\n\nMechanism:\n- Read task.json and history.csv.\n- Identify d0/v0 (last valid observation) and d1/v1 (second-to-last valid observation).\n- Compute lag = (target_end_date - d0).days.\n- If lag <= 21 and v1 is not None and v1 > 0:\n    - Compute change = v0 - v1.\n    - If change / v1 > 0.3 (strong positive week-over-week change),\n      set prediction = v0 + 0.25 * change (momentum adjustment).\n    - Otherwise, set prediction = v0 (simple persistence).\n- If lag > 21:\n    - Use the parent's 50/50 blend of v0 and the prior-year seasonal anchor\n      (nearest observation to target_end_date - 1 year, expanding search radius\n      7, 14, 21 days; ties broken by later date).\n    - If no anchor found, fall back to persistence (v0).\n- If fewer than 2 valid observations, prediction = v0 or 0.\n- If v0 is None, predict 0.\n- Clamp to max(0, prediction).\n\nRationale:\nThe parent (MAE 518.81) uses pure persistence for short-lag origins and a 50/50\nblend with prior-year anchor for long-lag origins. This direction adds a targeted\nmomentum adjustment for short-lag origins where the most recent week shows strong\npositive acceleration (>30% WoW), capturing seasonal onset dynamics. The long-lag\nlogic is preserved from the parent since it was a net improvement.\n\nControl trace:\n- d0=2024-11-09, v0=182; d1=2024-11-02, v1=95\n- lag = (2024-11-23 - 2024-11-09).days = 14 <= 21\n- change = 182 - 95 = 87; ratio = 87/95 = 0.916 > 0.3\n- prediction = 182 + 0.25*87 = 203.75",
+  "prompt_sha256": "4589f25052bd819d836e95cea1f68f2b3ec4aada35993d3c23a733ee35849135",
+  "response_sha256": "36d9403f3664f7d767866afbc43908e0ef0dfdf7c28ac9657514eaa5b32820f4",
+  "code_sha256": "063b3fcacf12feea2f54cf9b0346ff24cb7408ac84d2851ace3b97c11567f1c5",
+  "direction": {
+    "direction_id": "n025-d001",
+    "hypothesis": "When the most recent week shows a strong positive change (>30% over the prior week) and the lag to target is at most 21 days, adding 25% of the week-over-week increase to the persistence forecast captures seasonal onset acceleration and reduces MAE on the 28 short-lag origins.",
+    "implementation_instructions": "Read task.json and history.csv as before. Identify d0/v0 (last valid observation) and d1/v1 (second-to-last valid observation). Compute lag = (target_end_date - d0).days. If lag <= 21 and v1 is not None and v1 > 0: compute change = v0 - v1; if change/v1 > 0.3, set prediction = v0 + 0.25 * change. Otherwise set prediction = v0. If lag > 21, set prediction = v0 (no adjustment for long-lag origins). If fewer than 2 valid observations, prediction = v0 or 0. Fallback: if v0 is None, predict 0. Clamp to max(0, prediction). Write to ./working/prediction.json.",
+    "rationale": "In the short_lag case the last three published values are 63, 95, 182 showing accelerating growth typical of flu season ramp-up; pure persistence at 182 may underestimate the target week during this phase, while the n001 3-week average (MAE 672.89) shows that mixing older values broadly is harmful but a targeted forward extrapolation of only the most recent increment is a different mechanism.",
+    "title": "Upward momentum adjustment for short-lag origins",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-02",
+        "2024-11-09"
+      ],
+      "expected": "With last=182 and prev=95, change=87, ratio=87/95=0.916>0.3, so forecast = 182 + 0.25*87 = 203.75 (vs. 182 for pure persistence)."
+    }
+  },
+  "direction_sha256": "63ff8fd7ce958560816d83311a8f02c3104405764daa81a95bd45603219f283e",
+  "planning_parent_id": "n025",
+  "planning_sha256": "d0b62fe5e45abf5578572a10cf20b63c3bbb456869d9e52c73016ef6ab0c1bdd"
+}

@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 23.29321569700005,
+  "input_tokens": 2550,
+  "output_tokens": 3095,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n007",
+  "data_overview_sha256": "082267ce0a8a986679bead2b5ef76ab3a74599730cb2528033a50b3f096478eb",
+  "plan": "Multi-Season Analogue Average for weekly Texas influenza hospital admissions.\n\nMechanism: The primary signal is annual seasonality. We compute two analogue dates:\n- d0 = target_end_date - 364 days (52-week / 1-year analogue)\n- d1 = target_end_date - 728 days (104-week / 2-year analogue)\n\nFor each analogue date, we find the history row at exactly that date or the closest\nrow within 7 days. If both values are found, we average them to reduce variance\nfrom year-to-year intensity fluctuations. If only one is found, we use that value.\nFallback: mean of last 3 observations if neither analogue is found.\nFinal fallback: 0 if history is empty.\n\nApplicability: Best when the history spans at least one full year prior to the\ntarget date. The 7-day tolerance is tighter than the parent's 14-day tolerance,\nreducing the chance of matching a row from a different part of the seasonal curve.\n\nMaterial deviation: None. The implementation follows the planner instructions exactly.",
+  "prompt_sha256": "b31de9ed6e968467fd07542c0d27205fe610574645254821e8192cd6a9dc8218",
+  "response_sha256": "d9f32e7b26fa4508e3e10ce8a5ef7eb2a7015789b59b1faa67cb4e040dbcf075",
+  "code_sha256": "e3bf8e93382e7fcf1ad982b1f02472d9d18d5bb7b530996f85b283155d9dc6b3",
+  "direction": {
+    "direction_id": "n002-d001",
+    "hypothesis": "Averaging the 52-week analogue with the 104-week analogue (when available) reduces the variance of the seasonal estimate by smoothing over year-to-year intensity fluctuations. This should help on long-lag origins where a single season's value may be an outlier, and marginally on short-lag origins where the history spans multiple seasons.",
+    "implementation_instructions": "1. Read task.json for target_end_date; read history.csv and filter to dates <= issue_date.\n2. Compute d0 = target_end_date - 364 days. Find the value at d0 (exact match or nearest within 7 days). Call it 'v1'.\n3. Compute d1 = target_end_date - 728 days. Find the value at d1 (exact match or nearest within 7 days). Call it 'v2'.\n4. If both v1 and v2 are found: prediction = (v1 + v2) / 2.\n5. If only v1 is found: prediction = v1 (same as parent).\n6. If only v2 is found: prediction = v2.\n7. If neither is found: fallback to mean of last 3 observations; if history is empty, prediction = 0.\n8. Clamp prediction to max(0, prediction). Write to ./working/prediction.json.\nNote: The 7-day tolerance for matching is tighter than the parent's 14-day tolerance, reducing the chance of matching a row from a different part of the seasonal curve.",
+    "rationale": "In the long_lag case, the parent forecasts 373 (the value at 2023-11-18, exactly 364 days before target 2024-11-16). The history extends back to 2022-10-01, so the 104-week analogue date (2022-11-19) falls within the available history. Averaging the 2023 and 2022 values at the same calendar period provides a more stable seasonal baseline than relying on a single year's observation.",
+    "title": "Multi-Season Analogue Average",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2023-11-18",
+        "2024-04-27"
+      ],
+      "expected": "forecast = mean of the value at 2023-11-18 (373) and the value at or nearest to 2022-11-19 in the history; this equals 373 only if the 2022 value also equals 373, otherwise it differs from the parent's single-season forecast of 373"
+    }
+  },
+  "direction_sha256": "1699bcac059aa83f003d1f118177ef0226a1ca52969384d9d7adfbc50b875d22",
+  "planning_parent_id": "n002",
+  "planning_sha256": "b5d551ccc4c38faa385b2a1b9af1816898b5680e09d9e547e40089fe2796e4e3"
+}

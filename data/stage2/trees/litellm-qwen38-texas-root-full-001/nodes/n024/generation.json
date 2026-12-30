@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 30.8239909290005,
+  "input_tokens": 3134,
+  "output_tokens": 3691,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n024",
+  "data_overview_sha256": "082267ce0a8a986679bead2b5ef76ab3a74599730cb2528033a50b3f096478eb",
+  "plan": "Multi-year seasonal median anchor for Texas influenza hospital admissions.\n\nMechanism:\n- If the gap between the last published observation and the target week is <= 21 days,\n  use simple persistence (last observation value).\n- If the gap is > 21 days, pool observations from multiple prior years at the same\n  calendar period and use their median as the forecast.\n  Specifically, for offset in [1, 2, 3], find all rows within 14 days of\n  (target_end_date - offset years), pool all values, and take the median.\n- Fallback: if pool is empty, use last valid observation. If no valid observation, use 0.\n\nRationale:\nThe parent's single prior-year anchor (nearest point to target-1yr) underperforms\npure persistence by ~78 points on average across the 7 long-lag origins, indicating\nthe single-year value is noisy. With 83+ rows spanning ~1.6 years, at least two prior\nyears of the same calendar period are available, providing a more stable seasonal\nestimate via the multi-year median.\n\nNo material deviation from the selected planner direction.",
+  "prompt_sha256": "15b7914a879a9c8ab825783467cf00d2ccdc8d68e621bf586d91025ba16ab467",
+  "response_sha256": "76a8482898da0e726cede23b50cad36afb7d0dfe7ea33d8ec7b4e645749e422a",
+  "code_sha256": "cd84c848a1e3a20cc8504c8ae4defcc8ed35cd0f4c91fbc3cb1be6aa6890a6a9",
+  "direction": {
+    "direction_id": "n011-d000",
+    "hypothesis": "Using the median of all available observations in the target's calendar period across multiple years reduces variance from a single-year anchor. When year-to-year flu intensity varies (as evidenced by the parent's prior-year anchor increasing MAE from 514.29 to 529.8), a multi-year median is more robust and better estimates the expected seasonal level.",
+    "implementation_instructions": "1. Read task.json and history.csv; filter rows to date <= issue_date; sort by date.\n2. Find d0 (last valid observation date) and v0 (its value).\n3. Compute lag = (target_end_date - d0).days.\n4. If lag <= 21: prediction = max(0, v0). Done.\n5. If lag > 21:\n   a. For offset in [1, 2, 3]: anchor_date = target_end_date - offset years. Collect all rows with |date - anchor_date| <= 14 days.\n   b. Pool all collected values across offsets.\n   c. If pool is non-empty: prediction = max(0, median(pool)).\n   d. Fallback: if pool is empty, use v0. If v0 is None, use 0.\n6. Ensure prediction is finite and nonnegative. Write to ./working/prediction.json.\nRequired inputs: ./input/task.json (target_end_date, issue_date), ./input/history.csv (date, admissions).",
+    "rationale": "The parent's single prior-year anchor (nearest point to target-1yr) underperforms pure persistence by ~78 points on average across the 7 long-lag origins, indicating the single-year value is noisy. With 83+ rows spanning 2022-10 through 2024-04, at least two prior years of the same calendar period are available, providing a more stable seasonal estimate.",
+    "title": "Multi-year seasonal median anchor",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2023-11-18",
+        "2023-04-29"
+      ],
+      "expected": "Prediction equals the median of all history rows with dates within 14 days of 2023-11-16 or 2022-11-16; the candidate set must include 373 (from 2023-11-18)"
+    }
+  },
+  "direction_sha256": "6b7a942d20b3fc9fac66cccd7b0022ff1f3563dec2166f779f6a46793ee4fec4",
+  "planning_parent_id": "n011",
+  "planning_sha256": "dfd3bb9a6d52142fa51a9beff5e046b82d66366fb3b1ea90956cb11228491e68"
+}
