@@ -9,6 +9,7 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 
 from nir_stage0.config import ConfigError, LLMConfig, load_llm_config
+from nir_stage1.prepare import REGION_SHA256
 
 TREE_ID_PATTERN = re.compile(r"^[a-z0-9][a-z0-9-]*$")
 PROMPT_PROFILES = {"era-v2", "era-v3-planned"}
@@ -170,7 +171,7 @@ class Stage2Config:
     location: str = "US"
 
     def __post_init__(self):
-        if self.location not in ("US", "06", "36"):
+        if self.location not in REGION_SHA256:
             raise ConfigError("unsupported task location")
         _positive_int(self.llm_workers, "runtime.llm_workers")
         _positive_int(self.docker_workers, "runtime.docker_workers")

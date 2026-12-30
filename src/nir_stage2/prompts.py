@@ -8,6 +8,8 @@ from datetime import date, timedelta
 from typing import Any
 import json
 
+from nir_stage1.prepare import REGION_NAMES
+
 from .config import (
     CONTROL_CASE_REVISION,
     CONTROL_CASE_REVISIONS,
@@ -121,11 +123,10 @@ def build_data_overview(
 
 
 def task_contract(overview):
-    names = {"06": "California", "36": "New York"}
     location = overview.get("location", "US")
-    if location in names:
+    if location in REGION_NAMES:
         return TASK_CONTRACT.replace(
-            "weekly US influenza", f"weekly {names[location]} influenza"
+            "weekly US influenza", f"weekly {REGION_NAMES[location]} influenza"
         )
     return TASK_CONTRACT
 

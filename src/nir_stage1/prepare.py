@@ -15,7 +15,17 @@ from .data import DATA_COLUMNS, LOCATION, TARGET, VintageDataset
 SOURCE_COMMIT = "d03574028ece110013c6284d3012ac4bef03ded7"
 SOURCE_SHA256 = "2524463c6b02791b4276054986287e747c8a8f6c99dfe59cf6d23ed67812f98d"
 FILTERED_SHA256 = "b84c1ec21a1632e18ab0ee381027a0ffa0955afb73ca0357bcb0aaca627a1e3b"
+REGION_NAMES = {
+    "06": "California",
+    "36": "New York",
+    "48": "Texas",
+    "12": "Florida",
+    "17": "Illinois",
+}
 REGION_SHA256 = {
+    "48": "e983581f9f4e322e8c2fcbba42ce2f1044db987267d5409f6eeda08aae257306",
+    "12": "4e6b492428ad401e5dfa7fdaff1bb90176bd5a9a30598acbd59f692b3bce9237",
+    "17": "13229664df49280a79aafb73e8daea35a6233fc4618c9c1884345f59efe5aab2",
     "US": FILTERED_SHA256,
     "06": "ff2430f72f7b9fe783a7829ad085ead65c74891465eeb51854ebc2b176fdfde7",
     "36": "24bfe9a2f6cc14e5d70c8973d36973cc34493a40e547954b9a5a0b39d0134057",
