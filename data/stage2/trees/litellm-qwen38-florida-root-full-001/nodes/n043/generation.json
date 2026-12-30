@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 32.46867082100107,
+  "input_tokens": 2676,
+  "output_tokens": 4433,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n043",
+  "data_overview_sha256": "0654cac3a83e79517a447ddeb75212f15d04354714918b13f8093d85a6b6a570",
+  "plan": "YoY intensity ratio for long-lag seasonal forecasting of weekly Florida influenza hospital admissions.\n\nMechanism:\n  1. Read history.csv and task.json. Parse dates, sort by date.\n  2. Compute lag_days = (target_end_date - last_observed_date).days.\n  3. If lag_days <= 28: prediction = last_val (short-lag persistence).\n  4. If lag_days > 28 (long-lag branch):\n     (a) Compute seasonal_date = target_end_date - 364 days.\n         Find rows within ±21 days of seasonal_date; seasonal_median = their median.\n         Fallback: expand to ±35 days, else use last_val.\n     (b) Compute YoY intensity ratio:\n         - Take last 4 rows of history.\n         - For each, find the closest row to (that_date - 364 days) within ±14 days.\n         - ratio = mean(current 4 values) / mean(matched last-year values).\n         - Cap ratio to [0.5, 2.0].\n         - Fallback: if no matched last-year rows or mean_lastyear <= 0, ratio = 1.0.\n     (c) prediction = capped_ratio * seasonal_median.\n  5. Ensure finite and nonnegative; else 0.\n\nRationale:\n  The current season's spring level relative to last year's spring captures a year-to-year\n  intensity multiplier. Scaling the robust seasonal median by this ratio adjusts for seasons\n  that are stronger or weaker than last year. For example, if this year's flu is ~2x last\n  year's in spring (266 vs 137), the November forecast should reflect that, reducing\n  systematic under- or over-prediction on long-lag origins.\n\nControl trace (issue_date=2024-11-06, target_end_date=2024-11-16):\n  - Last row: 2024-04-27, admissions=266\n  - lag_days = 203 > 28 → long-lag branch\n  - seasonal_date = 2023-11-18; closest row is 2023-11-18 (652)\n  - Last 4 rows: 2024-04-06(314), 2024-04-13(328), 2024-04-20(243), 2024-04-27(266)\n  - mean_current = 287.75\n  - Matched last-year includes 2023-04-29(137) for the 2024-04-27 row\n  - ratio > 1 (capped at 2.0)\n  - prediction = capped_ratio * 652 > 652 ✓",
+  "prompt_sha256": "2ee8d3fdb339f9a2d40284b4eb6bcdac83b376cc90adb36164e3a0a904709af9",
+  "response_sha256": "bd6386b083f674ce1121f00cc0fcca178d2084ed07eb68bb89ee0c563fdad2ba",
+  "code_sha256": "9bacb67a5fcd6b8558faa502381419e60015c271acefafef90f8063309155a55",
+  "direction": {
+    "direction_id": "n020-d001",
+    "hypothesis": "The current season's spring level relative to last year's spring captures a year-to-year intensity multiplier. Scaling the robust seasonal median by this ratio (capped to [0.5, 2.0]) adjusts for seasons that are stronger or weaker than last year. Expected benefit: if this year's flu is ~2x last year's (266 vs 137 in spring), the November forecast should reflect that, reducing systematic under- or over-prediction on long-lag origins.",
+    "implementation_instructions": "Read history.csv and task.json. Parse dates, sort. Compute lag_days. If lag_days <= 28: prediction = last_val. If lag_days > 28: (1) Compute seasonal_date = target_end_date - 364d. Find rows within ±21d of seasonal_date; seasonal_median = their median (fallback: expand to ±35d, else last_val). (2) Compute ratio: take last 4 rows of history; for each, find the closest row to (that_date - 364d) within ±14d. Compute mean of last 4 values and mean of matched last-year values. ratio = mean_current / mean_lastyear. Cap ratio to [0.5, 2.0]. (3) prediction = capped_ratio * seasonal_median. Fallback: if no matched last-year rows or mean_lastyear <= 0, set ratio = 1.0 (use seasonal_median alone). Ensure finite and nonnegative; else 0.",
+    "rationale": "In the long_lag fixed input, 2024-04-27 has 266 admissions while 2023-04-29 has only 137, a ~2x ratio. The parent ignores this signal entirely and uses the raw 652 from 2023-11-18. If the intensity shift persists into November, the true value is likely higher than 652, and a ratio-adjusted forecast would be closer.",
+    "title": "YoY intensity ratio for long-lag",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2023-11-18",
+        "2023-04-29"
+      ],
+      "expected": "Enters long-lag branch; last 4 weeks include 2024-04-27 (266); matched last-year includes 2023-04-29 (137); ratio > 1 (capped at 2.0); prediction = capped_ratio * seasonal_median, which exceeds 652."
+    }
+  },
+  "direction_sha256": "3d79d492a494583e348b54aee445e008c2581b6d2326e919eefb21d7f50cabe7",
+  "planning_parent_id": "n020",
+  "planning_sha256": "5b85dbff1de76d0655de20f81c0e698bdc35461444899ece6ed90e9a040cd0a0"
+}

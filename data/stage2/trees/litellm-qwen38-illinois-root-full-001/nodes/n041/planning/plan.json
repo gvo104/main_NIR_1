@@ -1,0 +1,83 @@
+{
+  "parent_id": "n041",
+  "context_sha256": "4f68e4ab69a4f2c1af85d41559967a039e0b6d8c9a1ed9c92718c5b9af17be6f",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n041-d000",
+      "hypothesis": "The 4th point (3 weeks back) introduces noise from an earlier phase of the seasonal ramp, biasing the slope estimate. Reverting to 3 points should recover the lower MAE observed at n019 (266.55 vs 270.06).",
+      "implementation_instructions": "In the short-lag branch (0 <= gap_days <= 28), change df.tail(4) to df.tail(3). Keep all other logic identical: OLS fit on x = (date_i - d_last).days/7, project to x_target = gap_days/7, clamp to nonnegative, fall through to seasonal fallback if prediction is nonfinite or negative. The long-gap fallback (prior-year same-week value with 3-day tolerance, then last observation) remains unchanged. Fallback for fewer than 2 rows: use last observation directly.",
+      "rationale": "n019 (3-point OLS) achieved MAE 266.55 while n041 (4-point OLS) regressed to 270.06, a 3.5-point degradation attributable solely to the inclusion of the 4th observation in the fit.",
+      "title": "Revert to 3-point OLS short-lag momentum",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-02",
+          "2024-11-09"
+        ],
+        "expected": "OLS fit uses exactly 3 points (2024-10-26=12, 2024-11-02=27, 2024-11-09=34), yielding slope b=11 and intercept a=35.33; prediction at x_target=2 is approximately 57.3."
+      }
+    },
+    {
+      "direction_id": "n041-d001",
+      "hypothesis": "Blending the 3-point OLS trend with the prior-year same-week value at a 0.75/0.25 weight reduces MAE by combining current momentum with a seasonal anchor, hedging against cases where the trend extrapolation over- or under-shoots the true seasonal level.",
+      "implementation_instructions": "After computing the 3-point OLS prediction (as in Direction 1), additionally look up the prior-year target-week value using find_value(target_end_date - 364 days, tol=3). If found and finite, set prediction = 0.75 * ols_pred + 0.25 * prior_year_value. If the prior-year value is not found or is 0, use the OLS prediction alone. Clamp final prediction to nonnegative. The long-gap fallback branch remains unchanged. This adds no new inputs beyond what is already in history.csv.",
+      "rationale": "The parent discards the prior-year target-week value entirely in the short-lag branch; for the short_lag case the prior-year value (2023-11-25: 102) is available in history and provides an independent seasonal signal that the pure linear extrapolation (≈57) does not capture.",
+      "title": "Trend-seasonal blend for short-lag origins",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09",
+          "2023-11-25"
+        ],
+        "expected": "OLS 3-point prediction is ≈57.3; prior-year value at 2023-11-25 is 102; final prediction = 0.75*57.3 + 0.25*102 ≈ 68.5."
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "4f68e4ab69a4f2c1af85d41559967a039e0b6d8c9a1ed9c92718c5b9af17be6f",
+      "response_sha256": "4ebc599ad2458a39391f7ea33ff27ac06082f2af5e6efe0b2e9bdbf8a613a1cf",
+      "result_sha256": "5d868d735412482c0b6a7477ac6a9a3328c37387a5d33add37abf3f1a1382b4a"
+    },
+    {
+      "directory": "attempts/0002",
+      "role": "primary",
+      "trigger": "primary_retry",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "diagnostic": {
+        "reason": "response_format"
+      },
+      "prompt_sha256": "4f68e4ab69a4f2c1af85d41559967a039e0b6d8c9a1ed9c92718c5b9af17be6f",
+      "response_sha256": "6ee8b8d797f47630ee75a1e0b421747f5e01e5064b9537869d20d6dee4c77363",
+      "result_sha256": "ebb1721007d744729edfa5eb7ec5019bc4202f2e6388a1c04bb387f33efd0247"
+    }
+  ]
+}

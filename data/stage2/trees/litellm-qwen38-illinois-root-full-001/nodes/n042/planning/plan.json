@@ -1,0 +1,60 @@
+{
+  "parent_id": "n042",
+  "context_sha256": "89be3694f71495e536d79b3fe940e41b62fc8ce0b84cd2936d637d0ed6db4621",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n042-d000",
+      "hypothesis": "The 7 long-lag origins (gap 161-203 days) dominate the aggregate MAE because the last observation is from peak season (Mar-Apr) while targets fall in November. Routing long-lag origins to the previous-year same-week value should reduce their per-origin error from ~1000+ to a small value, while the 28 short-lag origins retain the already-strong persistence forecast (MAE 275 baseline).",
+      "implementation_instructions": "1. Read task.json (issue_date, target_end_date) and history.csv (date, admissions). 2. Filter history to date <= issue_date. If empty, write 0.0. 3. Compute gap = (target_end_date - last_date).days. 4. If gap <= 14: prediction = last observation value. 5. If gap > 14: find the value at (target_end_date - 364 days) using nearest-within-3-days tolerance over all history dates. If found, prediction = that value. If not found, prediction = last observation value. 6. Clamp prediction to >= 0. 7. Write {\"prediction\": float} to ./working/prediction.json. No model training, no backtest, no capping upper bound. Fallback for zero/missing: if no history, output 0.0; if seasonal anchor not found, use last observation.",
+      "rationale": "The naive last-observation baseline (MAE 275.23) outperforms every complex method in the ancestor path (433, 466, 1187735), showing that added complexity hurts. The long_lag fixed input confirms the issue: last obs is 2024-04-27 (value 86, peak season) while target is 2024-11-16; the previous-year value at 2023-11-18 is 72, a far more appropriate anchor for a November target.",
+      "title": "Lag-conditional persistence and seasonal anchor",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-02",
+          "2024-11-09"
+        ],
+        "expected": "gap=14 <= 14 so the persistence branch is taken; prediction equals 34 (the value at 2024-11-09, the last observation)."
+      }
+    },
+    {
+      "direction_id": "n042-d001",
+      "hypothesis": "Influenza season severity varies year to year. Scaling the previous-year same-week anchor by the ratio of recent current-season to previous-season levels (computed from the last 3 overlapping paired weeks) should improve long-lag forecasts when one season is systematically stronger or weaker. For the long_lag case, the 2023-24 season is clearly stronger (86 vs 19 in late April), so the raw anchor of 72 likely underestimates the November 2024 target.",
+      "implementation_instructions": "1. Read task.json and history.csv as in Direction 1. 2. Filter to date <= issue_date. If empty, write 0.0. 3. Compute gap. 4. If gap <= 14: prediction = last observation (persistence). 5. If gap > 14: (a) Find seasonal_anchor = value at (target_end_date - 364 days) with nearest-within-3-days tolerance. If not found, prediction = last observation. (b) If found, compute ratio: iterate dates d in descending order from last_date; for each d, check if val(d) exists and val(d-364) exists (nearest within 3 days) and val(d-364) > 0. Collect up to 3 such pairs. ratio = mean(val_d) / mean(val_d_364). If no valid pairs, ratio = 1.0. Clip ratio to [0.25, 4.0]. (c) prediction = seasonal_anchor * ratio. 6. Clamp prediction to >= 0. 7. Write to ./working/prediction.json. Fallback: zero denominator in ratio -> ratio = 1.0; no seasonal anchor -> last observation.",
+      "rationale": "The long_lag fixed input shows 2024-04-27=86 versus 2023-04-29=19 (a 4.5x ratio), indicating the current season is much stronger than the prior year at the same calendar point. A raw seasonal anchor of 72 (Nov 2023) would under-predict if this severity ratio carries into November. The parent's ratio candidate exists but is gated behind a backtest that may not select it.",
+      "title": "Seasonal anchor with year-over-year ratio adjustment",
+      "check": {
+        "case_id": "long_lag",
+        "observation_dates": [
+          "2024-04-20",
+          "2024-04-27"
+        ],
+        "expected": "gap=203 > 14 so seasonal branch is taken. Seasonal anchor = 72 (value at 2023-11-18). Ratio is computed from last 3 paired weeks including (86, 19) giving ratio >= 4.5 which clips to 4.0, so prediction = 72 * 4.0 = 288. Invariant: prediction is in [18, 288]."
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "89be3694f71495e536d79b3fe940e41b62fc8ce0b84cd2936d637d0ed6db4621",
+      "response_sha256": "2481b8069e4bb4302125710814d39e370ecfaedb177301f4366962672d66f969",
+      "result_sha256": "1ebcd83c3ea468d7cd4762304aefd5fd8ca62b28dd7f332b74604a94a2fd086b"
+    }
+  ]
+}

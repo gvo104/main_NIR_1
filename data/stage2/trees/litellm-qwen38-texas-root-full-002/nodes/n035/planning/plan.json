@@ -1,0 +1,62 @@
+{
+  "parent_id": "n035",
+  "context_sha256": "2ad7831953bdb5fe0dbedc01c867befac41d6e23d5245172713762d4490f0cbd",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n035-d000",
+      "hypothesis": "The inter-annual ratio computed from a spring (April) observation does not reliably transfer to a fall/winter (November) target. Damping the ratio toward 1.0 (blending with the raw prior-year value) should reduce overcorrection on the 7 long-lag origins, recovering the performance gap between n016 (343.01) and n035 (361.91).",
+      "implementation_instructions": "Read task.json and history.csv as in the parent. Compute lag_days = (target_end_date - last_observed_date).days. If lag_days <= 28 (short-lag): use the parent's mechanism unchanged (prior_target * last_val / prior_anchor). If lag_days > 28 (long-lag): compute ratio = last_val / prior_anchor_val (fallback: ratio=1.0 if prior_anchor is None or <=0). Compute damped_ratio = 0.5 * 1.0 + 0.5 * ratio. prediction = prior_target_val * damped_ratio. If prior_target_val is None: use median of last min(12, n) observations. If n==0: prediction=0. Ensure prediction is finite and nonnegative (clip to 0 otherwise). Write to ./working/prediction.json.",
+      "rationale": "n016 (MAE 343.01) outperformed n035 (MAE 361.91) by 18.9 points. The only structural difference is the long-lag treatment (7 of 35 origins). The unified ratio in n035 applies an April-to-April level shift to a November target, which likely overcorrects because seasonal intensity varies independently across the year.",
+      "title": "Damped seasonal ratio for long-lag origins",
+      "check": {
+        "case_id": "long_lag",
+        "observation_dates": [
+          "2024-04-27",
+          "2023-11-18",
+          "2023-04-29"
+        ],
+        "expected": "prediction = 0.5*373 + 0.5*(373*150/110) = 186.5 + 254.3 = 440.8, which is strictly between the no-adjustment value 373 and the full-ratio value 508.6"
+      }
+    },
+    {
+      "direction_id": "n035-d001",
+      "hypothesis": "The 52-week ratio assumes the within-season trajectory matches last year exactly. When the current season is accelerating or decelerating relative to last year, a 4-week linear trend extrapolated to the target date captures this deviation. Blending 70% ratio + 30% trend should improve MAE on the 28 short-lag origins by correcting for trajectory mismatch.",
+      "implementation_instructions": "Read task.json and history.csv. Compute lag_days = (target_end_date - last_observed_date).days. If lag_days <= 28 (short-lag): (1) ratio_forecast = prior_target_val * last_val / prior_anchor_val (parent's mechanism, with same fallbacks). (2) trend_forecast: fit OLS linear regression y=a+b*t to the last min(4, n) observations (t=0,1,2,...), extrapolate to t = (target_end_date - last_date).days / 7. Clip to 0 if negative. (3) prediction = 0.7 * ratio_forecast + 0.3 * trend_forecast. If n < 4: prediction = ratio_forecast only. If lag_days > 28 (long-lag): use parent's mechanism unchanged (prior_target * last_val / prior_anchor, with same fallbacks). Fallbacks: if prior_target is None, use median of last min(12,n); if prior_anchor is None or <=0, use prior_target directly; if n==0, prediction=0. Ensure finite and nonnegative. Write to ./working/prediction.json.",
+      "rationale": "The short_lag recent rows (2, 79, 46, 63, 95, 182) show a strongly accelerating season. The pure ratio (534*182/427≈227.6) assumes last year's November trajectory, but the 4-week trend (slope≈44/week) extrapolates to ~250.5 at the target date, indicating the current season is outpacing last year's pace by the target week.",
+      "title": "Trend-blended seasonal ratio for short-lag",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09",
+          "2024-11-02",
+          "2023-11-25"
+        ],
+        "expected": "prediction = 0.7*(534*182/427) + 0.3*trend_4wk_to_2024-11-23; the trend component (~250) exceeds the ratio component (~228), so the blended prediction is strictly greater than the parent's pure-ratio value of ~227.6"
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "2ad7831953bdb5fe0dbedc01c867befac41d6e23d5245172713762d4490f0cbd",
+      "response_sha256": "e8ddda68b453f8d82746d015079fad2192619108ebe7a51eb6f0239e73713169",
+      "result_sha256": "3ff628403b53607f43556c06ef43dffea68b05ef0d33027104a8e0461b9c4a82"
+    }
+  ]
+}

@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 24.265308808000555,
+  "input_tokens": 2946,
+  "output_tokens": 3214,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n042",
+  "data_overview_sha256": "082267ce0a8a986679bead2b5ef76ab3a74599730cb2528033a50b3f096478eb",
+  "plan": "Multi-week OLS trend with seasonal blend for weekly Texas influenza hospital admissions.\n\nMechanism:\n- Compute the lag between the last published observation and target_end_date.\n- Compute a seasonal naive forecast: the value from 364 days (52 weeks) before\n  target_end_date, with fallback to the closest row within ±7 days, then to the\n  last observation.\n- If target_lag_days <= 14 (short-lag origins where recent data is from the same\n  season): take the last min(6, n) rows, assign x = 0, 1, ..., k-1, fit OLS\n  linear regression of admissions on x, and predict at x = k + weeks_to_target\n  where weeks_to_target = target_lag_days / 7.0. Blend 50/50 with seasonal naive.\n- If target_lag_days > 14 (long-lag origins where recent data is from a different\n  season): use seasonal naive alone.\n\nApplicability: During sustained seasonal transitions (autumn upturns), a multi-week\nOLS slope captures the underlying trajectory while being less sensitive to anomalous\nsingle weeks than a 2-point difference. Blending with the seasonal anchor prevents\nover-extrapolation while the trend component captures momentum.\n\nControl check: target_end_date=2024-11-23, last 6 rows:\n  x = [0,1,2,3,4,5], y = [2,79,46,63,95,182]\n  OLS slope ≈ 27.57/week, intercept ≈ 8.91\n  weeks_to_target = 14/7 = 2.0, predict at x = 6+2 = 8\n  trend_estimate ≈ 8.91 + 27.57*8 ≈ 229.5\n  seasonal_naive = 534 (from 2023-11-25, closest to 2023-11-24)\n  forecast = 0.5*229.5 + 0.5*534 ≈ 381.7 (below 445 as expected)",
+  "prompt_sha256": "25659d4bdf88043f7aea94abf949fed073a64bdffa1fa6fafccfb073f56385b4",
+  "response_sha256": "aba9e5e89ec9b631bfaa6853bd8aabaffe50e28290c2da0661946f8ac7dbeb95",
+  "code_sha256": "999c8049dc1a763130f92782ec2170125bdbdef85ef13ba77ff004f9c31e8e50",
+  "direction": {
+    "direction_id": "n020-d000",
+    "hypothesis": "A linear regression on the last 6 weeks produces a more robust slope than the 2-point difference, reducing sensitivity to single-week noise. During sustained seasonal transitions the multi-week trend captures the underlying trajectory while being less affected by anomalous single weeks, leading to a more stable trend estimate and lower MAE on short-lag origins.",
+    "implementation_instructions": "1. Read history.csv and task.json as in the parent. 2. Compute target_lag_days as before. 3. For short-lag (target_lag_days <= 14): take the last min(6, n) rows. Assign x = 0, 1, ..., k-1 (weeks from the oldest of these). Fit an OLS linear regression of admissions on x using numpy.polyfit or manual least squares. Compute the predicted value at x = k + weeks_to_target where weeks_to_target = target_lag_days / 7.0. Clamp to nonnegative. This is the trend_estimate. 4. Compute seasonal_naive exactly as in the parent (364 days before target, fallback to ±7 days, then last observation). 5. prediction = 0.5 * trend_estimate + 0.5 * seasonal_naive. 6. For long-lag (>14 days): use seasonal_naive only (unchanged from parent). 7. Fallback: if n < 2, use last_obs as trend_estimate. If n == 0, prediction = 0.0. 8. Ensure finite and nonnegative before writing.",
+    "rationale": "The parent uses only the last two observations for the slope. In the short_lag case, the last two values (95, 182) give a slope of 87/week, but the broader 6-week pattern (2, 79, 46, 63, 95, 182) shows a more moderate average rate of increase. The 2-point slope is an outlier relative to the multi-week trend, suggesting it over-extrapolates in this instance.",
+    "title": "Multi-week OLS trend with seasonal blend",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-10-05",
+        "2024-11-02",
+        "2024-11-09"
+      ],
+      "expected": "OLS slope on the 6 recent rows (~27.6/week) is substantially lower than the parent's 2-point slope (87/week); the trend estimate (~237) is lower than the parent's (356), so the blended forecast is below 445."
+    }
+  },
+  "direction_sha256": "f3b14e92394a30b75fc5c17b3cfb2c7ab3dccb9f90b3a2b0ad65b9ec648c6bc7",
+  "planning_parent_id": "n020",
+  "planning_sha256": "9fbc04b177e753c1652a639d401d49702a00595d8832662b21adc5782e4c5ceb"
+}

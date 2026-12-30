@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 12.888851278000004,
+  "input_tokens": 3103,
+  "output_tokens": 1704,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n046",
+  "data_overview_sha256": "082267ce0a8a986679bead2b5ef76ab3a74599730cb2528033a50b3f096478eb",
+  "plan": "Single-week seasonal ratio for short lag, prior-year seasonal for long lag.\n\nMechanism:\n- If the target end date is within 28 days of the latest observation (short-lag branch):\n  (1) recent_value = last_value (single most recent observation, W=1).\n  (2) Compute anchor_last = last_date - 365 days. Find nearest row within 7 days -> py_recent.\n  (3) Compute anchor_target = target_end_date - 365 days. Find nearest row within 7 days -> py_target.\n  (4) If py_recent is not None and py_recent > 0 and py_target is not None:\n      prediction = py_target * (recent_value / py_recent).\n  (5) Fallback: if any prerequisite fails (missing prior-year value, zero denominator),\n      prediction = last_value (persistence).\n\n- If the gap exceeds 28 days (long-lag branch):\n  Nearest prior-year within 7 days of target-365, else median of last 12,\n  else median of all.\n\n- Output is clipped to be nonnegative.\n\nApplicability: The single-week ratio captures trend signals during surges and\ndeclines more accurately than a multi-week mean. During uptrends, the 3-week\nmean dilutes the current level relative to the prior-year baseline, causing\nsystematic under-forecasting. The single-week value preserves the current\nmomentum. Ancestor n010 (single-week ratio) achieved MAE 339.18 vs parent's\n403.53, confirming less smoothing is better for this volatile weekly series.\n\nDeviation from parent: Replaced W=min(3, len(df)) with W=1 in the short-lag\nbranch, per planner direction n022-d000.",
+  "prompt_sha256": "55dccc3ef22bcda1538c530794a493abbc9918aeb312896b7ebda1711df421f1",
+  "response_sha256": "bbe0a95290c56380e4c124ee499850b4a75e266dc63b5b81077b4d465ced2d1d",
+  "code_sha256": "aa490060c705eeb52385b77865acd0bbf7fbe622f10fe1fbb9b9cff0a97b7fbb",
+  "direction": {
+    "direction_id": "n022-d000",
+    "hypothesis": "The 3-week mean ratio (parent) dilutes trend signals during surges and declines, causing systematic under-forecasting during uptrends. The single-week ratio (n010) scored 339.18 vs parent's 403.53, confirming less smoothing is better for this volatile weekly series. Expected MAE improvement of ~64 points on the 28 short-lag origins.",
+    "implementation_instructions": "In the short-lag branch (target_lag_days <= 28), change W from min(3, len(df)) to W=1. This means: recent_value = last_value (single most recent observation). Compute anchor_last = last_date - 365 days, find nearest row within 7 days -> py_recent. Compute anchor_target = target_end_date - 365 days, find nearest row within 7 days -> py_target. If py_recent is not None and py_recent > 0 and py_target is not None: prediction = py_target * (recent_value / py_recent). Fallback: if any prerequisite fails (missing prior-year value, zero denominator), prediction = last_value (persistence). Keep the long-lag branch unchanged. Clip to nonnegative.",
+    "rationale": "Ancestor n010 (single-week ratio) achieved MAE 339.18, while the parent n022 (3-week mean ratio) regressed to 403.53. In the short_lag case, the recent values show a sharp surge (2→79→46→63→95→182); the 3-week mean (113.3) understates the current level relative to the prior-year ratio, while the single-week value (182) captures the surge.",
+    "title": "Revert short-lag to single-week seasonal ratio",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2023-11-11",
+        "2023-11-25"
+      ],
+      "expected": "Short-lag branch taken (lag=14<=28). With W=1: recent_value=182 (2024-11-09), py_recent=427 (2023-11-11, 2 days from anchor 2023-11-09), py_target=534 (2023-11-25, 2 days from anchor 2023-11-23). prediction = 534*(182/427) ≈ 227.6."
+    }
+  },
+  "direction_sha256": "b9c1fe7fc56fe31dc4b9072c523f5706c3019d65df794517dd9c0527f762e4c9",
+  "planning_parent_id": "n022",
+  "planning_sha256": "f946284b7de3c44c86a6547c0c972b0ec16338fbccdec55163a76eeaca688f00"
+}

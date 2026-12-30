@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 10.500611675000982,
+  "input_tokens": 2816,
+  "output_tokens": 1479,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n064",
+  "data_overview_sha256": "0654cac3a83e79517a447ddeb75212f15d04354714918b13f8093d85a6b6a570",
+  "plan": "Single-point nearest analogue with 70% analogue weight for weekly Florida\ninfluenza hospital admissions forecasting.\n\nMechanism:\n- If the gap between the last observation date and target_end_date is <= 60 days,\n  use the last observed admissions value (persistence).\n- If gap > 60 days (long-lag):\n  1. analogue_center = target_end_date - 364 days.\n  2. Find the row in history with date closest to analogue_center.\n  3. If that row's date is within 21 days of analogue_center, set\n     analogue_value = its admissions. Otherwise, fall back to the median\n     of all history admissions.\n  4. prediction = 0.3 * last_value + 0.7 * analogue_value.\n- Clamp prediction to >= 0.\n\nRationale: The 12-week window average (parent, MAE 411.05) dilutes the\npeak-season signal by including off-peak weeks. A single nearest observation\nto the analogue date captures the true seasonal level more accurately.\nAdditionally, for long-lag origins the last observed value comes from a\ndifferent seasonal phase (e.g., spring tail vs. winter peak) and carries\nlittle predictive signal, so increasing the analogue weight from 50% to 70%\nreduces the downward bias from the irrelevant last value.\n\nNo material deviation from the planner direction.",
+  "prompt_sha256": "2a99d1b19a076607294493ca478b15643a9b58accde957f4d4fde326fb694549",
+  "response_sha256": "135d32b9dd554a8c021a4cf229600a5660ee2882770b6202c5a0f84b74e9441d",
+  "code_sha256": "08ad27073d9a26d95a90f839ba8600a401f21db04cb105fbb4d65ce764b8a78c",
+  "direction": {
+    "direction_id": "n031-d000",
+    "hypothesis": "The 12-week window average dilutes the peak-season signal by including off-peak weeks; a single nearest observation to the analogue date captures the true seasonal level more accurately. Additionally, for long-lag origins the last observed value comes from a different seasonal phase (spring tail vs. winter peak) and carries little predictive signal, so increasing the analogue weight from 50% to 70% reduces the downward bias from the irrelevant last value.",
+    "implementation_instructions": "Read history.csv and task.json as in the parent. Compute gap = (target_end_date - last_date).days. If gap <= 60: prediction = last_value (unchanged). If gap > 60: (1) analogue_center = target_end_date - 364 days. (2) Find the row in history with date closest to analogue_center. (3) If that row's date is within 21 days of analogue_center, set analogue_value = its admissions. Otherwise, fall back to median of all history admissions. (4) prediction = 0.3 * last_value + 0.7 * analogue_value. (5) Clamp prediction to >= 0. No new inputs required beyond history.csv and task.json. Fallback for empty history: write 0.0.",
+    "rationale": "n006 (single-point analogue, 50/50 blend) achieved MAE 405.94 while n031 (12-week window average, 50/50 blend) achieved 411.05, a 5.1 MAE degradation from window averaging alone. In the long_lag case, the last value (266, late April) is only 41% of the November analogue (652), so 50% weight on it biases the forecast substantially below the expected winter level.",
+    "title": "Single-point nearest analogue with 70% analogue weight",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2023-11-18"
+      ],
+      "expected": "gap=203 > 60 branch; analogue_center=2023-11-17; nearest obs is 2023-11-18 (652, 1 day from centre); prediction = 0.3*266 + 0.7*652 = 536.2"
+    }
+  },
+  "direction_sha256": "4a05aab078174da1c9d908f3e7d93367699948a4f987a6eeb510e238bc2b0d66",
+  "planning_parent_id": "n031",
+  "planning_sha256": "f59348ea1b2dc86f28f9eb42c7d95c9268a1ad6de2bdfac4b41765ed61c1019a"
+}

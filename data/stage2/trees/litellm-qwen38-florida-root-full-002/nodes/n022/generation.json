@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 27.136408661000132,
+  "input_tokens": 3044,
+  "output_tokens": 3637,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n022",
+  "data_overview_sha256": "0654cac3a83e79517a447ddeb75212f15d04354714918b13f8093d85a6b6a570",
+  "plan": "Median multi-week YoY scale for short-lag forecasting of weekly Florida influenza hospital admissions.\n\nMechanism:\n1. Read task.json for target_end_date; read history.csv, sort by date.\n2. If history is empty, write 0.0 and exit.\n3. Compute last_obs_date, last_obs, and gap_days = (target_end_date - last_obs_date).days.\n4. Helper find_analogue(date): compute lookup = date - 364 days (52 weeks, preserves day-of-week).\n   Search history for exact date match; if not found, search within +/-14 days for nearest.\n   Return admissions value or None.\n5. Short lag (gap_days <= 28):\n   - at = find_analogue(target_end_date)  (last year's value at target week)\n   - For each of the last min(8, len(df)) weeks in history, compute al_i = find_analogue(date_i).\n   - For weeks where al_i is not None and al_i > 0, compute r_i = obs_i / al_i.\n   - If at is not None and len(valid_ratios) >= 2: scale = median(valid_ratios); forecast = at * scale.\n   - If at is not None and len(valid_ratios) == 1: forecast = last_obs * (at / al) [parent fallback].\n   - If at is None or no valid ratios: forecast = last_obs.\n6. Long lag (gap_days > 28):\n   - at = find_analogue(target_end_date)\n   - If at is not None: forecast = max(last_obs, at)\n   - Otherwise: forecast = last_obs\n7. Clamp forecast to max(0.0, forecast).\n8. Write {\"prediction\": forecast} to ./working/prediction.json.\n\nRationale: The parent computes forecast = last_obs * (at/al) using a single ratio from the most\nrecent week. When al is small (early/late season), this ratio is highly variable. Using the\nmedian of up to 8 recent week-over-year ratios stabilizes the seasonal adjustment factor,\nreducing sensitivity to a single noisy observation.\n\nDeterministic, no training. Well under 120 seconds.",
+  "prompt_sha256": "0e1dcff57777fec76f8ef92b2ff0226e98096723807f9c8aeb70ac00bdc6ab24",
+  "response_sha256": "5914fef542cfe28afdc67347ebded2c860957bd7f407387a3df4c3359fbf1790",
+  "code_sha256": "cb318c2eb375480a5b7531d2a1d4248ce14482e3d677f20df0b9cea284d5346e",
+  "direction": {
+    "direction_id": "n010-d000",
+    "hypothesis": "Using the median of week-over-year ratios from the last 8 weeks (where analogues exist) reduces sensitivity to a single noisy ratio, particularly when al is small. Expected to reduce MAE on the 28 short-lag origins by stabilizing the seasonal adjustment factor.",
+    "implementation_instructions": "1. Read task.json and history.csv as in parent. 2. Compute gap_days. If gap_days <= 28 (short-lag): (a) at = find_analogue(target_end_date). (b) For each of the last min(8, len(df)) weeks in history, compute al_i = find_analogue(date_i). (c) For weeks where al_i is not None and al_i > 0, compute r_i = obs_i / al_i. (d) If at is not None and len(valid_ratios) >= 2: scale = median(valid_ratios); forecast = at * scale. (e) If at is not None and len(valid_ratios) == 1: forecast = last_obs * (at / al) [parent fallback]. (f) If at is None or no valid ratios: forecast = last_obs. 3. If gap_days > 28 (long-lag): keep parent logic (max(last_obs, at) with fallback to last_obs). 4. Clamp to max(0, forecast). 5. Write prediction.json. Fallback: if history empty, write 0.0. Deterministic, no training.",
+    "rationale": "The parent computes forecast = last_obs * (at/al) using a single ratio. When al is small (early/late season), this ratio is highly variable. The short_lag case shows last_obs=347 with al=462 (ratio 0.751), but earlier weeks like 2024-10-12 (admissions=17) would have very different ratios, indicating the single-week ratio can be unstable.",
+    "title": "Median multi-week YoY scale for short-lag",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2024-11-02",
+        "2023-11-25"
+      ],
+      "expected": "forecast equals at * median(ratios) where at=701 (analogue of 2024-11-23 is 2023-11-25) and ratios include 347/462 from 2024-11-09; result should be positive and within [300, 800]"
+    }
+  },
+  "direction_sha256": "ca8b5e43f986b808584a40f203aea324fa629a916b28aae8acd028f9614fc8b8",
+  "planning_parent_id": "n010",
+  "planning_sha256": "f98cefda7aa231011a8ba424aa92630fe82b9fcea19ebfe7da03a2b2a962c3d0"
+}

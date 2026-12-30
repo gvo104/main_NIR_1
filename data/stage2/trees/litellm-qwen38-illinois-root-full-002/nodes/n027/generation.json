@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 10.950032937998913,
+  "input_tokens": 2718,
+  "output_tokens": 1463,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n027",
+  "data_overview_sha256": "1bebb05d4cbaa22080ec9ddb4f436858b86daa48af16229b004203906dea41f2",
+  "plan": "Damped trend-corrected persistence with seasonal fallback.\n\nMechanism:\n  - Compute target_lag_days = (target_end_date - last_obs_date).days.\n  - If target_lag_days <= 14:\n      (1) If n_rows >= 2: d = last_obs - prev_obs; prediction = last_obs + 0.5 * d.\n          This captures short-term momentum without over-extrapolating.\n      (2) If n_rows < 2: prediction = last_obs (pure persistence).\n      (3) Clip to [0, inf].\n  - Else (target_lag_days > 14): use seasonal analogue logic:\n      - If n_rows < 53: median of observations in the same calendar month ±1.\n      - Otherwise: find the observation closest to (target_end_date - 365 days)\n        within ±14 days; if found, use its value. If not, mean of 3 nearest.\n  - Fallback to 0.0 if history is empty.\n\nApplicability:\n  - For short-lag origins (≤14 days, ~28/35 origins), the last two observations\n    capture recent momentum. The 0.5 damping factor prevents over-extrapolation\n    during volatile phases while still adjusting for clear trends.\n  - For long-lag origins (>14 days, ~7/35 origins), the last observation is stale\n    (5-6 months), so seasonal analogy provides a better estimate.\n\nDeviation from parent:\n  - The parent used pure persistence (last_obs) for short lags. This direction\n    adds a damped trend correction: 0.5 * (last_obs - prev_obs), which captures\n    short-term momentum during growth/decline phases while remaining close to\n    persistence during stable periods.",
+  "prompt_sha256": "4c3c61065d80ef2ed1c8b2f55c7ec76c10ba17b946e460da1566097b542b2e96",
+  "response_sha256": "8aca4b9e63ed68dd07cc6429c4773d4062624625a0ed25bd424bd13f9c573e1c",
+  "code_sha256": "4c7e2e2baf6636aabd598a4158dd4c966382eb596050dbb242483bb1bf511038",
+  "direction": {
+    "direction_id": "n012-d001",
+    "hypothesis": "Adding half the last week's change to the last observation captures short-term momentum without over-extrapolating, reducing MAE during trend phases while remaining close to persistence during stable periods. Expected effect: modest improvement on origins where the epidemic is in a clear growth or decline phase over the last 2 weeks.",
+    "implementation_instructions": "Read task.json and history.csv as in the parent. Compute target_lag_days = (target_end_date - last_obs_date).days. If target_lag_days <= 14: (1) If n_rows >= 2: d = last_obs - prev_obs; prediction = last_obs + 0.5 * d. (2) If n_rows < 2: prediction = last_obs. (3) Clip to [0, inf]. If target_lag_days > 14: use the parent's seasonal analogue logic unchanged (find observation closest to target_end_date - 365 days within ±14 days; if not found, mean of 3 nearest; if n_rows < 53, median of same calendar month ±1). Fallback to 0.0 if history is empty.",
+    "rationale": "In the short_lag fixed input, the last two observations are 27 (2024-11-02) and 34 (2024-11-09), showing a +7 weekly increase. Pure persistence (34) ignores this momentum; a damped trend correction (34 + 0.5*7 = 37.5) better reflects the expected next-week value during growth, while during decline it would correctly reduce the forecast.",
+    "title": "Damped trend-corrected persistence",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2024-11-02"
+      ],
+      "expected": "Trend correction activates: last_obs=34 (2024-11-09), prev_obs=27 (2024-11-02), d=+7. Prediction = 34 + 0.5*7 = 37.5, slightly above the parent's 34."
+    }
+  },
+  "direction_sha256": "e7850fb581ae3597423ff07579d158901985a8bdb00b49be8bfacad512ec7da4",
+  "planning_parent_id": "n012",
+  "planning_sha256": "eb59b57a35e2abbc3ed1845ceef023f123c945f1c6b151e9f86796df9781cb8e"
+}

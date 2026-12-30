@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 14.470794859999842,
+  "input_tokens": 3005,
+  "output_tokens": 1912,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n090",
+  "data_overview_sha256": "1bebb05d4cbaa22080ec9ddb4f436858b86daa48af16229b004203906dea41f2",
+  "plan": "Single-week seasonal ratio blended with persistence for weekly Illinois influenza\nhospital admissions.\n\nMechanism: For short gaps (<=21 days between last observation and target end date),\ncompute the ratio of the last observation to its 364-day-prior counterpart (single-week\nratio, no multi-week smoothing). Clip the ratio to [0.25, 4.0], apply it to the\nprevious-year target value, and blend 70/30 with the last observation (persistence).\nThis captures seasonal level shift while anchoring to the current value when the\nratio is noisy.\n\nFor large gaps (>21 days), use the previous-year target value directly since recent\nobservations are from a different season.\n\nApplicability: Most effective for the 28 fourteen-day origins where the last\nobservation is one week before the target. The 364-day offset preserves day-of-week\nalignment. Falls back to last observation value when prior-year data is unavailable\nor zero.\n\nDeviation: None from the planner direction. The implementation follows the specified\nformula exactly: ratio = clip(last_val/prior_val, 0.25, 4.0);\nprediction = 0.7 * target_prior * ratio + 0.3 * last_val for short gaps;\nprediction = target_prior for large gaps.",
+  "prompt_sha256": "f1036aa872d35204c874f20f3383fe48e86e59bae461a01464955bd6045fd69e",
+  "response_sha256": "bd843735fd99d62157bcca58c4cf7186aa41069100a21797b5934f2b48228827",
+  "code_sha256": "da3a05a2b65f942e0ef8b8778ec82a90ce39acb49218464a1b8ca6a0e2b1888f",
+  "direction": {
+    "direction_id": "n044-d000",
+    "hypothesis": "The parent's 3-week smoothing introduces bias by mixing weeks from different seasonal phases. Reverting to a single-week ratio (n021, MAE 268.19) and blending 70/30 with the last observation should reduce MAE below both the parent (311.20) and pure persistence (275.23) by capturing seasonal level while anchoring to the current value when the ratio is noisy.",
+    "implementation_instructions": "1. Read task.json and history.csv; filter to date <= issue_date. 2. Compute gap = (target_end_date - last_date).days. 3. If gap <= 21: compute prior_val = value at (last_date - 364d) with 3-day tolerance; target_prior = value at (target_end_date - 364d) with 3-day tolerance. If prior_val > 0 and target_prior > 0: ratio = clip(last_val/prior_val, 0.25, 4.0); prediction = 0.7 * target_prior * ratio + 0.3 * last_val. Else fallback to last_val. 4. If gap > 21: prediction = target_prior if available and >= 0, else last_val. 5. Clamp to max(0, prediction). Fallback: if any prerequisite value is missing or zero, use last_val. If history is empty, output 0.0.",
+    "rationale": "n021 (single-week ratio, MAE 268.19) outperforms both the parent n044 (3-week smoothed, MAE 311.20) and the persistence baseline (MAE 275.23), showing the 3-week window is harmful and a blend with persistence can add robustness when the ratio denominator is small.",
+    "title": "Single-week ratio blended with persistence",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2023-11-11",
+        "2023-11-25"
+      ],
+      "expected": "Prediction is a convex blend of 34 (persistence) and ~64 (102*34/54), yielding a value strictly between 34 and 64"
+    }
+  },
+  "direction_sha256": "f4fb760867e9da002dbd7374772bfb56c5344d592f729975b76daacdb9975f05",
+  "planning_parent_id": "n044",
+  "planning_sha256": "57eab708fac292e83c4c2e14bd14b3397b843097613dd44e7910ccd9a6ff9c6a"
+}

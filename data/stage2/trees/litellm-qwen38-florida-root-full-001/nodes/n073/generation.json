@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 30.49141921899718,
+  "input_tokens": 3378,
+  "output_tokens": 4441,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n073",
+  "data_overview_sha256": "0654cac3a83e79517a447ddeb75212f15d04354714918b13f8093d85a6b6a570",
+  "plan": "Blend of Holt-Winters and seasonal naive for short-lag Florida influenza\nhospital admissions forecasting, with year-to-year scaled annual analogue\nfor long-lag origins.\n\nMechanism:\n- If gap <= 60 days AND n_obs >= 104 (short-lag branch):\n  1. Fit statsmodels ExponentialSmoothing with trend='add', seasonal='add',\n     seasonal_periods=52, initialization_method='estimated'.\n  2. Compute h = max(1, round(gap / 7)) as the number of weekly steps ahead.\n  3. Get hw_forecast from fitted.forecast(h)[-1].\n  4. Compute seasonal_naive: find observation closest to (target_end_date - 364 days)\n     within 14 days. If found, use its value; else use median of all admissions.\n  5. prediction = 0.7 * hw_forecast + 0.3 * seasonal_naive.\n  6. If HW fails (exception or non-finite), fall back to seasonal_ratio_fallback.\n  7. Clamp to max(0, prediction).\n- If gap > 60 days (long-lag branch, unchanged from parent):\n  a. Find analogue_idx: closest observation to (target_end_date - 364 days) within 14 days.\n  b. Find ref_idx: closest observation to (last_date - 364 days) within 14 days.\n  c. If both found and value at ref_idx > 0:\n     - ratio = last_value / value_at_ref_idx\n     - damped_ratio = ratio ** 0.5\n     - prediction = value_at_analogue_idx * damped_ratio\n  d. Else: prediction = value_at_analogue_idx (raw annual analogue).\n  e. If analogue_idx not found: prediction = median of all admissions.\n- Clamp: prediction = max(0.0, prediction).\n\nApplicability: The 0.7/0.3 blend in the short-lag branch stabilizes the forecast\nby anchoring it to the actual seasonal level observed a year ago, reducing variance\non origins where the last observation is an outlier (e.g., a spike). The long-lag\nbranch uses a damped year-to-year ratio to scale the annual analogue.\n\nNo material deviation from the planner direction.",
+  "prompt_sha256": "27848d0aaa08a948b221d31d1658a27286b800895993bfb9f0916c1f800139f5",
+  "response_sha256": "3c1f67b6cbcd579142ce2cce58f9d56491b7b58787bcdc82b874d84130bd6d5f",
+  "code_sha256": "a443c8f407fead131a9dd616e5069a54870baec48339d57f903084fa11464baa",
+  "direction": {
+    "direction_id": "n035-d001",
+    "hypothesis": "HW with estimated initialization can overfit to recent volatility (e.g., the spike to 347 in the short_lag case). Blending 70% HW with 30% seasonal naive (last year's same week) stabilizes the forecast by anchoring it to the actual seasonal level observed a year ago, reducing variance on the 28 short-lag origins.",
+    "implementation_instructions": "In the short-lag branch (gap <= 60 days, n_obs >= 104): (1) Fit HW as in the parent (additive trend, additive seasonal, period 52, estimated init) and obtain hw_forecast. (2) Compute seasonal_naive: find the observation closest to (target_end_date - 364 days) within 14 days; if found, use its value; if not, use the median of all admissions. (3) Set prediction = 0.7 * hw_forecast + 0.3 * seasonal_naive. (4) If HW fails (exception or non-finite), fall back to seasonal_ratio_fallback as in the parent. (5) Clamp to max(0, prediction). Keep the long-lag branch as repaired in Direction 1. Required inputs: history.csv, task.json. Fallback for missing seasonal naive: use median of all admissions. Fallback for HW failure: use seasonal_ratio_fallback (last_value × ratio of last-year target week to last-year current week).",
+    "rationale": "In the short_lag fixed input, the last 6 weeks show high volatility (53, 17, 135, 113, 101, 347). The seasonal naive value (closest to 2023-11-23 is 2023-11-25 with value 701) provides a stable anchor for the expected November peak. A 0.7/0.3 blend retains HW's trend and level tracking while tempering its sensitivity to single-week spikes, which should reduce MAE on origins where the last observation is an outlier.",
+    "title": "Blend HW with seasonal naive for short-lag robustness",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2023-11-25",
+        "2024-11-02"
+      ],
+      "expected": "The forecast equals 0.7 * hw_forecast + 0.3 * 701, where 701 is the seasonal naive value from 2023-11-25 (closest to target_end_date 2024-11-23 minus 364 days = 2023-11-23, within 14 days). The result should be strictly less than hw_forecast alone and strictly greater than 0.3 * 701 = 210.3."
+    }
+  },
+  "direction_sha256": "0992d083d9f5b85af6d07045bea8826ea544466a3fae1eb5436c372e4dfd5430",
+  "planning_parent_id": "n035",
+  "planning_sha256": "b27fd60058f8f0a42c1e2a68a7f44743ffd2ec485df75d629950791e5234e190"
+}

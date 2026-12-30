@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 13.204179686999993,
+  "input_tokens": 2765,
+  "output_tokens": 1690,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n057",
+  "data_overview_sha256": "082267ce0a8a986679bead2b5ef76ab3a74599730cb2528033a50b3f096478eb",
+  "plan": "Seasonal ratio uplift for short-lag forecasting of weekly Texas influenza hospital admissions.\n\nMechanism:\n- If the target end date is within 28 days of the latest observation (short lag):\n  1. anchor_target = target_end_date - 365 days. Find nearest row within 14 days → py_target.\n  2. anchor_current = last_date - 365 days. Find nearest row within 14 days → py_current.\n  3. If both found and py_current > 0: prediction = last_obs * (py_target / py_current).\n  4. Otherwise: prediction = last_obs (persistence fallback).\n\n- If the gap exceeds 28 days (long lag):\n  prediction = last_obs (persistence).\n\n- If history is empty, prediction = 0.0. Clip to nonnegative.\n\nRationale: During active flu season growth, the prior-year ratio of target-period to\ncurrent-period captures expected week-over-week growth that pure persistence misses.\nThe 14-day search window (wider than the parent's 7-day) improves match rate given\nweekly data with occasional gaps. The fallback to persistence protects against\nover-prediction when the ratio is unavailable or the season is declining.",
+  "prompt_sha256": "dc488a4c4054f9bd7164756f8abd02b3b9913c96e0cec9fb2e18934aaeadaf9b",
+  "response_sha256": "2ef7219a2ee3954cd2545ee551f8baad8e293d50675895c3a12b529f9135332c",
+  "code_sha256": "5cfe2e1190c59797ec44926df964d7ff201d8963626b8724997bc2a0cb1aa8ab",
+  "direction": {
+    "direction_id": "n027-d001",
+    "hypothesis": "During active flu season growth, the prior-year ratio of target-period to current-period captures expected week-over-week growth that pure persistence misses. When the season is ramping up (as in the short_lag case with values rising from 2 to 182), the prior-year growth factor (534/427≈1.25) provides a data-driven uplift. Expected to improve short-lag accuracy when the season is in its rising phase, while the fallback to persistence protects against over-prediction when the ratio is unavailable or the season is declining.",
+    "implementation_instructions": "1. Read task.json and history.csv as before. Filter to date <= target_end_date. 2. If empty, predict 0.0. 3. Compute target_lag_days = (target_end_date - last_date).days. 4. If target_lag_days <= 28 (short lag): a) anchor_target = target_end_date - 365 days. Find nearest row within 14 days; call it py_target. b) anchor_current = last_date - 365 days. Find nearest row within 14 days; call it py_current. c) If py_target is not None AND py_current is not None AND py_current > 0: ratio = py_target / py_current; prediction = last_obs * ratio. d) Else: prediction = last_obs (fallback to persistence). 5. If target_lag_days > 28 (long lag): prediction = last_obs (persistence). 6. Clip to nonnegative. 7. Write prediction.json. Fallback: if either prior-year anchor is missing or py_current is 0, use persistence. The 14-day search window is wider than the parent's 7-day window to improve match rate given weekly data with occasional gaps.",
+    "rationale": "In the short_lag case, the last 6 observations show a clear seasonal ramp: 2, 79, 46, 63, 95, 182. The prior-year calendar shows 427 on 2023-11-11 and 534 on 2023-11-25, a 25% increase over 2 weeks. Persistence (182) ignores this growth signal; the ratio adjustment (182*1.25≈228) incorporates it. This mechanism differs from n005 (which applied ratio scaling to long-lag where the anchor is weak) and from n012 (linear trend, which over-extrapolates).",
+    "title": "Seasonal ratio uplift for short-lag",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2023-11-25",
+        "2023-11-11"
+      ],
+      "expected": "prediction is approximately 228 (182 * 534/427 = 227.6), specifically prediction > 182 confirming the seasonal ratio uplift branch is taken"
+    }
+  },
+  "direction_sha256": "fb6a26e7f081b882813e7ae2601626ece327e2f8638f6ec5395aad7f4fd9ef23",
+  "planning_parent_id": "n027",
+  "planning_sha256": "ed2cf9c28320ae260378de11e9526f419c5ee7ac8a0461ce241d7f53f27f01e8"
+}

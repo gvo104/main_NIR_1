@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 12.637398777999977,
+  "input_tokens": 2471,
+  "output_tokens": 1645,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n074",
+  "data_overview_sha256": "082267ce0a8a986679bead2b5ef76ab3a74599730cb2528033a50b3f096478eb",
+  "plan": "Long-lag 52-week seasonal naive forecast for weekly Texas influenza hospital admissions.\n\nMechanism:\n- For short-lag origins (target_end_date within 28 days of the latest released\n  observation), use pure persistence (last observation value).\n- For long-lag origins (target_end_date more than 28 days after the latest\n  released observation), use the nearest released 52-week-prior observation as\n  the forecast, since the last observation is seasonally mismatched to the\n  winter target. The 52-week-prior anchor is target_end_date - 364 days; the\n  closest released row to that anchor is accepted only if within 7 days.\n\nRationale:\n- The parent (pure persistence) achieved MAE 514.29 across 35 origins.\n- On long-lag origins, the last observation is from spring (e.g., April with\n  ~150 admissions) while the target is in winter (e.g., November with ~373).\n  Using the prior-year same-season observation should reduce MAE on those\n  origins without affecting short-lag origins.\n\nControl check (n036):\n- issue_date=2024-11-06, target_end_date=2024-11-16\n- cutoff = min(2024-11-06, 2024-11-16) = 2024-11-06\n- Last observation with date <= 2024-11-06: 2024-04-27, admissions=150\n- lag_days = (2024-11-16 - 2024-04-27).days = 203 > 28\n- anchor = 2024-11-16 - 364d = 2023-11-18\n- Closest released row to 2023-11-18: 2023-11-18 (diff=0d <= 7d), admissions=373\n- prediction = 373.0 ✓",
+  "prompt_sha256": "1b1f4b43a4e2361ec6f6f6ad20ce58c6a569023747d51841312945d5bcbb2c39",
+  "response_sha256": "ea29b8d23fb405aef64d4fbdf77cde8a15f7fd38b846451670bf82398ee6f057",
+  "code_sha256": "34ad713166ee3c934382f5d81c923b98f7e9e77e67683cbceeaf3be78af00c57",
+  "direction": {
+    "direction_id": "n036-d000",
+    "hypothesis": "For origins where target_end_date is more than 28 days after the latest released observation, persistence from a spring observation is seasonally mismatched to a winter target. Using the nearest released 52-week prior observation directly should reduce MAE on the long-lag origins when the prior-year winter level is transferable, while leaving short-lag origins unchanged.",
+    "implementation_instructions": "Read ./input/task.json and ./input/history.csv. Parse dates, sort ascending, and keep only rows with date <= min(issue_date, target_end_date). If no rows remain, write prediction 0.0. Let last_value be the admissions of the final row and lag_days = (target_end_date - last_date).days. If lag_days <= 28, use the parent persistence prediction last_value. For lag_days > 28, form anchor = target_end_date - 52*7 days and select the released row with date closest to anchor; accept it only if its absolute date difference from anchor is <= 7 days and its admissions value is finite and nonnegative. If accepted, prediction = candidate admissions; otherwise prediction = last_value. No learned training, no denominators, and no future rows are used. Finally, if prediction is not finite or is negative, set it to 0.0 and write the required JSON object to ./working/prediction.json.",
+    "rationale": "The long_lag fixed input has latest released observation 2024-04-27 with admissions 150, target 2024-11-16, and a supplied calendar row 2023-11-18 with admissions 373, which is the 52-week prior target week.",
+    "title": "Long-lag 52-week seasonal naive",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2023-11-18"
+      ],
+      "expected": "lag_days=203 > 28, so the long-lag branch is used; anchor target-364d=2023-11-18 is present, so prediction=373.0."
+    }
+  },
+  "direction_sha256": "5c82770dbd235bcd4597f22e0d08eb85dfbd4dad7d85ba508ce958b71c8c9475",
+  "planning_parent_id": "n036",
+  "planning_sha256": "f6fa4951d716130e25ebbddefe8d5ddf8ac2327bc516106d6deb860f1215237a"
+}

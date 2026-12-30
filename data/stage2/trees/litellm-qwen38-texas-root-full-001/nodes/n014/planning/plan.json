@@ -1,0 +1,62 @@
+{
+  "parent_id": "n014",
+  "context_sha256": "5ba67c0fbdf17371c6e8d1b7ba21711c1dc8a22dcf1613aa54b9cfccbf8ef4fe",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n014-d000",
+      "hypothesis": "The 52-week ratio (analogue/pre_analogue) captures the expected week-over-week seasonal momentum regardless of the absolute calendar distance between the last observation and the target. The cross-season gate that switches to the direct analogue introduces a level bias: the direct analogue reflects last year's absolute value at the target, not the expected change from our current position. Removing the gate lets the ratio scaling apply uniformly, which empirically reduced MAE from 343.0 to 335.9 in the ancestor path.",
+      "implementation_instructions": "1. Read task.json and history.csv as in the parent. 2. Compute d0 = target_end_date - 364 days and d1 = target_end_date - 378 days. 3. Find analogue = value at d0 (±14 days) and pre_analogue = value at d1 (±14 days) from history. 4. Get recent = last observation value. 5. ALWAYS use ratio scaling: if pre_analogue is not None and pre_analogue > 0 and analogue is not None, then prediction = recent * (analogue / pre_analogue). 6. Fallback if pre_analogue is missing or zero: if analogue is not None, prediction = analogue; else prediction = mean of last 3 observations. 7. Clamp to nonnegative finite. No seasonal distance computation or branching is needed.",
+      "rationale": "n006 (Seasonal Ratio Scaling, no gate) achieved MAE 335.90 while n014 (Seasonal Proximity Gating, adds cross-season gate) achieved MAE 343.01. The 7-point regression over 35 origins is concentrated in the 7 long-lag origins where the gate activates, indicating the direct-analogue fallback is worse than the ratio product for those cases.",
+      "title": "Remove proximity gate (always ratio-scale)",
+      "check": {
+        "case_id": "long_lag",
+        "observation_dates": [
+          "2024-04-27",
+          "2024-04-20",
+          "2024-04-13"
+        ],
+        "expected": "Code takes the ratio-scaling branch (not the direct-analogue branch). Forecast = 150 * (373/427) ≈ 131, not 373."
+      }
+    },
+    {
+      "direction_id": "n014-d001",
+      "hypothesis": "The ratio should represent last year's seasonal growth factor from the same calendar position as our last observation to last year's target date. For long-lag origins where the last observation is 4-6 months before the target, the parent's fixed 14-day offset (pre_analogue) measures a November week-over-week change that is irrelevant to the April-to-November progression. Aligning the denominator to the last observation's date captures the true seasonal trajectory expected between our current position and the target.",
+      "implementation_instructions": "1. Read task.json and history.csv. 2. Compute d0 = target_end_date - 364 days. Find analogue = value at d0 (±14 days). 3. Compute last_obs_date = date of the last row in history. Compute aligned_ref_date = last_obs_date - 364 days. 4. Find aligned_ref = value at aligned_ref_date (±14 days) from history. 5. Get recent = last observation value. 6. If aligned_ref is not None and aligned_ref > 0 and analogue is not None: prediction = recent * (analogue / aligned_ref). 7. Fallback if aligned_ref is missing or zero: use standard pre_analogue (target - 378 days, ±14 days) as denominator. If that is also missing or zero: use analogue directly. If analogue is also missing: mean of last 3. 8. Clamp to nonnegative finite.",
+      "rationale": "For the long_lag fixed input, the last observation (2024-04-27, value 150) has a corresponding last-year value at 2023-04-29 (value 110, shown in calendar_rows). The parent's pre_analogue is 2023-11-11 (value 427), which is in a different season. The aligned ratio 373/110 ≈ 3.39 reflects the actual April-to-November seasonal increase, while the parent's ratio 373/427 ≈ 0.87 reflects only a mid-November week-over-week dip.",
+      "title": "Align seasonal ratio denominator to last observation date",
+      "check": {
+        "case_id": "long_lag",
+        "observation_dates": [
+          "2024-04-27",
+          "2023-04-29",
+          "2024-04-20"
+        ],
+        "expected": "Denominator of the ratio is 110 (value at 2023-04-29), not 427 (value at 2023-11-11). Forecast = 150 * (373/110) ≈ 509."
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "5ba67c0fbdf17371c6e8d1b7ba21711c1dc8a22dcf1613aa54b9cfccbf8ef4fe",
+      "response_sha256": "95c5fb88031e49967c955e85126d2f1742413bac73150fa385e5f4f4907346a5",
+      "result_sha256": "0b2a8895fd55bc9bb87aff32fe6fa56a3236825728cb91472f55be7f3e4b17be"
+    }
+  ]
+}

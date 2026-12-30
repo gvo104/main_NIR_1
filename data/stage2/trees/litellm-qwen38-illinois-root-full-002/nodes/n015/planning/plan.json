@@ -1,0 +1,61 @@
+{
+  "parent_id": "n015",
+  "context_sha256": "571cd3ab83b89c9e3afe82d448c52feb627e4bd9a9e56071e0c1c6205587d4e1",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n015-d000",
+      "hypothesis": "The persistence baseline (MAE 275.23) outperforms the parent's 50/50 blend (MAE 342.96), indicating the analogue receives too much weight at 14-day horizons. Shifting to 80% last-observation + 20% analogue should reduce MAE on the 28 short-lag origins while preserving long-lag behavior.",
+      "implementation_instructions": "1. Read task.json and history.csv as in parent. 2. Compute analogue_date = target_end_date - 365 days. Find closest row within 42 days; call its value A. Fallback: A = last_obs if no row within 42 days. 3. Compute target_lag = (target_end_date - last_obs_date).days. 4. If target_lag <= 30: prediction = 0.8 * last_obs + 0.2 * A. 5. If target_lag > 30: prediction = A. 6. Clamp to max(0, prediction); ensure finite. 7. Write to ./working/prediction.json. Required inputs: history.csv (date, admissions), task.json (target_end_date). Fallback for missing analogue: A = last_obs makes prediction = last_obs regardless of branch.",
+      "rationale": "Ancestor n000 (persistence, MAE 275.23) beats parent n015 (50/50 blend, MAE 342.96) by 67.7 MAE points, showing the last observation is a stronger predictor than the equal-weight blend for short-lag origins.",
+      "title": "Recency-anchored blend (80/20)",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09",
+          "2023-11-25"
+        ],
+        "expected": "prediction = 0.8*34 + 0.2*102 = 47.6, which is below the parent's 60.25 and above the persistence value of 34"
+      }
+    },
+    {
+      "direction_id": "n015-d001",
+      "hypothesis": "Multiplying the last observation by the ratio of last year's target-week value to last year's value at the same relative position captures the expected seasonal growth rate. This outperforms additive blending when the season is in a strong upswing, because it scales the current level by the trajectory change rather than averaging two levels.",
+      "implementation_instructions": "1. Read task.json and history.csv. 2. Compute A = closest row within 42 days of (target_end_date - 365). Fallback: A = last_obs. 3. Compute offset_days = (target_end_date - last_obs_date).days. 4. Compute B_date = (target_end_date - 365) - offset_days. Find B = closest row within 42 days of B_date. 5. If target_lag <= 30 and B is found and B > 0: prediction = last_obs * (A / B). 6. If target_lag > 30: prediction = A. 7. Fallback: if B not found within 42 days or B <= 0, use 0.8 * last_obs + 0.2 * A. 8. Clamp to max(0, prediction); ensure finite. 9. Write to ./working/prediction.json. Required inputs: history.csv, task.json.",
+      "rationale": "In the short_lag case, recent admissions rise from 2 to 34 over 6 weeks while last year rose from 54 to 102 over the same span (ratio ~1.89). An additive blend cannot distinguish a flat season at level 34 from a rising season passing through 34; a multiplicative ratio can.",
+      "title": "Seasonal ratio scaling",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09",
+          "2023-11-25",
+          "2023-11-11"
+        ],
+        "expected": "prediction = 34*(102/54) = 64.2, which exceeds 50 and the parent's 60.25, reflecting the seasonal growth ratio of approximately 1.89"
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "571cd3ab83b89c9e3afe82d448c52feb627e4bd9a9e56071e0c1c6205587d4e1",
+      "response_sha256": "819190ac7f0a575e76189fb32e968d722ed787652d100150af86601a4a8a794b",
+      "result_sha256": "03f5ec38cbac3d1033097767c01b7e1a9aaae5d72d361fa811bc6b7b80942e9d"
+    }
+  ]
+}

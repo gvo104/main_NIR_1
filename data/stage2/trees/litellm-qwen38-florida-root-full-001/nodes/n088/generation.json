@@ -1,0 +1,44 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 16.65087557899824,
+  "input_tokens": 3148,
+  "output_tokens": 2217,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n088",
+  "data_overview_sha256": "0654cac3a83e79517a447ddeb75212f15d04354714918b13f8093d85a6b6a570",
+  "plan": "Pure seasonal analogue for long-lag forecasting of weekly Florida influenza hospital admissions.\n\nMechanism:\n  1. Read ./input/history.csv (parse dates, sort) and ./input/task.json.\n  2. Compute lag_days = (target_end_date - last_observed_date).days.\n  3. If lag_days <= 28: prediction = last_val (persistence).\n  4. If lag_days > 28 (long-lag branch):\n     (a) seasonal_date = target_end_date - 364 days.\n     (b) Find all rows with |date - seasonal_date| <= 21 days.\n         If any exist, prediction = median of their admissions.\n     (c) Fallback: expand window to ±35 days. If still none, prediction = last_val.\n  5. Clamp: if prediction is not finite or < 0, set to 0.0.\n  6. Write {\"prediction\": prediction} to ./working/prediction.json.\n\nRationale (deviation from parent):\n  The parent multiplied the seasonal median by a cross-season YoY intensity ratio\n  (spring-to-spring), which systematically over-predicted on long-lag origins where\n  the last available observations are from spring and the target is in fall/winter.\n  Spring-to-November intensity ratios are unstable year-to-year, causing the ratio\n  to inflate predictions (e.g., 288/137≈2.1 capped at 2.0, inflating ~652 to ~1304).\n  Removing the ratio and using the seasonal median alone is expected to reduce MAE.\n\nControl trace (issue_date=2024-11-06, target_end_date=2024-11-16):\n  - Last row: 2024-04-27, admissions=266\n  - lag_days = 203 > 28 → long-lag branch\n  - seasonal_date = 2024-11-16 - 364 days = 2023-11-18\n  - Row 2023-11-18 (admissions=652) is within ±21 days\n  - prediction = median([652]) = 652.0",
+  "prompt_sha256": "f8504caf2e9a1ad35407257adaff81d526b819f115ae0c376380c413426d782d",
+  "response_sha256": "973bc594650f8965aea2973fda273faff77ec06e628049f443208fee9868ae11",
+  "code_sha256": "0a6e785ee40dc4ae6569d2f589d54874da22652a65b2dbf6b407bace0d729f3c",
+  "direction": {
+    "direction_id": "n043-d000",
+    "hypothesis": "Removing the cross-season YoY ratio eliminates the systematic over-prediction on long-lag origins. The seasonal median alone (last year's same-period value) should be closer to the true November value than the ratio-inflated prediction, because spring-to-November intensity ratios are unstable year-to-year.",
+    "implementation_instructions": "1. Read ./input/history.csv (parse dates, sort) and ./input/task.json. 2. Compute lag_days = (target_end_date - last_observed_date).days. 3. If lag_days <= 28: prediction = last_val (persistence, unchanged from parent). 4. If lag_days > 28 (long-lag branch): (a) seasonal_date = target_end_date - 364 days. (b) Find all rows with |date - seasonal_date| <= 21 days. If any exist, prediction = median of their admissions. (c) Fallback: expand window to ±35 days. If still none, prediction = last_val. 5. Clamp: if prediction is not finite or < 0, set to 0.0. 6. Write {\"prediction\": prediction} to ./working/prediction.json. Required inputs: history.csv, task.json. No learned model; deterministic. Fallback for empty history: prediction = 0.0.",
+    "rationale": "Parent MAE is 484.03 vs. the persistence baseline's 407.74. The 76-point degradation is concentrated on the 7 long-lag origins where the spring-based ratio (288/137≈2.1, capped at 2.0) inflates the November seasonal value from ~652 to ~1304, producing large over-predictions.",
+    "title": "Pure seasonal analogue for long-lag",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2023-11-18"
+      ],
+      "expected": "Long-lag branch taken (lag=203>28). Prediction equals the median of rows within ±21 days of 2023-11-18, which includes the value 652; no ratio multiplication is applied, so prediction is approximately 652 rather than 1304."
+    }
+  },
+  "direction_sha256": "113eb57218cf3ba3f1c5e4d789d658e411feb2db66b7aa1f483f2969adaf6cf0",
+  "planning_parent_id": "n043",
+  "planning_sha256": "760f12b8232148e79070b8ef016e9596ba75a4df5bcfe768054216732d898438"
+}

@@ -1,0 +1,60 @@
+{
+  "parent_id": "n021",
+  "context_sha256": "04d431e64958fb967aba2847bdb09f9fa7e1f95be283208dd76e7488b36f9e9c",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n021-d000",
+      "hypothesis": "The additive offset computed from the last observation's previous-year counterpart is unreliable across seasonal boundaries (e.g., April observation used to adjust a November target). Removing the offset and forecasting only the previous-year same-date value should reduce MAE on the 7 long-lag origins where the parent currently regresses relative to persistence.",
+      "implementation_instructions": "1. Read history.csv and task.json as in the parent. 2. Compute lag_days = (target_end_date - last_date).days. 3. If lag_days <= 28: prediction = last_val (unchanged). 4. If lag_days > 28: find the row closest to (target_end_date - 364d) within 35 days (ties broken by earliest date). If found, prediction = that row's admissions value. If not found, prediction = last_val. 5. Clamp to nonnegative finite. Fallback: if no row within 35 days of the seasonal target date, use last_val (persistence).",
+      "rationale": "The parent's overall MAE (429.44) is 21.7 points worse than the persistence baseline (407.74). Since 28 of 35 origins use identical persistence logic in both methods, the entire regression is attributable to the 7 long-lag origins (lags 161-203 days) where the offset D adds noise rather than signal.",
+      "title": "Pure seasonal anchor for long lags",
+      "check": {
+        "case_id": "long_lag",
+        "observation_dates": [
+          "2024-04-27",
+          "2023-11-18"
+        ],
+        "expected": "Long-lag branch taken (lag=203>28); seasonal anchor at 2023-11-18 gives T=652; prediction equals 652 (no offset applied)"
+      }
+    },
+    {
+      "direction_id": "n021-d001",
+      "hypothesis": "Blending the seasonal anchor with the last observation at 70/30 provides a more robust long-lag forecast when the two diverge substantially. The seasonal anchor captures the expected seasonal level, while the last observation anchors the prediction to the current season's observed intensity, reducing the risk of large errors in either mild or severe seasons.",
+      "implementation_instructions": "1. Read history.csv and task.json as in the parent. 2. Compute lag_days = (target_end_date - last_date).days. 3. If lag_days <= 28: prediction = last_val (unchanged). 4. If lag_days > 28: find the row closest to (target_end_date - 364d) within 35 days (ties broken by earliest date). If found, T = that row's admissions; else T = last_val. 5. prediction = 0.7 * T + 0.3 * last_val. 6. Clamp to nonnegative finite. Fallback: if no seasonal row found, T = last_val, so prediction = last_val (reduces to persistence).",
+      "rationale": "In the long_lag fixed input, T=652 (2023-11-18) and last_val=266 (2024-04-27) diverge by a factor of 2.5. A pure seasonal anchor (652) assumes the 2024-25 season matches 2023-24 intensity, while persistence (266) ignores the strong seasonal signal entirely. A 70/30 blend (520.4) hedges between the two extremes and should perform well across varying season intensities.",
+      "title": "Damped seasonal blend for long lags",
+      "check": {
+        "case_id": "long_lag",
+        "observation_dates": [
+          "2024-04-27",
+          "2023-11-18"
+        ],
+        "expected": "Long-lag branch taken (lag=203>28); T=652 from 2023-11-18, last_val=266; prediction = 0.7*652 + 0.3*266 = 520.4"
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "04d431e64958fb967aba2847bdb09f9fa7e1f95be283208dd76e7488b36f9e9c",
+      "response_sha256": "a53b789a667a9d00560d14a0a6794bf7c9cbb955a7d3e632c8029ff295acde33",
+      "result_sha256": "158ad2b50a77b188ed6526d3278db032adda1e5b1823e619b5b8616f570d700f"
+    }
+  ]
+}

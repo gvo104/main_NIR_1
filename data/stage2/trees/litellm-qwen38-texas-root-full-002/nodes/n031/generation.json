@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 77.77110552199883,
+  "input_tokens": 2945,
+  "output_tokens": 9981,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n031",
+  "data_overview_sha256": "082267ce0a8a986679bead2b5ef76ab3a74599730cb2528033a50b3f096478eb",
+  "plan": "Long-lag season-scale seasonal forecast for weekly Texas influenza hospital admissions.\n\nMechanism:\n1. Read task.json and history.csv; parse dates, sort, keep date <= issue_date.\n2. If n=0, write 0.\n3. Compute S: observation closest to (target_end_date - 365 days) within 14 days;\n   tie-break earlier date (naturally handled by sorted order + argmin).\n   If none within 14 days, S = median of last min(12, n) values.\n4. Short-lag (lag_days <= 42): parent logic preserved exactly - last min(4,n) rows,\n   mean current / mean matched prior-year values; if >= 2 pairs and R in [0.1,10],\n   prediction = S*R, else S.\n5. Long-lag (lag_days > 42): take last min(12,n) rows; for each (d,v), find closest\n   d-365 within 14 days; if p>0 add r=v/p. If >= 4 valid ratios, R = median(r)\n   clipped to [0.25, 4], prediction = S*R; otherwise prediction = S.\n6. Clamp to finite nonnegative.\n\nImprovement over parent: The parent uses plain seasonal naive (S) for all long-lag\ncases, discarding the latest spring level. This version scales S by a clipped median\nratio from the last 12 available weeks to their prior-year equivalents, capturing\npersistent season-intensity shifts expected to reduce long-lag MAE.",
+  "prompt_sha256": "ebbdc11d11bbdbc4e3314c8a0c743109f62094e55bfec72b2d75eae9e15323e3",
+  "response_sha256": "1323db2592e42b99761539d5b7850c1c75ce41a7f2e4ff25eb3e79ef221ba140",
+  "code_sha256": "901a8161ca3636f618954b77ee06085bc5c633504f74d606f98a1e8f077a5862",
+  "direction": {
+    "direction_id": "n014-d001",
+    "hypothesis": "For the 7 origins with 161-203-day lags, the parent uses only the prior-year target and discards the latest available spring level. Scaling the prior-year target by a clipped median ratio from the last 12 available weeks to their prior-year equivalents captures a persistent season-intensity shift, expected to reduce long-lag MAE when the latest season is running above or below the prior year.",
+    "implementation_instructions": "Read ./input/task.json and ./input/history.csv; parse dates, sort, keep date <= issue_date. If n=0, write 0. Compute S as the observation closest to target_end_date - 365 days if within 14 days; tie-break earlier date; if none, S=median of the last min(12,n) values. If lag_days <= 42, keep the parent short-lag logic: last min(4,n) rows, mean current / mean matched prior-year values where p>0; if at least 2 pairs and R in [0.1,10], prediction=S*R, else S. If lag_days > 42, take the last min(12,n) rows; for each (d,v), find closest d - 365 within 14 days; if p>0 add r=v/p. If at least 4 valid r values exist, R=median(r), clip R to [0.25,4], prediction=S*R; otherwise prediction=S. Clamp finite nonnegative.",
+    "rationale": "long_lag has 2024-04-27=150 and calendar row 2023-04-29=110, a comparable spring observation that the parent's plain seasonal naive for target 2024-11-16 ignores.",
+    "title": "Long-lag season-scale seasonal forecast",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2023-11-18",
+        "2023-04-29"
+      ],
+      "expected": "target_lag_days=203 takes long-lag branch; S=373 from 2023-11-18; the 12-week scale window includes 2024-04-27=150 matched to 2023-04-29=110; output is finite nonnegative and equals 373 if fewer than 4 valid ratios."
+    }
+  },
+  "direction_sha256": "aa9baa886ec2f0648eb79641aeda39583128c781624fa7c853dd91253d6d6602",
+  "planning_parent_id": "n014",
+  "planning_sha256": "a280ed9a70835185129a56b358d54831145acf526236c945b81c48acc0511bc3"
+}

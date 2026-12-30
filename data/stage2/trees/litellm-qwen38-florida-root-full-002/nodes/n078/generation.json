@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 33.32813320599962,
+  "input_tokens": 2806,
+  "output_tokens": 4451,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n078",
+  "data_overview_sha256": "0654cac3a83e79517a447ddeb75212f15d04354714918b13f8093d85a6b6a570",
+  "plan": "Short-lag seasonal-ratio persistence.\n\nMechanism:\n- Compute gap = (target_end_date - last_observation_date).days\n- If gap <= 28: use the last observation value v, then find prior-year anchors:\n  - target_prev = target_end_date - 364 days\n  - last_prev = last_date - 364 days\n  - Find closest history row to target_prev within 7 days (tie-break: earlier date)\n  - Find closest history row to last_prev within 7 days (tie-break: earlier date)\n  - If both anchors exist and last_prev value x > 0 and finite:\n    ratio = target_prev_value / x, clipped to [0.5, 2.0]\n    prediction = v * ratio\n  - Otherwise fall back to pure persistence v\n- If gap > 28: keep parent's seasonal branch (month + week_of_month matching,\n  fallback to closest to target-364 within ±14 days, then overall mean)\n\nDeviation from parent: The short-lag branch is changed from pure persistence\nto seasonal-ratio persistence. When the last observation is recent (gap <= 28),\nwe use the prior-year week-over-week ratio to adjust for seasonal acceleration\nor deceleration, rather than assuming flat persistence. This should reduce\nbias during accelerating or decelerating flu weeks when 52-week anchors are\navailable.",
+  "prompt_sha256": "08c74a37ca6b6f479440dfcecc896517b937aeabe487cd508d694ac17760aba0",
+  "response_sha256": "30148906fd537b825d1ae28deed1780523574382ad670d36aada386cec83e155",
+  "code_sha256": "e55ba518f2802393e38d0e8d6b40e58e3d23e7ac7ffc84048ecb96d373aa9184",
+  "direction": {
+    "direction_id": "n038-d000",
+    "hypothesis": "When the last observation is within 28 days, multiply it by the prior-year week-over-week ratio for the same seasonal position. This should reduce flat-persistence bias during accelerating or decelerating flu weeks when 52-week anchors are available, and it changes n008's pure-persistence short-lag outputs.",
+    "implementation_instructions": "Read task.json and history.csv. Parse dates; set issue = pd.Timestamp(task['issue_date']) and target = pd.Timestamp(task['target_end_date']); keep only rows with date <= issue, which should normally be all supplied rows. If empty, write 0.0. Compute last_date as the latest date and gap = (target - last_date).days. If gap <= 28: let v be the last admissions. Set target_prev = target - 364 days and last_prev = last_date - 364 days. In the released history, find the closest row to target_prev within 7 days and the closest row to last_prev within 7 days, breaking ties by earlier date. If both anchors exist and the last_prev value x is finite and > 0, set ratio = target_prev_value / x, clip ratio to [0.5, 2.0], and prediction = v * ratio. If either anchor is missing, x is zero or nonfinite, fall back to pure persistence v. Keep the parent's gap > 28 branch unchanged in this direction. Ensure the output is finite and nonnegative.",
+    "rationale": "The short_lag input gives last observation 2024-11-09=347 and prior-year anchors 2023-11-11=462 and 2023-11-25=701, showing a non-flat seasonal slope that the parent's pure persistence ignores.",
+    "title": "Short-lag seasonal-ratio persistence",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2023-11-11",
+        "2023-11-25"
+      ],
+      "expected": "Short-gap seasonal-ratio branch is active: anchors are 462 and 701, ratio 701/462 is within [0.5, 2.0], so prediction is 347 * 701 / 462 (about 526.5), not parent's 347."
+    }
+  },
+  "direction_sha256": "792070e68785083a693f7a4d6b6d6a4c222d883d0de8cc4438696d9d350d11e4",
+  "planning_parent_id": "n038",
+  "planning_sha256": "8639e6c1812b8546aafa04f7c4ddf156275229082049df33fdd83e4f22fbb9ca"
+}

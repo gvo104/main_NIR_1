@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 29.69675882899992,
+  "input_tokens": 3124,
+  "output_tokens": 4013,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n035",
+  "data_overview_sha256": "0654cac3a83e79517a447ddeb75212f15d04354714918b13f8093d85a6b6a570",
+  "plan": "52-week Holt-Winters for long lag with anchor fallback.\n\nMechanism:\n- Compute lag_days = (target_end_date - last_observed_date).days\n- If lag_days <= 28 (short-lag regime):\n  - Damped seasonal-ratio persistence (same as parent)\n- If lag_days > 28 (long-lag regime):\n  - weeks = max(1, int(round(lag_days / 7)))\n  - If at least 52 rows available:\n    - Fit ExponentialSmoothing(trend='add', seasonal='add', seasonal_periods=52,\n      dampening_trend=True, initialization_method='estimated', maxiter=100)\n    - prediction = forecast(weeks)[-1]\n  - If fit fails, fewer than 52 rows, or nonfinite result:\n    - Fall back to parent long branch: nearest history date to (target_end_date - 365 days) within 28 days\n    - If found and finite nonnegative, use that value; otherwise last_value\n- Clip to nonnegative and write finite prediction.\n\nApplicability: For long lead times (161-203 days), the 52-week additive Holt-Winters\nmodel uses the current level, damped trend, and seasonal state to forecast 23-29 weeks\nahead. This should improve long-lag forecasts when the current season level differs\nfrom last year, reducing repeated prior-year-only long-lag predictions.\n\nDeviation: None. The implementation follows the direction exactly.",
+  "prompt_sha256": "d4f3b3c47d504035aa2cf9dbd1ae028ba8b3343fa7eb3460789dfb541beb3ba2",
+  "response_sha256": "a04f59464e709f30b43feccb74da90b300458f398adfff23d92baeb8e2668e5f",
+  "code_sha256": "1e29211dceaf9ed46da4b6a8997da36f8c25f6f1c55fc20b44b9685caacd3ab2",
+  "direction": {
+    "direction_id": "n016-d001",
+    "hypothesis": "For 161-203 day lead times, a 52-week additive Holt-Winters model uses current level, damped trend, and seasonal state to forecast 23-29 weeks ahead. It should improve long-lag forecasts when the current season level differs from last year and reduce repeated prior-year-only long-lag predictions.",
+    "implementation_instructions": "Use ./input/history.csv and ./input/task.json. Parse dates, sort, and keep finite nonnegative admissions; if empty write 0. Let last_date and last_value be the final row. If target_end_date is not after last_date, use last_value. Compute lag_days. If lag_days <= 28, retain the parent short-lag damped seasonal-ratio persistence. If lag_days > 28, set weeks = max(1, int(round(lag_days / 7))). If at least 52 rows are available, fit ExponentialSmoothing on all released admissions with trend='add', seasonal='add', seasonal_periods=52, dampening_trend=True, initialization_method='estimated', and a deterministic maximum of 100 optimizer iterations; take the final value from forecast(weeks). The fit uses only rows released by issue_date, and weeks aligns the calendar target from the last row. If the fit fails, has fewer than 52 rows, or produces a nonfinite value, fall back to the parent long branch: nearest history date to target_end_date - 365 days within 28 days, using that value if finite nonnegative, otherwise last_value. Clip to nonnegative and write a finite prediction.",
+    "rationale": "long_lag has 83 weekly rows ending 2024-04-27 with target 2024-11-16, so a 29-step 52-week seasonal forecast is feasible; 2024-04-27=266 versus 2023-04-29=137 indicates a current-season level shift.",
+    "title": "52-week Holt-Winters for long lag with anchor fallback",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2023-11-18"
+      ],
+      "expected": "lag_days=203 enters the long-lag ETS branch with a 29-week horizon from 2024-04-27; the fallback path would return the 2023-11-18 value 652, so output is finite nonnegative."
+    }
+  },
+  "direction_sha256": "0e80b1a7cd94f1e1c095b175a39cbdeca99bffb833c465c3e7f696fc252ceff9",
+  "planning_parent_id": "n016",
+  "planning_sha256": "e42d9075b16bb041e59d6881a22947505ab07761360b27bb1263f7987591d4a6"
+}

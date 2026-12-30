@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 14.309328905001166,
+  "input_tokens": 2958,
+  "output_tokens": 2002,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n039",
+  "data_overview_sha256": "1bebb05d4cbaa22080ec9ddb4f436858b86daa48af16229b004203906dea41f2",
+  "plan": "Ratio-adjusted annual analogue for short-lag, windowed annual analogue for long-lag.\n\nMechanism:\n- Compute lag_days = (target_end_date - last_obs_date).days\n- If lag_days <= 30 (short-lag):\n  (a) Find observation nearest to (last_obs_date - 365 days) -> base_last_year\n  (b) Find observation nearest to (target_end_date - 365 days) -> analogue\n  (c) If base_last_year >= 10: ratio = last_obs_value / base_last_year; prediction = analogue * ratio\n  (d) Else: prediction = last_obs_value (persistence fallback when denominator too small)\n  (e) Cap: prediction = min(prediction, 3.0 * max(analogue, 1.0)) to allow strong\n      interannual differences while preventing pathological blowups from small denominators.\n  (f) Floor: prediction = max(prediction, 0.0)\n- If lag_days > 30 (long-lag):\n  Use windowed annual analogue: average of observations within +/-14 days of (target_end_date - 365).\n  Fallback to nearest single observation if window is empty; fallback to 0 if no history.\n\nDeviations from parent: The hard cap min(prediction, max(last_obs_value, analogue)) is replaced\nwith a looser bound of 3x the analogue. This allows the prediction to exceed both last_obs and\nthe single-point analogue when the season is accelerating and this year is stronger than last\nyear, reducing systematic under-prediction on origins where the ratio exceeds 1 and the true\ntarget exceeds both last_obs and the analogue. The 3x multiplier prevents extreme values from\nsmall denominators.",
+  "prompt_sha256": "907ba6198558c26de761d955f5fec631b6abdac8c1226cd29c15e6536fdd2359",
+  "response_sha256": "933fe00364c69ee4c7321f94f1687702d65a28cb70ab3ee5d6bf8059dacafd24",
+  "code_sha256": "32e6dd016515d8beeda92d1ecfd44208b9a09cb6c221b1a0eda5246ba45f5cff",
+  "direction": {
+    "direction_id": "n018-d001",
+    "hypothesis": "The parent's hard cap min(prediction, max(last_obs_value, analogue)) systematically suppresses valid high predictions when the season is accelerating and this year is stronger than last year. On origins where the ratio exceeds 1 and the true target value exceeds both last_obs and the single-point analogue, the cap causes under-prediction. Replacing the hard cap with a looser bound of 3x the analogue should reduce MAE on these origins while preventing pathological blowups.",
+    "implementation_instructions": "Modify only the short-lag branch of the parent. Steps: (1) Compute ratio and analogue exactly as the parent does (base_last_year = obs nearest to last_obs_date - 365; analogue = obs nearest to target_end_date - 365; if base_last_year >= 10 then ratio = last_obs / base_last_year, else persistence fallback). (2) prediction = analogue * ratio (or last_obs if persistence fallback). (3) Replace the cap: instead of min(prediction, max(last_obs_value, analogue)), use min(prediction, 3.0 * max(analogue, 1.0)). This allows the prediction to be up to 3x the analogue, accommodating strong interannual differences while preventing extreme values from small denominators. (4) Floor at 0. (5) For long-lag: unchanged from parent. Fallback: if base_last_year < 10, use persistence (last_obs_value) with the same 3x cap applied (min(last_obs_value, 3.0 * max(analogue, 1.0))). If no history, output 0.",
+    "rationale": "The cap min(pred, max(last_obs, analogue)) means the prediction can never exceed the larger of the last observation or the single-point analogue. When the ratio is 2.0 and the analogue is 60, the prediction is capped at max(last_obs, 60) even if the true value is 100+. Across 28 short-lag origins, even a few cases where the cap binds by 20-50 units would meaningfully reduce the overall MAE.",
+    "title": "Cap removal with safety bound for short-lag",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-02",
+        "2024-11-09",
+        "2024-10-26"
+      ],
+      "expected": "On this case the parent's prediction (~64) is below both the old cap (max(34,102)=102) and the new cap (3*102=306), so the expected result is unchanged: prediction ≈ 64. Verify the branch: the cap does not bind, i.e., analogue * ratio < 3.0 * analogue, confirming the new cap is not active here."
+    }
+  },
+  "direction_sha256": "3622d4c180b34abdc39af1f4b8bbdf73aef8d25d52813726590daa14a58c2141",
+  "planning_parent_id": "n018",
+  "planning_sha256": "f5f7105dfe6c1e8bcaccfd647950383b333aefc17dba2cfedec3efb8d4d0ad75"
+}

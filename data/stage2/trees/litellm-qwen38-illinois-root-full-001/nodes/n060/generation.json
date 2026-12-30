@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 20.949024288000146,
+  "input_tokens": 3775,
+  "output_tokens": 2723,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n060",
+  "data_overview_sha256": "1bebb05d4cbaa22080ec9ddb4f436858b86daa48af16229b004203906dea41f2",
+  "plan": "Linear Trend with Seasonal Anchor: one-week-ahead forecasting of weekly\nIllinois influenza hospital admissions.\n\nMechanism:\n- Compute lag_days = (target_end_date - last_observation_date).days\n- If lag_days <= 28 (short-lag):\n  1. Take the last min(6, len(df)) observations.\n  2. Fit a linear trend y = slope*x + intercept via np.polyfit on (x=0..n-1, y=admissions).\n  3. Compute trend = max(0, slope * x_target + intercept) where\n     x_target = (target_end_date - first_window_date).days / 7.\n  4. Find seasonal analogue: observation in df closest to (target_end_date - 364 days)\n     within ±14 days.\n  5. If seasonal found: forecast = 0.6 * trend + 0.4 * seasonal.\n     Else: forecast = trend.\n- If lag_days > 28 (long-lag): use annual analogue logic:\n  Find observation closest to (target_end_date - 364 days) within ±7 days,\n  else ±14 days, else median of same month prior year, else overall median.\n- Fallbacks: if len(df)==0, forecast=0. If len(df)==1, forecast=that value.\n- Clamp all forecasts to max(0, value).\n\nThis replaces the parent's log-linear exponential branch with a linear trend,\nwhich is a more stable estimate of short-term momentum and avoids the\nexponential's overshoot during ramp-up weeks when absolute values are small.",
+  "prompt_sha256": "c482eb6433c6dc46c7b9c04dd6fb793eec0f6ebc8aa9ceef81e7f1b1f0b0a93f",
+  "response_sha256": "2fb3e7d291196604cc7c6d7237a4ff896328c8cdc917d8f1c7b22b1d7bcd8c3f",
+  "code_sha256": "14717e9cef9abcf9adb9c20758227c9b4b80efdbde150c070cbfc1f85a9a0577",
+  "direction": {
+    "direction_id": "n029-d000",
+    "hypothesis": "The linear trend is a more stable estimate of short-term momentum than the log-linear exponential, which over-extrapolates from small noisy early-season values. Blending the linear trend with the seasonal anchor at 0.6/0.4 recovers n013-level performance by avoiding the exponential's overshoot during ramp-up weeks when absolute values are small.",
+    "implementation_instructions": "For short-lag (lag_days <= 28): (1) Take the last min(6, len(df)) observations. (2) Fit a linear trend y = slope*x + intercept via np.polyfit on (x=0..n-1, y=admissions). Compute trend = max(0, slope * x_target + intercept) where x_target = (target_end_date - first_window_date).days / 7. (3) Find seasonal analogue: observation in df closest to (target_end_date - 364 days) within ±14 days. (4) If seasonal found: forecast = 0.6 * trend + 0.4 * seasonal. Else: forecast = trend. For long-lag (lag_days > 28): use annual analogue — find observation closest to (target_end_date - 364 days) within ±7 days, else ±14 days, else median of same month prior year, else overall median. Fallbacks: if len(df)==0, forecast=0. If len(df)==1, forecast=that value. Clamp all forecasts to max(0, value). Required inputs: ./input/history.csv (date, admissions), ./input/task.json (target_end_date). No external data needed.",
+    "rationale": "The parent (n029, MAE 305.93) regressed from n013 (MAE 226.25) by introducing the exponential branch. The log-linear slope estimated from 6 early-season points (where values range 1-34) is highly sensitive to individual observations and systematically over-predicts the next week's value, whereas the linear slope is a more robust first-order approximation.",
+    "title": "Linear Trend with Seasonal Anchor",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2024-11-02",
+        "2023-11-25"
+      ],
+      "expected": "Linear trend on last 6 values (2,1,5,12,27,34) gives slope=7, intercept=-4, trend at x_target=7 is 45. Seasonal analogue at 2023-11-25 (closest to anchor 2023-11-24) is 102. Forecast = 0.6*45 + 0.4*102 = 67.8."
+    }
+  },
+  "direction_sha256": "01c660a80109db24ebf29b547b76aaf9a5eeb38296f6ac96aa0d90e5f57b98c9",
+  "planning_parent_id": "n029",
+  "planning_sha256": "1aeb36093799e6a98737d0756a80beeec96bb0f556c8cef7a1c0e258ea3751e8"
+}

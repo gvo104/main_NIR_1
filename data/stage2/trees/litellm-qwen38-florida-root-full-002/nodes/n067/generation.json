@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 19.233038674003183,
+  "input_tokens": 3052,
+  "output_tokens": 2420,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n067",
+  "data_overview_sha256": "0654cac3a83e79517a447ddeb75212f15d04354714918b13f8093d85a6b6a570",
+  "plan": "Multi-year recency-weighted seasonal anchor for weekly Florida influenza hospital admissions.\n\nMechanism:\n- For short-lag origins (lag_days <= 28): prediction = last_value (persistence).\n- For long-lag origins (lag_days > 28):\n  1. For each prior year k in [1, 2], compute anchor_date_k = target_end_date - 365*k days.\n  2. Collect all history rows with dates within +/-21 days of anchor_date_k.\n  3. Compute a recency-weighted average: weight_k = 3 - k (so k=1 gets weight 2, k=2 gets weight 1).\n  4. seasonal_anchor = sum(weight_k * mean(vals_k)) / sum(weight_k) over non-empty groups.\n  5. prediction = 0.4 * last_value + 0.6 * seasonal_anchor.\n\nFallback: If no prior-year data is found in any window, fall back to the single nearest\npoint to (target_end_date - 365d). If still not found, prediction = last_value.\n\nDeviation from parent: The parent uses a capped seasonal ratio (last_value * ratio).\nThis implementation instead uses a 40/60 blend of the last observed value with a\nmulti-year recency-weighted seasonal anchor, which is more robust to anomalous\nsingle-year values and reduces sensitivity to noise in the ratio estimate.\n\nNo training, randomness, or network access required. Runtime is trivial.",
+  "prompt_sha256": "90b52aa9c5d8d8e1a158fd9019ff5b28a7604bed50da215504387840d23db691",
+  "response_sha256": "36f17effbe30adb3a4a70b92001de1deb7a2b50983dd02dacf0acb6fec864d5a",
+  "code_sha256": "0ba057760505ee5d9dc7b55a76a1ad12133d529a059750adf83243c9c06ad6ca",
+  "direction": {
+    "direction_id": "n032-d001",
+    "hypothesis": "Using a recency-weighted average of all prior-year values within a +/-3-week window around the target's calendar date provides a more robust seasonal anchor than a single prior-year point. Combined with a 40/60 blend (last_value/seasonal_anchor) for long-lag origins, this reduces sensitivity to anomalous single-year values. Expected to further reduce MAE on long-lag origins by smoothing year-to-year noise in the seasonal estimate.",
+    "implementation_instructions": "1. Read ./input/history.csv and ./input/task.json. Parse dates, coerce admissions to float, sort by date, drop non-finite rows. 2. If history is empty, write prediction=0. 3. Compute last_date and last_value from the final row. 4. Compute lag_days = (target_end_date - last_date).days. 5. If lag_days <= 28: prediction = last_value. 6. If lag_days > 28: For each k in [1, 2]: compute anchor_date_k = target_end_date - 365*k days. Find all history rows with dates within 21 days of anchor_date_k. Collect their admissions values into list vals_k. Assign weight_k = 3 - k (so k=1 gets weight 2, k=2 gets weight 1). 7. Compute seasonal_anchor = sum(weight_k * mean(vals_k)) / sum(weight_k) over all k where vals_k is non-empty. If all vals_k are empty (no prior-year data in window), fall back to the single nearest point to (target_end_date - 365d) as the parent does. If still not found, prediction = last_value. 8. prediction = 0.4 * last_value + 0.6 * seasonal_anchor. 9. Clip to max(0, prediction). Ensure finite; if not, set to 0. 10. Write {\"prediction\": prediction} to ./working/prediction.json. No training, no randomness, runtime is trivial.",
+    "rationale": "The parent uses a single prior-year point as the seasonal reference. With 83-138 rows of history (1.6-2.7 years), two prior-year data points may be available for the target season (e.g., both 2022 and 2023 November values for a 2024 target). Averaging these with recency weighting (weight 2 for most recent year, weight 1 for older year) reduces variance in the seasonal anchor compared to using either single point alone.",
+    "title": "Multi-year recency-weighted seasonal anchor",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2023-11-18",
+        "2023-04-29"
+      ],
+      "expected": "Enters long-lag branch (lag=203>28). Seasonal anchor uses 2023-11-18 (652, weight 2) and any 2022-November points (weight 1). prediction = 0.4*266 + 0.6*seasonal_anchor, which lies strictly between 266 and the weighted seasonal value (approximately 459-500 if 2022-Nov value is similar to 2023)"
+    }
+  },
+  "direction_sha256": "f5a558953ac79ca16b46f36b34f9cfbcf6806bfc6bf1a3189727e85ad088e09b",
+  "planning_parent_id": "n032",
+  "planning_sha256": "88a9e23ce37786e50108b5b0cd9ebec72abe2b088ca6eff5c29628c0ff3c6b37"
+}

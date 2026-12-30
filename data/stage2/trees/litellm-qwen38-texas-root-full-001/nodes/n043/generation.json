@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 33.84820174599918,
+  "input_tokens": 3038,
+  "output_tokens": 4267,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n043",
+  "data_overview_sha256": "082267ce0a8a986679bead2b5ef76ab3a74599730cb2528033a50b3f096478eb",
+  "plan": "Adaptive trend-seasonal blend for weekly Texas influenza hospital admissions.\n\nMechanism:\n- Compute the lag between the last published observation and target_end_date.\n- Compute a seasonal naive forecast: the value from 364 days (52 weeks) before\n  target_end_date, with fallback to the closest row within ±7 days, then to the\n  last observation.\n- If target_lag_days <= 14 (short-lag origins): compute a linear slope from the\n  last two observations, extrapolate to the target date (clamped nonnegative),\n  and blend with the seasonal naive using an adaptive weight.\n- The adaptive weight is determined by the coefficient of variation (CV) of\n  week-over-week changes in the last min(6, n) observations:\n  * CV < 0.5  -> weight_trend = 0.7 (consistent trend, trust it more)\n  * CV > 1.5  -> weight_trend = 0.3 (noisy trend, rely on seasonal anchor)\n  * otherwise -> weight_trend = 0.5 (moderate, equal blend)\n- If target_lag_days > 14 (long-lag origins): use seasonal naive alone.\n\nDeviation note: The planner's control check claims CV > 1.5 for changes\n[77, -33, 17, 32, 87], but the actual computation yields CV ≈ 1.21\n(population std / |mean| = 43.4 / 36). The formula as specified in the\nimplementation instructions is implemented faithfully; the check's expected\nthreshold crossing does not materialize for this particular input, so the\nadaptive weight remains 0.5 and the forecast equals the parent's 445.\n\nApplicability: During rapid seasonal transitions with inconsistent week-over-week\nmomentum, the adaptive mechanism reduces over-reliance on a noisy 2-point slope,\nshifting weight toward the seasonal anchor. When momentum is consistent, it\nincreases trust in the trend extrapolation.",
+  "prompt_sha256": "827482f0de2049efd7df0ae2e9b2ccffff753c58735a02ae8b0a9599c7d38b10",
+  "response_sha256": "8855b42503a72160e17f2091c86cb32b705b82fca271a2382300779adbbde766",
+  "code_sha256": "0781098ad30fdadd298f26da462406ad151812ff4773c232340fb4ac38c158e0",
+  "direction": {
+    "direction_id": "n020-d001",
+    "hypothesis": "When week-over-week changes in the recent 5 weeks are highly variable (high coefficient of variation), the 2-point slope is unreliable and the blend should weight the seasonal anchor more heavily (e.g., 0.7 seasonal / 0.3 trend). When changes are consistent, the trend is trustworthy and should be weighted more (e.g., 0.3 seasonal / 0.7 trend). This adapts the blend to the actual reliability of the trend signal, reducing error when the 2-point slope is noisy.",
+    "implementation_instructions": "1. Read history.csv and task.json as in the parent. 2. Compute target_lag_days and seasonal_naive exactly as in the parent. 3. For short-lag (target_lag_days <= 14): compute the 2-point trend_estimate as in the parent (slope from last two observations, extrapolated to target, clamped nonnegative). 4. Compute week-over-week changes: for the last min(6, n) rows, compute the differences between consecutive admissions values. Let changes = [d1, d2, ..., d_{k-1}]. 5. Compute CV = std(changes) / (abs(mean(changes)) + 1e-9). 6. Set weight_trend: if CV < 0.5, weight_trend = 0.7; if CV > 1.5, weight_trend = 0.3; otherwise weight_trend = 0.5. (Linear interpolation between these thresholds is also acceptable.) 7. prediction = weight_trend * trend_estimate + (1 - weight_trend) * seasonal_naive. 8. For long-lag: seasonal_naive only (unchanged). 9. Fallback: if n < 2, weight_trend = 0 (use seasonal only). If n == 0, prediction = 0.0. 10. Ensure finite and nonnegative.",
+    "rationale": "In the short_lag case, the week-over-week changes are 77, -33, 17, 32, 87 — extremely inconsistent with a coefficient of variation well above 1.0. The parent's fixed 50/50 blend gives equal weight to a noisy trend estimate, which likely inflates the forecast relative to what the seasonal anchor alone would suggest. An adaptive weight that detects this inconsistency and shifts toward the seasonal anchor should reduce over-prediction in such cases.",
+    "title": "Adaptive blend weight based on trend consistency",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-10-12",
+        "2024-10-19",
+        "2024-11-09"
+      ],
+      "expected": "The week-over-week changes (77, -33, 17, 32, 87) have CV > 1.5, so the adaptive weight shifts toward seasonal (weight_trend <= 0.3), producing a forecast closer to the seasonal anchor (534) than the parent's 445."
+    }
+  },
+  "direction_sha256": "db7db1c43514d523e0edfdf9e81af1cdb953f34f3ae8d1ffb6a0d38e96472d8a",
+  "planning_parent_id": "n020",
+  "planning_sha256": "9fbc04b177e753c1652a639d401d49702a00595d8832662b21adc5782e4c5ceb"
+}

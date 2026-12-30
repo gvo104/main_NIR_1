@@ -1,0 +1,61 @@
+{
+  "parent_id": "n035",
+  "context_sha256": "1e826fee0a7e993e5d2c137f92b47cc5c6c87b7fe5c63b3dd31907d1a9832602",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n035-d000",
+      "hypothesis": "The 3-week linear trend in the parent's short-lag branch overfits to weekly noise and amplifies it by extrapolating 2 weeks forward. Reverting to the 52-week seasonal analogue for all origins should restore the n016-level MAE of ~470.77, since the seasonal pattern is the dominant signal and the trend adds variance without reducing bias.",
+      "implementation_instructions": "Read task.json for target_end_date and history.csv. Filter rows to date <= issue_date. Compute d0 = target_end_date - 364 days. Find the history row with date closest to d0 within 14-day tolerance; use its admissions value as the prediction. If no row within tolerance exists, use the mean of the last 4 observations. If fewer than 1 row exists, prediction = 0. Clamp to 0 if negative. No trend fitting, no ratio computation. This is identical to n016's logic.",
+      "rationale": "Ancestor n016 (52-week analogue, 14-day tolerance) achieved MAE 470.77, while the parent n035 (3-week trend for short-lag) degraded to 634.18. The 28 short-lag origins are where the trend branch activates, and the degradation is concentrated there. The long-lag branch already uses the analogue and matches n016's behavior.",
+      "title": "52-Week Seasonal Analogue (All Origins)",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2023-11-25",
+          "2024-11-09"
+        ],
+        "expected": "d0 = 2024-11-23 - 364 = 2023-11-25, which exists in history with value 534; prediction = 534"
+      }
+    },
+    {
+      "direction_id": "n035-d001",
+      "hypothesis": "For short-lag origins, the current season's relative intensity (recent level vs. prior-year same period) provides a scaling factor that adjusts the prior-year target to reflect whether this season is stronger or weaker than last year. This should reduce MAE on the 28 short-lag origins by avoiding both the over-prediction of a raw analogue (when this season is weaker) and the noise amplification of a pure trend.",
+      "implementation_instructions": "Read task.json and history.csv. Filter to date <= issue_date. Compute gap = (target_end_date - last_obs_date).days. If gap <= 21 (short-lag): (1) v_last = admissions at last_obs_date. (2) d_pl = last_obs_date - 364 days; find v_prior_last within 14-day tolerance. (3) d_pt = target_end_date - 364 days; find v_prior_target within 14-day tolerance. (4) If v_prior_last > 0 and v_prior_target is not None: prediction = (v_last / v_prior_last) * v_prior_target. (5) Else fall back to 52-week analogue (v_prior_target if available, else mean of last 4). If gap > 21 (long-lag): use 52-week analogue directly (d0 = target_end_date - 364, 14-day tolerance, fallback mean of last 4). Fallback for zero denominator: if v_prior_last == 0, use v_prior_target as prediction. Clamp to 0 if negative.",
+      "rationale": "In the short_lag case, recent admissions (182 on 2024-11-09) are far below the prior-year same-period value (427 on 2023-11-11), indicating a weaker season. The raw 52-week analogue (534) would over-predict, while a 3-week trend would under-predict. A ratio of 182/427 * 534 ≈ 228 captures both the seasonal shape and the current season's level.",
+      "title": "Seasonal Ratio Scaling for Short-Lag",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09",
+          "2023-11-11",
+          "2023-11-25"
+        ],
+        "expected": "v_last=182, v_prior_last=427, v_prior_target=534; prediction = (182/427)*534 ≈ 227.6"
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "1e826fee0a7e993e5d2c137f92b47cc5c6c87b7fe5c63b3dd31907d1a9832602",
+      "response_sha256": "8d1a7cd438b72dc0707928d4e43c05ad5f2208aada206047bdade2f756f6f996",
+      "result_sha256": "6ef2c6c48149b1a9635489371b2637e7d0852bb8cb4d4e791fe6228d29826aac"
+    }
+  ]
+}

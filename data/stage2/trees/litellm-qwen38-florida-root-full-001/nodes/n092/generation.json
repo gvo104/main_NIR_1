@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 10.59321804800129,
+  "input_tokens": 2777,
+  "output_tokens": 1502,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n092",
+  "data_overview_sha256": "0654cac3a83e79517a447ddeb75212f15d04354714918b13f8093d85a6b6a570",
+  "plan": "Two-week smoothed persistence for short lags; damped seasonal blend for long lags.\n\nMechanism:\n  1. Read and sort history.csv by date.\n  2. Read target_end_date from task.json.\n  3. Compute lag_days = (target_end_date - last_date).days.\n  4. If lag_days <= 28 (short-lag branch):\n     - If at least 2 rows available: prediction = (last_val + second_last_val) / 2.0\n     - Otherwise: prediction = last_val\n  5. If lag_days > 28 (long-lag branch):\n     a. Find seasonal anchor T: closest row to (target_end_date - 364d) within 35 days,\n        breaking ties by earliest date. If none found, T = last_val.\n     b. prediction = 0.7 * T + 0.3 * last_val.\n  6. Clamp to nonnegative finite.\n\nRationale: In the short-lag case (lag <= 28 days), the target is very close to the\nlast observation. Week-to-week variability in flu admissions can be large (e.g., a\n3.4x jump between consecutive weeks), so averaging the last two observations\nreduces single-week noise and yields a more stable forecast than pure persistence.\n\nControl trace (issue_date=2024-11-13, target_end_date=2024-11-23):\n  - last_date = 2024-11-09, last_val = 347\n  - second_last_date = 2024-11-02, second_last_val = 101\n  - lag_days = (2024-11-23 - 2024-11-09).days = 14 <= 28 -> short-lag branch\n  - prediction = (347 + 101) / 2.0 = 224.0",
+  "prompt_sha256": "d9c1a3c7e2012816cac3c2cd87566d1c1ea954cdfad1a6a1caa87dc1d045b6a3",
+  "response_sha256": "4a1f3941a7bf370981bca28edf31fbb34cd8fb4dd82fdcf46f1018502a26af1f",
+  "code_sha256": "1ac0801544a2469c775710bc682b289cb824775eb66efa1f5ac964e6b33080c6",
+  "direction": {
+    "direction_id": "n045-d000",
+    "hypothesis": "Averaging the last two weekly observations reduces single-week noise in the 28 short-lag origins (lag=14d) that dominate the MAE, yielding a more stable forecast than pure persistence when week-to-week variability is high.",
+    "implementation_instructions": "1. Read ./input/history.csv, parse dates, sort ascending. 2. Read target_end_date from ./input/task.json. 3. Compute lag_days = (target_end_date - last_date).days. 4. If lag_days <= 28: if len(df) >= 2, prediction = (df['admissions'].iloc[-1] + df['admissions'].iloc[-2]) / 2.0; else prediction = df['admissions'].iloc[-1]. 5. If lag_days > 28: use parent logic (0.7*T + 0.3*last_val with seasonal anchor). 6. Clamp to nonnegative finite. Fallback: if fewer than 2 rows, use the single available value.",
+    "rationale": "In the short_lag case the last observation (347 on 2024-11-09) is a 3.4x jump from the prior week (101 on 2024-11-02), illustrating the high week-to-week variability where a 2-week mean is more robust than a single point.",
+    "title": "Two-week smoothed persistence",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-02",
+        "2024-11-09"
+      ],
+      "expected": "Enters short-lag branch (lag=14d); prediction = (101 + 347) / 2 = 224.0"
+    }
+  },
+  "direction_sha256": "eec3a8bfb10f4c39994b76220c11c6e2bbda5cb7b8434ad235d25bba65ba8edf",
+  "planning_parent_id": "n045",
+  "planning_sha256": "d2326b204c0f76cb18f3044149d06633effbab171d69fe68f1144669fd8dbf80"
+}

@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 9.263717829999223,
+  "input_tokens": 2532,
+  "output_tokens": 1210,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n064",
+  "data_overview_sha256": "0654cac3a83e79517a447ddeb75212f15d04354714918b13f8093d85a6b6a570",
+  "plan": "High-alpha exponential smoothing (alpha=0.9) for short-lag origins, persistence for long-lag origins.\n\nMechanism:\n  - Compute the staleness gap (days between last observed date and target_end_date).\n  - If gap > 28: use the last observed value (persistence).\n  - If gap <= 28: apply simple exponential smoothing with alpha=0.9 over all\n    observations in chronological order. The smoothed level S at the last\n    observation is the forecast.\n\nRationale:\n  Pure persistence achieves MAE ~408 while the parent's alpha=0.5 ES achieves\n  ~551. The short-lag origins dominate the MAE, and alpha=0.5 systematically\n  under-weights the most recent observation. With alpha=0.9, the effective\n  memory is ~1.1 weeks, making the forecast nearly equal to the last observed\n  value with minimal smoothing. This should track the persistence baseline\n  closely while retaining a small degree of smoothing.\n\nDeviation from direction: None. Implemented exactly as specified.",
+  "prompt_sha256": "ae3e7efe0beb6b8f1a94f683c68523052a5702db93f0182a4b6325db37996885",
+  "response_sha256": "b8c83039f1a465552275d33922e6fba0a7073d65483ab2fb179e1b0959cf0f7d",
+  "code_sha256": "619a03ee8a058f03bfcd8105b684a00b950cb5fff8724ffbb947c6d1ab901a4e",
+  "direction": {
+    "direction_id": "n031-d000",
+    "hypothesis": "The parent's alpha=0.5 gives excessive weight to older observations, diluting the strong signal in the last value. With alpha=0.9, the effective memory is ~1.1 weeks, making the forecast nearly equal to the last observation with minimal smoothing. Expected MAE improvement from ~551 toward ~408 (persistence baseline) because the short-lag branch will track the last value much more closely.",
+    "implementation_instructions": "Read history.csv and task.json as in the parent. Parse dates, coerce admissions to float, sort chronologically, drop non-finite rows. Compute gap = (target_end_date - last_date).days. If gap > 28: prediction = last_value (persistence, unchanged). If gap <= 28: apply simple exponential smoothing with alpha=0.9 over all observations in chronological order (S[0]=values[0], S[t]=0.9*values[t]+0.1*S[t-1]). prediction = S[-1]. Clip to max(0, prediction). Fallback: if history empty or single row, use that value or 0. If no finite values, output 0.",
+    "rationale": "Pure persistence (n002) achieves MAE 407.74 while the parent's alpha=0.5 ES achieves 550.996. The 28 short-lag origins dominate the MAE, and the ES level with alpha=0.5 systematically under-weights the most recent observation relative to what the data supports.",
+    "title": "High-alpha exponential smoothing (alpha=0.9)",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2024-11-02",
+        "2024-10-26"
+      ],
+      "expected": "Forecast should be between 300 and 350 (close to last value 347), specifically S ≈ 0.9*347 + 0.1*S_prev where S_prev≈105, giving ≈322. This is much closer to 347 than the parent's ~223."
+    }
+  },
+  "direction_sha256": "ab3a51ffb58183ac996a3d2d3f93e08ea82ce9898daef94acd1200a8ae8ec6b4",
+  "planning_parent_id": "n031",
+  "planning_sha256": "bddd07ec1fe63be9cbad20f6d468a8e452bcc8d8c1bf1d3c2b9db4dc400e9106"
+}

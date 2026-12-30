@@ -1,0 +1,61 @@
+{
+  "parent_id": "n004",
+  "context_sha256": "70db52ac865ed2212d53a3918c9f2e0127a6e58437d07f1bcb9531dda33364de",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n004-d000",
+      "hypothesis": "When the last observation is 14 days before target, the current level is rising or falling with the seasonal curve. Adding a small momentum term (0.3× the 2-week change) captures this drift, reducing MAE on the 28 short-lag origins where pure persistence lags the trend.",
+      "implementation_instructions": "Read history.csv and task.json as in the parent. Compute target_lag_days = (target_end_date - last_obs_date).days. If target_lag_days <= 28: if n_rows >= 3, prediction = last_value + 0.3*(last_value - value_at_index[-3]); else prediction = last_value. If target_lag_days > 28: keep the parent's seasonal-naive logic unchanged (annual analogue with ±14-day window, fallback to mean of 3 nearest, further fallback to month-median). Ensure prediction is finite and nonnegative. Write to ./working/prediction.json.",
+      "rationale": "In the short_lag fixed case, recent admissions show a clear upward trend (2, 1, 5, 12, 27, 34). Pure persistence outputs 34, but the 2-week change of +7 suggests the next week is likely higher. A momentum adjustment of 0.3×7 ≈ 2 would yield ~36, better tracking the ramp.",
+      "title": "Momentum-adjusted persistence for short lag",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09",
+          "2024-11-02",
+          "2024-10-26"
+        ],
+        "expected": "Prediction equals 34 + 0.3*(34-27) = 36.1, which is strictly greater than the parent's persistence value of 34."
+      }
+    },
+    {
+      "direction_id": "n004-d001",
+      "hypothesis": "For long-lag origins (161-203 days), the parent uses a single observation from one year prior. Averaging all available years' observations at the same calendar position (±14 days) reduces variance and smooths out year-specific anomalies, improving the 7 long-lag origins.",
+      "implementation_instructions": "Read history.csv and task.json. Compute target_lag_days. If target_lag_days <= 28: use parent's persistence (last value). If target_lag_days > 28: for k in 1,2,3: compute anchor = target_end_date - k*365 days; find all observations within ±14 days of anchor; collect their values. If at least one value found across all k, prediction = mean of all collected values. If no values found (history too short), fall back to median of observations in same calendar month ±1 (as parent). If history is empty, prediction = 0. Ensure finite and nonnegative. Write to ./working/prediction.json.",
+      "rationale": "In the long_lag fixed case, the history spans 2022-10-01 to 2024-04-27 (83 rows), covering two full November periods (Nov 2022 and Nov 2023). The parent uses only the 2023-11-18 value (72). Including the Nov 2022 observation provides a second data point, reducing the impact of any single-year anomaly.",
+      "title": "Multi-year seasonal average for long lag",
+      "check": {
+        "case_id": "long_lag",
+        "observation_dates": [
+          "2023-11-18",
+          "2024-04-27"
+        ],
+        "expected": "Prediction is the mean of the Nov-2023 value (72) and the Nov-2022 value (both within ±14 days of their respective anchors), yielding a value different from the parent's single-point 72."
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "70db52ac865ed2212d53a3918c9f2e0127a6e58437d07f1bcb9531dda33364de",
+      "response_sha256": "283dc58b077d4ed08695b60df392147ff4e376cf7db4d635c06e5fe3e6b9a12d",
+      "result_sha256": "d93ce1f7ae3201f49a8d12de995d482f524bc406c1355f54ea3f814690a55274"
+    }
+  ]
+}

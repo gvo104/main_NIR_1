@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 21.252240498999527,
+  "input_tokens": 3547,
+  "output_tokens": 2926,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n019",
+  "data_overview_sha256": "082267ce0a8a986679bead2b5ef76ab3a74599730cb2528033a50b3f096478eb",
+  "plan": "Damped ratio for long-lag seasonal prediction of weekly Texas influenza hospital admissions.\n\nMechanism:\n- Compute the seasonal analogue (prior-year anchor scaled by current/prior ratio) as in the parent.\n- When lag_days > 100, the ratio of current level to prior-year level is unreliable because\n  seasonal dynamics shift over months. Damp the ratio toward 1.0 using:\n    damping_factor = max(0.3, 1.0 - 0.003 * lag_days)\n    damped_ratio = 1.0 + (ratio - 1.0) * damping_factor\n  This produces a more conservative prediction less sensitive to noise in a single comparison.\n- When lag_days <= 100, use the undamped ratio (same as parent).\n- Fit an OLS linear trend to the last min(8, n) rows and project to target date.\n- If lag_days <= 30 and trend is available: blend 50/50 with seasonal prediction.\n- If lag_days > 30: use seasonal prediction only.\n- Fallbacks: if target_anchor is None, use median of rows near prior-year date; if that\n  window is empty, use median of all admissions. Clip final prediction to 0.\n\nCheck trace (long_lag case):\n  last_date=2024-04-27, latest=150, target_end=2024-11-16, lag=203 days\n  target_anchor: nearest to 2023-11-16 -> 2023-11-18 (373)\n  recent_anchor: nearest to 2023-04-27 -> 2023-04-29 (110)\n  ratio = 150/110 ≈ 1.3636\n  damping_factor = max(0.3, 1.0 - 0.003*203) = max(0.3, 0.391) = 0.391\n  damped_ratio = 1.0 + 0.3636*0.391 ≈ 1.1422\n  seasonal_pred = 373 * 1.1422 ≈ 426.0\n  Since lag > 30, prediction = seasonal_pred ≈ 426.0",
+  "prompt_sha256": "9df109c52a5a8fd8b8917e4d13ea525b58a39da7da281fbbf10873ffd3dd19ea",
+  "response_sha256": "d5d9d590a53dc928469335f2bf2070cea0ab6715a819163f4af8bd251c60abc5",
+  "code_sha256": "554fae7ea5046c96d7b9c9adfaf397d4331c8d5e5c26094b63c820c0bf7dd364",
+  "direction": {
+    "direction_id": "n008-d001",
+    "hypothesis": "For origins with lag > 100 days, the ratio of current level to prior-year level is an unreliable predictor of the ratio at the target date because seasonal dynamics shift over months. Damping the ratio toward 1.0 (damped_ratio = 1 + (ratio−1)×damping_factor, where damping_factor = max(0.3, 1−0.003×lag_days)) reduces the impact of an unreliable ratio, producing a more conservative prediction that should reduce MAE on the 7 long-lag origins without affecting the 28 short-lag origins.",
+    "implementation_instructions": "1. Read history.csv and task.json as in the parent. Sort by date, filter to date <= target_end_date. 2. Compute target_anchor and recent_anchor as in the parent (nearest prior-year row within 7-day tolerance). 3. Compute ratio = latest_admission / recent_anchor_value. Fallback: if recent_anchor_value is 0 or ratio is not finite or ratio outside [0.1, 5.0], set seasonal_pred = target_anchor_value and skip to step 6. 4. If lag_days > 100: compute damping_factor = max(0.3, 1.0 − 0.003 × lag_days). Set damped_ratio = 1.0 + (ratio − 1.0) × damping_factor. Set seasonal_pred = target_anchor_value × damped_ratio. 5. If lag_days <= 100: set seasonal_pred = target_anchor_value × ratio (same as parent). 6. If target_anchor is None: fall back to median of rows within ±28 days of (target_end_date − 365); if that window is empty, use median of all admissions. 7. Compute trend_pred as in the parent (OLS on last min(8,n) rows, projected to target, clipped to 0; None if fewer than 4 rows). 8. Blend: if lag_days <= 30 and trend_pred is not None: prediction = 0.5 × seasonal_pred + 0.5 × trend_pred. Otherwise: prediction = seasonal_pred. 9. Clip to 0. Write to ./working/prediction.json.",
+    "rationale": "In the long_lag fixed input (lag=203 days), the ratio is 150/110≈1.36, implying the current season is 36% more severe than last year based solely on a late-April comparison. Over a 203-day gap this ratio is highly uncertain. Damping with factor 1−0.003×203≈0.391 gives damped_ratio≈1.14 and prediction≈373×1.14≈426, versus the parent's undamped 373×1.36≈509. The damped prediction is more conservative and less sensitive to noise in the single April comparison.",
+    "title": "Damped ratio for long-lag seasonal prediction",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2023-11-18",
+        "2023-04-29"
+      ],
+      "expected": "Damped ratio = 1 + (150/110 − 1) × 0.391 ≈ 1.14, yielding seasonal prediction ≈ 426, below the parent's undamped prediction of ≈ 509."
+    }
+  },
+  "direction_sha256": "1709322036e167c3ae9af935c4ac86ec48ec43fda83230c3d8ad0957ee44591c",
+  "planning_parent_id": "n008",
+  "planning_sha256": "d93fd5d451b2f16b4a3c953d1a669a0ee491e15a7d92512a89e024ad42a25e8d"
+}

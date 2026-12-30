@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 26.461379529000624,
+  "input_tokens": 3250,
+  "output_tokens": 3676,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n068",
+  "data_overview_sha256": "082267ce0a8a986679bead2b5ef76ab3a74599730cb2528033a50b3f096478eb",
+  "plan": "Spring-intensity-adjusted 52-week analogue for long-lag origins in weekly Texas influenza hospital admissions.\n\nMechanism:\n1. Read task.json and history.csv. Filter rows to date <= issue_date, sort by date.\n2. Compute lag_days = (target_end_date - last_observed_date).days.\n3. If lag_days > 100 (long-lag regime):\n   - d0 = target_end_date - 364 days; base = find_value_at_date(d0, 14 days).\n   - If base is missing: prediction = mean of last 3 admissions (or 0 if none).\n   - Otherwise: now = last observed admissions; prior_date = last_observed_date - 364 days;\n     prior = find_value_at_date(prior_date, 14 days).\n   - If prior is missing, prior <= 0, or now/prior is nonfinite: prediction = base.\n   - Otherwise: ratio = now / prior, clip to [0.25, 4.0], prediction = base * clipped_ratio.\n4. If lag_days <= 100 (short-lag regime):\n   - Same as parent: single-ratio approach with d0 and d0-28.\n5. Clamp to nonnegative finite. Write to ./working/prediction.json.\n\nApplicability: In the long-lag regime, the latest spring level relative to last year's same\nspring week indicates whether the current season is running stronger or weaker. Scaling the\n52-week fall analogue by this clipped ratio should reduce MAE when the spring deviation\npersists into fall, while the direct-analogue fallback preserves safety.\n\nMaterial deviation: None. Implements the planner direction exactly.",
+  "prompt_sha256": "e283c83434475e013f1b3c8cc7ff847c84073f01f1feefab8d9a17158b5ba385",
+  "response_sha256": "f7ae75ff8438c44fafeed6b655f56bbddc6c52a4e1dd631f5c41d6c34c651495",
+  "code_sha256": "4cea569747990817a3b80c1036addda0850790db19e6daae02d24567b4c8441e",
+  "direction": {
+    "direction_id": "n033-d000",
+    "hypothesis": "For origins whose latest observation is more than 100 days before target, the latest spring level is available but from a different season. The relative level of the latest spring week versus last year's same spring week can indicate whether this fall will be stronger or weaker than last year's same-week analogue. Multiplying the 52-week analogue by a clipped latest spring intensity ratio should reduce MAE on the 7 long-lag origins when the spring deviation persists into fall, while direct-analogue fallback preserves safety.",
+    "implementation_instructions": "Read task.json and history.csv, filter rows to date <= issue_date, and sort by date. Compute lag_days = target_end_date - last_observed_date. Keep the parent behavior for lag_days <= 100. For lag_days > 100: set d0 = target_end_date - 364 days and base = find_value_at_date(d0, 14 days), choosing the closest row deterministically. If base is missing, prediction = mean of the last 3 admissions, or 0 if none. Otherwise take the latest observed week, now = its admissions, prior_date = last_observed_date - 364 days, and prior = find_value_at_date(prior_date, 14 days). If prior is missing, prior <= 0, or now/prior is nonfinite, prediction = base. Otherwise ratio = now / prior, clip ratio to [0.25, 4.0], and prediction = base * clipped_ratio. Ensure the final prediction is finite and nonnegative, writing the required JSON. Runtime is trivial and deterministic.",
+    "rationale": "The long_lag case has latest released rows in 2024 spring, including 2024-04-27=150, while target_end_date is 2024-11-16. The published 52-week analogue 2023-11-18=373 and the same-calendar spring reference 2023-04-29=110 are available, showing the parent's direct analogue discards a usable current-season intensity signal.",
+    "title": "Spring-intensity-adjusted 52-week analogue for long-lag origins",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2023-04-29",
+        "2023-11-18"
+      ],
+      "expected": "long_lag enters the lag>100 branch, finds base 2023-11-18=373, uses latest 2024-04-27=150 and prior 2023-04-29=110, and returns 373*(150/110) approx 508.64, a finite nonnegative value."
+    }
+  },
+  "direction_sha256": "6124cfb6e9cff0afc2254496dc1301133a1acefe901b7247980849104e2f8161",
+  "planning_parent_id": "n033",
+  "planning_sha256": "2a2bb6a856eaa8a514b70e743c8abc5dd14964aa7cd5fc2dcb69fdf038371eb0"
+}

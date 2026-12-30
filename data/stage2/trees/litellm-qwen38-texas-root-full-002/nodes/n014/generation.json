@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 28.4835072700007,
+  "input_tokens": 2537,
+  "output_tokens": 3616,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n014",
+  "data_overview_sha256": "082267ce0a8a986679bead2b5ef76ab3a74599730cb2528033a50b3f096478eb",
+  "plan": "Smoothed seasonal ratio forecast for weekly Texas influenza hospital admissions.\n\nMechanism:\n1. Compute the prior-year target date (target_end_date - 365 days) and find the\n   closest observation within 14 days; call its value S (seasonal anchor).\n2. If the gap between the last observation and target_end_date is <= 42 days\n   (short-lag case), compute a smoothed ratio R from the last min(4, n)\n   observations and their prior-year equivalents. If at least 2 prior-year\n   equivalents are found and R is in [0.1, 10], forecast = S * R.\n   Otherwise fall back to S.\n3. If the gap is > 42 days (long-lag case), forecast = S (plain seasonal naive).\n\nRationale: The parent (seasonal naive, MAE 470.77) uses only the prior-year\ntarget value and discards the recent level. When the current season is running\nabove or below last year, the raw seasonal naive is biased. The ratio of recent\nweeks to their prior-year equivalents captures this season-to-season level shift\nand corrects the forecast accordingly.\n\nDeviation: None from the stated direction. All steps follow the implementation\ninstructions exactly.",
+  "prompt_sha256": "c1b15596e943de8279dac36227dfb0591f8f36f873d56d218003d1b76dbb4021",
+  "response_sha256": "0a69c6b8b07efbae5c342cb5f26441feccf843b0dd39881820ec5ed864041933",
+  "code_sha256": "5af22bb1924a534b0e6a0d57bd66c61b72f9e61798ab0a022f58f2aad23c497c",
+  "direction": {
+    "direction_id": "n006-d000",
+    "hypothesis": "Scaling the prior-year target value by the ratio of recent weeks' mean to their prior-year equivalents captures season-to-season level shifts. When the current season is running above or below last year, the raw seasonal naive is biased; the ratio corrects for this. Expected to reduce MAE on short-lag origins where the last observation is in the same season as the target.",
+    "implementation_instructions": "1. Read task.json and history.csv as in the parent. 2. Compute prior_year_target = target_end_date - 365 days. Find the closest observation to prior_year_target within 14 days; call its value S. If none found, fall back to median of last 12. 3. Compute lag_days = (target_end_date - last_obs_date).days. 4. If lag_days <= 42: compute the smoothed ratio. Take the last min(4, n) observations. For each, find the closest observation to (obs_date - 365 days) within 14 days. If at least 2 of the 4 prior-year equivalents are found, compute R = mean(current values) / mean(found prior-year values). If R is finite and 0.1 <= R <= 10, forecast = S * R. Otherwise fall back to S. 5. If lag_days > 42: forecast = S (seasonal naive, same as parent). 6. Fallbacks: if n == 0, prediction = 0. If S is not found, use median of last 12. Ensure output is finite and nonnegative.",
+    "rationale": "The parent uses only the prior-year target value (e.g., 534 at 2023-11-25) and discards the recent level entirely. In the short_lag case, the last 4 weeks (46, 63, 95, 182) average ~97 while the prior-year equivalent (2023-11-11) is 427, suggesting the current season is running well below last year. The parent's forecast of 534 ignores this discrepancy.",
+    "title": "Smoothed seasonal ratio",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2023-11-11",
+        "2023-11-25"
+      ],
+      "expected": "Ratio branch taken (lag=14 <= 42). S=534 (from 2023-11-25). Last obs 182 at 2024-11-09, prior-year equivalent 427 at 2023-11-11. R < 1, so forecast < 534."
+    }
+  },
+  "direction_sha256": "d5279edaa74ff80040f09809122809f6879e2d1783f8224577f28264ba98c0ca",
+  "planning_parent_id": "n006",
+  "planning_sha256": "6467202b6123b1dd1a6e73002a54d8b1382c45d1b2be9bbaf80dfc1d4e165c1b"
+}

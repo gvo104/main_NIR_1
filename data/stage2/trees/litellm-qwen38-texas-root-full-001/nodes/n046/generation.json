@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 16.664004188000035,
+  "input_tokens": 3647,
+  "output_tokens": 2211,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n046",
+  "data_overview_sha256": "082267ce0a8a986679bead2b5ef76ab3a74599730cb2528033a50b3f096478eb",
+  "plan": "Nearest-point prior-year ratio with extreme-ratio blend for Texas influenza\nhospital admissions.\n\nMechanism:\n1. Read task.json and history.csv. Filter to date <= issue_date.\n2. Find d0 (last non-NaN row) and v0.\n3. Compute target_prior = target_end_date - 1 year and d0_prior = d0 - 1 year.\n4. T = admissions of the single row nearest to target_prior (expanding windows\n   7, 14, 21, 28, 35 days; tie-break to later date).\n5. L = admissions of the single row nearest to d0_prior (same window expansion).\n6. If L > 0 and T finite: r = T/L, clipped to [0.25, 4.0].\n7. If 0.5 <= r <= 2.0: prediction = max(0, v0 * r).\n8. If r > 2.0 or r < 0.5: prediction = max(0, 0.5 * v0 * r + 0.5 * T).\n   This blends the ratio-based prediction with the absolute prior-year target\n   level to reduce extrapolation risk when the ratio is extreme.\n9. Fallbacks: if T missing, predict v0. If L missing or zero, predict T if\n   available else v0. If no history, predict 0.\n\nRationale: The parent's ±14-day window averaging (MAE 377.46) underperformed\nthe single-nearest-point approach (n010, MAE 359.05) because averaging dilutes\nthe signal on steep seasonal curves. Reverting to single-point selection restores\nprecision. The extreme-ratio blend adds robustness when the current season is at\na very different scale than last year, preventing unreliable ratio extrapolation.\n\nNo material deviation from the selected planner direction.",
+  "prompt_sha256": "04501a180c2ef2fe9581c6730bd007f6e7c7ad89f852ca6becb07056a2fcab57",
+  "response_sha256": "297f0a27590fc83918dc914b5f2fcff76f958d9b906cd282a5bd19069dfe0f96",
+  "code_sha256": "f89aba0bc30ea78425313c061d04f9255c6ae16ec43fabbd8ba815ebd062fd07",
+  "direction": {
+    "direction_id": "n022-d000",
+    "hypothesis": "The parent's ±14-day window averaging degraded performance (n022 MAE 377 vs n010 MAE 359), suggesting the single nearest prior-year point is a more precise seasonal anchor. Reverting to nearest-point selection restores that precision. Additionally, when the ratio r=T/L is extreme (>2 or <0.5), the current season is at a very different scale than last year and the ratio extrapolates unreliably; blending with the absolute prior-year target level T provides a more stable forecast in those cases.",
+    "implementation_instructions": "1. Read task.json and history.csv as in parent. Filter to date <= issue_date.\n2. Find d0 (last non-NaN row) and v0.\n3. target_prior = target_end_date - 1 year; d0_prior = d0 - 1 year.\n4. T = admissions of the single row nearest to target_prior (search expanding windows 7,14,21,28,35 days; tie-break to later date).\n5. L = admissions of the single row nearest to d0_prior (same window expansion).\n6. If L > 0 and T finite: r = T/L, clipped to [0.25, 4.0].\n7. If 0.5 <= r <= 2.0: prediction = max(0, v0 * r).\n8. If r > 2.0 or r < 0.5: prediction = max(0, 0.5 * v0 * r + 0.5 * T). This blends the ratio prediction with the absolute prior-year target level, reducing extrapolation risk.\n9. Fallbacks: if T missing, predict v0. If L missing or zero, predict T if available else v0. If no history, predict 0.\n10. Ensure output is finite and nonnegative.",
+    "rationale": "n010 (single nearest point, MAE 359.05) outperformed n022 (window mean, MAE 377.46) by 18.4 MAE points across all 35 origins. The window averaging diluted the signal by mixing in less-representative observations, particularly harmful when the seasonal curve is steep (e.g., late-season flu where values change rapidly week to week).",
+    "title": "Nearest-point prior-year ratio with extreme-ratio blend",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2023-11-25",
+        "2023-11-11",
+        "2024-11-09"
+      ],
+      "expected": "T=534 (2023-11-25, 2d from target_prior 2023-11-23), L=427 (2023-11-11, 2d from d0_prior 2023-11-09), r=534/427≈1.25 which is in [0.5,2], so pure ratio branch: prediction=182*1.25≈227.5"
+    }
+  },
+  "direction_sha256": "52b7864f254899546bb788ac22c19a97da2766c001529dc7de5d98575dbc2653",
+  "planning_parent_id": "n022",
+  "planning_sha256": "b7afb96389d8f3fe651746d60f42f5cdd5184522b6bf139022eb2a3f49fab87b"
+}

@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 86.62280759299756,
+  "input_tokens": 4316,
+  "output_tokens": 11339,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n042",
+  "data_overview_sha256": "1bebb05d4cbaa22080ec9ddb4f436858b86daa48af16229b004203906dea41f2",
+  "plan": "Bounded backtested lag-stratified seasonal Ridge.\n\nMechanism: For each lag L in [14, 161, 168, 175, 182, 189, 196, 203],\nbuild training rows where d-L and d-364 are available (nearest within 3 days).\nFeatures are [value(d-L), value(d-364), value(d-L-364 or 0)] with target\nlog1p(value(d)). At test time, the gap determines which L group to use.\nFour candidates are generated: (1) last observation, (2) previous-year same-date,\n(3) previous-year scaled by recent ratio, (4) Ridge prediction. Each is capped\nto [0, 4*max(1, last, prev)]. A backtest on the 12 most recent same-lag targets\n(with >= 5 training rows before them) selects the candidate with lowest MAE.\nIf no valid backtest exists, fall back to prev or last.\n\nApplicability: Prevents the parent's unbounded expm1 extrapolation (MAE 1187735)\nby capping outputs and using backtest-gated model selection. When seasonal\nanchors are present, the forecast stays near simple seasonal estimates.\n\nDeviation: None from the planner direction.",
+  "prompt_sha256": "95bd434561e645c64e8956974fe73c912e5ba3abc709033bdb1ca80a22393d94",
+  "response_sha256": "68714a1950c6495d2eaef983bbb9563189a14858bf712bd560a4ef2a4a7aff18",
+  "code_sha256": "15f4b7159e70c9481173d693378271ad9e5980a4ccd370e428c55d84e18dcdc6",
+  "direction": {
+    "direction_id": "n020-d000",
+    "hypothesis": "The parent's huge MAE can be reduced by keeping its lag-stratified seasonal features but preventing unbounded expm1 extrapolation and gating the learned output with a recent same-lag backtest. When the seasonal anchor is present, the bounded forecast should stay near previous-year and last-observation estimates; when not, it reverts to those simple signals.",
+    "implementation_instructions": "1) Read ./input/task.json and ./input/history.csv, sort by date, keep date <= issue_date; if empty write 0. 2) gap = (target_end_date - last_date).days; choose current_L from [14,161,168,175,182,189,196,203] exactly or nearest within 3 days; if none, use previous-year target if available else last else 0. 3) Build current-L training rows for historical target dates d where d-L and d-364 are available: features [value(d-L), value(d-364), value(d-L-364 or 0)], y=log1p(value(d)). All features are before d, matching horizon L; live features use last_date as approximately d-L and target_end_date-364 as d-364. 4) For any target d, let last_for_d be latest obs <= d-L (live: last_date). Compute ratio(d) from up to 3 latest dates <= last_for_d that have paired values 364 days earlier (nearest within 3 days): ratio=mean(current)/mean(paired previous year); if no pairs or denominator 0 then 1, clipped [0.25,4]. Candidates: last_for_d; prev=value(d-364); prev*ratio(d); Ridge prediction. For Ridge, standardize features with std=0 -> 0, fit on current-L rows with target date < d for backtest or all current-L rows for live; predict log1p, expm1; omit Ridge if fewer than 10 rows. 5) Cap each candidate to [0, 4*max(1, last_for_d, prev if finite else 0)] and replace nonfinite by last_for_d then 0. 6) Backtest on the 12 most recent current-L targets with at least 5 training rows before them; select candidate with lowest MAE, with ties choosing the earlier candidate. If no valid backtest, choose prev if available else last. Write selected finite nonnegative forecast.",
+    "rationale": "n020 has MAE 1187735 versus n003 275 and n009 466, while its source fits Ridge on log1p features, applies expm1, and only falls back when the current lag group has fewer than 50 rows or x_t364 is missing, leaving an unbounded finite extreme path.",
+    "title": "Bounded backtested lag-stratified seasonal Ridge",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2023-11-25"
+      ],
+      "expected": "gap=14, so current_L=14; with 2024-11-09=34 and 2023-11-25=102, the selected capped candidate is finite, nonnegative, and <=4*max(34,102)=408."
+    }
+  },
+  "direction_sha256": "15022114a2e5cf2818d562d004b8009e490574f99124722dfb4ab815ac39d7a1",
+  "planning_parent_id": "n020",
+  "planning_sha256": "eef5e15bc6bc7f3dfce16dd374d92210d6b53e6d96a5c239e94f1678a77acfc6"
+}

@@ -1,0 +1,62 @@
+{
+  "parent_id": "n038",
+  "context_sha256": "8605788198e653d94048e07d299af7d0bc35de6dcb2fd7799e6dc335dfffc329",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n038-d000",
+      "hypothesis": "Recent flu admissions in the short_lag case show a clear upward trend (2→34 over 6 weeks). The parent discards this slope entirely, using only the last point and a prior-year ratio. A linear trend extrapolation captures momentum and should outperform both pure persistence (which ignores slope) and the seasonal ratio (which can be noisy). Expected effect: for rising or falling short-lag sequences, the trend prediction lands between persistence and the seasonal ratio, reducing MAE on the 28 short-lag origins where momentum is informative.",
+      "implementation_instructions": "Read history.csv and task.json as before. Compute gap_days = (target_end_date - d_last).days. If gap_days <= 28 (short-lag): take the last min(8, n) rows; assign x = 0,1,...,k-1 (weeks from first in window); fit OLS y = a + b*x using numpy.polyfit or manual least squares; compute x_target = (target_end_date - first_date_in_window).days / 7; prediction = a + b * x_target; clamp to max(0, prediction). Fallback: if fewer than 3 observations in the window, prediction = y_last. If gap_days > 28 (long-lag): compute y_target_prior = value at (target_end_date - 364 days) with 3-day tolerance; if found, prediction = y_target_prior; else prediction = y_last. If history is empty or result nonfinite/negative, output 0.0. Write to ./working/prediction.json.",
+      "rationale": "The parent's short-lag branch uses y_last * (y_target_prior/y_last_prior), a single-ratio mechanism that ignores the slope of the last several weeks. In the short_lag fixed input, admissions rise from 2 to 34 over 6 weeks (slope ≈ 7/week), yet the parent predicts 64 (ratio) or 34 (persistence) without using the slope. The 28 short-lag origins (gap=14 days) all have 6+ recent weekly observations available, making a 6-point linear fit feasible and stable.",
+      "title": "Linear trend extrapolation for short-lag origins",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-10-05",
+          "2024-11-02",
+          "2024-11-09"
+        ],
+        "expected": "Positive slope branch: prediction > y_last (34) and < y_target_prior (102); specifically in range [40, 55] since OLS slope ≈ 7.0/week extrapolated 2 weeks gives ≈ 45"
+      }
+    },
+    {
+      "direction_id": "n038-d001",
+      "hypothesis": "The parent (MAE 302.64) is worse than both the uncapped ratio (MAE 283.61) and pure persistence (MAE 275.23), indicating the ratio adds net error on average. A 50/50 blend of persistence and the (uncapped) seasonal ratio hedges: when the ratio is accurate it pulls the forecast toward the seasonal anchor; when the ratio is noisy, persistence anchors it. Expected effect: lower MAE than either pure component on the 28 short-lag origins by reducing variance of the final estimate.",
+      "implementation_instructions": "Read history.csv and task.json as before. Compute gap_days = (target_end_date - d_last).days. If gap_days <= 28 (short-lag): compute y_target_prior (value at target_end_date - 364 days, 3-day tolerance) and y_last_prior (value at d_last - 364 days, 3-day tolerance). If both exist and y_last_prior > 0: seasonal_pred = y_target_prior * (y_last / y_last_prior); prediction = 0.5 * y_last + 0.5 * seasonal_pred. If y_last_prior is 0 or missing: prediction = 0.5 * y_last + 0.5 * y_target_prior (if y_target_prior exists), else y_last. If y_target_prior is missing: prediction = y_last. If gap_days > 28 (long-lag): prediction = y_target_prior if available, else y_last. Fallback: empty history or nonfinite/negative result → 0.0. Write to ./working/prediction.json.",
+      "rationale": "The ancestor path shows n003 (persistence, 275.23) < n018 (uncapped ratio, 283.61) < n038 (capped ratio, 302.64). The cap made things worse, suggesting the ratio's value is in its central range, not its extremes. Blending at 50/50 effectively shrinks the ratio's contribution, mimicking a softer cap while preserving the seasonal signal. In the short_lag fixed input, the blend gives 0.5*34 + 0.5*(102*34/54) ≈ 49, between the two pure estimates.",
+      "title": "Blended persistence and seasonal ratio for short-lag origins",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-10-05",
+          "2024-11-02",
+          "2024-11-09"
+        ],
+        "expected": "Blend branch active: prediction = 0.5*34 + 0.5*(102*34/54) ≈ 49; strictly between y_last (34) and y_target_prior (102), and below the parent's capped-ratio output of ≈ 64"
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "8605788198e653d94048e07d299af7d0bc35de6dcb2fd7799e6dc335dfffc329",
+      "response_sha256": "65bc4322ede625625c98964e265045303aa8bc15353d62b0c425fdca473a2613",
+      "result_sha256": "e4835d067e7ca0a76e491cac125ab3cefd7ffa34dae15ae3d9336f66e379af5e"
+    }
+  ]
+}

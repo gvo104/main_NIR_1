@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 52.73818385499908,
+  "input_tokens": 3360,
+  "output_tokens": 7448,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n029",
+  "data_overview_sha256": "1bebb05d4cbaa22080ec9ddb4f436858b86daa48af16229b004203906dea41f2",
+  "plan": "Exponential Growth Trend for Short-Lag: one-week-ahead forecasting of weekly\nIllinois influenza hospital admissions.\n\nMechanism:\n- Compute lag_days = (target_end_date - last_observation_date).days\n- If lag_days > 28: use long-lag annual analogue logic (unchanged from parent).\n- If lag_days <= 28 and len(df) >= 4:\n  a. Take the last min(6, len(df)) observations.\n  b. If at least 4 of these values are >= 5 and all are > 0:\n     Fit log-linear model y = exp(a + b*x) via numpy polyfit on (x, log(y)).\n     If b > 0 (accelerating):\n       - Compute trend_exp = exp(a + b * x_target)\n       - Find seasonal analogue: observation closest to (target_end_date - 364 days) within ±14 days.\n       - If seasonal found: forecast = 0.6 * trend_exp + 0.4 * seasonal\n       - Else: forecast = trend_exp\n     If b <= 0 or result non-finite: fall back to parent's linear trend + seasonal blend.\n  c. If fewer than 4 values >= 5 or any value is 0 or polyfit fails:\n     fall back to parent's linear trend + seasonal blend.\n- If lag_days <= 28 and len(df) in [2, 3]: use parent's linear trend + seasonal blend.\n- If lag_days <= 28 and len(df) == 1: use the single value.\n- Fallback for empty df: forecast = 0.0.\n- All forecasts clamped to max(0, value).\n\nDeviation from plan: The plan specifies fitting on all n values in the window.\nIf any value is 0, log(0) is undefined, so we fall back to the linear trend.\nThis is a necessary guard against undefined behavior. Additionally, we check\nthat the exponential result is finite before using it.",
+  "prompt_sha256": "8bfc693c0e8dbbb3fac29f6ca3031344aa2e5fb96d78357a03891e0101cd1439",
+  "response_sha256": "5750359e770d1e03368b3bead996c97af884192ac510fb716dd153ff09b6b646",
+  "code_sha256": "4a0a5185500181afe340c6ae859996a409b9f2385f861fa58726a825757e1730",
+  "direction": {
+    "direction_id": "n013-d001",
+    "hypothesis": "During flu onset, weekly admissions grow approximately exponentially rather than linearly. Fitting a log-linear model to the last 4-6 weeks (when values exceed a minimum threshold) captures the accelerating trajectory better than a linear fit, reducing under-prediction during rapid ramp-up. Expected to improve MAE on origins where the season is in its growth phase.",
+    "implementation_instructions": "1. Read task.json and history.csv as in parent.\n2. Compute lag_days. If lag_days > 28, use parent's long-lag logic unchanged.\n3. If lag_days <= 28 and len(df) >= 4:\n   a. Take the last min(6, len(df)) observations. Let y = their admissions values.\n   b. If at least 4 of these values are >= 5: fit log-linear model y = exp(a + b*x) using numpy polyfit on (x, log(y)) where x = 0,1,...,n-1. If b > 0 (accelerating), compute trend_exp = exp(a + b * x_target) where x_target = (target_end_date - first_date_in_window).days / 7.0.\n   c. Find seasonal analogue: observation closest to (target_end_date - 364 days) within ±14 days.\n   d. If seasonal found: forecast = 0.6 * trend_exp + 0.4 * seasonal. Else: forecast = trend_exp. Clamp to max(0, forecast).\n   e. If fewer than 4 values >= 5 or polyfit fails: fall back to parent's linear trend + seasonal blend.\n4. If lag_days <= 28 and len(df) < 4: use parent's logic (persistence or linear on available points).\n5. Fallback for empty df: forecast = 0.0. All forecasts clamped to max(0, value).",
+    "rationale": "In the short_lag case, the last 6 values are (2,1,5,12,27,34). A linear fit gives slope≈5.7/week, predicting ~39 at target. But the last 4 values (5,12,27,34) show near-constant multiplicative growth (~2x/week). A log-linear fit yields a steeper effective slope, predicting ~79 before seasonal blend, vs ~39 for linear. The parent's linear trend systematically under-predicts during acceleration.",
+    "title": "Exponential Growth Trend for Short-Lag",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2024-11-02",
+        "2024-10-26"
+      ],
+      "expected": "Exponential branch taken: last 4 observations (12, 27, 34 and the preceding 5) all >= 5, so log-linear fit is attempted. The fit yields positive slope b > 0 (values are accelerating). Forecast = 0.6 * exp(a + b*x_target) + 0.4 * 102, which exceeds the last observation (34) and is positive and finite."
+    }
+  },
+  "direction_sha256": "894dd1914484693372ce594fb06a7095f5f79415cb50afcc382c37f5ba0d982f",
+  "planning_parent_id": "n013",
+  "planning_sha256": "05640f24777d61816624f7c33c8c3aa37cc3f621ce125cc4e5f59767571b588e"
+}

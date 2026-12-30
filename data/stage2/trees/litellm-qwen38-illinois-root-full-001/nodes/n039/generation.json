@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 26.975761881003564,
+  "input_tokens": 3180,
+  "output_tokens": 3727,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n039",
+  "data_overview_sha256": "1bebb05d4cbaa22080ec9ddb4f436858b86daa48af16229b004203906dea41f2",
+  "plan": "Multi-week seasonal average for long-lag origins in weekly Illinois influenza hospital admissions.\n\nMechanism:\n  - When the last observation is recent (gap_days <= 28), use the seasonal ratio:\n    prediction = y_target_prior * y_last / y_last_prior\n    where y_target_prior is the admissions value 52 weeks before target_end_date,\n    and y_last_prior is the admissions value 52 weeks before d_last.\n    This captures both seasonal pattern and current intensity.\n  - When the last observation is stale (gap_days > 28), instead of using a single\n    prior-year week (which is noisy), average over a ±2-week window (up to 5 weeks)\n    centered on the prior-year target date (target_end_date - 364 days).\n    This reduces variance and gives a more stable seasonal estimate.\n\n  Fallbacks:\n  - If no prior-year weeks found in the ±14-day window, fall back to y_last.\n  - If y_last_prior is zero or missing in the short-gap branch, use y_target_prior unscaled.\n  - If history is empty or result is nonfinite/negative, output 0.\n\nDeviation from parent: The parent used a single prior-year week (with 3-day tolerance)\nas the seasonal anchor for long-lag origins. This version averages over all weeks\nwithin ±14 days of the prior-year target date, reducing the impact of a single\noutlier week on the forecast.",
+  "prompt_sha256": "c2ba3b392973d78ee15108a1e9c6ec8f8d5be148c1a0e6839520c4940c609dc9",
+  "response_sha256": "709d071bd497ae70cc8fbe462373d89c7ff0a17213b9503a11b42ea0bca8f65e",
+  "code_sha256": "88e0a1d71c8ec5471750a36966c5a030b581e631da88a8ddc355cf1809af14e4",
+  "direction": {
+    "direction_id": "n018-d001",
+    "hypothesis": "For the 7 long-lag origins (gap 161-203 days), the parent uses a single prior-year week as the seasonal anchor. A single week's flu admissions is noisy; averaging over a ±2-week window (up to 5 weeks) centered on the prior-year target date reduces variance and gives a more stable seasonal estimate. Expected effect: lower MAE on the 7 long-lag origins where the single-week prior-year value may be an outlier.",
+    "implementation_instructions": "1. Read task.json and history.csv as in the parent.\n2. Compute gap_days = (target_end_date - d_last).days.\n3. If gap_days > 28 (long-lag branch):\n   a. Compute t_prior = target_end_date - 364 days.\n   b. Collect all history dates within ±14 days (±2 weeks) of t_prior.\n   c. If at least one such date exists, prediction = mean of their admissions values.\n   d. If none found, fall back to y_last.\n4. If gap_days <= 28 (short-lag branch): same as parent (seasonal ratio with y_target_prior * y_last / y_last_prior, fallbacks as parent).\n5. Clamp to nonnegative finite; write to ./working/prediction.json.\nRequired inputs: history.csv, task.json. Fallback: if no prior-year weeks in window, use y_last. If history empty, prediction=0.",
+    "rationale": "The long_lag fixed input shows target_end_date=2024-11-16 with gap=203 days. The prior-year target week is 2023-11-18 with 72 admissions. The parent uses this single value. In flu season, week-to-week variation is high (e.g., the short_lag case shows values ranging from 2 to 102 across nearby weeks in November 2023), so a single week is a noisy estimate of the seasonal level.",
+    "title": "Multi-week seasonal average for long-lag origins",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2023-11-18"
+      ],
+      "expected": "Enters long-lag branch (gap=203). t_prior = 2024-11-16 - 364 = 2023-11-18. The code searches for history dates within ±14 days of 2023-11-18. At minimum 2023-11-18 (admissions=72) is found. Prediction is the mean of all matching weeks, a positive finite number near 72 (between 1 and 200)."
+    }
+  },
+  "direction_sha256": "2bcd8aae46ed8171578d67cc51f8b52584c7cd29ef322163922ed3da4df84f37",
+  "planning_parent_id": "n018",
+  "planning_sha256": "75ef345f9e0d1b1976aa449d6f554ca003a5e15c46e9dc673ffaa29df308672a"
+}

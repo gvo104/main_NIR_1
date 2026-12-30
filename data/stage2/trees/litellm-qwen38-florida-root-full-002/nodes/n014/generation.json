@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 16.089985544999763,
+  "input_tokens": 2520,
+  "output_tokens": 2155,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n014",
+  "data_overview_sha256": "0654cac3a83e79517a447ddeb75212f15d04354714918b13f8093d85a6b6a570",
+  "plan": "Lag-aware hybrid forecast for weekly Florida influenza hospital admissions.\n\nMechanism: A discrete switch on the staleness gap (days between the last\nobserved date and target_end_date):\n  - If gap <= 28 days: use the last observed value (persistence), because the\n    current season's trajectory is captured by recent data.\n  - If gap > 28 days: use the nearest prior-year seasonal anchor\n    (target_end_date - 365 days), because the last observation is months stale\n    and the seasonal pattern is the stronger signal.\n\nApplicability: This hybrid recovers the persistence baseline's accuracy on the\n28 short-lag origins (14-day gap) while retaining the seasonal benefit on the\n7 long-lag origins (161-203 day gap), reducing overall MAE below the parent's\nuniform seasonal anchor (MAE 667.29).\n\nNo training, randomness, or network access required. Runtime is trivial.",
+  "prompt_sha256": "109b1555b220434326d6a84f0114208964cec7b312312c39cc9f8b8408d6fc69",
+  "response_sha256": "9c8d165253f5294c77b09309103c47efd835f8a54fbfec38682904394380e3a7",
+  "code_sha256": "d47b0885228cec15e444bcd7d346471ad478ed15f9b7633465a5dcd7a598d809",
+  "direction": {
+    "direction_id": "n006-d000",
+    "hypothesis": "The 28 short-lag origins (14-day gap) are better forecast by the last observed value because the current season's trajectory is captured by recent data. The 7 long-lag origins (161–203 day gap) benefit from the prior-year seasonal anchor because the last observation is months stale. A discrete switch on the staleness gap should recover the persistence baseline's accuracy on short-lag origins while retaining the seasonal benefit on long-lag origins, reducing overall MAE well below the parent's 667.29.",
+    "implementation_instructions": "1. Read ./input/history.csv and ./input/task.json. Parse dates and coerce admissions to float. Sort by date, drop non-finite rows. 2. If history is empty, write prediction=0.0 and exit. 3. Compute last_date = max(date), last_value = admissions at last_date. 4. Compute gap = (target_end_date - last_date).days. 5. If gap <= 28: prediction = last_value. 6. If gap > 28: candidate = target_end_date - 365 days; find the history row whose date minimizes |date - candidate| (break ties by earlier date); prediction = that row's admissions. 7. Clip prediction to max(0, prediction). Ensure finite; if not, set to 0.0. 8. Write {\"prediction\": prediction} to ./working/prediction.json.",
+    "rationale": "The persistence baseline (n002) achieves MAE 407.74 while the parent's uniform seasonal anchor achieves 667.29. Since 28 of 35 origins have a 14-day gap, the parent's uniform application of the seasonal anchor is clearly hurting the majority of origins where recency is the stronger signal.",
+    "title": "Lag-aware hybrid: persistence for short-lag, seasonal anchor for long-lag",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2024-11-02",
+        "2024-10-26"
+      ],
+      "expected": "Gap is 14 days (2024-11-09 to 2024-11-23), which is <= 28, so the persistence branch is taken. Prediction equals 347.0 (the last observed value on 2024-11-09)."
+    }
+  },
+  "direction_sha256": "de6fab05e6348c8472b11443f0b2a2476dd7301363ff3804396624b86462750f",
+  "planning_parent_id": "n006",
+  "planning_sha256": "39ae5c2073159855de25bdcef95d0ff60cded1a16327ddb2ef6b95b14a4306f3"
+}

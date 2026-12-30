@@ -1,0 +1,62 @@
+{
+  "parent_id": "n034",
+  "context_sha256": "13247d581f05c87dfc082701f9e07bba73759edbf6f2ebd4dc29fb264e07e146",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n034-d000",
+      "hypothesis": "For long-lag origins (161-203 days), the raw annual analogue ignores that the current season may be stronger or weaker than the prior year. Scaling the analogue by the ratio of current-season peak to prior-season peak should reduce MAE on the 7 long-lag origins by adapting the seasonal level to the observed intensity of the ongoing season.",
+      "implementation_instructions": "Replace the long-lag branch (target_lag_days > 30) as follows: (1) Find analogue_at_target as before (closest row to target_end_date - 365d). (2) Identify the current season window: all rows with date >= (last_date - 200 days) and date <= last_date. Identify the prior season window: all rows with date >= (last_date - 565 days) and date < (last_date - 200 days). (3) Compute peak_current = max(admissions) in current season window; peak_prior = max(admissions) in prior season window. (4) If peak_prior > 5 and peak_current > 5: scale = peak_current / peak_prior; prediction = analogue_at_target * scale. (5) Fallback: if peak_prior <= 5 or either window is empty, prediction = analogue_at_target. (6) Clamp to max(0, prediction); if not finite, set 0. Required inputs: history.csv (already loaded), task.json for target_end_date. No new external inputs needed.",
+      "rationale": "The parent's long-lag branch simply outputs the annual analogue (e.g., 72 for the long_lag check case). The 2024 season shows peaks of 216+ admissions while the 2023 season's November value was only 72, suggesting the 2024 season is substantially stronger. A raw analogue from a weaker prior year underestimates the target.",
+      "title": "Seasonal Peak Ratio Scaling for Long-Lag",
+      "check": {
+        "case_id": "long_lag",
+        "observation_dates": [
+          "2024-03-23",
+          "2024-04-27",
+          "2023-11-18"
+        ],
+        "expected": "Code takes the scaled branch (peak_prior > 5). The 2024 season peak (>=216 from 2024-03-23) exceeds the 2023 season peak, so scale > 1 and prediction = 72 * scale > 72."
+      }
+    },
+    {
+      "direction_id": "n034-d001",
+      "hypothesis": "Replacing single-row analogue lookups with the mean of the 3 nearest rows reduces variance in the ratio estimate. On the 28 short-lag origins, a noisier ratio can push the adaptive weight into the wrong branch (0.35 vs 0.65) or distort the prediction level. Smoothing should reduce MAE by stabilizing the ratio around its true value.",
+      "implementation_instructions": "Modify the short-lag branch (target_lag_days <= 30) as follows: (1) Replace find_analogue with find_analogue_smooth(target_date, k=3): sort df by |date - target_date|, take the first min(3, n) rows, return their mean admissions. (2) analogue_at_target = find_analogue_smooth(target_end_date - 365d, 3). (3) analogue_at_last = find_analogue_smooth(last_date - 365d, 3). (4) Fallback: if either is None or analogue_at_last <= 5, prediction = last_obs. (5) ratio = analogue_at_target / analogue_at_last. (6) Compute trend and weight exactly as in the parent (4-week trend, thresholds at 2 and 0.9/1.1, weights 0.65/0.5/0.35). (7) prediction = last_obs * (1.0 + weight * (ratio - 1.0)). (8) Clamp to max(0, prediction); if not finite, set 0. Required inputs: history.csv, task.json. No new external inputs.",
+      "rationale": "The parent computes ratio from two single rows (e.g., 102/54 = 1.89 in the check case). A single week's admissions can be an outlier due to reporting lag or stochastic variation. The 3-week mean provides a more stable ratio that is less likely to trigger the disagreement branch (weight=0.35) when the true seasonal signal is upward.",
+      "title": "3-Week Smoothed Seasonal Ratio for Short-Lag",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09",
+          "2024-11-02",
+          "2023-11-25"
+        ],
+        "expected": "Code computes 3-row means for both analogue positions. The smoothed ratio remains > 1 (target is later in the rising season), trend is positive (>2), so weight = 0.65 and prediction > last_obs (34)."
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "13247d581f05c87dfc082701f9e07bba73759edbf6f2ebd4dc29fb264e07e146",
+      "response_sha256": "8284b809dd75b0cbab44a3d588cfcbf707e636f05c4f42ad6dc919c071cf8e9c",
+      "result_sha256": "d3da2ad83480df4a489cdde802f108ee46db9b2b13996f07976ea177ea0c6fea"
+    }
+  ]
+}

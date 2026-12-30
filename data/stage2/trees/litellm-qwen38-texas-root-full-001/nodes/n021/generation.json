@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 18.86940801899982,
+  "input_tokens": 2628,
+  "output_tokens": 2609,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n021",
+  "data_overview_sha256": "082267ce0a8a986679bead2b5ef76ab3a74599730cb2528033a50b3f096478eb",
+  "plan": "Multi-week seasonal smoothing for weekly Texas influenza hospital admissions.\n\nMechanism:\n- Compute the lag between the last published observation and target_end_date.\n- Compute a seasonal reference date: target_end_date - 364 days (one 52-week year).\n- Find ALL history rows within ±7 days of the seasonal reference date.\n- seasonal_estimate = mean of all matching rows (reduces variance vs single point).\n- If no rows within ±7 days, fallback to last observation.\n- Compute recent_level: median of last min(4, n) values.\n- If lag <= 14 days: forecast = 0.5 * recent_level + 0.5 * seasonal_estimate.\n- If lag > 14 days: forecast = seasonal_estimate.\n\nDeviation from parent: Instead of selecting the single closest row to the 364-day\nreference, we average all rows within ±7 days. This reduces estimation noise\nespecially for long-lag origins where the seasonal signal is the sole forecast.\n\nControl check: target_end_date=2024-11-16, last_obs=2024-04-27, lag=203>14,\nseasonal_reference=2023-11-18, seasonal_estimate = mean of all rows within\n±7 days of 2023-11-18 (includes 373 on 2023-11-18), forecast = seasonal_estimate.",
+  "prompt_sha256": "8e79692f80f300850cb29927ca9577ed03f2b545895e912511115c7931c406cc",
+  "response_sha256": "7c0f089a41948d7f33227454e3ade0b7c475ebbf6bc3ce9825b0fb2f2a6d5b38",
+  "code_sha256": "2e21b07cf9dcc5de257f966f9b02afbbadcc072426f6ca56e1ab1ba12fa906bc",
+  "direction": {
+    "direction_id": "n009-d001",
+    "hypothesis": "A single seasonal point is noisy; averaging all available observations within ±7 days of the 364-day reference reduces variance and provides a more robust seasonal estimate, particularly for the 7 long-lag origins where the seasonal naive is the sole signal.",
+    "implementation_instructions": "1. Read task.json and history.csv as in parent. 2. Compute target_lag_days = (target_end_date - last_obs_date).days. 3. Compute seasonal reference date = target_end_date - 364 days. 4. Find all history rows with |date - seasonal_reference_date| <= 7 days. If any exist, seasonal_estimate = mean of their admissions. If none exist within ±7 days, fallback to last observation (same as parent). 5. If target_lag_days <= 14: compute recent_level = median of last min(4,n) values (same as parent). Forecast = 0.5 * recent_level + 0.5 * seasonal_estimate. 6. If target_lag_days > 14: forecast = seasonal_estimate. 7. Ensure finite nonnegative output. Fallback for zero rows in ±7 window: use last observation as seasonal_estimate.",
+    "rationale": "The long_lag case relies entirely on the seasonal naive (373 from 2023-11-18). Adjacent weeks in the same November 2023 period (e.g., 2023-11-11, 2023-11-25) are within the 83-row history (2022-10-01 to 2024-04-27) and would provide additional signal to reduce single-point estimation noise.",
+    "title": "Multi-week seasonal smoothing",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2023-11-18"
+      ],
+      "expected": "lag=203>14 so seasonal path taken; forecast = mean of all history values within ±7 days of 2023-11-18 (includes the value 373 shown on 2023-11-18)"
+    }
+  },
+  "direction_sha256": "909df90d95f1b3e33618990f8b4f336c9fe43e59d978c021c00dc7387d826ddf",
+  "planning_parent_id": "n009",
+  "planning_sha256": "e54d1eb25d7d4aad4b05250544bcc21ec48abb91eaaf6b80f44441d72447ce43"
+}

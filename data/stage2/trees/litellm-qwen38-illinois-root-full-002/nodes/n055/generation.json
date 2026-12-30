@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 27.23435284700099,
+  "input_tokens": 3124,
+  "output_tokens": 3575,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n055",
+  "data_overview_sha256": "1bebb05d4cbaa22080ec9ddb4f436858b86daa48af16229b004203906dea41f2",
+  "plan": "Linear trend extrapolation for short-lag, seasonal analogue for long-lag.\n\nMechanism:\n  - Compute target_lag_days = (target_end_date - last_obs_date).days.\n  - If target_lag_days <= 14 (short-lag, ~28/35 origins):\n    Take last min(6, n_rows) observations. If n_rows >= 4, fit OLS y = a + b*x\n    where x = [0, 1, ..., k-1] (k = number of points used); extrapolate to x = k\n    (one week after last observation); prediction = max(0, a + b*k).\n    If n_rows < 4: prediction = last_obs.\n  - If target_lag_days > 14 (long-lag, ~7/35 origins):\n    Seasonal analogue logic from parent (unchanged):\n    - If n_rows < 53: median of observations in same calendar month ±1.\n    - Otherwise: find observation closest to (target_end_date - 365 days) within ±14 days;\n      if found use its value, else mean of 3 nearest.\n  - Clip to [0, inf]. Fallback to 0.0 if history empty.\n\nApplicability:\n  - During epidemic growth or decline phases, recent observations show a consistent\n    linear trend. A 1-week OLS extrapolation directly captures current epidemic\n    momentum without relying on last year's potentially different seasonal shape.\n  - The long-lag branch (when the last observation is more than 2 weeks before the\n    target) uses the seasonal analogue since there is too much uncertainty for\n    trend extrapolation over the gap.\n\nDeviation from parent:\n  - Replaces the seasonally-scaled ratio method in the short-lag branch with a\n    1-week OLS linear extrapolation on the most recent observations. This captures\n    immediate epidemic momentum rather than projecting along last year's trajectory.",
+  "prompt_sha256": "15bfe68f4bd4b68966a3f4863a33020963305ff14f61314b1f68f0fdff0fb066",
+  "response_sha256": "55b708cdb382598955c3610cc7e22772db036f854ff76577cb8e2d2a075bb74b",
+  "code_sha256": "e5e6d5c073d6bc8c63e09d153a38a1ca8ca11f1b2619b409fe365dd810fc7f35",
+  "direction": {
+    "direction_id": "n026-d001",
+    "hypothesis": "Recent observations during epidemic growth show a consistent linear trend (e.g., 2→34 over 5 weeks in short_lag). A 1-week OLS extrapolation directly captures current epidemic momentum without relying on last year's potentially different seasonal shape. Expected to outperform both flat persistence and the ratio method during sustained trend phases.",
+    "implementation_instructions": "Read task.json and history.csv as in parent. Compute target_lag_days = (target_end_date - last_obs_date).days. If target_lag_days <= 14 (short-lag): take last min(6, n_rows) observations. If n_rows >= 4: assign x = [0, 1, ..., k-1] where k is the number of points used; fit OLS y = a + b*x using numpy polyfit or manual least squares; extrapolate to x = k (one week after last observation); prediction = max(0, a + b*k). If n_rows < 4: prediction = last_obs. If target_lag_days > 14 (long-lag): use parent's seasonal analogue logic unchanged. Clip to [0, inf]. Fallback to 0.0 if history empty. Deterministic: use np.polyfit(degree=1) or equivalent closed-form.",
+    "rationale": "The short_lag recent rows show values 2, 1, 5, 12, 27, 34 over consecutive weeks — a clear accelerating upward trend. The ratio method projects along last year's shape which may not match the current epidemic's trajectory, while pure persistence ignores the trend entirely. A linear fit to the last 6 points captures the immediate momentum.",
+    "title": "Linear trend extrapolation for short-lag",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-02",
+        "2024-11-09"
+      ],
+      "expected": "OLS on last 6 points [2,1,5,12,27,34] gives slope=7.0, intercept=-4.0; prediction at x=6 is 38.0"
+    }
+  },
+  "direction_sha256": "3505578de43b8cbcc1062a9c89c266abf2bc88973fb517757aa913f1a4945c1e",
+  "planning_parent_id": "n026",
+  "planning_sha256": "f7e902252743c0b393d7441e7b80b8cb8e20d03f7f546b4771dbb26bade4c52c"
+}

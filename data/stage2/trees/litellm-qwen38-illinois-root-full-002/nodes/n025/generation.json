@@ -1,0 +1,44 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 23.191840269999375,
+  "input_tokens": 2738,
+  "output_tokens": 3121,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n025",
+  "data_overview_sha256": "1bebb05d4cbaa22080ec9ddb4f436858b86daa48af16229b004203906dea41f2",
+  "plan": "52-week single-year seasonal analogue for long-lag origins in weekly Illinois\ninfluenza hospital admissions forecasting.\n\nMechanism:\n  - Compute target_lag_days = (target_end_date - last_observation_date).days.\n  - If target_lag_days <= 28: use persistence (last observed value).\n    Rationale: when the last observation is very recent, the current level\n    is a much better predictor than a year-ago value.\n  - If target_lag_days > 28: single-year 52-week seasonal analogue.\n    1. Compute anchor = target_end_date - 364 days (exact 52-week offset,\n       aligning to the Saturday weekly grid).\n    2. Find the observation in history with the smallest absolute date\n       difference to anchor.\n    3. If the closest observation is within 7 days of anchor, use its value\n       directly.\n    4. If no observation within 7 days, expand search to 14 days and use\n       the closest.\n    5. If still no observation within 14 days, fall back to the median of\n       all observations in the same calendar month as target_end_date.\n    6. If history is empty, prediction = 0.\n\nRationale for deviation from parent:\n  The parent averaged across k=1,2,3 years (±14-day windows), which mixes\n  values from years with different peak timing and intensity, diluting the\n  seasonal signal. Using the single closest observation at exactly 364 days\n  (52 weeks) prior is a more precise seasonal match on the weekly grid,\n  recovering the level seen in n004 (MAE 265.09) vs parent's 275.18.\n\nApplicability:\n  - Short-lag origins (lag ≤ 28 days): persistence captures the current level.\n  - Long-lag origins (lag > 28 days): single-year 52-week analogue.",
+  "prompt_sha256": "b7c0144d1834cbced20f68c473c6dce5a8fbc4de5f5d9c7b0dd1790921d626bd",
+  "response_sha256": "c30cce9d80c2727e75ae137aeff4265c82c9d590eb1587f66df2539596667e74",
+  "code_sha256": "942083d8365d761fa40d2fd4d05a31306ba1c0d0363fa0cb7551a46e3c7cbc61",
+  "direction": {
+    "direction_id": "n011-d001",
+    "hypothesis": "The parent's multi-year averaging dilutes the seasonal signal by mixing values from years with different peak timing and intensity. The single closest observation at exactly 364 days (52 weeks) prior is a more precise seasonal match on the weekly grid. Expected effect: approximately 50-point MAE reduction on the 7 long-lag origins, recovering the level seen in n004 (MAE 265.09 vs parent's 275.18).",
+    "implementation_instructions": "For target_lag_days > 28: (1) Compute anchor = target_end_date - 364 days (exact 52-week offset, aligning to the Saturday weekly grid). (2) Find the observation in history with the smallest absolute date difference to anchor. (3) If the closest observation is within 7 days of anchor, use its value directly. (4) If no observation within 7 days, expand search to 14 days and use the closest. (5) If still no observation within 14 days, fall back to the median of all observations in the same calendar month as target_end_date. (6) If history is empty, prediction = 0. Required inputs: history.csv (date, admissions), task.json (target_end_date). Fallback chain: closest within 7d -> closest within 14d -> same-month median -> overall median -> 0.",
+    "rationale": "n004 used a single-year seasonal analogue for long-lag origins and achieved MAE 265.09. n011 (parent) changed this to multi-year averaging and achieved MAE 275.18. The 10-point overall difference corresponds to roughly 50 points worse on the 7 long-lag origins, demonstrating that averaging across years with different flu season characteristics introduces bias.",
+    "title": "52-week single-year seasonal analogue for long-lag origins",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2023-11-18"
+      ],
+      "expected": "prediction = 72, because target_end_date 2024-11-16 minus 364 days equals 2023-11-18 exactly, and the calendar_rows show admissions = 72 on that date."
+    }
+  },
+  "direction_sha256": "d35c1e05667f5b4cd18b8ab3a33f0834aad761424bd14579d5820f20cb2a059c",
+  "planning_parent_id": "n011",
+  "planning_sha256": "905cee5cda36c155e08d8a88ac623de503cfecf43b5a60e6055ab21ee67e70d9"
+}

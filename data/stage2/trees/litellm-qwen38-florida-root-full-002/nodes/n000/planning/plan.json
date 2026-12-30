@@ -1,0 +1,73 @@
+{
+  "parent_id": "n000",
+  "context_sha256": "54842e4dc53c9327aa63a867c1bd3e5175699dbba8ba34a932ddf1b31f7a2de1",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n000-d000",
+      "hypothesis": "Seasonal repetition: admissions at the same week last year approximate the target. Most plausible when seasonal pattern is stable year-over-year; works in both short and long lag regimes.",
+      "implementation_instructions": "Compute lookup_date = target_end_date - 364 days (52 weeks, preserves Saturday). Search history for that exact date. If found, forecast = its admissions value. Fallback: if not found, search ±14 days for nearest available Saturday; if still not found, use median of all history values. No training, no fitting. Deterministic. Works for both short and long lag since it only requires the prior year's same-week data to be in history (which it is for all 35 origins given 83+ rows spanning ~16 months).",
+      "rationale": "In short_lag, calendar_rows shows 2023-11-25=701; target 2024-11-23 minus 364 days = 2023-11-25, directly available in history.",
+      "title": "Annual Analogue (target_date minus 364 days)",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2023-11-25"
+        ],
+        "expected": "2024-11-23 minus 364 days = 2023-11-25 (Saturday). Value at 2023-11-25 in calendar_rows = 701. Forecast = 701. Arithmetic: 364=52*7 preserves weekday. Output: 701."
+      }
+    },
+    {
+      "direction_id": "n000-d001",
+      "hypothesis": "Short-term persistence: the most recent admission count is the best single predictor for the next week. Most plausible in short-lag regime (14 days); degrades sharply for long lags where the last observation is months old.",
+      "implementation_instructions": "Read history.csv. Forecast = admissions value of the last row. Clip to max(0, value). No calendar alignment needed. Fallback: if history is empty, output 0. This model is a baseline; for long_lag (161-203 days), the last observation is from April and will under-predict the November peak, but it remains a valid point forecast. No training required.",
+      "rationale": "In short_lag, recent_rows shows a sharp uptrend ending at 347 (2024-11-09), suggesting the current level is relevant for the next week (2024-11-23).",
+      "title": "Naive Last Observed Value",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09"
+        ],
+        "expected": "Last row in short_lag history is 2024-11-09 with admissions=347. Forecast = 347. Most recent observation, 14 days before target_end_date 2024-11-23. Output: 347."
+      }
+    },
+    {
+      "direction_id": "n000-d002",
+      "hypothesis": "Averaging the target week-of-month across all available years reduces year-to-year noise and gives a more robust seasonal estimate than a single-year analogue. Plausible in both lag regimes when 2+ years cover the target month.",
+      "implementation_instructions": "Determine target month M and week-of-month W from target_end_date (W = ceil(day_of_month / 7), since dates are Saturdays). Find all history rows where month=M and week-of-month=W. Forecast = mean of their admissions. Fallback: if only 1 match, use that value; if 0 matches, fall back to annual analogue (target_end_date - 364 days). No training. Deterministic. For short_lag: W=4 (Nov 23), matches 2023-11-25(701) and 2022-11-26(743), mean=722. For long_lag: W=3 (Nov 16), matches 2023-11-18(652) and 2022-11-19(517), mean=584.5.",
+      "rationale": "In long_lag, calendar_rows shows 2023-11-18=652; the full history also contains 2022-11-19=517 (same week-of-month Nov). Averaging gives 584.5, splitting the difference between the two seasons.",
+      "title": "Seasonal Climatology (multi-year same-week average)",
+      "check": {
+        "case_id": "long_lag",
+        "observation_dates": [
+          "2023-11-18"
+        ],
+        "expected": "Target 2024-11-16 is week 3 of November. 2023-11-18 (week 3 Nov, calendar_rows)=652. 2022-11-19 (week 3 Nov, full history)=517. Forecast=(652+517)/2=584.5. Arithmetic: 652+517=1169, 1169/2=584.5. Output: 584.5."
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "54842e4dc53c9327aa63a867c1bd3e5175699dbba8ba34a932ddf1b31f7a2de1",
+      "response_sha256": "d60c2d05a38f3551761adb4c4838da6c79b19e060231838bcef64928dd6e315d",
+      "result_sha256": "bbf3fbf1e888961aa942df47cfbf55f3ea199ca991653b142780084085f274a7"
+    }
+  ],
+  "data_analysis": "Strong annual seasonality: peaks Dec-Jan (1200-1400), summer trough (40-90). Two full seasons (2022-23, 2023-24) show similar shape. Short lag (14d, 28/35 origins): recent data captures fall ramp-up (53→347 over 6 weeks). Long lag (161-203d, 7 origins): last obs is ~7 months stale (April ~266); must rely on seasonal pattern. Facts: weekly Saturday dates, nonnegative integers, max gap 7 days, history 83-138 rows. Hypotheses: (1) same-week-last-year is a reasonable predictor; (2) recent level is informative only when lag≤14d; (3) multi-year seasonal average is more robust than single-year analogue. Need to test whether 2023-24 peak magnitude (slightly higher) biases last-year analogue upward."
+}

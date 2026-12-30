@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 23.27752091100001,
+  "input_tokens": 2464,
+  "output_tokens": 3017,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n005",
+  "data_overview_sha256": "0654cac3a83e79517a447ddeb75212f15d04354714918b13f8093d85a6b6a570",
+  "plan": "Scaled seasonal analogue with seasonal-proximity guard for weekly Florida influenza hospital admissions.\n\nMechanism:\n1. Compute lookup_date = target_end_date - 364 days (52 weeks, preserves Saturday).\n2. Find the annual analogue value A at lookup_date (exact match, then ±14-day nearest, then median fallback).\n3. Find the last observation (date L, value V). Compute L_ly = L - 364 days.\n4. Find the value E at L_ly in history (exact match, then ±14-day nearest).\n5. If E is found and |L_ly - lookup_date| ≤ 42 days and E > 0:\n   scale = V / E, clamped to [0.2, 5.0]; forecast = A * scale.\n6. Else: forecast = A (raw annual analogue).\n7. Clamp forecast to max(0, forecast).\n\nApplicability: Works for both short and long lag regimes. The scaling captures\ncurrent epidemic intensity relative to last year at the same calendar point.\nThe 42-day guard prevents spurious cross-season ratios when the last observation's\nlast-year-equivalent is far from the lookup date (e.g., long-lag origins where the\nlast observation is in a different season than the target).\n\nDeterministic. No training required. Runs in well under 1 second per origin.",
+  "prompt_sha256": "2f00c2ff7e9bc8f7acb55a3880f19dbeb6a1a7697b9ce5645e1c17d32af90a02",
+  "response_sha256": "cc028749830b1dd3571613d71d79310f3105d9bc8e4d0d2b4468bb5966a73f17",
+  "code_sha256": "341911f9eb75253dbca1673cd71bd04db587d31b562a56d53fd5fdd5b1edce24",
+  "direction": {
+    "direction_id": "n001-d001",
+    "hypothesis": "The raw annual analogue ignores that the current epidemic may be stronger or weaker than last year at the same calendar point. Scaling the analogue by the ratio of the most recent observation to its last-year equivalent captures current intensity. The guard ensures the scale is only applied when both reference points are in the same seasonal window (±42 days), preventing spurious cross-season ratios.",
+    "implementation_instructions": "1. Read task.json and history.csv as in the parent. 2. Compute lookup_date = target_end_date - 364 days. Find the annual analogue value A (exact match, then ±14-day nearest, then median fallback). 3. Find the last observation (date L, value V). Compute L_ly = L - 364 days. Find the value E at L_ly in history (exact match, then ±14-day nearest). 4. If E is found and |L_ly - lookup_date| ≤ 42 days and E > 0: scale = V / E; clamp scale to [0.2, 5.0]; forecast = A * scale. 5. Else: forecast = A (raw annual analogue). 6. Clamp forecast to max(0, forecast). 7. Write {\"prediction\": forecast} to ./working/prediction.json. Fallback: if no analogue found at all, use median of history.",
+    "rationale": "In the short_lag case, the last observation (2024-11-09, value 347) corresponds to last year's 2023-11-11 (value 462), only 14 days from the lookup date 2023-11-25. The ratio 347/462≈0.75 indicates the current season is running at ~75% of last year's intensity, suggesting the true target is well below the raw analogue of 701. In the long_lag case, the last-year-equivalent (2023-04-29) is ~203 days from the lookup (2023-11-18), so the guard correctly disables scaling and falls back to the raw analogue.",
+    "title": "Scaled seasonal analogue with seasonal-proximity guard",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2023-11-11",
+        "2023-11-25"
+      ],
+      "expected": "Forecast ≈ 526 (annual analogue 701 scaled by 347/462 ≈ 0.751) because last-year-equivalent 2023-11-11 is 14 days from lookup 2023-11-25, within the 42-day guard window."
+    }
+  },
+  "direction_sha256": "710fe2a08fc328f1071e3bc046f0dcd93d30373688210388030a10aa375f1a41",
+  "planning_parent_id": "n001",
+  "planning_sha256": "973bcb194a0f6c261290de6e3932cbf87c31af36b37da70612367fc2bf39f4f7"
+}

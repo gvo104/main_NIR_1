@@ -1,0 +1,62 @@
+{
+  "parent_id": "n013",
+  "context_sha256": "277365a8847938bb75af1dd5f8d9caf8cc7e206ac51ee2b225b627756e203a6e",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n013-d000",
+      "hypothesis": "The season-intensity ratio (last-4 vs last-year-4) introduces large error for long-lag origins (161-203 day gap) because the 4 most recent observations are from spring (March-April) and their last-year equivalents may not represent the same epidemic phase. Removing the ratio and using the raw annual analogue A recovers n005's behavior for long-lag, reducing overall MAE from 580 back toward 369.",
+      "implementation_instructions": "1. Read task.json and history.csv as before.\n2. Compute lookup_date = target_end_date - 364 days.\n3. Find A at lookup_date using find_value_at_date (exact, then ±14-day nearest, then median fallback).\n4. Determine long-lag: if (last_obs_date - lookup_date).days > 42, set forecast = A directly (no season-intensity ratio, no scaling).\n5. For short-lag (lag_diff <= 42): keep the existing parent logic unchanged (find E at L-364, if proximity <= 42 and E > 0 then forecast = A * clamp(V/E, 0.2, 5.0), else forecast = A).\n6. Clamp to max(0, forecast).\n7. Fallback: if history < 8 rows, use median of all values as A.\nRequired inputs: task.json, history.csv. No additional data needed.",
+      "rationale": "n005 (MAE 369.16) uses the proximity guard which fails for long-lag origins, defaulting to raw A. n013 (MAE 580.44) added the season-intensity ratio for long-lag, causing a 211-point regression. Since the short-lag logic is identical between n005 and n013, the entire regression is attributable to the 7 long-lag origins.",
+      "title": "Revert long-lag to raw annual analogue",
+      "check": {
+        "case_id": "long_lag",
+        "observation_dates": [
+          "2024-03-23",
+          "2024-04-20",
+          "2024-04-27"
+        ],
+        "expected": "forecast equals A (the value at lookup_date 2023-11-18, which is 652 from calendar_rows); no season-intensity ratio is computed or applied"
+      }
+    },
+    {
+      "direction_id": "n013-d001",
+      "hypothesis": "Using a single observation V for the scale factor (V/E) is sensitive to weekly noise (e.g., a spike week inflates the scale). Averaging the last 2 observations and their 364-day-prior equivalents reduces variance in the scale, producing a more stable forecast for the 28 short-lag origins.",
+      "implementation_instructions": "1. Read task.json and history.csv as before.\n2. Compute lookup_date = target_end_date - 364 days.\n3. Find A at lookup_date (exact, ±14-day nearest, median fallback).\n4. For short-lag (lag_diff <= 42):\n   a. Take the last 2 observations: (d1, v1) and (d2, v2) where d2 is the most recent.\n   b. Compute d1_ly = d1 - 364, d2_ly = d2 - 364.\n   c. Find E1 at d1_ly and E2 at d2_ly using find_value_at_date (exact, ±14-day nearest).\n   d. If both E1 and E2 are found and both > 0:\n      V_avg = (v1 + v2) / 2\n      E_avg = (E1 + E2) / 2\n      scale = V_avg / E_avg, clamped to [0.2, 5.0]\n      forecast = A * scale\n   e. If only one E is found and > 0, use that single ratio (v_for_that_one / E) as fallback.\n   f. If neither found or both zero: forecast = A.\n5. For long-lag (lag_diff > 42): forecast = A (no adjustment).\n6. Clamp to max(0, forecast).\n7. Fallback: if history < 4 rows, use median as A and skip scaling.\nRequired inputs: task.json, history.csv. No additional data needed.",
+      "rationale": "In the short_lag case, the last observation is 347 while the prior week is 101 — a 3.4x jump. The current parent uses 347/462 = 0.751 as the scale. If 347 is partly noise, the true scale is lower. Averaging the last two (mean=224) with their last-year equivalents would produce a more robust scale factor.",
+      "title": "Smooth short-lag scale with 2-observation average",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-02",
+          "2024-11-09",
+          "2023-11-11"
+        ],
+        "expected": "scale is computed as mean(101, 347) / mean(E_at_2023-11-04, 462) rather than the single ratio 347/462; forecast = 701 * that smoothed scale"
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "277365a8847938bb75af1dd5f8d9caf8cc7e206ac51ee2b225b627756e203a6e",
+      "response_sha256": "54590d392e3ae29eadbdcf053f36c12291e2b6c6aa1326e4a3473e6f70cbcc5f",
+      "result_sha256": "ed2b183a0fd88bb09cd5b875ffe99713ca72778746eac632c9fc60320517af7d"
+    }
+  ]
+}

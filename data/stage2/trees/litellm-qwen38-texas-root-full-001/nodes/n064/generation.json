@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 30.433732912000778,
+  "input_tokens": 2996,
+  "output_tokens": 4068,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n064",
+  "data_overview_sha256": "082267ce0a8a986679bead2b5ef76ab3a74599730cb2528033a50b3f096478eb",
+  "plan": "Target-local seasonal slope for weekly Texas influenza hospital admissions.\n\nMechanism:\n1. Read task.json and history.csv.\n2. Filter rows to date <= issue_date and sort by date.\n3. If empty, write 0.\n4. Compute A = target_end_date - 364 days.\n5. Find analogue = admissions at A (exact first, then nearest within 14 days).\n6. Compute denominator_target = A - 14 days.\n7. Search rows with dates in [A-21 days, A-7 days], choose the one closest to A-14 days.\n   If none found, denominator = None.\n8. If analogue is not None and denominator is not None and denominator > 0:\n   prediction = recent * analogue / denominator\n9. Else if analogue is not None: prediction = analogue\n10. Else: prediction = mean of last min(3, n) admissions.\n11. Clamp to finite nonnegative.\n\nApplicability: Unlike the parent which aligns the denominator to last_obs_date - 364,\nthis approach uses a target-local denominator (A - 14 days). For short-lag origins\n(last observation close to target), the two approaches are nearly identical. For long-lag\norigins (last observation 4-7 months before target), this avoids scaling by an irrelevant\nspring-to-fall seasonal change and instead uses the local slope near last year's target date.\n\nMaterial deviation: None. Implementation follows the planner instructions exactly.",
+  "prompt_sha256": "ccd860643ee60d5e55554d27f61c70d42a87df8fa674d4611063deedb94bf283",
+  "response_sha256": "5b91c99fb63cf2cf424d8f6d8f5c00a2053dcfc22b628ee032a8bbe37198a51e",
+  "code_sha256": "6d17184045be04716213f8ceba338b3423af686a86f99255533e59ea74ba0d62",
+  "direction": {
+    "direction_id": "n031-d000",
+    "hypothesis": "Use the seasonal slope immediately before last year's target date rather than the slope aligned to the last observation date. This should recover the lower ancestor n006 aggregate MAE by leaving the 14-day short-lag origins effectively unchanged and by avoiding spring-to-fall scaling when the last observation is 4-7 months before target.",
+    "implementation_instructions": "Read ./input/task.json and ./input/history.csv. Filter rows to date <= issue_date and sort by date. If empty, write 0. Compute target_end_date, recent = last admission, last_obs_date = last date. A = target_end_date - 364 days. analogue = admissions at A, exact first then nearest within 14 days. Denominator target = A - 14 days. Search only rows with dates in [A-21 days, A-7 days] and choose the date closest to A-14 days; if none, fallback denominator is None. If analogue is not None and denominator is not None and denominator > 0: prediction = recent * analogue / denominator. Else if analogue is not None: prediction = analogue. Else prediction = mean of last min(3, n) admissions. Clamp to finite nonnegative. This is O(n) and deterministic.",
+    "rationale": "Ancestor n006 had MAE 335.90, lower than the selected parent MAE 361.91. The parent changes the denominator to last_obs_date - 364; in the fixed long_lag case that denominator is 2023-04-29=110, producing 150*373/110=508.64, while the best ancestor used the target-local previous-year neighborhood.",
+    "title": "Target-local seasonal slope",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2023-11-25",
+        "2023-11-11"
+      ],
+      "expected": "Uses analogue 2023-11-25=534 and target-local denominator 2023-11-11=427; prediction = 182*534/427 = 227.6066."
+    }
+  },
+  "direction_sha256": "21d4706a6d4abfcda4f2f0647a468c0477e649232392e28b5ae06d311aef6a78",
+  "planning_parent_id": "n031",
+  "planning_sha256": "288996dba7fe146c16f31b2c59d8d6c77c37384f68329df21885c8cfb250b68a"
+}

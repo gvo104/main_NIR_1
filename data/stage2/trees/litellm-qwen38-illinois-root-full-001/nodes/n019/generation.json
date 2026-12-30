@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 36.94364208399929,
+  "input_tokens": 3006,
+  "output_tokens": 5240,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n019",
+  "data_overview_sha256": "1bebb05d4cbaa22080ec9ddb4f436858b86daa48af16229b004203906dea41f2",
+  "plan": "Short-lag linear momentum with seasonal fallback for weekly Illinois influenza\nhospital admissions.\n\nMechanism:\n  1. Compute gap_days = (target_end_date - d_last).days where d_last is the last\n     observation date in history (filtered to <= issue_date).\n  2. If gap_days <= 28 (short-lag branch):\n     - Select the last up to 3 rows from history.\n     - Fit an OLS line y = a + b*x where x_i = (date_i - d_last).days / 7.\n     - Project to x_target = gap_days / 7.\n     - If prediction is nonfinite or negative, fall through to fallback.\n  3. Fallback / long-gap branch:\n     - Find the value at (target_end_date - 364 days) with 3-day tolerance.\n     - If found, use that value.\n     - Otherwise, use the last observed value, or 0 if no history.\n\nApplicability: Best when the last observation is within ~4 weeks of the target\n(short-lag origins), capturing early-season acceleration via a linear trend.\nFor stale origins (long gaps), falls back to the prior-year same-week value\nas a stable seasonal anchor.\n\nDeviation from parent: Replaces the seasonal ratio (y_t364 * y_last / y_dlast364)\nwith a short-window linear trend for short-lag origins, which better captures\nthe rapid early-season growth pattern. The long-gap fallback uses the raw\nprior-year value rather than a ratio-scaled version.",
+  "prompt_sha256": "a8495a51711e62828abb044988a9fbe363056135378d09ea5e5fb656e1c1a029",
+  "response_sha256": "9c6f7cf5127d6a4a9edd9c0a7f034de256796a55e99c2c106f6dfbc83ab80673",
+  "code_sha256": "00eb678a424b457072eb3b510672ae17115f389f56fa02e94c0a580c8a77f094",
+  "direction": {
+    "direction_id": "n008-d001",
+    "hypothesis": "For the 28 origins with a 14-day gap, the parent discards the recent week-to-week slope. A short linear trend fitted to the last up to three weekly observations and projected to target_end_date can capture early-season acceleration, while stale origins fall back to the prior-year same-week value as a stable seasonal anchor.",
+    "implementation_instructions": "Read ./input/task.json and ./input/history.csv, keep date <= issue_date, and sort. Let d_last be the last observation date and target = target_end_date. Compute gap_days = (target - d_last).days and x_target = gap_days / 7. If gap_days <= 28: select the last up to 3 rows; if fewer than 2 rows, the date span is zero, or the OLS denominator sum((x - xbar)^2) is zero, go to fallback. Otherwise set x_i = (date_i - d_last).days / 7 and fit an ordinary least squares line y_i = a + b*x_i using only these historical points. The fitted features are past weekly admissions and past calendar dates only; x_target uses task.json and no future observations. Set prediction = a + b*x_target. If prediction is nonfinite or negative, go to fallback. Fallback and long-gap branch: compute y_target_prior = find_value(target - 364 days, tol_days=3); if y_target_prior is not None set prediction = y_target_prior, otherwise set prediction to the last observed value, or 0 if no history. Clamp to nonnegative finite. Write ./working/prediction.json with one number.",
+    "rationale": "The supplied short_lag recent rows show 2024-10-26=12, 2024-11-02=27, and 2024-11-09=34, a positive weekly slope, and target_end_date 2024-11-23 is exactly two weeks after the last observation, so a calendar-aligned trend forecast is directly supported by released inputs.",
+    "title": "Short-lag linear momentum with seasonal fallback",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-10-26",
+        "2024-11-02",
+        "2024-11-09"
+      ],
+      "expected": "gap_days = 14 <= 28, so the OLS branch uses x=-2,-1,0 with y=12,27,34; the fitted line has slope 11 per week and intercept 35.333, and x_target=2 gives prediction 57.33."
+    }
+  },
+  "direction_sha256": "943faf86aef9b214215dd90bfd374f5966c41838eea0e482e72dab1831aa4807",
+  "planning_parent_id": "n008",
+  "planning_sha256": "9cc2ebdcf6cab4215d94a7cff502c066d65a6aab032b90a1f8820f2b6f19d6f4"
+}

@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 30.279754631999822,
+  "input_tokens": 3763,
+  "output_tokens": 4497,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n084",
+  "data_overview_sha256": "0654cac3a83e79517a447ddeb75212f15d04354714918b13f8093d85a6b6a570",
+  "plan": "Short-lag Holt trend with seasonal anchor for weekly Florida influenza hospital admissions.\n\nMechanism:\n  1. Read history.csv and task.json; sort by date.\n  2. Compute lag_days = (target_end_date - last_obs_date).days.\n  3. Find seasonal anchor = row closest to (target_end_date - 364 days) within 21 days.\n  4. For short-lag (lag_days <= 28):\n     - Apply Holt exponential smoothing (alpha=0.4, beta=0.2) on last m=min(12,n) rows.\n     - Initialize level to first value, trend to second minus first (0 if m<2).\n     - h = max(0, round(lag_days/7)); trend_forecast = level + h*trend.\n     - If anchor is None: forecast = trend_forecast.\n     - Else: forecast = 0.5*trend_forecast + 0.5*anchor.\n     - Fallback: with fewer than 3 rows, use 0.8*last_obs + 0.2*anchor (or last_obs if no anchor).\n  5. For long-lag (lag_days > 28): retain parent's shrunk YoY scaling.\n  6. Clip final forecast to finite nonnegative. Write ./working/prediction.json.\n\nApplicability: All 35 rolling forecast origins.\n\nDeviation from parent: The parent used OLS linear regression on last 6 rows for short-lag.\nThis replaces it with Holt exponential smoothing on last 12 rows, which weights recent\nobservations more heavily and better captures sharp recent increases in admissions.\nThe 50/50 blend with the prior-year seasonal anchor preserves stability on flat weeks.",
+  "prompt_sha256": "45cd81400be9d266c1da2fe2d8388d52ce7d9cc9224db8913bc5c8de102418a5",
+  "response_sha256": "c50d61d66c27618070d7061c962ef1b126f4a21fb03f1495e1dc3308222fbc5e",
+  "code_sha256": "f82507ca60edd1d08c3ddc74bf0cf124184f6d2ffc5524d5ec64597c70f3846d",
+  "direction": {
+    "direction_id": "n041-d000",
+    "hypothesis": "Twenty-eight of 35 origins have a 14-day lag. The parent OLS trend treats all six recent weeks equally, which can underweight sharp recent increases. A Holt exponential trend weights later observations more heavily and is expected to reduce short-lag MAE when admissions are rising, while the 50 percent blend with the prior-year target anchor preserves stability on flat weeks.",
+    "implementation_instructions": "Read ./input/history.csv and ./input/task.json; sort by date; align to target_end_date. If history is empty write 0; if one row write that value. Compute last_obs and lag_days. Find seasonal anchor nearest target_end_date minus 364 days within 21 days; if missing set anchor=None. For lag_days <= 28, replace the parent OLS step with Holt exponential smoothing on the last m=min(12,n) rows using alpha=0.4 and beta=0.2. Initialize level to first value and trend to second minus first (0 if m<2). For each later row update level and trend. Set h=max(0, round(lag_days/7)); if h=0 set trend_forecast=level, otherwise trend_forecast=level+h*trend. If trend_forecast is nonfinite or negative, replace it with max(0, level) and if level is nonfinite use last_obs. If anchor is None forecast=trend_forecast; otherwise forecast=0.5*trend_forecast+0.5*anchor. For lag_days > 28, retain the parent long-lag code unchanged. Fallback: with fewer than 3 rows use 0.8*last_obs+0.2*anchor when anchor exists, else last_obs. No zero denominators occur; if any intermediate value is nonfinite use the corresponding fallback. Clip final to finite nonnegative and write ./working/prediction.json.",
+    "rationale": "In the supplied short_lag case, recent rows rise from 101 on 2024-11-02 to 347 on 2024-11-09, while the parent OLS window also contains 17 on 2024-10-12 and 135 on 2024-10-19, so the latest move is not given maximum weight.",
+    "title": "Short-lag Holt trend with seasonal anchor",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2024-11-02",
+        "2023-11-25"
+      ],
+      "expected": "lag_days=14 selects the short-lag Holt branch; last observation is 2024-11-09 with 347 and seasonal anchor is 2023-11-25 with 701, gap 1 day; prediction is finite nonnegative."
+    }
+  },
+  "direction_sha256": "de6ead4ee090c33d4e669abf66f9b7c1fe3dd13e175acb38680a86833b5a9d33",
+  "planning_parent_id": "n041",
+  "planning_sha256": "ec39fe5b44e3cbead4014b4527fdbb9fc397af0e44663a6ad542e82b777936b8"
+}

@@ -1,0 +1,62 @@
+{
+  "parent_id": "n034",
+  "context_sha256": "3acba1377774f0cd0e26d3319c2fdb4944d68f37eb6fead1f34aa232714e7770",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n034-d000",
+      "hypothesis": "Blending additive HW (n016, MAE 369.87) with the seasonal ratio (n007, MAE 370.82) reduces forecast variance on short-lag origins. For long-lag origins, scaling the current level by the seasonal ratio (instead of using raw annual analogue) better tracks the current epidemic level, expected to reduce MAE on the 7 long-lag origins.",
+      "implementation_instructions": "1. Read ./input/task.json for target_end_date; read ./input/history.csv, sort by date. 2. Compute gap = (target_end_date - last_date).days, h = max(1, round(gap/7)). 3. If gap <= 60: (a) If n_obs >= 104, fit statsmodels ExponentialSmoothing with trend='add', seasonal='add', seasonal_periods=52, initialization_method='estimated'; get hw_forecast = fitted.forecast(h)[-1]. (b) Compute seasonal_ratio: find row_a closest to last_date-364 (max_diff=14d), row_b closest to target_end_date-364 (max_diff=14d); ratio = val_b/val_a if val_a>0 else 1.0; ratio_forecast = last_value * ratio. (c) If both hw_forecast and ratio_forecast are finite and positive: prediction = 0.5*hw_forecast + 0.5*ratio_forecast. (d) If only one available, use it. (e) Fallback: last_value. 4. If gap > 60: (a) recent_mean = mean of last min(4, n_obs) values. (b) Find row_a closest to last_date-364, row_b closest to target_end_date-364 (max_diff=14d). (c) If both found and val_a>0: prediction = recent_mean * (val_b/val_a). (d) Else fallback to raw annual analogue (value at target-364). (e) Else fallback to median. 5. Clamp prediction = max(0.0, prediction). Write to ./working/prediction.json.",
+      "rationale": "The parent (multiplicative HW, MAE 441.57) regressed 72 points from additive HW (369.87), indicating multiplicative seasonality is inappropriate. Both additive HW and seasonal ratio score ~370, suggesting their errors are partially uncorrelated and an ensemble could improve. The 7 long-lag origins use raw annual analogue in both n016 and n034, a clear weakness.",
+      "title": "Additive HW + Seasonal Ratio Ensemble with Improved Long-Lag",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-02",
+          "2024-11-09",
+          "2024-10-26"
+        ],
+        "expected": "Seasonal ratio component = 347 * (701/462) ≈ 526.5 using calendar_rows 2023-11-25 and 2023-11-11; final prediction is a positive finite number blending HW and this ratio value."
+      }
+    },
+    {
+      "direction_id": "n034-d001",
+      "hypothesis": "A linear trend extrapolation from recent weeks combined with a multiplicative seasonal ratio captures both the short-term momentum and the seasonal amplification without requiring 104+ observations or model fitting. Expected to match or beat additive HW on short-lag origins and significantly improve long-lag origins where the trend captures the epidemic phase.",
+      "implementation_instructions": "1. Read ./input/task.json for target_end_date; read ./input/history.csv, sort by date. 2. Compute gap = (target_end_date - last_date).days, h = max(1, round(gap/7)). 3. Estimate trend: take last min(12, n_obs) observations; fit OLS linear regression of admissions on week index (0-based); extract slope. 4. trend_projected = last_value + slope * h. If trend_projected < 0, set to 0. 5. Compute seasonal ratio: find row_a closest to last_date - 364 days (max_diff=14d), row_b closest to target_end_date - 364 days (max_diff=14d). If both found and val_a > 0: ratio = val_b / val_a. Else ratio = 1.0. 6. prediction = trend_projected * ratio. 7. Fallback: if n_obs < 4, prediction = last_value. 8. Clamp prediction = max(0.0, prediction). Write to ./working/prediction.json.",
+      "rationale": "The parent's HW model requires n_obs >= 104 for the short-lag path and falls back to seasonal ratio otherwise. A trend-adjusted ratio works with any history length and explicitly models the epidemic trajectory (rising/falling phase) which HW's exponential smoothing may underweight in the trend component.",
+      "title": "Trend-Adjusted Seasonal Ratio",
+      "check": {
+        "case_id": "long_lag",
+        "observation_dates": [
+          "2024-04-13",
+          "2024-04-20",
+          "2024-04-27"
+        ],
+        "expected": "Seasonal ratio = 652/137 ≈ 4.76 using calendar_rows 2023-11-18 and 2023-04-29; trend_projected = 266 + slope*29 where slope is negative (declining phase); final prediction is positive and finite, equal to max(0, trend_projected) * 4.76."
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "3acba1377774f0cd0e26d3319c2fdb4944d68f37eb6fead1f34aa232714e7770",
+      "response_sha256": "389c193cfe04169f0d7f9c81286ec1a27980c2cd5ce9c88416847a231e29ea17",
+      "result_sha256": "6649092cc6eb1a246a83e29e139d82f8867690418ecbfb6d3f76f36d802e634a"
+    }
+  ]
+}

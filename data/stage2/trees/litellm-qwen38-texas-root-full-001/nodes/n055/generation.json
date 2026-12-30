@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 18.17643774499993,
+  "input_tokens": 2366,
+  "output_tokens": 2294,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n055",
+  "data_overview_sha256": "082267ce0a8a986679bead2b5ef76ab3a74599730cb2528033a50b3f096478eb",
+  "plan": "Long-lag clipped seasonal-ratio persistence for Texas influenza hospital admissions.\n\nMechanism:\n- Read task.json for issue_date and target_end_date.\n- Read history.csv, filter to rows with date <= issue_date, sort by date.\n- If no rows remain or last admission is missing/NaN, prediction = 0.0.\n- Let d = last date, v = last admission.\n- If (target_end_date - d).days <= 28: prediction = max(0.0, v) (short-lag persistence).\n- Otherwise (long-lag):\n    - Find s_t: the row in filtered history closest to (target_end_date - 364 days).\n    - Find s_b: the row in filtered history closest to (d - 364 days).\n    - On ties (equal absolute distance), choose the earlier date.\n    - Treat a lookup as missing if the closest row is more than 7 days away.\n    - If s_t or s_b is missing, or s_b <= 0: fall back to max(0.0, v).\n    - Otherwise: multiplier = min(1.5, max(0.5, s_t / s_b)); prediction = max(0.0, v * multiplier).\n\nRationale:\nThe parent (pure persistence, MAE 514.29) repeats stale spring values on the 7\nlong-lag origins where the last observation lags target_end_date by >28 days.\nA clipped prior-year ratio (target-week / base-week) adds target-date dependence\nwhile bounding the multiplier to [0.5, 1.5] to avoid the overprediction seen\nwith raw seasonal persistence (ratio ~3.39 in the check case would over-predict).\n\nDeviation from parent:\nAdded the long-lag branch with clipped seasonal-ratio adjustment. Short-lag\norigins (gap <= 28 days) remain identical to parent.",
+  "prompt_sha256": "24aeb2c81ae0cbb4025738bf72042b9f66687a7fad100f640ab0d4ea5b56082d",
+  "response_sha256": "241f7cc0250f8464b62f92b6100902846667dbfbbeba7f9dc2f939640fc7cae6",
+  "code_sha256": "761749c5505d7834eb417cfdc1b43d98c1b50564733af784cd9d3d47fdb3f93b",
+  "direction": {
+    "direction_id": "n026-d001",
+    "hypothesis": "When the latest observation is more than 28 days before target_end_date, the seven long-lag origins would otherwise repeat stale spring persistence values. A clipped prior-year target-to-base ratio adds target-date dependence while limiting the overprediction observed with raw seasonal persistence, expected to reduce repeated long-lag forecasts and possibly lower MAE on those origins.",
+    "implementation_instructions": "Read ./input/task.json and ./input/history.csv. Parse date, keep rows with date <= issue_date, sort by date. If no rows remain or the last admission is missing, write 0.0. Let d be the last date and v the last admission. If (target_end_date - d).days <= 28, set prediction = max(0.0, v). Otherwise find s_t among filtered rows closest to target_end_date - 364 days and s_b closest to d - 364 days; use exact dates when present, choose the earlier date on ties, and treat a match as missing if farther than 7 days. If either s_t or s_b is missing or s_b <= 0, set prediction = max(0.0, v). Otherwise multiplier = min(1.5, max(0.5, s_t / s_b)) and prediction = max(0.0, v * multiplier). Write a finite nonnegative number to ./working/prediction.json. The 1.5 cap keeps the seasonal uplift bounded, and all lookups use only rows filtered by issue_date.",
+    "rationale": "The long_lag case has last observation 150 on 2024-04-27, prior-year target-week 373 on 2023-11-18, and prior-year base-week 110 on 2023-04-29; the raw ratio 373/110 is about 3.39, while ancestor n005 raw seasonal persistence increased MAE, so the ratio needs a cap.",
+    "title": "Long-lag clipped seasonal-ratio persistence",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2023-11-18",
+        "2023-04-29"
+      ],
+      "expected": "gap=203 > 28; s_t=373 on 2023-11-18 and s_b=110 on 2023-04-29; ratio clipped to 1.5; prediction=max(0, 150*1.5)=225.0, not repeated parent 150."
+    }
+  },
+  "direction_sha256": "718e6c2953bca631e8245f6c4a83f3f4ca5b1c836a1c2473fd218380274624de",
+  "planning_parent_id": "n026",
+  "planning_sha256": "ca2dca9999530a94a8a364b2b05f921e89fc07870cbd664b4e8b33eaa19baac3"
+}

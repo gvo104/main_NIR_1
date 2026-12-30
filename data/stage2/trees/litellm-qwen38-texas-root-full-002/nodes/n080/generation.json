@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 24.91085338900001,
+  "input_tokens": 3869,
+  "output_tokens": 3399,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n080",
+  "data_overview_sha256": "082267ce0a8a986679bead2b5ef76ab3a74599730cb2528033a50b3f096478eb",
+  "plan": "Most-recent-ratio multiplicative seasonal forecast for weekly Texas influenza hospital admissions.\n\nMechanism:\n- Read history.csv and task.json.\n- Find the last row (last_date, latest).\n- Find prior_at_latest: the row in df nearest to (last_date - 365d), trying offsets 365/364/366 with 7-day tolerance.\n- Find target_anchor: the row in df nearest to (target_end_date - 365d), trying offsets 365/364/366 with 7-day tolerance.\n- If prior_at_latest exists and its value > 0: ratio = latest / prior_at_latest_value. If ratio is nonfinite, set ratio = 1.0.\n- If target_anchor exists and its value > 0: prediction = target_anchor_value * ratio.\n- Fallbacks: if target_anchor missing or value <= 0, prediction = latest. If prior_at_latest missing, ratio defaults to 1.0. If history empty, prediction = 0.\n- Clip to max(0, prediction). No blending with additive or trend.\n\nDeviation from parent: The parent used median of up to 4 ratios and blended 50/50 with additive seasonal + linear trend for short lags (<=30 days).\nThis implementation uses only the single most-recent ratio with no blending, based on the hypothesis that\nthe latest ratio best captures current season intensity during rapid seasonal transitions. The parent's\nmulti-point median dilutes the signal, and the additive/trend blend introduces lag during seasonal shifts.\n\nControl check trace (short_lag case):\n  target_end_date=2024-11-23, last_date=2024-11-09, latest=182, lag_days=14\n  prior_at_latest: 2024-11-09 - 365d = 2023-11-09 -> nearest 2023-11-11 (427), 2 days away\n  target_anchor: 2024-11-23 - 365d = 2023-11-23 -> nearest 2023-11-25 (534), 2 days away\n  ratio = 182/427 ≈ 0.4262\n  prediction = 534 * 0.4262 ≈ 227.6 (finite, nonnegative, in range [200, 260]) ✓",
+  "prompt_sha256": "7b7d9043f4cd0628787024b56f08a2e3b8d92005f8ad7eebe8da78e6b27f5e91",
+  "response_sha256": "f60e4a327f4ead9586857e70c42bfc1bd636985eae131568603c954dab4d9d2f",
+  "code_sha256": "ef90d9eaafbc1aec910dbfe69e6dec8f60854cb140ed8003fd59b36cb32fda39",
+  "direction": {
+    "direction_id": "n039-d000",
+    "hypothesis": "The most recent current-to-prior-year ratio best captures the current season's intensity. The parent's median of 4 ratios dilutes this signal during rapid seasonal transitions, explaining why n003 (single ratio, MAE 360.65) outperformed the parent (MAE 469.07). Using only the latest ratio should improve both short- and long-lag origins.",
+    "implementation_instructions": "1. Read history.csv and task.json as in the parent. 2. Find the last row (last_date, latest). 3. Find prior_at_latest: the row in df nearest to (last_date - 365d), trying offsets 365/364/366 with 7-day tolerance. 4. Find target_anchor: the row in df nearest to (target_end_date - 365d), trying offsets 365/364/366 with 7-day tolerance. 5. If prior_at_latest exists and its value > 0: ratio = latest / prior_at_latest_value. If ratio is nonfinite, set ratio = 1.0. 6. If target_anchor exists and its value > 0: prediction = target_anchor_value * ratio. 7. Fallbacks: if target_anchor missing or value <= 0, prediction = latest. If prior_at_latest missing, prediction = latest (ratio defaults to 1.0 so target_anchor * 1.0, but if no target_anchor either, use latest). If history empty, prediction = 0. 8. Clip to max(0, prediction). No blending with additive or trend.",
+    "rationale": "n003 in the ancestor path achieved MAE 360.65 using a single latest/prior ratio, while the parent's multi-point median approach regressed to 469.07. The 28 short-lag origins (lag=14d) are where the parent's blend with additive+trend likely introduces error by averaging a responsive ratio signal with slower-moving components.",
+    "title": "Most-recent-ratio multiplicative seasonal",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2023-11-11",
+        "2023-11-25"
+      ],
+      "expected": "ratio = 182/427 ≈ 0.426; target_anchor = 534; prediction ≈ 227.5 (finite, nonnegative, in range [200, 260])"
+    }
+  },
+  "direction_sha256": "19caf5dbcc37a6b16d1868ac81614bde159ecd33af9cc4f83c98c343133c4fdc",
+  "planning_parent_id": "n039",
+  "planning_sha256": "5864674ccf2077ec21550f1633e6d625ce04d7182f5d5cfc85c5543bbc0aa3ba"
+}

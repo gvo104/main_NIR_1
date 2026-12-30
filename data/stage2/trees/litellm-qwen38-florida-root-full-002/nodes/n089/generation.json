@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 24.68574352200085,
+  "input_tokens": 2929,
+  "output_tokens": 3231,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n089",
+  "data_overview_sha256": "0654cac3a83e79517a447ddeb75212f15d04354714918b13f8093d85a6b6a570",
+  "plan": "Multi-year seasonal average for long-gap origins.\n\nMechanism:\n1. Read task.json for target_end_date; read history.csv and sort by date.\n2. Compute gap = (target_end_date - last_obs_date).days.\n3. If gap <= 28 (short-gap branch, unchanged from parent):\n   a) target_analogue_date = target_end_date - 364 days; find A (±7 days).\n   b) lastobs_analogue_date = last_obs_date - 364 days; find B (±7 days).\n   c) If A and B found and B > 0: ratio_pred = last_obs_value * (A / B);\n      prediction = 0.7 * ratio_pred + 0.3 * A.\n   d) Fallback if B not found or B == 0: prediction = 0.5 * A + 0.5 * last_obs_value\n      (if A found), else persistence.\n   e) Fallback if A not found: prediction = last_obs_value.\n4. If gap > 28 (long-gap branch, NEW multi-year seasonal average):\n   a) target_analogue_date = target_end_date - 364 days.\n   b) For k = 0, 1, 2, ...: compute analogue_k = target_analogue_date - 364*k days.\n      Find the closest row within ±7 days of analogue_k. Collect the value.\n      Stop when analogue_k is before the earliest date in history (minus 7 days).\n   c) If 2+ values found: prediction = mean of those values.\n   d) If exactly 1 value found: prediction = 0.7 * A + 0.3 * last_obs_value.\n   e) If 0 values found: prediction = last_obs_value (persistence).\n5. Clamp to nonnegative, ensure finite. Write to ./working/prediction.json.\n\nRationale: For long-gap origins, the last observation is from a different season\n(e.g., April spring vs November fall target). The parent blends 0.5*analogue +\n0.5*last_obs, injecting out-of-season noise. A multi-year average of the same\ncalendar position across all available years is a more robust seasonal estimate.\n\nCheck trace (long_lag case):\n- target_end_date = 2024-11-16, last_obs_date = 2024-04-27, gap = 203 > 28.\n- target_analogue_date = 2023-11-18.\n- k=0: closest to 2023-11-18 → 2023-11-18 (652).\n- k=1: closest to 2022-11-20 → should find a row in 2022-11-13..2022-11-27.\n- k=2: 2021-11-22 is before history start (2022-10-01), so stop.\n- 2 values found → prediction = mean(652, value_2022).",
+  "prompt_sha256": "525b2d516e90e77daafae58a43f17cf40c98a6dd44bcbc14121ca0b21553179b",
+  "response_sha256": "22845b9b518aa31f45832072ee4181f961e811c5b8eab6a33e231c4b5345be43",
+  "code_sha256": "93bac385332d01f0b6c3cfec6d3973587a870af16a337373574741647c7837fb",
+  "direction": {
+    "direction_id": "n043-d001",
+    "hypothesis": "For long-gap origins (gap>28), the last observation is from a different season (e.g., April spring vs November fall target). Blending it with the annual analogue injects out-of-season noise. A multi-year average of the same calendar position across all available years is a more robust seasonal estimate and should reduce error on the 7 long-gap origins.",
+    "implementation_instructions": "1. Read task.json and history.csv as in the parent. 2. In the long-gap branch (gap>28): compute target_analogue_date = target_end_date - 364 days. 3. Collect all rows within ±7 days of target_analogue_date - 364k days for k=0,1,2,... (i.e., same calendar position in each available year). 4. If 2+ values found: prediction = mean of those values. 5. If exactly 1 value found: prediction = 0.7*A + 0.3*last_obs_value (heavier analogue weight than parent's 0.5/0.5). 6. If 0 values found: prediction = last_obs_value. 7. Short-gap branch unchanged from parent. 8. Clamp nonnegative, write prediction.json.",
+    "rationale": "The long_lag fixed input has 83 rows spanning 2022-10-01 to 2024-04-27, covering two November seasons. The parent blends 0.5*652 (2023-11-18) + 0.5*266 (2024-04-27, April) = 459. A multi-year average of November values (2022 and 2023) would use only in-season data.",
+    "title": "Multi-year seasonal average for long-gap origins",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2023-11-18",
+        "2024-04-27"
+      ],
+      "expected": "Target analogue = 2023-11-18 (652). Prior year = 2022-11-20±7d should exist in the 83-row history. If found, prediction = mean(652, value_2022). If only one year available, prediction = 0.7*652 + 0.3*266 = 536.2."
+    }
+  },
+  "direction_sha256": "942581b59a8f0cc9aa697d630195a21f8f7589e130ddb8ece8f035fa1114bf8b",
+  "planning_parent_id": "n043",
+  "planning_sha256": "e9c56931a417a6249ea6467f372feed0a1a48a424d30c5df6c24ccc866980fce"
+}

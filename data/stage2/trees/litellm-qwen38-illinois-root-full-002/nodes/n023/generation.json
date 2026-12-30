@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 16.844160681001085,
+  "input_tokens": 2782,
+  "output_tokens": 2068,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n023",
+  "data_overview_sha256": "1bebb05d4cbaa22080ec9ddb4f436858b86daa48af16229b004203906dea41f2",
+  "plan": "Near-exact long-lag seasonal anchor with momentum-adjusted persistence for short-lag origins.\n\nMechanism:\n  - Compute lag_days = (target_end_date - last_observation_date).days.\n  - If lag_days <= 28 (short-lag):\n      Momentum-adjusted persistence: last_value + 0.3 * (last_value - previous_value)\n      if n_rows >= 2, else last_value.\n  - If lag_days > 28 (long-lag):\n      If n_rows < 53: month-median fallback (target month ± 1 month, else overall median).\n      Otherwise: compute absolute date differences to target_end_date - 365 days.\n        - If the closest observation is within 7 days, predict that single observation\n          (near-exact seasonal anchor).\n        - Otherwise, predict the median of the up-to-three nearest observations.\n  - If history is empty: predict 0.\n\nKey improvement over parent:\n  The parent used a ±14-day window and the mean of 3 nearest as fallback.\n  This version tightens the anchor to ±7 days (preserving exact matches more reliably)\n  and uses median instead of mean for the 3-nearest fallback (more robust to outliers).\n\nApplicability:\n  - Short-lag origins (lag <= 28 days): momentum tracks the current seasonal ramp.\n  - Long-lag origins (lag > 28 days): the near-exact anchor exploits the fact that\n    a previous-year observation only a few days from the target is a near-exact\n    seasonal analogue, reducing MAE on the seven long-lag validation origins.",
+  "prompt_sha256": "3c64e43e85bdc436aa9b1040d69cdcedfcb2cef4b5d64a8e54517525a98962e3",
+  "response_sha256": "8fa23c9acb43476979e4993b12a1ec3a70127946d4e43ff79a30b6e4ac546d2a",
+  "code_sha256": "e38d0c3aaf879a16607cf2601209027fd35ca7c90aa202947a5a3f479e381da8",
+  "direction": {
+    "direction_id": "n010-d001",
+    "hypothesis": "For the seven long-lag origins, a previous-year observation only a few days from the target is a near-exact seasonal analogue. Using that single anchor when within 7 days, and otherwise taking the median of the three nearest prior-year rows, should reduce long-lag MAE by preserving exact matches and smoothing only poorly matched targets.",
+    "implementation_instructions": "Read ./input/task.json and ./input/history.csv; sort by date. If history is empty, predict 0. Compute last_obs_date and lag_days = target_end_date - last_obs_date. If lag_days > 28: if n_rows < 53, use the parent month-median fallback (target month plus one month each side, then overall median if empty). Otherwise compute date differences to target_end_date - 365 days. If the closest observation is within 7 days, predict that observation's admissions. Otherwise take the up-to-three nearest observations by absolute date difference and predict their median. If lag_days <= 28, keep the parent short-lag momentum rule: last_value + 0.3 * (last_value - previous_value), or last_value if fewer than 2 rows. Ensure the final value is finite and nonnegative before writing ./working/prediction.json.",
+    "rationale": "In the long_lag case, target_end_date is 2024-11-16, so target_end_date - 365 days is 2023-11-17; the supplied calendar row 2023-11-18=72 is within 1 day and should be selected by the near-exact branch.",
+    "title": "Near-exact long-lag seasonal anchor",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2023-11-18"
+      ],
+      "expected": "Long-lag branch: target-365 is 2023-11-17, nearest 2023-11-18=72 is within 7 days, so prediction=72."
+    }
+  },
+  "direction_sha256": "b0d7586d3910e5ac2bd963f70e5310541738171218452bca20ef6739c9266375",
+  "planning_parent_id": "n010",
+  "planning_sha256": "4d04750948fe4b10e964829cbc014236643235f31f6391ab946cfd47298b9b38"
+}

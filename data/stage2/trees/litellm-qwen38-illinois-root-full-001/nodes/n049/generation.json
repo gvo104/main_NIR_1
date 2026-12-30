@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 19.58961640800044,
+  "input_tokens": 2875,
+  "output_tokens": 2600,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n049",
+  "data_overview_sha256": "1bebb05d4cbaa22080ec9ddb4f436858b86daa48af16229b004203906dea41f2",
+  "plan": "Exponentially weighted momentum for short-lag forecasting of weekly Illinois influenza hospital admissions.\n\nMechanism:\n- Compute lag_days = (target_end_date - last_observed_date).days.\n- If lag_days <= 28 (short-lag branch): Take the last min(5, len) observations.\n  Compute successive differences (up to 4 weekly changes). Compute an exponentially\n  weighted average (EWMA) of these changes with halving weights: the most recent\n  change gets weight 1.0, the next gets 0.5, the next 0.25, etc.\n  Set forecast = last_value + ewma_change. This gives more emphasis to recent\n  acceleration while retaining robustness to a single outlier, compared to the\n  parent's median-based approach.\n  - Fallback to persistence if fewer than 2 observations.\n- If lag_days > 28 (long-lag branch): Use the annual analogue (target_end_date - 364 days)\n  with the same fallback chain as the parent.\n\nClamp to max(0, forecast). Fallback: if history is empty, forecast = 0.0.\n\nDeviation from plan: None. The implementation follows the direction exactly.",
+  "prompt_sha256": "ea309594e529554e3eacbd123b54310a436deadaac9ba6aa4219b7c8548775e3",
+  "response_sha256": "130e0b7343828df3ecd60dbdeb53e837d406da91c379bf40517b360a5adbd33b",
+  "code_sha256": "1abf1f494fb2fb9c5548cba2b7aa3a9c5292daf21a36df85effd48aa79ec5328",
+  "direction": {
+    "direction_id": "n023-d001",
+    "hypothesis": "During the rising phase of flu season, week-over-week changes accelerate, so the most recent changes are more representative of the current trend than older ones. An exponentially weighted average of the last 4 changes (halving weight per step back) gives more emphasis to recent acceleration while retaining robustness to a single outlier. Expected to produce a slightly higher forecast than the median during escalation, reducing under-forecasting bias on the 28 short-lag origins.",
+    "implementation_instructions": "Read task.json and history.csv as in the parent. Compute lag_days = (target_end_date - last_observed_date).days. If lag_days <= 28 (short-lag branch): (1) Take the last N = min(5, len(df)) observations. (2) If N < 2, fall back to persistence (last value). (3) Compute successive differences: changes = np.diff(y) giving N-1 values. (4) Compute exponentially weighted average: assign weight 0.5^i to the i-th change from the most recent (i=0 for newest). ewma_change = sum(w_i * change_i) / sum(w_i). (5) forecast = last_value + ewma_change. (6) Clamp to max(0, forecast). If lag_days > 28: use the parent's long-lag annual analogue logic unchanged. If history is empty: forecast = 0.0. This differs from the parent only in step 4 (EWMA instead of median); all other logic is identical.",
+    "rationale": "In the short_lag case, the 4 successive changes are [4, 7, 15, 7] (oldest to newest). The median is 7, but the most recent two changes (15, 7) average to 11, reflecting the steeper recent rise. The EWMA with halving weights gives (1*7 + 0.5*15 + 0.25*7 + 0.125*4)/1.875 ≈ 8.9, between the median (7) and the recent-2 mean (11). This captures the acceleration without the outlier sensitivity that made the linear trend (n010, MAE 278.9) worse than persistence.",
+    "title": "Exponentially weighted momentum (short-lag refinement)",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-10-26",
+        "2024-11-02",
+        "2024-11-09"
+      ],
+      "expected": "Short-lag branch taken (lag_days=14). Changes from last 5 obs [1,5,12,27,34] are [4,7,15,7]. EWMA with halving weights ≈ 8.9, so forecast ≈ 34 + 8.9 = 42.9, which exceeds the parent's median-based forecast of 41, confirming the EWMA captures more of the recent acceleration."
+    }
+  },
+  "direction_sha256": "d43b2a19c1f85bc39b0b37dc573b45f21862d0c0a602bca459c81b8f2cdabb19",
+  "planning_parent_id": "n023",
+  "planning_sha256": "cbc31e403e0fd09dcff231c58701c938c1622c81e52b860ebc2ab02ee4a158b1"
+}

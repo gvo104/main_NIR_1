@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 19.96825886300212,
+  "input_tokens": 2629,
+  "output_tokens": 2776,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n053",
+  "data_overview_sha256": "0654cac3a83e79517a447ddeb75212f15d04354714918b13f8093d85a6b6a570",
+  "plan": "Conditional spike damping for short-lag with seasonal nudge for long-lag.\n\nMechanism:\n- Short-lag (target_lag_days <= 14):\n  - If n_rows >= 5: compute median of the 4 observations immediately before\n    the last. If the last observation exceeds 2x that median (indicating a\n    spike or rapid onset), blend 50/50 with the recent median to damp the\n    over-prediction. Otherwise, use pure persistence.\n  - If n_rows < 5: pure persistence (fallback).\n- Long-lag (target_lag_days > 14):\n  - If n_rows >= 53: 0.92 * last_observation + 0.08 * annual_analogue,\n    where the annual analogue is the observation closest in date to\n    (target_end_date - 364 days).\n  - If n_rows < 53: pure persistence (fallback).\n\nRationale: The parent (pure persistence for short-lag, light seasonal blend\nfor long-lag) achieved MAE 406.79. On spike weeks (where the last observation\njumps well above the recent level), pure persistence over-predicts the next\nweek. A conditional 50/50 blend with the recent median only activates when\nlast > 2*median(preceding 4), leaving normal weeks unchanged. This should\nreduce MAE on the subset of short-lag origins where a spike occurs.\n\nControl check:\n  target_end_date = 2024-11-23, last_obs = 347 (2024-11-09),\n  target_lag_days = 14 (short-lag branch).\n  Preceding 4: [17, 135, 113, 101], median = 107.\n  347 > 2*107 = 214, so spike damping triggers.\n  Prediction = 0.5*347 + 0.5*107 = 227.0.",
+  "prompt_sha256": "e81a2fd3920593658ece85a99806581239c89cc73f03e78df3011f8c6b6a4822",
+  "response_sha256": "f279eb37a2f771480d5bedda900a4bf95f077636e626cdc66caf0a534df384a5",
+  "code_sha256": "d29550ae92d276ae0af377b02a65e16cfef65a34d6e4f8e5ed46445e7d687874",
+  "direction": {
+    "direction_id": "n025-d001",
+    "hypothesis": "When the last observation exceeds 2x the median of the preceding 4 observations, it is likely a spike or rapid onset where pure persistence over-predicts the next week. Blending 50/50 with the recent median reduces over-prediction on spike weeks while leaving normal weeks unchanged (condition not met). Expected effect: reduces MAE on the subset of short-lag origins where a spike occurs, with zero effect on the majority where the condition is not met.",
+    "implementation_instructions": "Read task.json and history.csv. Compute target_lag_days. If target_lag_days <= 14: if n_rows >= 5, compute med = median of the 4 observations immediately before the last. If last > 2*med: prediction = 0.5*last + 0.5*med. Else: prediction = last. If n_rows < 5: prediction = last (fallback). If target_lag_days > 14: use the parent's logic (0.92*last + 0.08*analogue, or persistence if n_rows<53). Ensure prediction is finite and nonnegative. Required inputs: history.csv, task.json. Fallback for n_rows<5: pure persistence.",
+    "rationale": "The short_lag case shows last=347 with preceding 4 values [17,135,113,101] (median=107, ratio=3.24>2). This is a clear spike relative to the recent level. n011's unconditional weighted average (MAE 512.27) failed because it smoothed all weeks; a conditional approach only activates on extreme jumps, preserving persistence on the ~90% of weeks where it is correct.",
+    "title": "Conditional spike damping for short-lag",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2024-11-02",
+        "2024-10-26"
+      ],
+      "expected": "Short-lag branch (lag=14). Last=347 (2024-11-09), preceding 4 median=median([17,135,113,101])=107. 347>2*107=214, so spike damping triggers. Prediction=0.5*347+0.5*107=227."
+    }
+  },
+  "direction_sha256": "4ec8a55c433661cbc117adffa7e22bf73659b2c8640be69de68a431ac64b5595",
+  "planning_parent_id": "n025",
+  "planning_sha256": "27890f150704cd23b928ed5f4cc962f178bfa5e3ab486ceb84e264bae107ed88"
+}

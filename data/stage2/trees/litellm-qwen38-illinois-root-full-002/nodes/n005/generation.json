@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 39.97872261399971,
+  "input_tokens": 2688,
+  "output_tokens": 5023,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n005",
+  "data_overview_sha256": "1bebb05d4cbaa22080ec9ddb4f436858b86daa48af16229b004203906dea41f2",
+  "plan": "Lag-decay blend: weighted interpolation between recent level and seasonal analogue.\n\nMechanism:\n  - Compute target_lag_days from last observation date to target_end_date.\n  - Compute recent_level = mean of the last min(4, n_rows) admissions values.\n  - Compute seasonal_analogue: target_end_date - 365 days, find closest observation\n    within ±14 days (use its value), else mean of 3 nearest.\n    If n_rows < 53, use median of same-calendar-month ±1 observations.\n  - Compute weight w = clip(1.0 - (target_lag_days - 14) / 150.0, 0.0, 1.0).\n    At lag=14, w=1.0 (pure recent). At lag=164, w=0.0 (pure seasonal).\n  - prediction = w * recent_level + (1 - w) * seasonal_analogue.\n\nApplicability:\n  - For short lags (≤14 days), the recent level dominates, capturing current epidemic state.\n  - For long lags (≥164 days), the seasonal analogue dominates, leveraging annual periodicity.\n  - For intermediate lags, a smooth linear blend provides robustness at boundaries.\n\nDeviation note:\n  - None from the planner instructions. Implementation follows the specified formula exactly.\n  - Uses 365-day offset for the seasonal analogue; the ±14-day search window absorbs\n    the 1-day difference from an exact 52-week (364-day) offset.",
+  "prompt_sha256": "f10332608ca11cd4c85ebeb02f0eacea3c418b34ef1aea225dd3d6839e9df81f",
+  "response_sha256": "d6a82887d4923575fed4791243438798292c938ae29523132f230565edc3b2d9",
+  "code_sha256": "66ec31548911e38eee918fe57a591632999188aacbeea46a4c4034809c769f73",
+  "direction": {
+    "direction_id": "n001-d001",
+    "hypothesis": "Instead of a hard switch, smoothly blend the recent level (mean of last 4 observations) with the seasonal analogue using a weight that decays linearly from 1.0 at lag=14 to 0.0 at lag=164. This captures the benefit of both signals: for short lags the recent level dominates, for long lags the seasonal analogue dominates, and for intermediate lags (which don't appear in validation but could in edge cases) the blend is reasonable. Expected effect: similar to Direction 1 on the 35 validation origins but more robust to boundary cases.",
+    "implementation_instructions": "1. Read task.json and history.csv as before. Compute target_lag_days from last observation date to target_end_date. 2. Compute recent_level = mean of the last min(4, n_rows) admissions values. 3. Compute seasonal_analogue using the parent's logic: target_end_date - 365 days, find closest observation within ±14 days (use its value), else mean of 3 nearest. If n_rows < 53, use median of same-month ±1 observations. 4. Compute weight w = clip(1.0 - (target_lag_days - 14) / 150.0, 0.0, 1.0). At lag=14, w=1.0 (pure recent). At lag=164, w=0.0 (pure seasonal). 5. prediction = w * recent_level + (1 - w) * seasonal_analogue. 6. Fallback: if n_rows == 0, prediction = 0. If seasonal_analogue is unavailable (no observations at all), prediction = recent_level. 7. Ensure finite and nonnegative. Write to ./working/prediction.json.",
+    "rationale": "In the long_lag fixed input, the last observation (86 on 2024-04-27) is from April while the target is November — using it directly would be inappropriate. The seasonal analogue (2023-11-18 = 72) is the correct signal. A decay weight of 0 at lag=203 ensures the seasonal analogue fully determines the forecast, avoiding the April-value contamination.",
+    "title": "Lag-decay blend: weighted interpolation between recent level and seasonal analogue",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2023-11-18",
+        "2024-04-27"
+      ],
+      "expected": "target_lag_days=203, so w = clip(1 - (203-14)/150, 0, 1) = clip(-0.26, 0, 1) = 0. Prediction = 0 * recent_level + 1 * seasonal_analogue = 72 (value at 2023-11-18, closest to 2023-11-16 within ±14 days)."
+    }
+  },
+  "direction_sha256": "63b59179f518dc54f041cfb9ef3956d08fe27827b3feea7961b2c0da635bccc6",
+  "planning_parent_id": "n001",
+  "planning_sha256": "4714b01191dfe797d4a166f6c4e3bcb6988269806db7319953dbdc7c3b8b8fe7"
+}

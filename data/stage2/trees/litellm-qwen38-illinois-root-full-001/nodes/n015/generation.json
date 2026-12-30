@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 67.64438823000091,
+  "input_tokens": 3026,
+  "output_tokens": 9598,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n015",
+  "data_overview_sha256": "1bebb05d4cbaa22080ec9ddb4f436858b86daa48af16229b004203906dea41f2",
+  "plan": "Phase-Adaptive SWLY/Trend Blend Weight for weekly Illinois influenza hospital admissions.\n\nMechanism:\n  1. Compute swly_date = target_end_date - 364 days (one year in weeks).\n  2. Find the row in history closest to swly_date (within ±7 days). If found, use its admissions as swly_value.\n  3. Compute a recent linear trend forecast from the last min(6, n) observations, extrapolated to target_end_date.\n  4. Phase-adaptive blending (for lag_days <= 60):\n     a. Find the closest row in history within ±14 days of swly_date (excluding the SWLY row itself).\n     b. If a neighbor exists, compute last_year_slope as the rate of change around the SWLY point.\n     c. Compute this_year_slope from the 6-week trend (b coefficient from OLS fit).\n     d. Determine phase:\n        - If |last_year_slope| < 3 or |this_year_slope| < 3: swly_weight = 0.5\n        - Else if sign(last_year_slope) == sign(this_year_slope): swly_weight = 0.6\n        - Else: swly_weight = 0.4\n     e. forecast = swly_weight * swly_value + (1 - swly_weight) * trend_forecast\n  5. For long-lag origins (lag_days > 60), use SWLY only (trend is unreliable at that distance).\n  6. If no SWLY value found, fall back to trend_forecast.\n  7. Clamp to >= 0.\n\nApplicability:\n  - In long-lag regimes (spring-to-winter gap), linear trend extrapolation fails badly.\n    SWLY provides the correct seasonal level.\n  - In short-lag regimes, phase detection aligns the blend weight with seasonal dynamics:\n    when both seasons are in the same phase (rising or falling), SWLY is a more reliable anchor\n    (weight 0.6). When phases conflict, the trend is more informative (weight 0.4).\n  - This should outperform the parent's fixed lag-based weights by exploiting phase information.\n\nDeviation from parent:\n  - Replaces the fixed lag-based blending weights (0.5 for lag<=28, 0.7 for lag<=60) with\n    phase-adaptive weights (0.4/0.5/0.6) for origins with lag_days <= 60.\n  - Retains the parent's \"SWLY only\" behavior for lag_days > 60 where trend is unreliable.",
+  "prompt_sha256": "12be21584d42ed3baca43485e0ed9ca4ce2aeb036e13b3c0777aee402f557f25",
+  "response_sha256": "e9898ab14dcee39f6ded0c3fbed5bbb8564bec99012b548146276de0d9b193e9",
+  "code_sha256": "f763e64f02c9558e6aea41dd17c55e00d80cbef01217677edd0212a901a947bb",
+  "direction": {
+    "direction_id": "n006-d001",
+    "hypothesis": "When last year's season and this year's recent trajectory are in the same phase (both rising or both falling), the SWLY value is a reliable anchor for the seasonal level, so increase its weight to 0.6. When phases conflict (one rising, one falling), the seasons are out of sync and the trend is more informative, so decrease SWLY weight to 0.4. When either slope is near-zero (flat), use the parent's default 0.5. Expected benefit: reduces forecast error on short-lag origins by aligning the blend with seasonal dynamics.",
+    "implementation_instructions": "After computing swly_value and trend_forecast (unchanged from parent), add phase detection: (1) Find up to 2 additional rows in history within ±14 days of swly_date (excluding the SWLY row itself). If at least 1 neighbor exists, compute last_year_slope = (neighbor_value - swly_value) / weeks_between. (2) Compute this_year_slope from the 6-week trend (b coefficient from parent's OLS fit). (3) Determine phase: if |last_year_slope| < 3 or |this_year_slope| < 3, set swly_weight = 0.5. Else if sign(last_year_slope) == sign(this_year_slope), set swly_weight = 0.6. Else set swly_weight = 0.4. (4) forecast = swly_weight * swly_value + (1 - swly_weight) * trend_forecast. Fallback: if no SWLY value found, use trend_forecast (same as parent). If fewer than 2 recent observations for slope, use swly_weight = 0.5. Clamp to >= 0.",
+    "rationale": "In the short_lag case, last year's season at the SWLY point was strongly rising (2023-11-11: 54, 2023-11-25: 102, slope ~24/week) and this year's recent trend is also rising (slope ~7/week over 6 weeks). The phase alignment suggests the SWLY level is a good anchor, supporting a higher SWLY weight. The parent's fixed 0.5 weight does not exploit this phase information.",
+    "title": "Phase-Adaptive SWLY/Trend Blend Weight",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2023-11-11",
+        "2023-11-25"
+      ],
+      "expected": "Last year's slope between 2023-11-11 (54) and 2023-11-25 (102) is ~24/week (rising), matching this year's positive trend slope (~7/week). Phase alignment triggers swly_weight=0.6, yielding forecast 0.6*102 + 0.4*45 = 79.2 vs parent's 0.5*102 + 0.5*45 = 73.5."
+    }
+  },
+  "direction_sha256": "fcea2fe831113a10fc05ccc679cce10037a814b12a74626c380d28626de2ea76",
+  "planning_parent_id": "n006",
+  "planning_sha256": "b8837dffb8b5b64495cce7ac6031c54431a517d5bca7d3ec1c911dc14322fcf9"
+}

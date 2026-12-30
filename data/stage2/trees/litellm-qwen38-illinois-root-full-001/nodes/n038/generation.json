@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 14.367362528006197,
+  "input_tokens": 3188,
+  "output_tokens": 1988,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n038",
+  "data_overview_sha256": "1bebb05d4cbaa22080ec9ddb4f436858b86daa48af16229b004203906dea41f2",
+  "plan": "Capped seasonal ratio for short-lag origins: weekly Illinois influenza hospital admissions.\n\nMechanism:\n  - When the last observation is recent (gap_days <= 28), use the seasonal ratio:\n    prediction = y_target_prior * clip(y_last / y_last_prior, 0.3, 3.0)\n    where y_target_prior is the admissions value 52 weeks before target_end_date,\n    and y_last_prior is the admissions value 52 weeks before d_last.\n    The ratio is capped to [0.3, 3.0] to limit damage from unstable denominators\n    when y_last_prior is small (early or late flu season).\n  - When the last observation is stale (gap_days > 28), the ratio is unreliable\n    because y_last and y_last_prior are from very different seasonal phases.\n    In this case, use only the prior-year target-week value (y_target_prior)\n    as an unscaled seasonal anchor.\n\n  Fallbacks:\n  - If y_target_prior is missing, fall back to y_last.\n  - If y_last_prior is zero or missing in the short-gap branch, use y_target_prior unscaled.\n  - If history is empty or result is nonfinite/negative, output 0.\n\nApplicability: Best for origins where last year's data is available in history.\nThe gating at 28 days prevents the hazardous ratio when the last observation\nis many weeks old (e.g., spring observation used to predict a fall/winter target).\nThe cap at [0.3, 3.0] addresses the parent's weakness: when y_last_prior is small\n(early/late season), the uncapped ratio can be extreme, producing outsized errors.\n\nDeviation from parent: Added np.clip(ratio, 0.3, 3.0) in the short-lag branch.\nThe parent (MAE 283.61) was worse than the persistence baseline (MAE 275.23),\nindicating the seasonal ratio adds net error. The cap limits the damage from\nunstable denominators while preserving the ratio's benefit when it is reasonable.",
+  "prompt_sha256": "aed06b8a200cdb8e65329fd13a2d6889f4543bec1143bf69541fa511828d1d03",
+  "response_sha256": "23b18b4bdda5ad720153bc66a9ebbc003a309aa2a46eda605f524556b96395ae",
+  "code_sha256": "931a2592eaf4f4acea0650bbb13026cd7f8d47fb1a2bc2562ab8b9321b96d12c",
+  "direction": {
+    "direction_id": "n018-d000",
+    "hypothesis": "The seasonal ratio y_last/y_last_prior can be extreme when the denominator is small (early or late flu season), producing outsized errors. Capping the ratio to [0.3, 3.0] limits the damage from unstable denominators while preserving the ratio's benefit when it is reasonable. Expected effect: reduced MAE on short-lag origins where the uncapped ratio would over- or under-shoot.",
+    "implementation_instructions": "1. Read task.json and history.csv as in the parent.\n2. Compute gap_days = (target_end_date - d_last).days.\n3. If gap_days <= 28 (short-lag branch):\n   a. Find y_target_prior = admissions at target_end_date - 364 days (3-day tolerance).\n   b. Find y_last_prior = admissions at d_last - 364 days (3-day tolerance).\n   c. If y_target_prior is None, prediction = y_last.\n   d. Else if y_last_prior is None or y_last_prior <= 0, prediction = y_target_prior.\n   e. Else: ratio = y_last / y_last_prior; capped_ratio = np.clip(ratio, 0.3, 3.0); prediction = y_target_prior * capped_ratio.\n4. If gap_days > 28 (long-lag branch): same as parent (use y_target_prior, fallback y_last).\n5. Clamp to nonnegative finite; write to ./working/prediction.json.\nRequired inputs: history.csv, task.json. Fallback: if history empty, prediction=0. If no prior-year values found, fall back to y_last.",
+    "rationale": "The parent (MAE 283.61) is worse than the persistence baseline (MAE 275.23), indicating the seasonal ratio adds net error. The ratio is most unstable when y_last_prior is small, which occurs at the start or end of flu season where case counts are low and a single week's value is noisy relative to the target week's level.",
+    "title": "Capped seasonal ratio for short-lag origins",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2023-11-25",
+        "2023-11-11"
+      ],
+      "expected": "Enters short-lag branch (gap=14). y_target_prior=102 (2023-11-25), y_last=34 (2024-11-09), y_last_prior=54 (2023-11-11). Ratio=34/54≈0.63 is within [0.3,3.0], so prediction=102*34/54≈64.3. Output is a finite nonnegative number close to 64."
+    }
+  },
+  "direction_sha256": "b42f3effa103e7947ca4096abe88af72fee85191b786806a9fce9156a28f249a",
+  "planning_parent_id": "n018",
+  "planning_sha256": "75ef345f9e0d1b1976aa449d6f554ca003a5e15c46e9dc673ffaa29df308672a"
+}

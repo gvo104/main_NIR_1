@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 26.503894573000252,
+  "input_tokens": 3198,
+  "output_tokens": 3574,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n081",
+  "data_overview_sha256": "1bebb05d4cbaa22080ec9ddb4f436858b86daa48af16229b004203906dea41f2",
+  "plan": "Damped 80/20 seasonal blend for short-lag origins in weekly Illinois influenza hospital admissions.\n\nMechanism:\n  - When the last observation is recent (gap_days <= 28), use a damped seasonal blend:\n    prediction = 0.8 * y_last + 0.2 * seasonal_ratio\n    where seasonal_ratio = y_target_prior * y_last / y_last_prior.\n    y_target_prior is the admissions value 52 weeks before target_end_date,\n    and y_last_prior is the admissions value 52 weeks before d_last.\n    The 80/20 blend limits the impact of ratio errors while retaining\n    directional seasonal information.\n  - When the last observation is stale (gap_days > 28), average over a ±14-day window\n    centered on the prior-year target date (target_end_date - 364 days).\n\n  Fallbacks:\n  - If y_last_prior is zero or missing in the short-gap branch, fall back to y_last.\n  - If no prior-year weeks found in the ±14-day window (long gap), fall back to y_last.\n  - If history is empty or result is nonfinite/negative, output 0.\n\nDeviation from parent: The parent used the full seasonal ratio for short-lag origins.\nThis version damps the ratio to 20% weight, blending with 80% persistence (y_last),\nto reduce the maximum damage from ratio errors while retaining a small seasonal benefit.",
+  "prompt_sha256": "2b7ff203ec063a9aa0c9ec87804d0ae2b0b870c0baa709610f3f8a86a29255a2",
+  "response_sha256": "37f38eac866e3270228b175d54e905513eec6e86331f856805ea9bb76d0943e5",
+  "code_sha256": "709761e483cae90ca392478b2423f9a4546ebb13baacfaa77d71194775c8b182",
+  "direction": {
+    "direction_id": "n039-d001",
+    "hypothesis": "A 20% weight on the seasonal ratio captures directional seasonal information (e.g., flu is rising vs falling) without the full variance of the unbounded ratio. Since the ratio error is ~10 points above persistence on short-lag origins, limiting its influence to 20% reduces the maximum damage to ~2 points while retaining a small seasonal benefit when the ratio is correct. Expected MAE improvement of ~6-7 points over the parent.",
+    "implementation_instructions": "1. Read ./input/task.json and ./input/history.csv. Filter to date <= issue_date, sort by date. 2. If empty, write 0. 3. Get d_last, y_last, gap_days. 4. If gap_days <= 28: (a) Find y_target_prior = value at target_end_date - 364d (3-day tolerance). (b) Find y_last_prior = value at d_last - 364d (3-day tolerance). (c) If y_target_prior is not None AND y_last_prior is not None AND y_last_prior > 0: seasonal_ratio = y_target_prior * y_last / y_last_prior; prediction = 0.8 * y_last + 0.2 * seasonal_ratio. (d) Else: prediction = y_last. 5. If gap_days > 28: compute t_364 = target_end_date - 364d. Collect all values in [t_364-14d, t_364+14d]. If found, prediction = mean; else prediction = y_last. 6. Clamp to nonnegative finite. 7. Write to ./working/prediction.json. Fallback: if any step fails or produces non-finite, use y_last.",
+    "rationale": "The seasonal ratio (n018) is 8.38 MAE points worse than persistence overall, but the ratio is not uniformly wrong—it is directionally informative about seasonal phase. A damped blend hedges: when the ratio overestimates (as in the short_lag case where ratio=64 vs last=34), the 80% persistence weight limits the error; when the ratio is correct, the 20% weight still contributes.",
+    "title": "Damped 80/20 seasonal blend for short-lag",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2023-11-25",
+        "2023-11-11"
+      ],
+      "expected": "prediction is approximately 40.0, computed as 0.8*34 + 0.2*(102*34/54) = 27.2 + 12.8; the value must lie strictly between 34 and 64"
+    }
+  },
+  "direction_sha256": "e1e9642d2c149340d5273c3b9d12901dc05207597b9e83046dbfc3b47b42c837",
+  "planning_parent_id": "n039",
+  "planning_sha256": "9eb964ab91d2829ab9324fd3e942ba8c59ec4e8a6a11eef9ff5444a0c2931ec0"
+}

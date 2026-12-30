@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 30.731329335000737,
+  "input_tokens": 2649,
+  "output_tokens": 3899,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n037",
+  "data_overview_sha256": "082267ce0a8a986679bead2b5ef76ab3a74599730cb2528033a50b3f096478eb",
+  "plan": "Ratio-Scaled 52-Week Analogue for weekly Texas influenza hospital admissions.\n\nMechanism: The primary signal is the 52-week seasonal analogue (last year's value\nat the same point in the season). To account for year-to-year intensity changes,\nwe scale the analogue by the ratio of the most recent observation to its own\n52-week analogue. When the current season is running stronger (or weaker) than\nlast year at a comparable point, the forecast is adjusted proportionally.\n\nSteps:\n1. Read task.json and history.csv; filter to dates <= issue_date.\n2. Compute d0 = target_end_date - 364 days. Find A: the admissions value at d0\n   (exact match), or nearest within ±7 days. If neither found, fall back to mean\n   of last min(4, len(df)) values.\n3. Iterate observations from most recent to oldest. For each observation (date r,\n   value R): compute r_analogue = r - 364 days. If a row exists at r_analogue\n   (exact or within ±7 days) with value R_a > 0, set ratio = R / R_a and break.\n4. If a valid ratio is found, prediction = ratio * A.\n5. If no valid ratio found, prediction = A.\n6. If df is empty, prediction = 0.\n7. Clamp: if not finite or negative, set to 0.\n8. Write to ./working/prediction.json.\n\nApplicability: Best when the history contains observations from both the current\nseason and the prior season at comparable points. The ratio captures the relative\nintensity of the current season versus last year, providing a data-driven scaling\nfactor that adapts to year-to-year flu season variation.\n\nMaterial deviation: For the analogue lookup in step 3, a ±7-day tolerance is used\n(in addition to exact match) to handle potential gaps in the data, consistent with\nthe tolerance used in step 2 for finding A.",
+  "prompt_sha256": "01ef581269267948e4f8693b627497cfb82da8575d4de80785a0739240bae60d",
+  "response_sha256": "93fc49bd3d5f8f22734bdc5257be83264f6f3fc8ced9268a7123c07196b1cb45",
+  "code_sha256": "c26e3eef9c03075ce672ea9b66b2279e856b636d38d01ff7c7752136738e9313",
+  "direction": {
+    "direction_id": "n017-d001",
+    "hypothesis": "Scaling the 52-week analogue by the ratio of the most recent observation to its own 52-week analogue captures year-to-year intensity changes. When the current season is running stronger (or weaker) than last year at a comparable point, the forecast is adjusted proportionally. Expected to reduce MAE on origins where current-season intensity deviates from the prior year.",
+    "implementation_instructions": "1. Read task.json and history.csv; filter to dates <= issue_date. 2. Compute d0 = target_end_date - 364 days. Find A: the admissions value at d0 (exact match), or nearest within ±7 days. If neither found, fall back to mean of last min(4, len(df)) values and skip to step 8. 3. Iterate observations from most recent to oldest. For each observation (date r, value R): compute r_analogue = r - 364 days. If a row exists at r_analogue with value R_a > 0, set ratio = R / R_a and break. 4. If a valid ratio is found, prediction = ratio * A. 5. If no valid ratio found (all analogues missing or zero), prediction = A. 6. If df is empty, prediction = 0. 7. Clamp: if not finite or negative, set to 0. 8. Write to ./working/prediction.json. Fallback for zero denominator: if R_a == 0, skip that observation and try the next most recent one.",
+    "rationale": "The parent discards all current-season trajectory information, relying solely on last year's values. Flu seasons vary substantially in peak intensity year to year; the short_lag case shows recent admissions (182 on 2024-11-09) are only ~43% of the prior-year same-week value (427 on 2023-11-11), indicating a much weaker season that the parent's pure seasonal analogue would over-predict.",
+    "title": "Ratio-Scaled 52-Week Analogue",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2023-11-11",
+        "2023-11-25"
+      ],
+      "expected": "A = 534 (at 2023-11-25); most recent obs R = 182 (at 2024-11-09), its analogue R_a = 427 (at 2023-11-11); ratio = 182/427; prediction = (182/427)*534 ≈ 227.6"
+    }
+  },
+  "direction_sha256": "83c942bb1fc2cc261f7d19f01f9a69969c23a3f08fc4369eac7ff9d918c1258c",
+  "planning_parent_id": "n017",
+  "planning_sha256": "f6ce2e41905c73c90b4ecd06677c91f59a00ad778fa2f767b6ca887fc86f306c"
+}

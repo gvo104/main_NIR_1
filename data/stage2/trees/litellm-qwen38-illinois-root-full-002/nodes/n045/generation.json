@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 22.992414385000302,
+  "input_tokens": 3669,
+  "output_tokens": 3226,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n045",
+  "data_overview_sha256": "1bebb05d4cbaa22080ec9ddb4f436858b86daa48af16229b004203906dea41f2",
+  "plan": "Three-way blend with seasonal anchor for short-lag origins for weekly Illinois\ninfluenza hospital admissions.\n\nMechanism:\n  1. Load history.csv and task.json.\n  2. Compute gap_days = (target_end_date - last_obs_date).days.\n  3. If gap_days <= 21: compute three components:\n     (a) trend_pred = OLS one-step extrapolation from last min(4, n) observations, clipped to >= 0;\n     (b) persistence = last observed value;\n     (c) seasonal_naive = 52-week analogue (target_end_date - 364 days) with multiplicative\n         ratio adjustment (recent_mean of last 4 obs / base_mean of 4 obs ending at analogue\n         index, ratio clipped to [0.1, 10]). If no analogue within ±7 days, fall back to\n         target - 365 days. If still not found, seasonal_naive = persistence.\n     prediction = 0.4 * trend_pred + 0.3 * persistence + 0.3 * seasonal_naive.\n  4. If gap_days > 21: prediction = 0.5 * trend_pred + 0.5 * seasonal_naive (same as parent).\n  5. Fallbacks: if n < 2, trend_pred = persistence. If any component is non-finite,\n     replace with persistence. Clip final to max(0, value).\n\nRationale:\n  The parent's short-lag blend (0.6*trend + 0.4*persistence) ignores seasonal position.\n  Adding the ratio-adjusted 52-week seasonal naive as a third component at 30% weight\n  anchors the forecast to the expected seasonal level, reducing error when the 4-point\n  trend is noisy or misleading at seasonal turning points (onset or decline).\n\nDeviation from plan: None. The implementation follows the direction instructions exactly.",
+  "prompt_sha256": "ad046d708d63f67c3728e815ad908d7ce8808378d9e4868eaa4f5be17d3d4f2f",
+  "response_sha256": "24a74f28241f035df15a812567f73a79be3a7a29cd39279e01df140d7108a02b",
+  "code_sha256": "b452e0b9b2b6c3c9e45dc81c177e7abb2f4826c54c1ea4a67b246fa0b703252e",
+  "direction": {
+    "direction_id": "n021-d001",
+    "hypothesis": "The current short-lag blend (0.6*trend + 0.4*persistence) ignores the seasonal position entirely. Adding the ratio-adjusted 52-week seasonal naive as a third component (0.4*trend + 0.3*persistence + 0.3*seasonal_naive) anchors the forecast to the expected seasonal level, reducing error when the 4-point trend is noisy or misleading at seasonal turning points (e.g., onset or decline).",
+    "implementation_instructions": "1. Load history.csv and task.json as before.\n2. Compute gap_days = (target_end_date - last_obs_date).days.\n3. If gap_days <= 21: compute three components: (a) trend_pred = OLS one-step extrapolation from last min(4,n) observations, clipped to >=0; (b) persistence = last observed value; (c) seasonal_naive = 52-week analogue (target_end_date - 364 days) with multiplicative ratio adjustment (recent_mean of last 4 obs divided by base_mean of 4 obs ending at the analogue index, ratio clipped to [0.1, 10]). If no analogue found within ±7 days, fall back to target - 365 days. If still not found, seasonal_naive = persistence.\n4. prediction = 0.4*trend_pred + 0.3*persistence + 0.3*seasonal_naive.\n5. If gap_days > 21: use the raw 52-week analogue (no ratio) as in Direction 1, or keep existing logic if not combining.\n6. Fallbacks: if n < 2, trend_pred = persistence. If any component is non-finite, replace with persistence. Clip final to max(0, value).\n7. Required inputs: history.csv, task.json. No new dependencies.",
+    "rationale": "In the short_lag case, the 52-week analogue is 2023-11-25 (102 admissions). The recent 4 observations (5,12,27,34) show strong acceleration, giving a high trend estimate (~44) and persistence of 34. The parent predicts 0.6*44+0.4*34=40. The seasonal naive with ratio (recent_mean=19.5, base_mean around the analogue) provides an independent estimate anchored to last year's same-week level. Blending it in at 30% weight should stabilize forecasts across the 28 short-lag origins, particularly at seasonal transitions where 4-point trends are most volatile.",
+    "title": "Three-way blend with seasonal anchor for short-lag origins",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2024-11-02",
+        "2023-11-25"
+      ],
+      "expected": "gap_days = 14 <= 21, so short-lag branch. The three components are: trend from last 4 (5,12,27,34) giving ~44; persistence = 34; seasonal naive anchored to 2023-11-25 (102) with ratio adjustment. The prediction should be a weighted blend (0.4*~44 + 0.3*34 + 0.3*seasonal_naive) that is lower than the parent's 0.6*44+0.4*34=40 when the seasonal naive is below trend, providing a stabilizing anchor."
+    }
+  },
+  "direction_sha256": "e3272d8810cee26eaa4afec23121b4f1f9eb687fc53f4b8b81008fc3753e6bbe",
+  "planning_parent_id": "n021",
+  "planning_sha256": "a40ae341dba654cf985aa8a70537011b898c57aa786930660a140a8a8515dbba"
+}

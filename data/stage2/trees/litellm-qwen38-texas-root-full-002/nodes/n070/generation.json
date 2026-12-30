@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 29.045070859999953,
+  "input_tokens": 3291,
+  "output_tokens": 3776,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n070",
+  "data_overview_sha256": "082267ce0a8a986679bead2b5ef76ab3a74599730cb2528033a50b3f096478eb",
+  "plan": "Geometric mean of last 2 ratios for short-lag seasonal-ratio forecast.\n\nMechanism:\n- Short-lag (target within 28 days of last observation): Compute the\n  prior-year target value (target_end_date - 364 days, closest observation\n  within 14 days). Then iterate over the last min(2, n) rows. For each row,\n  compute its 52-week-prior date (row_date - 364 days) and find the closest\n  observation within 14 days. If the prior value exists and > 0, record\n  ratio = row_val / prior_val. If at least 1 valid ratio exists, compute\n  geo_mean = exp(mean(log(ratios))) and prediction = prior_target_val * geo_mean.\n  If prior_target_val is None, fall back to median of last min(12, n) observations.\n  If prior_target_val exists but no valid ratios, use prior_target_val directly.\n\n- Long-lag (target more than 28 days beyond last observation): Use the\n  52-week-prior target value directly, fallback to median of last min(12, n).\n\nDeviation from parent: Replaces the 4-week arithmetic mean of ratios with\nthe geometric mean of only the last 2 valid ratios, preserving the recency\nsignal while adding minimal smoothing.\n\nControl check (n034-d000):\n- last_date=2024-11-09, last_val=182, target_end_date=2024-11-23, lag=14d\n- prior_target = 2024-11-23 - 364d = 2023-11-25 -> closest obs 2023-11-25 -> 534\n- Last 2 rows: 2024-11-02(95), 2024-11-09(182)\n- For 2024-11-09: prior_date = 2023-11-11 -> closest obs 2023-11-11 -> 427\n  ratio = 182/427 ≈ 0.426\n- For 2024-11-02: prior_date = 2023-11-04 -> closest obs within 14 days\n  ratio = 95/prior (expected ~0.40-0.45)\n- geo_mean ≈ 0.40-0.45, prediction = 534 * geo_mean, expected in [190, 280]",
+  "prompt_sha256": "7aa0e0d4ac3981b8288c1c5a596f0e8ac4eb2c8cb30088a0ccebdd8f637a7eb4",
+  "response_sha256": "acec4872e2cbb723951661bd772ad11059804b6d54fdbcc31cd5a79ea42ca4da",
+  "code_sha256": "0a535c727c1c39b17ea03b3037cde78caa18b440bd43ad3d12c9878774c7c20e",
+  "direction": {
+    "direction_id": "n034-d000",
+    "hypothesis": "The 4-week equal-weight arithmetic mean dilutes the most informative recent ratio with older, less relevant ones. Using the geometric mean of only the last 2 valid ratios preserves the recency signal while adding minimal smoothing. Expected to recover MAE toward n016's 343 level since the most recent ratio dominates the forecast.",
+    "implementation_instructions": "In the short-lag branch (lag_days <= 28): (1) Compute prior_target_val = find_closest(df, target - 364d). (2) Iterate over the last min(2, n) rows. For each, compute prior_date = row_date - 364d, find prior_val via find_closest. If prior_val > 0, record ratio = row_val / prior_val. (3) If at least 1 valid ratio exists, compute geo_mean = exp(mean(log(ratios))). prediction = prior_target_val * geo_mean. (4) If prior_target_val is None, fall back to median of last min(12,n) observations. (5) If n == 0, prediction = 0. For long-lag, keep the parent's logic (prior-year target directly, fallback to median). All existing fallbacks for zero denominators and missing values are preserved.",
+    "rationale": "n016 (single-week ratio) achieved MAE 343.01 while n034 (4-week arithmetic mean) achieved 431.68, a regression of ~89 MAE. The 28 short-lag origins dominate the score, and the most recent ratio best captures the current season's relative intensity.",
+    "title": "Geometric mean of last 2 ratios",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2024-11-02",
+        "2023-11-25"
+      ],
+      "expected": "Two valid ratios computed from 2024-11-09 (182/427≈0.426) and 2024-11-02 (95/prior). Geometric mean ≈ 0.40-0.45. Prediction = 534 * geo_mean, expected in range [190, 280]."
+    }
+  },
+  "direction_sha256": "06914c7ef039bc594e3b42ba14d670489a695c9a19da8c459392496d519a07bc",
+  "planning_parent_id": "n034",
+  "planning_sha256": "5e9557f79355269b35e1ad8e2b66d661163565d134f4d7c978aed931e7f87766"
+}

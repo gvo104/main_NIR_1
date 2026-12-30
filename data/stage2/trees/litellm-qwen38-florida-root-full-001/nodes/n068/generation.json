@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 26.218065353001293,
+  "input_tokens": 2690,
+  "output_tokens": 3769,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n068",
+  "data_overview_sha256": "0654cac3a83e79517a447ddeb75212f15d04354714918b13f8093d85a6b6a570",
+  "plan": "Seasonal ratio scaling for short-lag origins for weekly Florida influenza hospital admissions.\n\nMechanism:\n- Compute gap = (target_end_date - last_observation_date).days\n- If gap <= 60 (short lag):\n  - Compute last_year_last_target = last_date - 364 days\n  - Find the row in history whose date is closest to last_year_last_target;\n    if within 14 days, call its value ly_last, else fallback to pure persistence.\n  - Compute last_year_target = target_end_date - 364 days\n  - Find the row closest to last_year_target; if within 14 days, call its value ly_target,\n    else fallback to pure persistence.\n  - If ly_last > 0: ratio = last_value / ly_last; prediction = ly_target * ratio\n  - If ly_last == 0: prediction = last_value (avoid division by zero)\n  - Clamp prediction to >= 0\n- If gap > 60 (long lag):\n  - Find annual analogue: closest observation to (target_end_date - 364 days)\n  - If no observation within 14 days, use median of all admissions\n  - prediction = 0.3 * last_value + 0.7 * analogue_value\n  - Clamp to >= 0\n\nRationale: For short-lag origins where the flu season is in progress, the seasonal ratio\nmethod captures both the current season's intensity (via the ratio of current last value\nto the same week last year) and the seasonal shape (via last year's target value). This\nis expected to improve over pure persistence which discards all seasonal context.\n\nDeviation from parent: The parent used pure persistence for short-lag origins. This\nimplementation replaces that with the seasonal ratio scaling method while keeping the\nparent's long-lag logic unchanged.",
+  "prompt_sha256": "95f9bea0b74522a578362cd9e044f580d6396850f577a7e280a46916b8684a3e",
+  "response_sha256": "94284bdbcb140cdaba49e8f348f00ed76ba4452bdf508ce38f6ae451beb1717b",
+  "code_sha256": "6835bbf828e73999606e53b9d000fd669efd421f6c1810956a899ef1d5e9e91f",
+  "direction": {
+    "direction_id": "n033-d000",
+    "hypothesis": "For the 28 short-lag origins (14-day gap), scaling the annual analogue by the ratio of the current last value to the same week last year captures both the current season's intensity and the seasonal shape, reducing MAE versus pure persistence which discards all seasonal context. Expected effect: moderate improvement on short-lag origins where the flu season is in progress and the seasonal shape is informative.",
+    "implementation_instructions": "Read task.json and history.csv as in the parent. Compute gap = (target_end_date - last_date).days. If gap <= 60 (short-lag): (1) Compute last_year_last_target = last_date - 364 days. Find the row in df whose date is closest to last_year_last_target; if within 14 days, call its value ly_last, else fallback to pure persistence (prediction = last_value). (2) Compute last_year_target = target_end_date - 364 days. Find the row closest to last_year_target; if within 14 days, call its value ly_target, else fallback to pure persistence. (3) If ly_last > 0: ratio = last_value / ly_last; prediction = ly_target * ratio. If ly_last == 0: prediction = last_value (avoid division by zero). (4) Clamp prediction to >= 0. If gap > 60 (long-lag): keep the parent's logic unchanged (0.3*last + 0.7*analogue with 14-day tolerance, median fallback). Write prediction to ./working/prediction.json.",
+    "rationale": "The parent uses pure persistence for short-lag, discarding the annual analogue which is available in history (e.g., 2023-11-25=701 for a November target). The ancestor path shows n006 (405.94) improved over n000 (407.74) by using the analogue for long-lag, confirming the analogue signal has value. The seasonal ratio method uses a different mechanism than blending: it preserves the shape of last year's season while scaling to the current level.",
+    "title": "Seasonal ratio scaling for short-lag origins",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2023-11-11",
+        "2023-11-25"
+      ],
+      "expected": "Both analogue lookups succeed: 2023-11-11 (462) matches last_year_last_target exactly, 2023-11-25 (701) matches last_year_target exactly. Branch taken: ratio=347/462, prediction=701*(347/462)≈526.5"
+    }
+  },
+  "direction_sha256": "f7cb4c1b6a8aac79320fa33c485f7ebc493fb08d99355eab6b9572bdbaa59fe4",
+  "planning_parent_id": "n033",
+  "planning_sha256": "a7696223068fc2d19b0203e75b04d070ee4ef72ab1a5a7e32324d468dc356276"
+}

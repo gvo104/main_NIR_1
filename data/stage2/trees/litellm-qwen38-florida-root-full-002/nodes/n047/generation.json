@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 16.60291312800109,
+  "input_tokens": 3266,
+  "output_tokens": 2256,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n047",
+  "data_overview_sha256": "0654cac3a83e79517a447ddeb75212f15d04354714918b13f8093d85a6b6a570",
+  "plan": "Analogue-only for long-lag forecasting of weekly Florida influenza hospital admissions.\n\nMechanism:\n1. Read task.json for target_end_date; read history.csv, sort by date.\n2. If history is empty, write 0.0 and exit.\n3. Compute last_obs_date, last_obs, and gap_days = (target_end_date - last_obs_date).days.\n4. Helper find_analogue(date): compute lookup = date - 364 days (52 weeks, preserves day-of-week).\n   Search history for exact date match; if not found, search within +/-14 days for nearest.\n   Return admissions value or None.\n5. Short lag (gap_days <= 28):\n   - at = find_analogue(target_end_date)  (last year's value at target week)\n   - For each of the last min(8, len(df)) weeks in history, compute al_i = find_analogue(date_i).\n   - For weeks where al_i is not None and al_i > 0, compute r_i = obs_i / al_i.\n   - If at is not None and len(valid_ratios) >= 2: scale = median(valid_ratios); forecast = at * scale.\n   - If at is not None and len(valid_ratios) == 1: forecast = last_obs * (at / al).\n   - If at is None or no valid ratios: forecast = last_obs.\n6. Long lag (gap_days > 28) — CHANGED from parent:\n   - at = find_analogue(target_end_date)\n   - If at is not None: forecast = at (use analogue directly, do NOT take max with last_obs)\n   - Otherwise: forecast = last_obs (persistence fallback)\n7. Clamp forecast to max(0.0, forecast).\n8. Write {\"prediction\": forecast} to ./working/prediction.json.\n\nRationale: In the long-lag case, the last observation is from a completely different seasonal\nphase (e.g., late spring peak) and is not a reliable indicator of the target season (autumn).\nThe annual analogue is the most relevant predictor. Using max(last_obs, at) can over-predict\nwhen the spring value exceeds the autumn analogue, since the spring level has no direct\nrelevance to the November forecast. Using the analogue directly avoids this upward bias.\n\nControl check: target_end_date=2024-11-16, last_obs=266 (2024-04-27), gap=203>28.\nfind_analogue(2024-11-16): lookup=2023-11-18, found in history with value 652.\nforecast = 652 (analogue only, not max(266, 652)).\n\nDeterministic, no training. Well under 120 seconds.",
+  "prompt_sha256": "00bb95dca0ab7031d8099ff2b24a6154d7d6ae6d2d6eda397a41ea7a49310c3b",
+  "response_sha256": "3e34c2660fe8f805c77d305bd13e2941db439b76794f236f1af321f419028009",
+  "code_sha256": "4f6f9d978fbbd21540a75bb9c1428155c39a444e6dc2fed91c9b1427b8f960ee",
+  "direction": {
+    "direction_id": "n022-d001",
+    "hypothesis": "For long-lag origins (gap > 28 days), the last observation is from a different seasonal phase (late spring) and is not a reliable indicator of the target season (autumn). The annual analogue is the most relevant predictor. Using max(last_obs, at) can over-predict when the spring value exceeds the autumn analogue, since the spring level has no direct relevance to the November forecast.",
+    "implementation_instructions": "1. Read task.json for target_end_date; read history.csv, sort by date. 2. If history empty, write 0.0 and exit. 3. Compute last_obs_date, last_obs, gap_days. 4. Helper find_analogue(date): lookup = date - 364 days; search exact match, else nearest within +/-14 days; return value or None. 5. If gap_days <= 28 (short-lag, unchanged from parent): at = find_analogue(target_end_date); collect ratios from last min(8,len(df)) weeks where al_i > 0; if at not None and >=2 valid ratios: forecast = at * median(ratios); elif at not None and 1 valid ratio: forecast = last_obs*(at/al); else: forecast = last_obs. 6. If gap_days > 28 (long-lag, CHANGED): at = find_analogue(target_end_date). If at is not None: forecast = at (use analogue directly, do NOT take max with last_obs). Else: forecast = last_obs. 7. Clamp forecast to max(0.0, forecast). 8. Write {\"prediction\": forecast} to ./working/prediction.json. Fallback: if no analogue found for target, fall back to last_obs (persistence).",
+    "rationale": "In the long_lag case, last_obs=266 (2024-04-27, end of flu season) is from a completely different seasonal phase than the target (2024-11-16, start of flu season); the spring value should not floor the November forecast.",
+    "title": "Analogue-only for long-lag",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2024-04-20",
+        "2024-04-13"
+      ],
+      "expected": "Enters long-lag branch (gap=203>28); forecast = at = 652 (from 2023-11-18) used directly, not max(last_obs=266, at=652); in this case both yield 652 but the branch differs when at < last_obs"
+    }
+  },
+  "direction_sha256": "f1a4a6f56c49ce58b7c62f5aeb5aa568b6a6ea3c0a3d65fae2fff8633ba21e54",
+  "planning_parent_id": "n022",
+  "planning_sha256": "a79348d40d965de39d17a39e8ad258747263d5a37fdb55a497b409c3b34e1585"
+}

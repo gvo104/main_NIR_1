@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 20.15041525700053,
+  "input_tokens": 5303,
+  "output_tokens": 2539,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n086",
+  "data_overview_sha256": "1bebb05d4cbaa22080ec9ddb4f436858b86daa48af16229b004203906dea41f2",
+  "plan": "Lag-conditional persistence and seasonal anchor.\n\nMechanism:\n1. Read task.json (issue_date, target_end_date) and history.csv (date, admissions).\n2. Filter history to date <= issue_date. If empty, write 0.0.\n3. Compute gap = (target_end_date - last_date).days.\n4. If gap <= 14: prediction = last observation value (persistence).\n5. If gap > 14: find the value at (target_end_date - 364 days) using\n   nearest-within-3-days tolerance over all history dates. If found,\n   prediction = that value. If not found, prediction = last observation.\n6. Clamp prediction to >= 0.\n\nApplicability: The 7 long-lag origins (gap 161-203 days) dominate aggregate\nMAE because the last observation is from peak season (Mar-Apr) while targets\nfall in November. Routing long-lag origins to the previous-year same-week\nvalue should reduce their per-origin error from ~1000+ to a small value,\nwhile the 28 short-lag origins retain the already-strong persistence forecast\n(MAE 275 baseline). The parent's complex Ridge model (MAE 433) overfits and\nperforms worse than the simple baseline, so this direction strips away\ncomplexity and uses only the two most informative signals.\n\nDeviation: None from the planner direction.",
+  "prompt_sha256": "ac0a7a09ea5f5ff2b66a15ba48d5be965e6b9e0d49d0dffd78ac15c372cff167",
+  "response_sha256": "9928aca1a6f765cc0861167972dfeb38ea68c6c0b69572961aff8bb9be673125",
+  "code_sha256": "ba071ff807a29f57872c7a724096222f69521787a1a7f13f42d689d6ca1646db",
+  "direction": {
+    "direction_id": "n042-d000",
+    "hypothesis": "The 7 long-lag origins (gap 161-203 days) dominate the aggregate MAE because the last observation is from peak season (Mar-Apr) while targets fall in November. Routing long-lag origins to the previous-year same-week value should reduce their per-origin error from ~1000+ to a small value, while the 28 short-lag origins retain the already-strong persistence forecast (MAE 275 baseline).",
+    "implementation_instructions": "1. Read task.json (issue_date, target_end_date) and history.csv (date, admissions). 2. Filter history to date <= issue_date. If empty, write 0.0. 3. Compute gap = (target_end_date - last_date).days. 4. If gap <= 14: prediction = last observation value. 5. If gap > 14: find the value at (target_end_date - 364 days) using nearest-within-3-days tolerance over all history dates. If found, prediction = that value. If not found, prediction = last observation value. 6. Clamp prediction to >= 0. 7. Write {\"prediction\": float} to ./working/prediction.json. No model training, no backtest, no capping upper bound. Fallback for zero/missing: if no history, output 0.0; if seasonal anchor not found, use last observation.",
+    "rationale": "The naive last-observation baseline (MAE 275.23) outperforms every complex method in the ancestor path (433, 466, 1187735), showing that added complexity hurts. The long_lag fixed input confirms the issue: last obs is 2024-04-27 (value 86, peak season) while target is 2024-11-16; the previous-year value at 2023-11-18 is 72, a far more appropriate anchor for a November target.",
+    "title": "Lag-conditional persistence and seasonal anchor",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-02",
+        "2024-11-09"
+      ],
+      "expected": "gap=14 <= 14 so the persistence branch is taken; prediction equals 34 (the value at 2024-11-09, the last observation)."
+    }
+  },
+  "direction_sha256": "98b3c9e5d26af8998da1fc5865ff4aae2a016490482974ef5798979a2ae30803",
+  "planning_parent_id": "n042",
+  "planning_sha256": "70b3de25e2e5fae861305bd514a86b6ea8c8dcc9e65da4f4aba44bc547e4dbf9"
+}

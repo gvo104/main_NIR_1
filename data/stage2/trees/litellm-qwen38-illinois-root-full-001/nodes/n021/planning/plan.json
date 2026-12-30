@@ -1,0 +1,61 @@
+{
+  "parent_id": "n021",
+  "context_sha256": "5e39a3cf4b2f2797845af64cd85ab20718e8dc65e03866d0ed13c49074315655",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n021-d000",
+      "hypothesis": "Averaging the 52-week seasonal ratio over the last 3 available weeks reduces single-week noise in the ratio estimate, producing more stable forecasts for the 28 short-lag origins where week-to-week influenza admissions vary substantially during the seasonal ramp.",
+      "implementation_instructions": "Read task.json and history.csv as in the parent. Compute gap = (target_end_date - last_date).days. If gap <= 21: for i in range(3): compute date_i = last_date - i*7 days; get val_i at date_i and prior_i at date_i - 364 days. Collect ratios where both val_i and prior_i exist and prior_i > 0. If at least 1 ratio exists, prediction = target_prior * clip(mean(ratios), 0.25, 4.0). If target_prior is unavailable or zero, fall back to last_val. If gap > 21: use target_prior directly (same as parent), falling back to last_val if unavailable. Clamp to nonnegative finite.",
+      "rationale": "The parent computes a single ratio (last_val/last_prior) which is sensitive to one week's noise. In the short_lag case, recent admissions show high variability (2, 1, 5, 12, 27, 34), so a single-week ratio of 34/54≈0.63 may over- or under-state the true seasonal adjustment. A 3-week mean ratio smooths this while preserving the core seasonal-scaling mechanism.",
+      "title": "Multi-week smoothed seasonal ratio",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09",
+          "2024-11-02",
+          "2024-10-26"
+        ],
+        "expected": "Forecast equals target_prior (102 at 2023-11-25) multiplied by the mean of the up-to-3 weekly ratios computed from these dates and their 364-day priors, clipped to [0.25,4]; result is a positive finite number."
+      }
+    },
+    {
+      "direction_id": "n021-d001",
+      "hypothesis": "For the 7 large-gap origins (161-203 days), averaging the target-week value across all available prior years (not just the most recent) provides a more robust seasonal baseline, reducing sensitivity to an atypically high or low single year.",
+      "implementation_instructions": "Read task.json and history.csv as in the parent. Compute gap. If gap <= 21: use the parent's single-ratio seasonal logic unchanged. If gap > 21: for k in [1, 2, 3]: compute date_k = target_end_date - 364*k days; get value at date_k (with 3-day tolerance as in parent). Collect all non-None values. If at least 1 value exists, prediction = mean of collected values. If none exist, fall back to last_val. Clamp to nonnegative finite.",
+      "rationale": "The parent uses only the most recent prior year's value (target_prior) for large gaps. With 83+ rows of history spanning ~2 years, a second prior-year observation at the same calendar week is typically available. Averaging 2 years' values at the target week reduces the variance of the seasonal estimate without changing the core 'use last year's season' logic.",
+      "title": "Multi-year seasonal baseline for large gaps",
+      "check": {
+        "case_id": "long_lag",
+        "observation_dates": [
+          "2024-04-27",
+          "2023-11-18"
+        ],
+        "expected": "Forecast equals the mean of available values at 2023-11-18 (72) and 2022-11-19 (target_end_date minus 728 days, which falls within the 83-row history starting ~2022-10-01); result is a positive finite number near 72."
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "5e39a3cf4b2f2797845af64cd85ab20718e8dc65e03866d0ed13c49074315655",
+      "response_sha256": "b5563d6afa0f29f191e4f24458416a2847f1885333af9df298cc8b100073057d",
+      "result_sha256": "4b6123a55e150a22dd19a2cdc32cd6d15d2f35609b7805781da174d323231061"
+    }
+  ]
+}

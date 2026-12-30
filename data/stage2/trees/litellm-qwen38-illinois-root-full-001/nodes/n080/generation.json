@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 11.24874867499966,
+  "input_tokens": 3148,
+  "output_tokens": 1400,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n080",
+  "data_overview_sha256": "1bebb05d4cbaa22080ec9ddb4f436858b86daa48af16229b004203906dea41f2",
+  "plan": "Persistence short-lag, seasonal window long-lag for weekly Illinois influenza hospital admissions.\n\nMechanism:\n  - When the last observation is recent (gap_days <= 28), use pure persistence:\n    prediction = y_last (the most recent observed admissions value).\n    This avoids the harm of the seasonal ratio on short-lag origins where the\n    ratio adds ~10 points of average error compared to simple persistence.\n  - When the last observation is stale (gap_days > 28), the last observation\n    is 5-6 months old and persistence is inappropriate. Instead, average all\n    admissions values within a ±14-day window centered on the prior-year target\n    date (target_end_date - 364 days). This gives a stable seasonal estimate.\n\n  Fallbacks:\n  - If no prior-year weeks found in the ±14-day window, fall back to y_last.\n  - If history is empty or result is nonfinite/negative, output 0.\n\nDeviation from parent: The parent used a seasonal ratio (y_target_prior * y_last / y_last_prior)\nfor short-lag origins. This version replaces that with pure persistence, which the hypothesis\npredicts will reduce MAE by ~8 points by removing the net-negative seasonal ratio on the 28\nshort-lag origins while retaining the seasonal window for the 7 long-lag origins.",
+  "prompt_sha256": "492c58b1d1fe9edd8e90b5d579a2ce8ef2dab0e3509b2df2d81ed3f6c64b971b",
+  "response_sha256": "fbdcaa2072f06d03921115dbe71169e9e3a60b39f42425400cdadaeafdc39535",
+  "code_sha256": "2923809ed0a6effc05ff8bcc527d9345a535646b32c0bb0c89b3150f01904061",
+  "direction": {
+    "direction_id": "n039-d000",
+    "hypothesis": "The seasonal ratio on 14-day-gap origins has ~10 points higher average error than persistence (n018 MAE 283.61 vs baseline 275.23). Reverting the short-lag branch to pure persistence removes this harm while retaining the seasonal window for the 7 long-lag origins where the last observation is 5-6 months stale and persistence is clearly inappropriate. Expected MAE improvement of ~8 points.",
+    "implementation_instructions": "1. Read ./input/task.json for issue_date and target_end_date. Read ./input/history.csv, parse dates, filter to date <= issue_date, sort by date. 2. If empty history, write prediction 0. 3. Get d_last (last date) and y_last (last admissions). Compute gap_days = (target_end_date - d_last).days. 4. If gap_days <= 28: prediction = y_last. 5. If gap_days > 28: compute t_364 = target_end_date - 364 days. Collect all admissions values where date is in [t_364 - 14d, t_364 + 14d]. If any found, prediction = mean of those values. If none found, prediction = y_last. 6. Clamp prediction to max(0, prediction). If non-finite, set to 0. 7. Write {\"prediction\": value} to ./working/prediction.json.",
+    "rationale": "The baseline persistence (n000/n003, MAE 275.23) outperforms the lag-gated seasonal ratio (n018, MAE 283.61) by 8.38 points. Since 28 of 35 origins are short-lag, the seasonal ratio is net-negative on those origins. The parent (n039, MAE 284.57) further worsened the long-lag branch relative to n018, but the core issue is the short-lag seasonal ratio.",
+    "title": "Persistence short-lag, seasonal window long-lag",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2023-11-25",
+        "2023-11-11"
+      ],
+      "expected": "prediction equals 34 (the last observation at 2024-11-09), because gap=14 days triggers the persistence branch regardless of the prior-year values 102 and 54"
+    }
+  },
+  "direction_sha256": "3403bcea6b31a2975c0ca27edf1e544efe0e0ca1d22797df4328ece67bebf4b0",
+  "planning_parent_id": "n039",
+  "planning_sha256": "9eb964ab91d2829ab9324fd3e942ba8c59ec4e8a6a11eef9ff5444a0c2931ec0"
+}

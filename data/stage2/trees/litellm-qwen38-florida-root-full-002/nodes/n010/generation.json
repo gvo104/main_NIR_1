@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 20.807393619000322,
+  "input_tokens": 2767,
+  "output_tokens": 2690,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n010",
+  "data_overview_sha256": "0654cac3a83e79517a447ddeb75212f15d04354714918b13f8093d85a6b6a570",
+  "plan": "Seasonal ratio persistence with max-blend fallback for weekly Florida influenza hospital admissions.\n\nMechanism:\n1. Read task.json for target_end_date; read history.csv, sort by date.\n2. If history is empty, write 0.0 and exit.\n3. Compute last_obs_date, last_obs, and gap_days = (target_end_date - last_obs_date).days.\n4. Helper find_analogue(date): compute lookup = date - 364 days (52 weeks, preserves day-of-week).\n   Search history for exact date match; if not found, search within +/-14 days for nearest.\n   Return admissions value or None.\n5. Short lag (gap_days <= 28):\n   - at = find_analogue(target_end_date)  (last year's value at target week)\n   - al = find_analogue(last_obs_date)    (last year's value at last observed week)\n   - If both found and al > 0: forecast = last_obs * (at / al)\n   - Otherwise: forecast = last_obs (persistence fallback)\n6. Long lag (gap_days > 28):\n   - at = find_analogue(target_end_date)\n   - If at is not None: forecast = max(last_obs, at)\n   - Otherwise: forecast = last_obs\n7. Clamp forecast to max(0.0, forecast).\n8. Write {\"prediction\": forecast} to ./working/prediction.json.\n\nRationale: For short-lag origins the seasonal ratio (at/al) captures the\ninter-seasonal trend between the last observed week and the target week\nrelative to last year, adjusting the recent level appropriately. For long-lag\norigins, max(last_obs, at) ensures the forecast never underestimates the\nseasonal peak while still using the most recent information as a floor.\n\nDeviation from parent: The parent used pure persistence for short lag and\npure analogue for long lag. This version enriches short-lag predictions with\nthe YoY seasonal ratio and uses a max-blend for long-lag to avoid\nunder-prediction during peak season.\n\nDeterministic, no training. Well under 120 seconds.",
+  "prompt_sha256": "72197561ad678b4abbaf80849f7b425d0fbad512e707315d4ad96f558d0f1275",
+  "response_sha256": "a9bcfd5afb1d5809dff5642c39041deb80013cccd591fb2c9e157c78c772de68",
+  "code_sha256": "7dd61c6ab1ece240c399343b5070fedc29b13c40ffa58759c53237d832245bc0",
+  "direction": {
+    "direction_id": "n004-d000",
+    "hypothesis": "Adjusting the last observation by the year-over-year seasonal ratio (analogue_target / analogue_last) captures both recent level and seasonal trend for short-lag origins, while max(persistence, analogue) for long-lag origins ensures the forecast never underestimates the seasonal peak. Expected to beat both baseline (407.74) and parent (416.54) by improving 28 short-lag origins and fixing 7 long-lag origins.",
+    "implementation_instructions": "1. Read ./input/task.json for target_end_date; read ./input/history.csv, sort by date. 2. If history empty, write 0.0 and exit. 3. Compute last_obs_date = last row date, last_obs = last row admissions, gap_days = (target_end_date - last_obs_date).days. 4. Helper function find_analogue(date): compute lookup = date - 364 days; search history for exact date match; if not found, search within +/-14 days for nearest; return admissions or None. 5. If gap_days <= 28 (short lag): a) at = find_analogue(target_end_date); b) al = find_analogue(last_obs_date); c) if at is not None and al is not None and al > 0: forecast = last_obs * (at / al); d) else: forecast = last_obs. 6. If gap_days > 28 (long lag): a) at = find_analogue(target_end_date); b) if at is not None: forecast = max(last_obs, at); c) else: forecast = last_obs. 7. forecast = max(0.0, forecast). 8. Write {\"prediction\": forecast} to ./working/prediction.json. Fallbacks: if any analogue lookup fails, fall back to persistence (last_obs). Zero denominator guarded by al > 0 check.",
+    "rationale": "The parent (416.54) is worse than pure persistence baseline (407.74), proving the annual analogue hurts long-lag origins. For short-lag origins the parent discards all seasonal information. The short_lag calendar_rows show 2023-11-25=701 and 2023-11-11=462, a ratio of ~1.52 that meaningfully adjusts the last obs of 347 upward toward the seasonal peak level.",
+    "title": "Seasonal ratio persistence with max-blend fallback",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2023-11-25",
+        "2023-11-11"
+      ],
+      "expected": "Seasonal ratio branch taken: forecast = 347 * (701/462) = 526.5, well above pure persistence of 347"
+    }
+  },
+  "direction_sha256": "dc749da5bd292a6a46f30f78c276afe0ce772938dd0a29f8300e0482fd702c6a",
+  "planning_parent_id": "n004",
+  "planning_sha256": "4e2d796fe4e50187e17c0d002e602198daeae748279dc0ccb4bcf68addbac89b"
+}

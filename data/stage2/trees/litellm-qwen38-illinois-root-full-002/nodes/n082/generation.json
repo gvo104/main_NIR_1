@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 16.768754188000457,
+  "input_tokens": 2512,
+  "output_tokens": 2422,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n082",
+  "data_overview_sha256": "1bebb05d4cbaa22080ec9ddb4f436858b86daa48af16229b004203906dea41f2",
+  "plan": "Linear trend extrapolation for short-lag, windowed annual analogue for long-lag.\n\nMechanism:\n- Compute lag_days = (target_end_date - last_obs_date).days\n- If lag_days <= 30 (short-lag):\n    (1) Take the last min(6, n) observations.\n    (2) Fit an OLS line of admissions vs. day-index (days from first of window).\n    (3) Extrapolate to the day-index corresponding to target_end_date.\n    (4) Floor at 0.\n    Fallback: if n < 2, use the single last observation. If n == 0, prediction = 0.\n- If lag_days > 30 (long-lag): windowed annual analogue (same as parent):\n    (a) analogue_target = target_end_date - 365 days.\n    (b) Find all observations within ±14 days of analogue_target.\n    (c) If at least one exists, prediction = mean of those values.\n    (d) If none, fall back to the single nearest observation to analogue_target.\n    (e) If history is empty: prediction = 0.\n\nRationale: When recent observations show a clear directional trend (rising or falling\nflu season), OLS extrapolation to target_end_date captures momentum that pure\npersistence misses, reducing MAE on short-lag origins.\n\nControl trace (sample n082):\n- target_end_date = 2024-11-23, last obs = 2024-11-09, lag_days = 14 <= 30.\n- Last 6 obs: dates 2024-10-05..2024-11-09, values [2,1,5,12,27,34].\n- Day-indices from first (2024-10-05): [0,7,14,21,28,35].\n- target day-index = 49. OLS slope=1.0, intercept=-4.0, prediction=45.0 > 34. ✓",
+  "prompt_sha256": "14f2224e07df9b408ba917fddf9018e2d44d028c3ffac287231d8bf860c63c9f",
+  "response_sha256": "a24abe203abebae8b877f485108b48b1a5df465b617aa53ed0117b9bb797e3e0",
+  "code_sha256": "f89410d46ff55a6d13afcf7cc425d5fc5f4b3fcdaa5124dfa0db1f4a4d9c02eb",
+  "direction": {
+    "direction_id": "n040-d000",
+    "hypothesis": "When recent observations show a clear directional trend (rising or falling flu season), OLS extrapolation to target_end_date captures momentum that pure persistence misses, reducing MAE on the 28 short-lag origins where the parent currently uses only the last value.",
+    "implementation_instructions": "For lag_days <= 30: (1) Take the last min(6, n) observations. (2) Fit an OLS line of admissions vs. day-index (days from first of the window). (3) Extrapolate to the day-index corresponding to target_end_date. (4) Floor at 0. Fallback: if n < 2, use the single last observation. If n == 0, prediction = 0. For lag_days > 30: keep the parent's windowed annual analogue logic unchanged (mean of observations within ±14 days of target_end_date - 365; if none, nearest observation; if empty, 0). Required inputs: history.csv (date, admissions), task.json (target_end_date).",
+    "rationale": "In the short_lag fixed input, the last six values are 2, 1, 5, 12, 27, 34 (Oct 5 through Nov 9), showing strong upward acceleration. Persistence predicts 34, but the linear trend clearly points to a substantially higher value at Nov 23.",
+    "title": "Linear trend extrapolation for short-lag",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2024-11-02",
+        "2024-10-26"
+      ],
+      "expected": "Prediction is strictly greater than 34 (the last observed value on 2024-11-09), because the upward trend over the last 4+ weeks extrapolates to a higher value at 2024-11-23."
+    }
+  },
+  "direction_sha256": "67df2fdb26671b2032871b7fd7fe28350d18ac8bc895965fb3a97f11254664c6",
+  "planning_parent_id": "n040",
+  "planning_sha256": "f6f0969775f41af398392999243ba104bb9899162145d65259df3c8b48f8d188"
+}

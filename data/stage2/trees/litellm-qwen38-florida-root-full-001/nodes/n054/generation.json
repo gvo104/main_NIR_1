@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 51.196695499998896,
+  "input_tokens": 3074,
+  "output_tokens": 6967,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n054",
+  "data_overview_sha256": "0654cac3a83e79517a447ddeb75212f15d04354714918b13f8093d85a6b6a570",
+  "plan": "Variance-adaptive blend weight for short-lag seasonal analogue forecasting\nof weekly Florida influenza hospital admissions.\n\nMechanism:\n1. Read task.json (target_end_date) and history.csv (date, admissions).\n2. Compute lag_days = (target_end_date - last_obs_date).days.\n3. Compute persistence = last observed admissions value.\n4. Compute the annual analogue date: target_end_date - 364 days (52 weeks, preserves day-of-week).\n5. Find all rows within 14 days of analogue_date:\n   - If >= 1 row: analogue_value = mean of their admissions.\n   - If 0 rows within 14 days but some within 21 days: use the closest row.\n   - If 0 rows within 21 days: fallback to persistence.\n6. Blend based on lag:\n   - Short lag (<= 28 days): compute CV of the last min(4, n_rows) observations.\n     weight_persistence = 0.8 - 0.4 * min(cv, 1.0), ranging from 0.8 (cv=0) to 0.4 (cv>=1).\n     prediction = weight_persistence * persistence + (1 - weight_persistence) * analogue_value.\n   - Long lag (> 28 days): fixed 0.3 * persistence + 0.7 * analogue (parent logic).\n7. Clip to 0.0, check finiteness, write output.\n\nRationale: When recent admissions are highly volatile (high CV), the persistence\ncomponent (last value) is unreliable as a predictor of the next week. Shifting\nweight toward the seasonal analogue in these cases should reduce MAE on short-lag\norigins where the parent uses a fixed 0.7/0.3 split.\n\nNo material deviation from the assigned direction.",
+  "prompt_sha256": "349fcbaa71cf9a11d5c1dece22857dbb26de5758941b32f061f960c728807f28",
+  "response_sha256": "1bdf159f9ee29133584b6f167bcd764b5515f0a81cb435b4377b2586e1a2886b",
+  "code_sha256": "b48bd7641dbcf945c41847b41f0d7fae3f8ee81304c29072c9817d16a2b154d4",
+  "direction": {
+    "direction_id": "n026-d000",
+    "hypothesis": "When recent admissions are highly volatile (high CV), the persistence component is unreliable and the seasonal analogue should carry more weight. Shifting the blend toward the analogue when CV of the last 4 weeks exceeds 0.5 should reduce MAE on the 28 short-lag origins where the parent uses a fixed 0.7/0.3 split.",
+    "implementation_instructions": "1. Read task.json and history.csv as in the parent.\n2. Compute lag_days as before.\n3. If lag_days <= 28 (short-lag path):\n   a. Take the last min(4, n_rows) observations.\n   b. Compute mean and std of those values. If std == 0 or n < 2, set cv = 0.\n   c. Otherwise cv = std / max(mean, 1).\n   d. Compute weight_persistence = 0.8 - 0.4 * min(cv, 1.0). This ranges from 0.8 (cv=0) to 0.4 (cv>=1).\n   e. Compute analogue_value using the parent's 14-day window logic (mean of rows within 14 days of target_end_date - 364 days; fallback to closest within 21 days; fallback to persistence if none).\n   f. prediction = weight_persistence * persistence + (1 - weight_persistence) * analogue_value.\n4. If lag_days > 28 (long-lag path): keep parent's logic (0.3*persistence + 0.7*analogue).\n5. Clip to 0, check finiteness, write output.\nFallback: if fewer than 2 rows, predict 0.0.",
+    "rationale": "In the short_lag case, the last 6 values are [53,17,135,113,101,347] with CV≈0.97, indicating extreme volatility. The parent's fixed 0.7 weight on persistence (347) underweights the analogue (701 at 2023-11-25), which is likely a better anchor for the peak-season target. The parent (n026, MAE 354.92) is nearly identical to n012 (353.51), suggesting the blend weights are not optimally calibrated to data conditions.",
+    "title": "Variance-adaptive blend weight for short-lag",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2024-11-02",
+        "2024-10-26"
+      ],
+      "expected": "CV of last 4 values [135,113,101,347] is ~0.53, so weight_persistence = 0.8 - 0.4*0.53 ≈ 0.59 (< 0.7). Prediction = 0.59*347 + 0.41*701 ≈ 532, which is greater than the parent's 453."
+    }
+  },
+  "direction_sha256": "16dbabea305c93eeffde121fb31c7f6b463103419a1bbe98433f2074dd31ea89",
+  "planning_parent_id": "n026",
+  "planning_sha256": "8a227edfbe248378824f582e9e41a599bc0376b01e69a341eb89b029f32f0785"
+}

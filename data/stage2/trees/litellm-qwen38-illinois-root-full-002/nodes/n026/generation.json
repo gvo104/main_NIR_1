@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 23.398352887001238,
+  "input_tokens": 2778,
+  "output_tokens": 3219,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n026",
+  "data_overview_sha256": "1bebb05d4cbaa22080ec9ddb4f436858b86daa48af16229b004203906dea41f2",
+  "plan": "Seasonally-scaled persistence (ratio method) for weekly Illinois influenza hospital admissions.\n\nMechanism:\n  - Compute target_lag_days = (target_end_date - last_obs_date).days.\n  - If target_lag_days <= 14 (short-lag, ~28/35 origins):\n    (1) Compute target_minus_1yr = target_end_date - 365 days.\n    (2) Find the observation in history closest to (last_obs_date - 365 days) within ±10 days;\n        call its value ly_same.\n    (3) Find the observation closest to target_minus_1yr within ±10 days; call its value ly_target.\n    (4) If ly_same > 0 and ly_target is found and n_rows >= 53:\n         prediction = last_obs * (ly_target / ly_same)\n    (5) Fallback: if ly_same is 0, not found, or n_rows < 53, use pure persistence (last_obs).\n  - If target_lag_days > 14 (long-lag, ~7/35 origins):\n    Seasonal analogue logic from parent:\n    - If n_rows < 53: median of observations in same calendar month ±1.\n    - Otherwise: find observation closest to (target_end_date - 365 days) within ±14 days;\n      if found use its value, else mean of 3 nearest.\n  - Clip to [0, inf]. Fallback to 0.0 if history is empty.\n\nApplicability:\n  - The ratio method captures the epidemic's expected growth or decline shape by projecting\n    the last observation along last year's seasonal trajectory. When the epidemic is in a\n    trend phase (growth or decline), the ratio of last-year target to last-year same-position\n    encodes the expected directional change, reducing MAE compared to flat persistence.\n\nDeviation from parent:\n  - Replaces pure persistence (last_obs) in the short-lag branch with the seasonally-scaled\n    ratio method, which projects the last observation along last year's seasonal shape.\n  - The long-lag branch is unchanged from the parent.",
+  "prompt_sha256": "51da5109afffd052bf08a80230878aeac88e18e8cef65141286ec3613bd67f8a",
+  "response_sha256": "d13f7e9d1d9a868c7e5380b375600b2a31d0f064e0c796f299a4c4b154aae7cd",
+  "code_sha256": "e438a6ef422d1d06ba40073e57a9c627edd847d8bf75727ffe1a912d75d82b7f",
+  "direction": {
+    "direction_id": "n012-d000",
+    "hypothesis": "For short-lag origins, projecting the last observation along last year's seasonal trajectory (ratio of last-year target to last-year same-position) captures the epidemic's expected growth or decline shape, reducing MAE when the epidemic is in a trend phase. Expected effect: improves accuracy during growth/decline phases by encoding the seasonal shape rather than assuming flat persistence.",
+    "implementation_instructions": "Read task.json and history.csv as in the parent. Compute target_lag_days = (target_end_date - last_obs_date).days. If target_lag_days <= 14: (1) Compute target_minus_1yr = target_end_date - 365 days. (2) Find the observation in history closest to (last_obs_date - 365 days) within ±10 days; call its value ly_same. (3) Find the observation closest to target_minus_1yr within ±10 days; call its value ly_target. (4) If ly_same > 0 and ly_target is found: prediction = last_obs * (ly_target / ly_same). (5) Fallback: if ly_same is 0, not found, or n_rows < 53, use pure persistence (last_obs). If target_lag_days > 14: use the parent's seasonal analogue logic unchanged. Clip to [0, inf]. Fallback to 0.0 if history is empty.",
+    "rationale": "In the short_lag fixed input, recent values show clear growth (2,1,5,12,27,34) while last year at the same position was 54 and at the target position was 102 (ratio ~1.89). Pure persistence (34) ignores this seasonal acceleration; the ratio method would predict ~64, better reflecting the expected trajectory.",
+    "title": "Seasonally-scaled persistence (ratio method)",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2023-11-11",
+        "2023-11-25"
+      ],
+      "expected": "Ratio method activates: last_obs=34 (2024-11-09), ly_same=54 (2023-11-11), ly_target=102 (2023-11-25). Prediction = 34*(102/54) ≈ 64.3, significantly above the parent's 34."
+    }
+  },
+  "direction_sha256": "7f18eaa15cc40d07e989dec095011bfffdf9f616b8a2c009fea9bc840a57e28e",
+  "planning_parent_id": "n012",
+  "planning_sha256": "eb59b57a35e2abbc3ed1845ceef023f123c945f1c6b151e9f86796df9781cb8e"
+}

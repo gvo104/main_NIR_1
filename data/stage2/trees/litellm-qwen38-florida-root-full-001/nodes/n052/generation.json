@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 13.46908386799987,
+  "input_tokens": 2588,
+  "output_tokens": 1863,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n052",
+  "data_overview_sha256": "0654cac3a83e79517a447ddeb75212f15d04354714918b13f8093d85a6b6a570",
+  "plan": "Persistence with increased seasonal nudge for long-lag forecasts (0.15 weight).\n\nMechanism:\n- Short-lag (target_lag_days <= 14): Pure persistence — prediction equals the\n  last observed admission value. This preserves the most recent signal without\n  introducing smoothing bias.\n- Long-lag (target_lag_days > 14): A seasonal blend of\n  0.85 * last_observation + 0.15 * annual_analogue, where the annual analogue\n  is the observation closest in date to (target_end_date - 364 days). The\n  0.15 weight provides a moderate correction toward the seasonal norm,\n  addressing the case where the last observation is from the off-season\n  (e.g., spring) but the target is in the peak season (e.g., November).\n  Falls back to pure persistence if fewer than 53 rows are available.\n\nRationale: The parent's 0.08 weight was chosen as a 'very light' nudge after\nn004 (full analogue switch for long-lag) scored 416.54. However, n004 used\nthe analogue at full weight (1.0), and the optimal weight is likely between\n0.08 and 1.0. The long_lag case shows last_obs=266 (spring) vs\nanalogue=652 (November), suggesting the true value is likely closer to the\nseasonal norm than to the spring value. Increasing to 0.15 gives the annual\nanalogue more influence while keeping the prediction anchored to the most\nrecent observation.\n\nControl check:\n  target_end_date = 2024-11-16, last_obs = 266 (2024-04-27),\n  analogue_date = 2024-11-16 - 364 days = 2023-11-17,\n  closest row = 2023-11-18 (admissions=652),\n  prediction = 0.85*266 + 0.15*652 = 226.10 + 97.80 = 323.90.",
+  "prompt_sha256": "f898a7419039d45f22204a77ab958187e3d12a61864974b5c79134a4085d408a",
+  "response_sha256": "0f6a376079140a40d3c29c2ad95c1552727d4f0b8ccd103f36d1dad2278c57d7",
+  "code_sha256": "416f89e9d4b1bd46868aaa2605f21a894060bf1ff8ebf95c741ced534a560e7f",
+  "direction": {
+    "direction_id": "n025-d000",
+    "hypothesis": "The 0.08 seasonal nudge is too conservative for 5-6 month forecast horizons. Increasing to 0.15 gives the annual analogue more influence, pulling the prediction toward the seasonal norm when the last observation is from the off-season. Expected effect: reduces MAE on the 7 long-lag origins by better reflecting the November seasonal level, with minimal risk since the weight is still small.",
+    "implementation_instructions": "Read task.json and history.csv as in the parent. Compute target_lag_days. If target_lag_days <= 14: prediction = last observation (unchanged). If target_lag_days > 14: find the annual analogue (observation closest to target_end_date - 364 days). If n_rows >= 53: prediction = 0.85 * last_obs + 0.15 * analogue. Else: prediction = last_obs (fallback). Ensure prediction is finite and nonnegative; if not, use median of all observations. Required inputs: history.csv (date, admissions), task.json (target_end_date). Fallback for missing analogue (n_rows < 53): pure persistence.",
+    "rationale": "The parent's 0.08 weight was chosen as a 'very light' nudge after n004 (full analogue switch for long-lag) scored 416.54. However, n004 used the analogue at full weight (1.0), and the optimal weight is likely between 0.08 and 1.0. The long_lag case shows last_obs=266 (spring) vs analogue=652 (November), suggesting the true value is likely closer to the seasonal norm than to the spring value.",
+    "title": "Increased seasonal weight for long-lag (0.08→0.15)",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2023-11-18"
+      ],
+      "expected": "Long-lag branch taken (lag=203>14). n_rows=83>=53 so analogue used. last_obs=266, analogue=652. Prediction=0.85*266+0.15*652=323.9."
+    }
+  },
+  "direction_sha256": "8dbbbd44b901168cfe12c0600890194f9ea31ecabeb39d88a14a809a4ad3b06d",
+  "planning_parent_id": "n025",
+  "planning_sha256": "27890f150704cd23b928ed5f4cc962f178bfa5e3ab486ceb84e264bae107ed88"
+}

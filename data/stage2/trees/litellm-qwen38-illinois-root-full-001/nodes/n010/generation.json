@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 23.620222522004042,
+  "input_tokens": 2668,
+  "output_tokens": 3453,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n010",
+  "data_overview_sha256": "1bebb05d4cbaa22080ec9ddb4f436858b86daa48af16229b004203906dea41f2",
+  "plan": "Lag-adaptive linear trend / seasonal switch for weekly Illinois influenza hospital admissions.\n\nMechanism:\n- Compute lag_days = (target_end_date - last_observed_date).days.\n- If lag_days <= 28 (short-lag branch): Fit a linear trend on the last min(6, len) weeks\n  and extrapolate to the target date. This captures directional momentum (rising/falling)\n  during active flu season, reducing under-prediction on the rising phase and\n  over-prediction on the declining phase.\n  - x = 0, 1, ..., N-1 for the last N observations.\n  - Fit y = a + b*x via least squares (np.polyfit degree 1).\n  - target_x = (N-1) + lag_days / 7.0\n  - forecast = max(0, a + b * target_x)\n  - Fallback to persistence if N < 3 or slope/intercept is non-finite.\n- If lag_days > 28 (long-lag branch): Use the annual analogue (target_end_date - 364 days)\n  with the same fallback chain as the parent.\n\nClamp to max(0, forecast). Fallback: if history is empty, forecast = 0.0.",
+  "prompt_sha256": "e9758661881e98dd14e0fa02060fb4759e64cfc3979776ab4feb5098ed18ee09",
+  "response_sha256": "2b22e7c98d26593d2e477c80fb86540c5405038a8b9f5897a6230cb697f76b25",
+  "code_sha256": "64aeff771b61ef8caf8ca3d4d9a44ab8960d10675dc55d7041b1dd7721445f24",
+  "direction": {
+    "direction_id": "n004-d000",
+    "hypothesis": "During active flu season with strong week-over-week momentum, a linear trend fit on the last 6 weeks extrapolated to the target date will outperform pure persistence by capturing the directional movement (rising or falling) of admissions. Expected benefit: reduces under-prediction during the rising phase and over-prediction during the declining phase across the 28 short-lag origins.",
+    "implementation_instructions": "1. Read history.csv and task.json as before. Compute lag_days = (target_end_date - last_observed_date).days.\n2. If lag_days <= 28 (short-lag branch):\n   a. Take the last N = min(6, len(df)) rows. Assign x = 0,1,...,N-1 (week index from oldest to newest).\n   b. Fit a simple linear regression y = a + b*x using numpy (np.polyfit or manual least squares).\n   c. Compute target_x = (N-1) + (target_end_date - last_observed_date).days / 7.0. This is the number of weeks to extrapolate beyond the last point.\n   d. forecast = a + b * target_x.\n   e. Clamp: forecast = max(0.0, forecast).\n3. Fallback: if N < 3, use persistence (last observed value). If the slope b is NaN or non-finite, use persistence.\n4. For lag_days > 28 (long-lag branch): keep the existing annual analogue logic unchanged.\n5. Write prediction as before.",
+    "rationale": "The short_lag case shows recent values 2,1,5,12,27,34 over 6 consecutive weeks—a clear upward trend. Pure persistence (34) ignores this momentum, while last year at the target position was 102, indicating the true value is well above 34. A trend fit would produce a forecast between 34 and 102, reducing MAE on rising-phase origins.",
+    "title": "Linear trend extrapolation for short-lag",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-10-26",
+        "2024-11-02",
+        "2024-11-09"
+      ],
+      "expected": "With the 6 recent points (2,1,5,12,27,34) showing strong positive slope (~7/week), extrapolating 2 weeks beyond the last point (x=7) yields a forecast of approximately 45, which is strictly greater than the persistence value of 34."
+    }
+  },
+  "direction_sha256": "ee5f87d302126a15e70950cb0fdbd833e7643597174a9717b882a2defbca18e1",
+  "planning_parent_id": "n004",
+  "planning_sha256": "ec7f2356ac2a55f0beb35432baa99e4a82ddd9e8f776ad0ba686b2376e69139c"
+}

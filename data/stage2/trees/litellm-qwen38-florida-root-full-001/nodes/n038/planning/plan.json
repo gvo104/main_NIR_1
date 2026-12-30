@@ -1,0 +1,62 @@
+{
+  "parent_id": "n038",
+  "context_sha256": "bbea31569faa37e9aef1ab2f67aab06a3fbe5e5c7a656a57a4a3d872ef64401b",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n038-d000",
+      "hypothesis": "Replacing the raw last observation with an EWMA (alpha_ew=0.5) of the last 5 observations dampens single-week spikes while preserving recent level. Expected effect: lower MAE on short-lag origins where the last observation is an outlier relative to preceding weeks, without losing trend information.",
+      "implementation_instructions": "1. Read history.csv and task.json as in parent. 2. Compute lag_days = (target_end_date - last_obs_date).days. 3. Persistence component: take the last min(5, len(df)) admission values. Compute EWMA with alpha_ew=0.5: start ewma=x[0], then for each subsequent x: ewma = 0.5*x + 0.5*ewma. Use final ewma as persistence_val. Fallback: if len(df)<2, persistence_val = last_obs_val. 4. Seasonal component: identical to parent (find rows within ±14 days of target_end_date-364, take mean; if none, use closest row; if no rows at all, forecast=persistence_val). 5. Alpha: identical to parent (short-lag: CV of last min(4,len) values, alpha=0.5 if CV>0.5 else 0.8; long-lag: alpha=0.2). 6. If seasonal_gap>21: forecast=persistence_val. Else: forecast=alpha*persistence_val+(1-alpha)*seasonal_analogue_val. 7. Clip to [0,inf), write to ./working/prediction.json.",
+      "rationale": "In the short_lag fixed input, the last observation (347 on 2024-11-09) is 3.4x the median of the preceding 4 values (median of [17,135,113,101]=107). The parent gives 50% weight to this spike, producing a forecast of 464.25. An EWMA smooths this to ~222, yielding a more conservative forecast of ~402.",
+      "title": "EWMA-smoothed persistence for short-lag",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-10-26",
+          "2024-11-02",
+          "2024-11-09"
+        ],
+        "expected": "EWMA of last 5 values [17,135,113,101,347] with alpha_ew=0.5 yields ~222, which is less than raw last_obs 347. Final forecast with alpha=0.5 and seasonal_analogue=581.5 is ~402, lower than parent's 464.25."
+      }
+    },
+    {
+      "direction_id": "n038-d001",
+      "hypothesis": "For long-lag origins, scaling the seasonal analogue by the ratio of the most recent season's peak to the previous season's peak accounts for year-over-year intensity shifts. Expected effect: better calibration on the 7 long-lag origins where the seasonal analogue may come from a different-intensity year.",
+      "implementation_instructions": "1. Read history.csv and task.json as in parent. 2. Compute lag_days. If lag_days<=28: use parent logic unchanged. 3. If lag_days>28 (long-lag): a) Define Season 2 window: dates in [target_end_date - 546 days, target_end_date - 182 days] (the ~26-week season ending 26 weeks before target). b) Define Season 1 window: dates in [target_end_date - 910 days, target_end_date - 546 days] (the ~26-week season before that). c) peak2 = max admissions in Season 2 rows; peak1 = max admissions in Season 1 rows. d) If both seasons have >=4 rows and peak1>0: ratio = clip(peak2/peak1, 0.5, 2.0). Else: ratio=1.0 (fallback to parent). e) seasonal_target = target_end_date - 364 days. Find rows within ±14 days; seasonal_analogue_val = their mean (or closest row if none). f) adjusted_analogue = ratio * seasonal_analogue_val. g) forecast = 0.2*last_obs_val + 0.8*adjusted_analogue. 4. If seasonal_gap>21: forecast = last_obs_val (persistence fallback). 5. Clip to [0,inf), write to ./working/prediction.json.",
+      "rationale": "In the long_lag fixed input, 2023-11-18 (652) is in the most recent season (Oct 2023–May 2024) while 2023-04-29 (137) is in the prior season's tail (Oct 2022–May 2023). The recent season is clearly stronger, suggesting November 2024 admissions may exceed November 2023's 652.",
+      "title": "Season-over-season peak ratio for long-lag scaling",
+      "check": {
+        "case_id": "long_lag",
+        "observation_dates": [
+          "2023-11-18",
+          "2024-03-23",
+          "2023-04-29"
+        ],
+        "expected": "Season 2 (Oct 2023–May 2024) contains 2023-11-18 (652) and 2024-03-23 (428), so peak2>=652. Season 1 (Oct 2022–May 2023) contains 2023-04-29 (137) at its tail. Since peak2>=652 and Season 1's tail is only 137, ratio=peak2/peak1 is very likely >1, so adjusted_analogue>652 and forecast>574.8 (parent value)."
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "bbea31569faa37e9aef1ab2f67aab06a3fbe5e5c7a656a57a4a3d872ef64401b",
+      "response_sha256": "f6a496e13e88d0c9f7e433d0728ba2c52a432f962ec8aa9856f13c5abd187da9",
+      "result_sha256": "91ec1e1eb26724363b3156240dc54b25f7a8cfebff39ec77b19ed994014c7e78"
+    }
+  ]
+}

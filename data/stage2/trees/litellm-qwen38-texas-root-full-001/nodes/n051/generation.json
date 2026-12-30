@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 65.59658644299998,
+  "input_tokens": 2647,
+  "output_tokens": 8122,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n051",
+  "data_overview_sha256": "082267ce0a8a986679bead2b5ef76ab3a74599730cb2528033a50b3f096478eb",
+  "plan": "Long-lag downward-capped seasonal ratio for Texas influenza hospital admissions.\n\nMechanism:\n- If the gap between the last published observation and the target week is <= 21 days,\n  use simple persistence (last observation value).\n- If the gap is > 21 days, compute prior-year ratios between the target-period level\n  and the stale observation's calendar period:\n    For offset in [1, 2, 3]:\n      t = target_end_date - offset years\n      s = d0 - offset years\n      Find the single nearest finite observation to t within 14 days -> t_val\n      Find the single nearest finite observation to s within 14 days -> s_val\n      If both exist and s_val > 0: ratio = t_val / s_val\n    r = median(valid ratios)\n    If r < 1: prediction = max(0, v0 * r)  [downward seasonal adjustment]\n    Else: prediction = v0  [persistence]\n- Fallback: if no valid ratios, use v0. If no v0, use 0.\n\nRationale:\nThe parent (multi-year absolute median anchor) can overpredict when the current\nseason's level differs from prior years. The ratio approach is relative: it only\nscales down the latest observation when the target period was historically lower\nthan the stale observation's calendar period. When the target period was\nhistorically higher (ratio >= 1), it falls back to persistence, avoiding the risk\nof anchoring to a stale absolute level that may not reflect the current season's\ntrajectory. This is particularly effective for early-fall targets where spring\npeaks have decayed and the target period is seasonally lower.",
+  "prompt_sha256": "0cd831c0d5c4181e62b9b439b814c64f522aa22170800a654908472e3c791c9b",
+  "response_sha256": "6da01c146f495afb5359b27828af14822c05b122f3855edecb60bb92e64a2964",
+  "code_sha256": "b3a29573f669859f8efa5ed98d2a87352d3b5f584852f77f6350f44dd922a88b",
+  "direction": {
+    "direction_id": "n024-d001",
+    "hypothesis": "When the latest observation is more than 21 days before target, prior-year ratios between target-period level and the stale observation's calendar period show when target is seasonally lower than spring; applying only ratios below 1 to the latest value should reduce early-fall overprediction and keep persistence when ratio is >=1.",
+    "implementation_instructions": "Read task.json and history.csv, sort by date, keep rows with date <= issue_date. Let d0/v0 be the latest finite row. If none, write 0. If (target_end_date - d0).days <= 21, prediction=v0. If lag > 21: for offset in 1,2,3, set t=target_end_date-pd.DateOffset(years=offset) and s=d0-pd.DateOffset(years=offset). Find the nearest finite row to t within 14 days and the nearest finite row to s within 14 days. If both exist and the spring value is >0, add ratio=target_value/spring_value; skip zero or negative denominators. If ratios exist, r=median(ratios); if r < 1, prediction=max(0, v0*r), else prediction=v0. If no ratios exist, prediction=v0. If no v0 exists, prediction=0. Write finite nonnegative prediction.",
+    "rationale": "In long_lag, latest 2024-04-27=150, prior spring 2023-04-29=110, and prior target 2023-11-18=373, so an uncapped seasonal anchor would rise far above the stale level, while the capped ratio returns to 150.",
+    "title": "Long-lag downward-capped seasonal ratio",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2023-04-29",
+        "2023-11-18"
+      ],
+      "expected": "lag=203; nearest prior-year ratio is 373/110 > 1, so the cap branch uses persistence and prediction=150."
+    }
+  },
+  "direction_sha256": "ca2ff07421ab54b88d7a8e2160cab5c21a4fc5107e0d7ec5f1b4ac8bc046eb17",
+  "planning_parent_id": "n024",
+  "planning_sha256": "42715da576e0ce713e7cbfc59337c436dc4f4aabfefe9337a3c0d8e5e6fee311"
+}

@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 45.8447926230001,
+  "input_tokens": 3284,
+  "output_tokens": 5809,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n078",
+  "data_overview_sha256": "1bebb05d4cbaa22080ec9ddb4f436858b86daa48af16229b004203906dea41f2",
+  "plan": "Linear trend extrapolation for short-lag origins: weekly Illinois influenza hospital admissions.\n\nMechanism:\n  - When the last observation is recent (gap_days <= 28), fit a linear OLS trend\n    to the last min(8, n) observations and extrapolate to target_end_date.\n    The x-axis is integer weeks from the first observation in the window\n    (x = 0, 1, ..., k-1). x_target = (target_end_date - first_date_in_window).days / 7.\n    prediction = a + b * x_target, clamped to max(0, prediction).\n  - When the last observation is stale (gap_days > 28), use the prior-year\n    target-week value (target_end_date - 364 days, 3-day tolerance) as a\n    seasonal anchor. If not found, fall back to y_last.\n  - Fallback: if fewer than 3 observations in the window, use y_last.\n  - If history is empty or result is nonfinite/negative, output 0.0.\n\nRationale: In short-lag origins (gap=14 days), admissions often show a clear\nupward or downward trend over the last several weeks. A linear trend\nextrapolation captures this momentum, landing between pure persistence\n(which ignores slope) and the seasonal ratio (which can be noisy from\nunstable denominators). Expected to reduce MAE on the 28 short-lag origins\nwhere momentum is informative.\n\nDeviation from parent: The parent uses a capped seasonal ratio\n(y_last / y_last_prior) for short-lag origins. This implementation replaces\nthat with a linear trend extrapolation, which directly captures the recent\nslope without depending on a potentially noisy prior-year ratio.",
+  "prompt_sha256": "6e1b3962902c6ed4b45d1eb68e4c3479f8cec9aad5b756f5baa84651d81b69ee",
+  "response_sha256": "41738cfc99f55cf818b75a6137a92f0d379bb69b5c5c0eff9f815f97e09ef7c3",
+  "code_sha256": "94963ae5eb68b5237b8fc98607cc8e1646a95581a528a069f615d118d3f7e4f0",
+  "direction": {
+    "direction_id": "n038-d000",
+    "hypothesis": "Recent flu admissions in the short_lag case show a clear upward trend (2→34 over 6 weeks). The parent discards this slope entirely, using only the last point and a prior-year ratio. A linear trend extrapolation captures momentum and should outperform both pure persistence (which ignores slope) and the seasonal ratio (which can be noisy). Expected effect: for rising or falling short-lag sequences, the trend prediction lands between persistence and the seasonal ratio, reducing MAE on the 28 short-lag origins where momentum is informative.",
+    "implementation_instructions": "Read history.csv and task.json as before. Compute gap_days = (target_end_date - d_last).days. If gap_days <= 28 (short-lag): take the last min(8, n) rows; assign x = 0,1,...,k-1 (weeks from first in window); fit OLS y = a + b*x using numpy.polyfit or manual least squares; compute x_target = (target_end_date - first_date_in_window).days / 7; prediction = a + b * x_target; clamp to max(0, prediction). Fallback: if fewer than 3 observations in the window, prediction = y_last. If gap_days > 28 (long-lag): compute y_target_prior = value at (target_end_date - 364 days) with 3-day tolerance; if found, prediction = y_target_prior; else prediction = y_last. If history is empty or result nonfinite/negative, output 0.0. Write to ./working/prediction.json.",
+    "rationale": "The parent's short-lag branch uses y_last * (y_target_prior/y_last_prior), a single-ratio mechanism that ignores the slope of the last several weeks. In the short_lag fixed input, admissions rise from 2 to 34 over 6 weeks (slope ≈ 7/week), yet the parent predicts 64 (ratio) or 34 (persistence) without using the slope. The 28 short-lag origins (gap=14 days) all have 6+ recent weekly observations available, making a 6-point linear fit feasible and stable.",
+    "title": "Linear trend extrapolation for short-lag origins",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-10-05",
+        "2024-11-02",
+        "2024-11-09"
+      ],
+      "expected": "Positive slope branch: prediction > y_last (34) and < y_target_prior (102); specifically in range [40, 55] since OLS slope ≈ 7.0/week extrapolated 2 weeks gives ≈ 45"
+    }
+  },
+  "direction_sha256": "23f721e61a99c424d8cbe95a9b1f573b3c5c20d86e1b0c53bd2eb4cc394f396b",
+  "planning_parent_id": "n038",
+  "planning_sha256": "77444c95ff0b45f19bb4f6e28580fc0f1683ad94ec0095b503efa156d276badc"
+}

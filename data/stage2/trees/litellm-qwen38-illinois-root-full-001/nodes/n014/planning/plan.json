@@ -1,0 +1,85 @@
+{
+  "parent_id": "n014",
+  "context_sha256": "688577a59e413493848b6ab526a7aa30f0207061c92d2f182e06872afa0c0825",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n014-d000",
+      "hypothesis": "The ratio of recent admissions to their same-week-last-year counterparts is a stable indicator of relative seasonal intensity. When the current season runs at X% of last year's pace, the target week should also be at approximately X% of its SWLY. This multiplicative adjustment captures year-over-year intensity shifts more directly than the parent's additive 50/50 blend.",
+      "implementation_instructions": "1. Read history.csv (parse dates) and task.json. Compute target_end_date. 2. Compute swly_target_date = target_end_date - 364 days. Find the row in history closest to swly_target_date within ±7 days. If found, swly_target = its admissions; else swly_target = None. 3. For each of the last min(4, n) observations, compute its swly_date = obs_date - 364 days. Find the closest row in history within ±7 days. If found and that row's admissions > 0, record ratio = obs_admissions / swly_admissions. 4. If swly_target is not None and at least 2 valid ratios exist: scale = median(ratios); forecast = swly_target * scale. 5. If swly_target is not None but fewer than 2 valid ratios (typical in long-lag where recent obs are in a different season): forecast = swly_target. 6. If swly_target is None: fall back to 4-week linear trend extrapolation (same as parent: fit y=a+bx on last min(4,n) points, extrapolate to target_end_date, clamp ≥0). 7. Clamp final forecast to ≥ 0. 8. Write {\"prediction\": forecast} to ./working/prediction.json. Fallback: if history has fewer than 53 rows, no SWLY counterparts will be found for recent observations; step 4 will not trigger and the method falls through to step 5 or 6 naturally.",
+      "rationale": "In the short_lag case, 2024-11-09 has 34 admissions while 2023-11-11 had 54 (ratio ≈ 0.63), indicating the 2024 season is running below the 2023 pace. The parent's additive blend (0.5×102 + 0.5×55.2 ≈ 78.6) does not directly encode this proportional relationship; a multiplicative scale would yield ~64, better reflecting the weaker season.",
+      "title": "Seasonal Ratio (YoY Scale Factor)",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09",
+          "2024-11-02",
+          "2024-10-26"
+        ],
+        "expected": "forecast < 102 (the SWLY value at 2023-11-25) because the seasonal ratio from 2024-11-09/2023-11-11 = 34/54 ≈ 0.63 < 1 scales the SWLY target downward"
+      }
+    },
+    {
+      "direction_id": "n014-d001",
+      "hypothesis": "A full additive Holt-Winters model (level + trend + annual seasonal component, period=52) smooths the seasonal pattern across all available data rather than relying on a single SWLY point. For short-lag forecasts (2 weeks ahead), the model's local level and trend track recent momentum while the seasonal index provides a smoothed seasonal baseline, reducing sensitivity to single-week noise in the SWLY reference.",
+      "implementation_instructions": "1. Read history.csv, parse dates, sort ascending. Read task.json for target_end_date. 2. Compute lag_days = (target_end_date - last_obs_date).days. 3. If lag_days ≤ 28 and n ≥ 105 (at least 2 full annual cycles): a) Fit statsmodels.tsa.holtwinters.ExponentialSmoothing with trend='add', seasonal='add', seasonal_periods=52, initialization_method='estimated'. b) steps_ahead = ceil(lag_days / 7). c) forecast = model.fit().forecast(steps_ahead).iloc[-1]. d) If fitting raises any exception, fall back to parent's 0.5*SWLY + 0.5*trend blend. 4. If lag_days ≤ 28 but n < 105: use parent's approach (0.5*SWLY + 0.5*trend, where trend is 4-week linear extrapolation). 5. If lag_days > 28: use SWLY only (find row closest to target_end_date - 364 days within ±7 days). If no SWLY, use 4-week trend. 6. Clamp forecast to ≥ 0. 7. Write {\"prediction\": forecast} to ./working/prediction.json. Fallback: if ExponentialSmoothing fails to converge or produces NaN, catch the exception and use the parent's SWLY+trend blend as the forecast.",
+      "rationale": "The parent uses a single SWLY point (2023-11-25=102) as the seasonal reference. Adjacent weeks in the same season show high variability (2023-11-11=54 vs 2023-11-25=102), meaning the single-point SWLY is noisy. An ETS model estimates the seasonal index for late November from all available November weeks across years, providing a more stable seasonal baseline.",
+      "title": "Holt-Winters ETS with Annual Seasonality",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09",
+          "2024-11-02",
+          "2024-10-26"
+        ],
+        "expected": "forecast > 34 (the last observed value at 2024-11-09) because the clearly positive trend in the recent series (5→12→27→34) yields a positive ETS trend component, pushing the 2-step-ahead forecast above the last observation"
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "688577a59e413493848b6ab526a7aa30f0207061c92d2f182e06872afa0c0825",
+      "response_sha256": "b7124aad054b79ffb8c48ca4db502ba593bf2a45688985711aee538da093b95c",
+      "result_sha256": "60dd914dcf510d211d6c79b084933245e6b19b128b81bba8999f697641ca7100"
+    },
+    {
+      "directory": "attempts/0002",
+      "role": "primary",
+      "trigger": "primary_retry",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "diagnostic": {
+        "reason": "response_format"
+      },
+      "prompt_sha256": "688577a59e413493848b6ab526a7aa30f0207061c92d2f182e06872afa0c0825",
+      "response_sha256": "6fda0e0cedce438ea085951cd8dfe6f3e090ca04ca79fc645beaa67adf0797f0",
+      "result_sha256": "908272a2e632e572f08090acd1f0987507b7e61a1cf1d95b00f2d8a77fcb70a0"
+    }
+  ]
+}

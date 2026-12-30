@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 25.561114837999412,
+  "input_tokens": 3006,
+  "output_tokens": 3461,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n078",
+  "data_overview_sha256": "082267ce0a8a986679bead2b5ef76ab3a74599730cb2528033a50b3f096478eb",
+  "plan": "Multiplicative Seasonal Ratio for weekly Texas influenza hospital admissions forecast.\n\nMechanism:\n  1. Read task.json to get target_end_date. Read history.csv, sort by date.\n  2. If history is empty, write prediction 0.\n  3. Compute last_observed_date and last_observed_value from the final row.\n  4. Compute target_last_year = target_end_date - 364 days. Search history for a row\n     with date within ±7 days of target_last_year; take its admissions as seasonal_target.\n  5. Compute recent_last_year = last_observed_date - 364 days. Search history for a row\n     with date within ±7 days of recent_last_year; take its admissions as seasonal_recent.\n  6. If seasonal_target is not None AND seasonal_recent is not None AND seasonal_recent > 0:\n       forecast = last_observed_value * (seasonal_target / seasonal_recent)\n  7. Elif seasonal_target is not None: forecast = seasonal_target.\n  8. Else: forecast = last_observed_value.\n  9. Clamp forecast to max(0, forecast). Ensure finite. Write to ./working/prediction.json.\n\nRationale (deviation from parent):\n  The parent uses an additive offset: seasonal_target + (last_observed_value - seasonal_recent).\n  This direction replaces it with a multiplicative ratio: last_observed_value * (seasonal_target / seasonal_recent).\n  The multiplicative form captures both the seasonal shape and the year-to-year intensity shift\n  proportionally. Ancestor n018 (multiplicative ratio) scored MAE 343.01, substantially better\n  than the parent n038 (additive) at MAE 403.26. The additive form amplifies single-week noise\n  through subtraction when seasonal_recent is moderate, while the multiplicative form preserves\n  the proportional seasonal structure.\n\nControl input trace:\n  target_end_date = 2024-11-23\n  last_observed_date = 2024-11-09, last_observed_value = 182\n  target_lag_days = 14\n  target_last_year = 2023-11-25, seasonal_target = 534\n  recent_last_year = 2023-11-11, seasonal_recent = 427\n  Since 534 is not None AND 427 is not None AND 427 > 0:\n    forecast = 182 * (534 / 427) ≈ 227.61",
+  "prompt_sha256": "2d0ebdc4444a0f0e626bdfae30b335b77b904241bb5da4315c70fb80ca07f41b",
+  "response_sha256": "a4876844216d7ede8fe5d4157cfd6dbc1fd87a515d7603f4a9a28313e7a526d6",
+  "code_sha256": "89c041d1a5da349ff183a89a3565f31bb2fc4995181eca09e6be6554ff7a45c2",
+  "direction": {
+    "direction_id": "n038-d000",
+    "hypothesis": "The proportional year-over-year ratio (seasonal_target / seasonal_recent) is a more stable predictive signal than the absolute gap used by the parent. Scaling the last observed value by this ratio captures both the seasonal shape and the year-to-year intensity shift. Expected to reduce MAE on both short-lag and long-lag origins by restoring the mechanism that achieved MAE 343 in ancestor n018.",
+    "implementation_instructions": "1. Read task.json for target_end_date. Read history.csv, parse dates, sort ascending.\n2. If history is empty, write prediction 0.\n3. Compute last_observed_date and last_observed_value from the final row.\n4. Compute target_lag_days = (target_end_date - last_observed_date).days.\n5. Compute target_last_year = target_end_date - 364 days. Search history for a row with date within ±7 days of target_last_year; take its admissions as seasonal_target. If none found, seasonal_target = None.\n6. Compute recent_last_year = last_observed_date - 364 days. Search history for a row with date within ±7 days of recent_last_year; take its admissions as seasonal_recent. If none found, seasonal_recent = None.\n7. If seasonal_target is not None AND seasonal_recent is not None AND seasonal_recent > 0: forecast = last_observed_value * (seasonal_target / seasonal_recent).\n8. Elif seasonal_target is not None: forecast = seasonal_target.\n9. Else: forecast = last_observed_value.\n10. Clamp forecast to max(0, forecast). Ensure finite. Write to ./working/prediction.json.",
+    "rationale": "Ancestor n018 (multiplicative ratio) scored MAE 343.01, substantially better than the parent n038 (additive) at MAE 403.26. The additive form amplifies single-week noise through subtraction when seasonal_recent is moderate, while the multiplicative form preserves the proportional seasonal structure.",
+    "title": "Multiplicative Seasonal Ratio",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2023-11-25",
+        "2023-11-11"
+      ],
+      "expected": "Multiplicative branch taken (lag=14, seasonal_recent=427>0); forecast = 182*(534/427) ≈ 227.6, which is finite and positive."
+    }
+  },
+  "direction_sha256": "61c59eabbdb1c5c4b1b6f1e8ac133d09117c637a608a660844b3a3ee785a694f",
+  "planning_parent_id": "n038",
+  "planning_sha256": "d21ca29e0bbd18afe13bd323e71d8257d0eae97bbffa1ad65ee06e620679649f"
+}

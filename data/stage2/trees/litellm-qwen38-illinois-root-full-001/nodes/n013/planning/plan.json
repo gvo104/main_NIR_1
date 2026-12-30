@@ -1,0 +1,85 @@
+{
+  "parent_id": "n013",
+  "context_sha256": "954591a5ab52ebc18986b1507a14fef4fd8c92820a45dca09d81912e2dc7cb09",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n013-d000",
+      "hypothesis": "When this year's flu season tracks last year's shape but at a different level, scaling last year's target-week value by the ratio of recent observations to their seasonal counterparts captures the level shift better than a fixed-weight linear blend. Expected to improve MAE during onset/decline phases where the seasonal shape is preserved but amplitude differs.",
+      "implementation_instructions": "1. Read task.json and history.csv as in parent.\n2. Compute lag_days. If lag_days > 28, use parent's long-lag logic unchanged.\n3. If lag_days <= 28 and len(df) >= 2:\n   a. For each of the last min(6, len(df)) observations, find the observation in history closest to (obs_date - 364 days) within ±14 days. Collect pairs (recent_val, seasonal_val) where seasonal_val > 0.\n   b. If at least 2 valid pairs exist: compute ratio = mean(recent_val / seasonal_val) for all valid pairs. Find seasonal_at_target = observation closest to (target_end_date - 364 days) within ±14 days. If found: forecast = ratio * seasonal_at_target. Clamp to max(0, forecast).\n   c. If fewer than 2 valid pairs or no seasonal_at_target found: fall back to parent's blend (0.6*trend + 0.4*seasonal, or pure trend if no seasonal).\n4. Fallback for empty df: forecast = 0.0.\n5. All forecasts clamped to max(0, value). Write to ./working/prediction.json.",
+      "rationale": "The parent blends 0.6*trend + 0.4*seasonal, which implicitly assumes the trend and seasonal are additive components. In the short_lag case, recent values (2,1,5,12,27,34) are far below last year's same-period values (e.g., 2023-11-11:54, 2023-11-25:102), suggesting this year's season is at a lower amplitude. A ratio-based approach directly encodes 'this year is ~60% of last year' and scales the seasonal target accordingly, rather than averaging a low trend with a high seasonal.",
+      "title": "Seasonal Ratio Scaling",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09",
+          "2023-11-11",
+          "2023-11-25"
+        ],
+        "expected": "Ratio branch taken: 2024-11-09 (val=34) has seasonal counterpart 2023-11-11 (val=54) within ±14 days of 2024-11-09-364d=2023-11-11. At least 2 valid pairs exist from the 6 recent rows. Forecast = mean_ratio * 102 (seasonal at 2023-11-25), which is positive and finite."
+      }
+    },
+    {
+      "direction_id": "n013-d001",
+      "hypothesis": "During flu onset, weekly admissions grow approximately exponentially rather than linearly. Fitting a log-linear model to the last 4-6 weeks (when values exceed a minimum threshold) captures the accelerating trajectory better than a linear fit, reducing under-prediction during rapid ramp-up. Expected to improve MAE on origins where the season is in its growth phase.",
+      "implementation_instructions": "1. Read task.json and history.csv as in parent.\n2. Compute lag_days. If lag_days > 28, use parent's long-lag logic unchanged.\n3. If lag_days <= 28 and len(df) >= 4:\n   a. Take the last min(6, len(df)) observations. Let y = their admissions values.\n   b. If at least 4 of these values are >= 5: fit log-linear model y = exp(a + b*x) using numpy polyfit on (x, log(y)) where x = 0,1,...,n-1. If b > 0 (accelerating), compute trend_exp = exp(a + b * x_target) where x_target = (target_end_date - first_date_in_window).days / 7.0.\n   c. Find seasonal analogue: observation closest to (target_end_date - 364 days) within ±14 days.\n   d. If seasonal found: forecast = 0.6 * trend_exp + 0.4 * seasonal. Else: forecast = trend_exp. Clamp to max(0, forecast).\n   e. If fewer than 4 values >= 5 or polyfit fails: fall back to parent's linear trend + seasonal blend.\n4. If lag_days <= 28 and len(df) < 4: use parent's logic (persistence or linear on available points).\n5. Fallback for empty df: forecast = 0.0. All forecasts clamped to max(0, value).",
+      "rationale": "In the short_lag case, the last 6 values are (2,1,5,12,27,34). A linear fit gives slope≈5.7/week, predicting ~39 at target. But the last 4 values (5,12,27,34) show near-constant multiplicative growth (~2x/week). A log-linear fit yields a steeper effective slope, predicting ~79 before seasonal blend, vs ~39 for linear. The parent's linear trend systematically under-predicts during acceleration.",
+      "title": "Exponential Growth Trend for Short-Lag",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09",
+          "2024-11-02",
+          "2024-10-26"
+        ],
+        "expected": "Exponential branch taken: last 4 observations (12, 27, 34 and the preceding 5) all >= 5, so log-linear fit is attempted. The fit yields positive slope b > 0 (values are accelerating). Forecast = 0.6 * exp(a + b*x_target) + 0.4 * 102, which exceeds the last observation (34) and is positive and finite."
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "954591a5ab52ebc18986b1507a14fef4fd8c92820a45dca09d81912e2dc7cb09",
+      "response_sha256": "7c0c7ce663f696b054ca9afd49edb6994a73be7fd20aac7f80ea82304789561a",
+      "result_sha256": "ec46b53c1a5760e6e24f11edc362b02081ebcca3d167fda3eb68f5ac302518a9"
+    },
+    {
+      "directory": "attempts/0002",
+      "role": "primary",
+      "trigger": "primary_retry",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "diagnostic": {
+        "reason": "response_format"
+      },
+      "prompt_sha256": "954591a5ab52ebc18986b1507a14fef4fd8c92820a45dca09d81912e2dc7cb09",
+      "response_sha256": "09a06f7410e3c620f8f0c731e6fdce638e7d0a52ee8087fafed28c012fb961bc",
+      "result_sha256": "f26f4fdbf686f32be2a9be0061a760097e778c70b59774a0ccb336de292d392a"
+    }
+  ]
+}

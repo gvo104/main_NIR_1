@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 26.65856357300072,
+  "input_tokens": 2966,
+  "output_tokens": 3622,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n057",
+  "data_overview_sha256": "1bebb05d4cbaa22080ec9ddb4f436858b86daa48af16229b004203906dea41f2",
+  "plan": "Seasonal window mean for long-lag origins with damped trend for short lags.\n\nMechanism:\n  - Compute target_lag_days = (target_end_date - last_obs_date).days.\n  - If target_lag_days <= 14:\n      Damped trend-corrected persistence: prediction = last_obs + 0.5*(last_obs - prev_obs),\n      clipped to [0, inf].\n  - If target_lag_days > 14:\n      Seasonal window mean:\n        - If n_rows >= 53: compute target_minus_1yr = target_end_date - 365 days.\n          Find all observations with |date - target_minus_1yr| <= 21 days.\n          If count >= 2: prediction = mean of those observations.\n          If count == 1: prediction = that single observation.\n          If count == 0: mean of 3 nearest observations to target_minus_1yr.\n        - If n_rows < 53: median of observations in the same calendar month ±1.\n  - Fallback to 0.0 if history is empty.\n\nApplicability:\n  - For short-lag origins (≤14 days, ~28/35 origins), the damped trend captures\n    recent momentum without over-extrapolating.\n  - For long-lag origins (>14 days, ~7/35 origins), the last observation is stale\n    (5-6 months). Instead of using a single seasonal analogue point, we average\n    all observations within a ±21-day window around the seasonal target date.\n    This reduces variance from a single noisy week while staying in the same\n    seasonal phase (flu season values in a 3-week window are typically similar).\n\nDeviation from parent:\n  - The parent used a single closest observation (within ±14 days) for long-lag\n    origins. This direction widens the window to ±21 days and averages all\n    qualifying observations, providing a more robust seasonal level estimate.",
+  "prompt_sha256": "8a7ac0be6fc01678279bfd24b3bcf34e4527bd4c4b2820becd1b70cb4905b963",
+  "response_sha256": "541751bef8899af6a783e652e0c34d491a23d702d114d404e976aad39243686d",
+  "code_sha256": "994a2cd98384a64151b77fc255c7cec8f8fb59389d29011331c800f752fbcbd7",
+  "direction": {
+    "direction_id": "n027-d001",
+    "hypothesis": "For long-lag origins (>14 days), averaging all observations within ±21 days of the seasonal target date (target_end_date - 365) reduces variance from a single noisy point. Flu-season values in a 3-week window are typically in the same phase, so the mean is a more stable estimate of the typical level. Expected effect: modest MAE reduction on the 7 long-lag origins by smoothing single-week noise.",
+    "implementation_instructions": "1. Read history.csv and task.json as in the parent.\n2. Compute target_lag_days = (target_end_date - last_obs_date).days.\n3. If target_lag_days > 14:\n   a. If n_rows >= 53: compute target_minus_1yr = target_end_date - 365 days. Find all observations with |date - target_minus_1yr| <= 21 days. If count >= 2: prediction = mean of those observations. If count == 1: prediction = that observation (same as parent). If count == 0: mean of 3 nearest observations to target_minus_1yr.\n   b. If n_rows < 53: use month-median fallback (same as parent).\n4. If target_lag_days <= 14: use the parent's damped trend logic unchanged (last_obs + 0.5*(last_obs - prev_obs), clipped to [0,inf]).\n5. Fallback: if history is empty, prediction = 0.0.\n6. Ensure finite and nonnegative before writing.",
+    "rationale": "In the long_lag case, the seasonal target is 2023-11-16. The calendar_rows confirm 2023-11-18=72 is in the history. The parent uses this single point. Averaging over ±21 days (e.g., including 2023-11-11 and 2023-11-25 if present) would give a more robust seasonal level estimate, reducing sensitivity to one anomalous week.",
+    "title": "Seasonal window mean for long-lag origins",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2023-11-18",
+        "2024-04-27"
+      ],
+      "expected": "Prediction should be the mean of all history observations within ±21 days of 2023-11-16 (which includes 2023-11-18=72); result should be close to 72 but may differ slightly if neighboring weeks (e.g., 2023-11-11, 2023-11-25) have different values."
+    }
+  },
+  "direction_sha256": "e6a5ce075c814ee1522ea1d46ca1b4b87bdb5a26dbefac1941416661ad117fb2",
+  "planning_parent_id": "n027",
+  "planning_sha256": "e99b5e455d765e20a2f0774f27437bf3cc6baadd6738884335418c524361c0a1"
+}

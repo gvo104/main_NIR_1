@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 35.42651496000002,
+  "input_tokens": 2479,
+  "output_tokens": 4617,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n053",
+  "data_overview_sha256": "082267ce0a8a986679bead2b5ef76ab3a74599730cb2528033a50b3f096478eb",
+  "plan": "Trend-extrapolated short-lag (n025-d001).\n\nMechanism:\n- Read task.json and history.csv. Sort by date, keep only rows with date <= target_end_date.\n- If no rows remain, prediction = 0.0.\n- Let last be the final row and lag = (target_end_date - last.date).days.\n- If lag <= 28 (short-lag):\n  1. Take the last min(6, n) rows.\n  2. If fewer than 3 rows, prediction = last_admissions (fallback).\n  3. Assign x = 0..k-1 (week indices) and y = admissions.\n  4. Fit OLS linear regression to get slope.\n  5. Compute weeks_ahead = target_lag_days / 7.0.\n  6. trend_forecast = last_admissions + slope * weeks_ahead.\n  7. Compute mean_level = mean(y).\n  8. If abs(slope) > 0.1 * mean_level: prediction = trend_forecast.\n     Else: prediction = last_admissions (persistence).\n- If lag > 28 (long-lag):\n  1. Compute anchor = target_end_date - 365 days.\n  2. Find the nearest row to anchor within 14 days (tie-break: earlier date).\n  3. If found, seasonal = that row's admissions; otherwise seasonal = last.admissions.\n  4. prediction = 0.9 * last.admissions + 0.1 * seasonal.\n- Clip prediction to >= 0.\n\nDeviation note: The rationale states slope ~51/week for the control example, but\nthe actual OLS slope on [2, 79, 46, 63, 95, 182] is ~27.6/week. The mechanism is\nunchanged; the forecast still exceeds persistence (182) as required by the check.",
+  "prompt_sha256": "c21ce53ce6ce38689024f4115ee51561d757d83068ee0a624778d04794c191d7",
+  "response_sha256": "0478f30f3a70eae46b594f36e79401d2ca64bb47e5bdc97ad43bdf7620595b06",
+  "code_sha256": "19cf825fcd219593d2e7030281674015ee7ac8c0c8fe4076eda935c7b0edb092",
+  "direction": {
+    "direction_id": "n025-d001",
+    "hypothesis": "During flu surges or declines, a linear trend on the last 6 weeks extrapolated to the target date captures directional movement that pure persistence misses. Expected to reduce MAE on short-lag origins where recent weeks show consistent directional change (slope magnitude > 10% of mean level per week).",
+    "implementation_instructions": "Same structure as parent for input reading and filtering. For lag <= 28: take the last min(6, n) rows. Assign x = 0..k-1 (week indices) and y = admissions. Fit OLS linear regression (slope, intercept). Compute weeks_ahead = target_lag_days / 7.0. trend_forecast = last_admissions + slope * weeks_ahead. Compute mean_level = mean(y). If abs(slope) > 0.1 * mean_level (significant trend), prediction = trend_forecast; else prediction = last_admissions. Clip to >= 0. For lag > 28: use parent's 90/10 blend unchanged. Fallback: if fewer than 3 rows, use last_admissions directly.",
+    "rationale": "In the short_lag fixed input, the last 6 weeks show a clear surge: 2, 79, 46, 63, 95, 182. Pure persistence gives 182, but the least-squares slope is approximately 51/week, so extrapolating 2 weeks forward gives ~284. The prior-year value at 2023-11-25 was 534, confirming the seasonal context supports values well above 182. The parent discards the trend information entirely.",
+    "title": "Trend-extrapolated short-lag",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-10-05",
+        "2024-11-02",
+        "2024-11-09"
+      ],
+      "expected": "Forecast > 182 (the last observed value) because the recent 6-week trend is strongly upward (slope ~51/week), so the extrapolated value exceeds persistence."
+    }
+  },
+  "direction_sha256": "fd54807e536d92b6b0b444adb1f450f483f837f4040fc2e9aea109a0c067abd3",
+  "planning_parent_id": "n025",
+  "planning_sha256": "41d7fd63afa3e0affd278ecdd42fd8b636e3cd1f2619b07f0d0ecd6d8b79a2f8"
+}

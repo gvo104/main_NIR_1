@@ -1,0 +1,62 @@
+{
+  "parent_id": "n038",
+  "context_sha256": "b840e8e82dabbfcca9b5dcce878e86e5628450433dcc00d6dd3c6a13dea4ae74",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n038-d000",
+      "hypothesis": "When the prior-year ratio target_anchor/recent_anchor exceeds 3.0 or falls below 0.33, it likely reflects a timing mismatch or anomalous reporting week rather than a true multiplicative seasonal factor. Capping the ratio to [1/3, 3.0] prevents extreme over/under-predictions, particularly in the 7 long-lag origins where spring-to-fall ratios can reach 3-10x.",
+      "implementation_instructions": "Read task.json and history.csv as in the parent. Compute target_anchor and recent_anchor using the same find_anchor logic (nearest observation to base_date minus 365/364/366 days, within 7-day tolerance). Compute ratio = target_anchor_value / recent_anchor_value (with the same zero-division fallbacks as the parent). Before applying the ratio, clip it: ratio = max(1/3, min(3.0, ratio)). Then prediction = latest_admission * ratio. All other fallback branches (missing anchors, zero values) remain identical to the parent. Clip final prediction to 0. No new inputs required.",
+      "rationale": "In the long_lag fixed input, the ratio is 373/110 ≈ 3.39, scaling the base of 150 to 508.6. A cap at 3.0 limits the prediction to 450, reducing the maximum possible error if this year's November level is below the uncapped prediction. The 28 short-lag origins typically have ratios in the 0.5-2.0 range, so the cap rarely triggers there, preserving the parent's performance on the dominant cases.",
+      "title": "Cap extreme seasonal ratios",
+      "check": {
+        "case_id": "long_lag",
+        "observation_dates": [
+          "2023-11-18",
+          "2023-04-29",
+          "2024-04-27"
+        ],
+        "expected": "ratio = 373/110 ≈ 3.391 exceeds the 3.0 cap, so capped ratio = 3.0; prediction = 150 × 3.0 = 450"
+      }
+    },
+    {
+      "direction_id": "n038-d001",
+      "hypothesis": "Using the mean of all observations within ±7 days of each anchor date (instead of a single point) reduces the variance of the ratio estimate caused by a single anomalous week (e.g., holiday reporting suppression or a one-week spike). This yields more stable predictions across the 35 origins without changing the core multiplicative mechanism.",
+      "implementation_instructions": "Read task.json and history.csv as in the parent. Compute target_anchor_date = target_end_date - 365 days (try 365, 364, 366 offsets) and recent_anchor_date = last_date - 365 days (same offset logic). For each anchor date, collect all rows in df where |date - anchor_date| <= 7 days. If the window has >= 1 observation, set anchor_value = mean of admissions in the window. If the window is empty (should not occur since find_nearest already confirmed a row within 7 days), fall back to the single nearest observation as in the parent. Then compute ratio = target_anchor_value / recent_anchor_value with the same zero-division fallbacks. prediction = latest_admission * ratio. Clip to 0. No new inputs required.",
+      "rationale": "The parent uses single-point anchors; a one-week reporting anomaly at the anchor date would directly distort the ratio. In the short_lag fixed input, the target anchor is 2023-11-25 (534) and the recent anchor is 2023-11-11 (427). If either week had an atypical value, the ratio 534/427 ≈ 1.25 would be biased. Averaging over a ±7-day window (up to 3 weekly observations) provides a more robust local level estimate while preserving the multiplicative seasonal structure.",
+      "title": "Window-smoothed anchor values",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2023-11-25",
+          "2023-11-11",
+          "2024-11-09"
+        ],
+        "expected": "target_anchor window centered on 2023-11-23 includes 2023-11-25 (534); if it is the sole observation within ±7 days, smoothed target_anchor = 534 and prediction = 182 × 534/427 ≈ 227.6, matching the parent"
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "b840e8e82dabbfcca9b5dcce878e86e5628450433dcc00d6dd3c6a13dea4ae74",
+      "response_sha256": "dc07963d6136786d45625f106ac91c10099b8136fb5879e3e1bb9316613e8255",
+      "result_sha256": "8b356b186f31d65849cda4d4c35b53a702b87dc43eaeeba88eccb6eb6752e5f6"
+    }
+  ]
+}

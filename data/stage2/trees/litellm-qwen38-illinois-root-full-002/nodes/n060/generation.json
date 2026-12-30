@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 32.32371917799901,
+  "input_tokens": 3086,
+  "output_tokens": 4570,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n060",
+  "data_overview_sha256": "1bebb05d4cbaa22080ec9ddb4f436858b86daa48af16229b004203906dea41f2",
+  "plan": "Multi-year seasonal pool for long lags with quadratic trend for short lags.\n\nMechanism:\n  - Compute target_lag_days from last observation date to target_end_date.\n  - If target_lag_days <= 14 (short-lag branch):\n    - Same as parent: quadratic trend extrapolation with safety checks.\n  - If target_lag_days > 14 (long-lag branch):\n    - For k = 1, 2, 3, ...: compute anchor_k = target_end_date - 365*k days.\n    - Collect all observations whose date falls within [anchor_k - 14 days, anchor_k + 14 days].\n    - Stop when anchor_k is before the first date in history (minus 14-day buffer).\n    - If the pooled set is non-empty: prediction = mean of pooled admissions.\n    - Fallback: if pooled set is empty, use same-month median of all history.\n  - If all admissions are zero, prediction = 0.0.\n  - Ensure finite and nonnegative.\n\nApplicability:\n  - For long-lag origins (lag > 14 days), pooling across multiple years'\n    seasonal analogues reduces variance compared to using a single nearest\n    observation. This is especially beneficial when a single year's value\n    is an outlier.\n  - For the check case (target_lag_days=203), the pool includes 2023-11-18 (72)\n    from k=1 and 2022-November observations from k=2, yielding a mean of >=2\n    values from different years.\n\nDeviation from parent:\n  - The parent used the single closest observation to target_end_date - 365\n    (or mean of 3 nearest if >14 days away). This implementation pools ALL\n    observations within +/-14 days of each yearly anchor, using more seasonal\n    information and reducing sensitivity to any single year's outlier.",
+  "prompt_sha256": "8f44008547532e37a689c3a4a6398e432ec7bbed4bb141f0aa0185a3fc9dd09e",
+  "response_sha256": "be1b2ae845fd8d2d251daebeec328d54edf8dc0f71965ce80b968bd77241fe49",
+  "code_sha256": "67a89223a5998c4506fadfef7d5457281dc0e83f4f32d4f5d2b3e5c06dbd953d",
+  "direction": {
+    "direction_id": "n029-d000",
+    "hypothesis": "Pooling all observations within ±14 days of target_end_date − 365k (for every k ≥ 1 that falls in history) and averaging them reduces variance compared to the parent's single nearest-observation analogue. Expected benefit: more stable long-lag forecasts, especially when a single year's value is an outlier. Applies to the 7 long-lag origins (lag 161–203 days).",
+    "implementation_instructions": "1. Read history.csv and task.json as in the parent. 2. Compute target_lag_days. If > 14 (long-lag branch): 3. For k = 1, 2, 3, …: compute anchor_k = target_end_date − 365*k. Collect all observations whose date falls within [anchor_k − 14 days, anchor_k + 14 days]. Stop when anchor_k is before the first date in history. 4. If the pooled set is non-empty: prediction = mean of pooled admissions. 5. Fallback: if pooled set is empty (no observations in any year's window), use same-month median of all history (as parent does for n<53). 6. If all admissions are zero, prediction = 0. 7. Ensure finite and nonnegative. No new inputs required beyond history.csv and task.json already used by the parent.",
+    "rationale": "The parent uses the single closest observation to target−365 (or mean of 3 nearest if >14 days away). For the long_lag case, this yields 72 from 2023-11-18 alone, discarding the 2022-November observations also present in the 83-row history. Pooling across years uses all available seasonal information.",
+    "title": "Multi-year seasonal pool for long lags",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2023-11-18",
+        "2024-04-27"
+      ],
+      "expected": "The pool includes 2023-11-18 (72) from k=1 and at least one 2022-November observation from k=2, so the forecast is the mean of ≥2 values from different years, differing from the parent's single-value 72."
+    }
+  },
+  "direction_sha256": "2108e770b89d4e3cb5d57da5c540313297e500857bfa8e55d35458d48016dbec",
+  "planning_parent_id": "n029",
+  "planning_sha256": "293e5c9f746cdbdaeda557083cd675af86f7fa941e28f76a24d513948f7dd473"
+}

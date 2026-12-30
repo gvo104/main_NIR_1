@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 49.1444045319995,
+  "input_tokens": 3559,
+  "output_tokens": 6357,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n064",
+  "data_overview_sha256": "1bebb05d4cbaa22080ec9ddb4f436858b86daa48af16229b004203906dea41f2",
+  "plan": "Multiplicative seasonal severity ratio for short-lag forecasting of weekly Illinois influenza hospital admissions.\n\nMechanism:\n  1. Read history.csv and task.json. Parse dates, sort ascending.\n  2. Compute lag_days = (target_end_date - last_obs_date).days.\n  3. If lag_days <= 28:\n     a. Find SWLY: closest observation to target_end_date - 364 days within ±7 days.\n     b. Take the last min(4, n) recent observations. For each recent date d_i,\n        find the observation closest to d_i - 364 days within ±7 days.\n        Collect matched pairs (recent_value, prior_year_value).\n     c. If at least 3 matched pairs found and mean of prior_year_values > 0:\n        severity_ratio = mean(matched_recent_values) / mean(prior_year_values)\n        forecast = SWLY * severity_ratio\n     d. Else (insufficient matches or zero denominator): fall back to parent's\n        additive blend (0.5*SWLY + 0.5*trend for lag<=28).\n     e. If SWLY is None: use 4-week trend extrapolation.\n  4. If lag_days > 28: use SWLY only. If no SWLY, use 4-week trend extrapolation.\n  5. Clamp forecast to >= 0. Write to ./working/prediction.json.\n\nApplicability:\n  - During flu season ramp (short lag, values trending up), the ratio of recent\n    weekly averages to the same weeks last year captures year-over-year severity\n    change multiplicatively.\n  - When the current season is less severe than last year at the same point\n    (ratio < 1), the forecast scales SWLY downward proportionally, avoiding\n    the over-prediction that an additive blend produces when recent levels are\n    well below the seasonal peak.\n  - For long-lag forecasts (> 28 days), the seasonal reference is used directly\n    since the multiplicative ratio is less reliable when recent values are far\n    from the target period.\n\nDeviation from direction:\n  - The severity_ratio uses only the recent values that have a corresponding\n    prior-year match (matched pairs), rather than all recent values. This is\n    consistent with the check input which references \"recent values (12,27,34)\"\n    (3 matched values) rather than all 4 recent observations.",
+  "prompt_sha256": "bbc4907de7836d1cbb105042576506bf18e4e1f9ac41cdb310ce64e37b61fd30",
+  "response_sha256": "adfef2273044992e212507fcbf433e888600640f9a262b19598086632e160063",
+  "code_sha256": "2db61cb4fd40594f1b54c09a062accabe52ff7e475957c9e9d7bc1d74aee755f",
+  "direction": {
+    "direction_id": "n031-d000",
+    "hypothesis": "During flu season ramp (short lag, values trending up), the ratio of recent weekly averages to the same weeks last year captures year-over-year severity change multiplicatively. When the current season is less severe than last year at the same point (ratio < 1), the forecast scales SWLY downward proportionally, avoiding the over-prediction that an additive blend produces when recent levels are well below the seasonal peak. Expected improvement on the 28 short-lag origins where recent values are in the ramp phase.",
+    "implementation_instructions": "1. Read history.csv and task.json. Parse dates, sort ascending. Compute lag_days = (target_end_date - last_obs_date).days.\n2. If lag_days <= 28:\n   a. Find SWLY: closest observation to target_end_date - 364 days within ±7 days. If not found, fall back to 4-week trend extrapolation (same as parent).\n   b. Take the last min(4, n) recent observations. For each recent date d_i, find the observation closest to d_i - 364 days within ±7 days. Collect these as 'prior_year_matches'.\n   c. If at least 3 prior_year_matches are found and their mean > 0:\n      severity_ratio = mean(recent_values) / mean(prior_year_matches_values)\n      forecast = SWLY * severity_ratio\n   d. Else (insufficient matches or zero denominator): fall back to parent's blend (0.5*SWLY + 0.5*trend for lag<=28).\n3. If lag_days > 28: use multi-year same-week average (see Direction 2 logic).\n4. Clamp forecast to >= 0. Write to ./working/prediction.json.\n\nFallback: If SWLY not found at all, use 4-week trend extrapolation. If severity_ratio would be negative or non-finite, use parent's additive blend.",
+    "rationale": "In the short_lag case, recent values (2,1,5,12,27,34) are far below the SWLY of 102 (2023-11-25). The parent's Holt-Winters or 50/50 additive blend would predict a value that doesn't properly account for the fact that this season is ramping slower than last year. A multiplicative ratio (recent_avg / same_weeks_last_year_avg) directly measures this severity difference and scales the seasonal anchor accordingly.",
+    "title": "Multiplicative seasonal severity ratio for short-lag",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2024-11-02",
+        "2024-10-26"
+      ],
+      "expected": "Forecast is > 34 (last observed value on 2024-11-09) and < 102 (SWLY on 2023-11-25), because recent values (12,27,34) are below same-period last-year values (including 54 on 2023-11-11), giving severity_ratio < 1 that scales SWLY downward while the upward trend keeps it above the last observation."
+    }
+  },
+  "direction_sha256": "4e101b04b2e6457a97a778f376d4b50818a4766c02aaf618ff320b4af772f440",
+  "planning_parent_id": "n031",
+  "planning_sha256": "d139a181922188597aa6ee7f18409869835f607cd0a0c830195767720b0fde16"
+}

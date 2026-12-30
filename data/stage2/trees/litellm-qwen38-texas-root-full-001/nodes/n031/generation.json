@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 38.57957037400047,
+  "input_tokens": 3049,
+  "output_tokens": 4822,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n031",
+  "data_overview_sha256": "082267ce0a8a986679bead2b5ef76ab3a74599730cb2528033a50b3f096478eb",
+  "plan": "Aligned Seasonal Ratio for weekly Texas influenza hospital admissions.\n\nMechanism:\n1. Read task.json and history.csv.\n2. Compute d0 = target_end_date - 364 days. Find analogue = value at d0 (±14 days).\n3. Compute last_obs_date = date of the last row in history.\n4. Compute aligned_ref_date = last_obs_date - 364 days.\n5. Find aligned_ref = value at aligned_ref_date (±14 days) from history.\n6. Get recent = last observation value.\n7. If aligned_ref is not None and aligned_ref > 0 and analogue is not None:\n   prediction = recent * (analogue / aligned_ref).\n8. Fallback if aligned_ref is missing or zero:\n   a. Use pre_analogue (target_end_date - 378 days, ±14 days) as denominator.\n   b. If that is also missing or zero: use analogue directly.\n   c. If analogue is also missing: mean of last 3 observations.\n9. Clamp to nonnegative finite.\n\nApplicability: Unlike the parent which gates on circular day-of-year distance\nand falls back to the direct analogue for cross-season origins, this approach\nalways uses ratio scaling but aligns the denominator to the last observation's\ncalendar position. For long-lag origins where the last observation is 4-6 months\nbefore the target, the aligned denominator captures the true seasonal trajectory\nbetween the current position and the target, rather than an irrelevant mid-season\nweek-over-week change. For same-season origins where the last observation is close\nto the target, the aligned_ref naturally approaches the analogue value, yielding\na ratio near 1 and a prediction close to the recent observation.\n\nMaterial deviation: None. Implementation follows the planner instructions exactly.",
+  "prompt_sha256": "348a22421879ed54bbf69f45a777aa4dccf78429a3e4eb71d9e3c04d37fc3e8e",
+  "response_sha256": "e6d557441e29a48d3da0f68cf455f10307a159ba5a186aace8c2bcb35f5d0178",
+  "code_sha256": "bfb493624a6224443425232f9f321d7d6433a64541fe4de2c89f2520b2f62098",
+  "direction": {
+    "direction_id": "n014-d001",
+    "hypothesis": "The ratio should represent last year's seasonal growth factor from the same calendar position as our last observation to last year's target date. For long-lag origins where the last observation is 4-6 months before the target, the parent's fixed 14-day offset (pre_analogue) measures a November week-over-week change that is irrelevant to the April-to-November progression. Aligning the denominator to the last observation's date captures the true seasonal trajectory expected between our current position and the target.",
+    "implementation_instructions": "1. Read task.json and history.csv. 2. Compute d0 = target_end_date - 364 days. Find analogue = value at d0 (±14 days). 3. Compute last_obs_date = date of the last row in history. Compute aligned_ref_date = last_obs_date - 364 days. 4. Find aligned_ref = value at aligned_ref_date (±14 days) from history. 5. Get recent = last observation value. 6. If aligned_ref is not None and aligned_ref > 0 and analogue is not None: prediction = recent * (analogue / aligned_ref). 7. Fallback if aligned_ref is missing or zero: use standard pre_analogue (target - 378 days, ±14 days) as denominator. If that is also missing or zero: use analogue directly. If analogue is also missing: mean of last 3. 8. Clamp to nonnegative finite.",
+    "rationale": "For the long_lag fixed input, the last observation (2024-04-27, value 150) has a corresponding last-year value at 2023-04-29 (value 110, shown in calendar_rows). The parent's pre_analogue is 2023-11-11 (value 427), which is in a different season. The aligned ratio 373/110 ≈ 3.39 reflects the actual April-to-November seasonal increase, while the parent's ratio 373/427 ≈ 0.87 reflects only a mid-November week-over-week dip.",
+    "title": "Align seasonal ratio denominator to last observation date",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2023-04-29",
+        "2024-04-20"
+      ],
+      "expected": "Denominator of the ratio is 110 (value at 2023-04-29), not 427 (value at 2023-11-11). Forecast = 150 * (373/110) ≈ 509."
+    }
+  },
+  "direction_sha256": "21b2b693f97798b75a3a6998d0b6346a3160fa2d68b367a9cfbd302938a5b242",
+  "planning_parent_id": "n014",
+  "planning_sha256": "1d865523a103d1a1e80c18ae7c0750aa6677876fd8eabc68058d257c2be2df84"
+}

@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 48.909905876000266,
+  "input_tokens": 4018,
+  "output_tokens": 6364,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n076",
+  "data_overview_sha256": "1bebb05d4cbaa22080ec9ddb4f436858b86daa48af16229b004203906dea41f2",
+  "plan": "Log1p Seasonal HW for Short-Lag In-Season Forecasts - weekly Illinois influenza hospital admissions.\n\nMechanism:\n  1. Read history.csv and task.json. Parse dates, sort, deduplicate, keep only rows on or before issue_date.\n  2. Resample to W-SAT from first to last observed date, linear interpolate then ffill.\n  3. Compute lag_days = (target_end_date - last_obs_date).days, steps = max(1, lag_days//7) if lag_days>0 else 0.\n  4. HW forecast:\n     - If max(y) <= 0: hw = 0\n     - If lag_days <= 21 and n_obs >= 105: fit ExponentialSmoothing on log1p(y) with\n       trend='add', seasonal='add', seasonal_periods=52, initialization_method='estimated';\n       forecast steps; hw = expm1(forecast[-1])\n     - If log1p fit fails or result is nonfinite: fall back to parent additive HW\n       (seasonal when n_obs>=105, damped trend otherwise)\n     - Otherwise: parent HW (seasonal when n_obs>=105, damped trend otherwise)\n  5. Seasonal Naive with peak-ratio scaling:\n     - ly_target = nearest history date to target_end_date - 364d\n     - If distance > 14: sn = hw\n     - Else: scale = peak(current Oct-Apr season) / peak(prior Oct-Apr season)\n     - Fallback to last_obs/ly_ref if either season has < 4 observations\n     - sn = max(0, ly_target_value * scale)\n  6. Blend: if lag_days <= 21: w_hw=0.8, w_sn=0.2; else w_hw=0.5, w_sn=0.5\n  7. Write max(0, finite forecast) to ./working/prediction.json.\n\nApplicability:\n  - Short-lag origins (in-season, lag <= 21 days): log1p HW captures proportional ramp\n    better than additive offsets when admissions are low and rising rapidly (early season).\n  - Long-lag origins: uses parent HW + peak-ratio SN blend with equal weights.\n\nDeviation from planner:\n  - None material. Implementation follows planner instructions exactly.",
+  "prompt_sha256": "dee52592dd05b0a3ee40bc68ab7895d12aa4a1a65f03e3dffaad89cffe5d8416",
+  "response_sha256": "2138e650d93cbe46b9fa58bc6d9a3a94cab7f3018cdffc23faa08e0dcf77bec6",
+  "code_sha256": "db15fa5b5f6cac12e9542b1c267b13b2b8aed71699f7cbdb0798319f090ea0fa",
+  "direction": {
+    "direction_id": "n037-d000",
+    "hypothesis": "When short-lag origins have low, rapidly rising in-season admissions, additive Holt-Winters assumes fixed seasonal offsets and may understate proportional ramp. Fitting additive ExponentialSmoothing on log1p admissions for resampled n_obs >= 105 and lag_days <= 21 should capture recent scale better and reduce MAE on the 28 short-lag origins, especially early-season ramp weeks.",
+    "implementation_instructions": "Read ./input/history.csv and ./input/task.json; parse dates, sort, deduplicate, and keep only rows on or before issue_date. Resample to W-SAT from first to last observed date, linear interpolate then ffill. Let target_end_date, last_obs_date, lag_days, and steps = max(1, lag_days//7) if lag_days>0 else 0. If max(y)<=0, write 0. If lag_days<=21 and resampled n_obs>=105, fit ExponentialSmoothing on np.log1p(y) with trend='add', seasonal='add', seasonal_periods=52, initialization_method='estimated'; forecast steps and set hw = expm1(forecast[-1]). If the fit or forecast is nonfinite, fall back to the parent additive HW (seasonal when n_obs>=105, damped trend otherwise). Otherwise use parent HW. The fitted model uses only history up to last_obs_date and the horizon is the calendar number of weeks to target_end_date. Compute the parent peak-ratio SN: nearest history date to target_end_date-364d; if distance>14 set sn=hw; else scale = peak(current Oct-Apr season)/peak(prior Oct-Apr season), with fallback to last_obs/ly_ref if either season has fewer than 4 observations, and scale=1 when any denominator is zero; sn=max(0, ly_target*scale). Blend: if lag_days<=21 use w_hw=0.8 and w_sn=0.2; else w_hw=0.5 and w_sn=0.5. Write max(0, finite forecast) to ./working/prediction.json. Use deterministic statsmodels defaults; no network or randomness. Fallbacks: if log1p fit fails use parent additive HW; if fewer than 20 rows use mean of last min(4,n) for hw and sn=hw; if denominators are zero use scale=1.",
+    "rationale": "Ancestor n007 shows additive HW improved over persistence, but the short_lag fixed input's recent ramp 2024-10-05=2, 2024-10-12=1, 2024-10-19=5, 2024-10-26=12, 2024-11-02=27, and 2024-11-09=34 indicates variable seasonal amplitude that additive offsets discard.",
+    "title": "Log1p seasonal HW for short-lag in-season forecasts",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2023-11-25",
+        "2024-11-02",
+        "2024-11-09"
+      ],
+      "expected": "short_lag triggers the log1p seasonal-HW branch (resampled n_obs >= 105, lag_days 14 <= 21), uses 2023-11-25 value 102 as the seasonal-naive anchor, and writes a finite nonnegative prediction."
+    }
+  },
+  "direction_sha256": "88b0707a7225ee93a629525e589f66d3ad08c5e3ac84e6809bf24d88e6dc726a",
+  "planning_parent_id": "n037",
+  "planning_sha256": "c67bbf4c8b574d326b79b0fe03107e340ffe6d56e9acf94ec2653945b2d361f2"
+}

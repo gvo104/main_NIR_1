@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 24.35383130399714,
+  "input_tokens": 3551,
+  "output_tokens": 3351,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n079",
+  "data_overview_sha256": "1bebb05d4cbaa22080ec9ddb4f436858b86daa48af16229b004203906dea41f2",
+  "plan": "Weighted window with season-level scaling for long-lag origins.\n\nMechanism:\n- Compute lag_days = (target_end_date - last_obs_date).days\n- If lag_days <= 30 (short-lag): Use the parent's trend-extrapolated year-over-year ratio\n  with linear regression on recent ratios and extrapolation to the target week.\n- If lag_days > 30 (long-lag):\n  (a) analogue_target = target_end_date - 365 days\n  (b) Find all observations within +/-28 days of analogue_target\n  (c) If none found, fall back to nearest single observation\n  (d) Compute weighted mean: weight_i = 1.0 / (1.0 + abs(date_i - analogue_target).days / 7.0)\n  (e) Season scaling: current_peak / last_year_peak, clipped to [0.5, 2.0]\n      where current_peak = max of all available history,\n      last_year_peak = max in observations within +/-90 days of analogue_target.\n      If last_year_peak < 20, scale = 1.0.\n  (f) prediction = weighted_mean * scale\n- Floor at 0, ensure finite.\n- Fallback: if history < 8 rows, output 0.\n\nDeviations: None from the direction's implementation instructions. The wider +/-28-day\nwindow with inverse-distance weighting reduces sensitivity to interannual timing shifts\nin the seasonal peak, and the season-level scaling captures whether the current season\nis overall stronger or weaker than last year.",
+  "prompt_sha256": "6a779b1f7b496024a7ceef561f79094ea99ffd052c404479d7a8f591a2632808",
+  "response_sha256": "5c8835384ac41eef942c0d4ef835a05e7a786f4683ac4809abfbc272e09f3507",
+  "code_sha256": "087be3f47fa372f6b1f51e72e7bd34a59569ba48435477c03cbffa272d26e82b",
+  "direction": {
+    "direction_id": "n038-d001",
+    "hypothesis": "For long-lag origins (161-203 days), the fixed +/-14-day window around target-365 can miss the relevant seasonal peak if timing shifts by more than 2 weeks between years. A wider +/-28-day window with inverse-distance weighting, combined with a season-level scaling factor (current peak / last-year peak in the same window), should be more robust to interannual timing shifts.",
+    "implementation_instructions": "1. Load history.csv and task.json. Parse target_end_date. Sort by date. 2. If len(series) < 8, output 0. 3. Compute lag_days = (target_end_date - last_obs_date).days. 4. If lag_days > 30 (long-lag): (a) analogue_target = target_end_date - 365 days. (b) Find all observations within +/-28 days of analogue_target. (c) If none found, fall back to nearest single observation. (d) Compute weighted mean: weight_i = 1.0 / (1.0 + abs(date_i - analogue_target).days / 7.0). weighted_mean = sum(w_i * v_i) / sum(w_i). (e) Season scaling: find max value in all available history (current_peak). Find max value in observations within +/-90 days of analogue_target (last_year_peak). If last_year_peak >= 20, scale = current_peak / last_year_peak, clipped to [0.5, 2.0]. Else scale = 1.0. (f) prediction = weighted_mean * scale. 5. If lag_days <= 30 (short-lag): use sum-based shape ratio (same as Direction 1) or parent's approach. 6. Floor at 0, ensure finite. Fallback: if no obs in +/-28 window, use nearest single obs as weighted_mean. If last_year_peak < 20, scale = 1.0.",
+    "rationale": "The 7 long-lag origins contribute 20% of total MAE. The parent uses a narrow +/-14-day window which is sensitive to the exact timing of the seasonal peak. Flu peak timing can shift 1-3 weeks between years, and a wider weighted window reduces this sensitivity. The season-level scaling captures whether the current season is overall stronger or weaker than last year.",
+    "title": "Weighted window with season-level scaling for long-lag",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2024-04-20",
+        "2024-04-13"
+      ],
+      "expected": "prediction is positive and within [30, 150]: the weighted mean near 2023-11-16 is anchored by the 2023-11-18 observation (value 72), and the season scale (current peak 216 / last-year peak in +/-90d window) is clipped to [0.5, 2.0], so prediction = weighted_mean * scale falls in [36, 144] approximately"
+    }
+  },
+  "direction_sha256": "40a9b3a2718962581868cbf80534f1f5aa78b53be73b4ab03d4d20ed958808c8",
+  "planning_parent_id": "n038",
+  "planning_sha256": "9a5bfd81f14bcfd184586baa197f1daf41e4be64c66f17efa3348f4168a3b541"
+}

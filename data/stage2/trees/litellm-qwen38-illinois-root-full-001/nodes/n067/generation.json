@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 50.3241695279994,
+  "input_tokens": 4059,
+  "output_tokens": 6410,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n067",
+  "data_overview_sha256": "1bebb05d4cbaa22080ec9ddb4f436858b86daa48af16229b004203906dea41f2",
+  "plan": "Short-lag phase-gated robust YoY ratio for weekly Illinois influenza hospital admissions.\n\nMechanism:\n  1. Read history.csv and task.json; keep only rows with date <= issue_date.\n  2. Compute swly_date = target_end_date - 364 days; find swly_value (closest row within 7 days).\n  3. Compute trend_forecast and this_year_slope from the last min(6, n) rows (linear extrapolation).\n  4. If lag_days > 60: use swly_value (or median of last min(4,n) if unavailable) and stop.\n  5. For lag_days <= 60:\n     a. If swly_value is None or <= 0: fall back to trend or median.\n     b. Collect YoY ratios from the last min(6, n) observations: for each, find its\n        counterpart at date-364 within 7 days; include v/last_year_value only when\n        last_year_value > 0 and finite; cap each ratio at 4.0; weight by recency\n        (oldest=1 through newest=m); compute weighted mean raw_ratio.\n     c. If no valid ratio: use phase-adaptive blend.\n     d. If valid ratio exists: estimate last_year_slope from the row closest to\n        swly_date - 14 days (within 7 days); if absent, closest row before swly_date\n        within 14 days; if absent, slope is missing.\n     e. Phase gate: if both |this_year_slope| >= 3 and |last_year_slope| >= 3 and\n        same sign: ratio_used = 1 + 0.7*(raw_ratio - 1), clipped to [0.25, 3.0],\n        forecast = swly_value * ratio_used.\n     f. If phase gate fails: phase-adaptive blend with weight 0.5 (missing/weak),\n        0.6 (same sign), 0.4 (opposite); forecast = w*swly_value + (1-w)*max(0, trend).\n  6. Clamp to nonnegative; replace NaN/inf with median of last min(4,n) or 0.\n\nDeviation from parent:\n  - Uses recency-weighted ratios (last 6 obs) instead of unweighted last-3 mean.\n  - Adds a phase gate (slope magnitude and sign agreement) before applying the ratio.\n  - Shrinks the ratio toward 1 via 1 + 0.7*(raw-1) to reduce variance.\n  - Caps individual ratios at 4.0 to limit outlier influence.",
+  "prompt_sha256": "319dbdd6d3f9a9d5b49eea9c6d19babe82c67d49d847af042a35597a1b252ccf",
+  "response_sha256": "a8f5ad36c16c0bfb8c7e4efc66aa6b1457e1dd7be46d84c154091803e86cc1c5",
+  "code_sha256": "e79e341bf3327dd57712e2ba56c97c15959c7d8df4a5c1625b1f09c7050e8635",
+  "direction": {
+    "direction_id": "n032-d001",
+    "hypothesis": "On the 28 short-lag origins, relative seasonal intensity is useful when this year and last year are in the same phase, but the parent's unweighted last-3 ratio is vulnerable to small last-year denominators and out-of-phase targets. A recency-weighted, clipped, shrunk YoY ratio gated by phase and lag, with a seasonal-blend fallback, should preserve the parent's useful multiplicative signal while lowering MAE relative to 402.75.",
+    "implementation_instructions": "Read inputs, parse dates, and keep only rows with date <= issue_date. Compute target_end_date, last_obs_date, lag_days, swly_date=target_end_date-364 days, and swly_value as the closest history row within 7 days. Compute trend_forecast and this_year_slope from the last min(6,n) rows as in the parent; if n<3 use the last value or 0. If lag_days>60: forecast=swly_value if not None, else the median of the last min(4,n) values or 0; write a finite nonnegative number and stop. For lag_days<=60, if swly_value is None or swly_value<=0, fall back to trend_forecast if n>=3, else the median of the last min(4,n) values or 0. Otherwise collect ratios from the last min(6,n) observations: for each row date d and value v, find d-364 days within 7 days; include v/last_year_value only when last_year_value>0 and finite; cap each ratio at 4.0; weight by recency, oldest 1 through newest m; compute weighted mean raw_ratio. If no valid ratio exists, fall back to the phase-adaptive blend. If a valid ratio exists, estimate last_year_slope from the row closest to swly_date-14 days within 7 days; if absent, use the closest row before swly_date within 14 days; if absent, treat the slope as missing. If this_year_slope and last_year_slope both have absolute value at least 3 and the same sign, set ratio_used=1+0.7*(raw_ratio-1), clip ratio_used to [0.25,3.0], and forecast=swly_value*ratio_used. If the phase gate fails, use the phase-adaptive blend: weight 0.5 for missing/weak slopes, 0.6 for same sign, 0.4 for opposite; forecast=weight*swly_value+(1-weight)*max(0,trend_forecast). If any value is NaN or infinite, replace it with the median of the last min(4,n) values or 0, clamp to nonnegative, and write prediction.json.",
+    "rationale": "The fixed short_lag case supplies a concrete usable YoY pair: current 2024-11-09=34, counterpart 2023-11-11=54, and target anchor 2023-11-25=102, while both visible recent and last-year movements are rising; the parent's aggregate MAE 402.75 shows its simple ratio path is not robust enough overall.",
+    "title": "Short-lag phase-gated robust YoY ratio",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2023-11-25",
+        "2023-11-11"
+      ],
+      "expected": "With target_lag_days=14, swly_value=102 from 2023-11-25; 2024-11-09=34 matches 2023-11-11=54, producing a valid ratio, and the rising recent/last-year slopes pass the phase gate, so the program takes the short-lag YoY-ratio branch and returns a finite nonnegative value derived from 102 times a shrunk/weighted ratio."
+    }
+  },
+  "direction_sha256": "997de24c230022cf70436a5966af4dc6911df24b2fd15d54667212699ee2d406",
+  "planning_parent_id": "n032",
+  "planning_sha256": "751122bef25cc3de9950a909c90a63d36f3e0cea21c1cbd5f62dd258f7a66988"
+}

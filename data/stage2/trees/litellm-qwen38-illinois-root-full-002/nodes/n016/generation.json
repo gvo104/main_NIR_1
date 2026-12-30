@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 15.384723970997584,
+  "input_tokens": 2686,
+  "output_tokens": 2144,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n016",
+  "data_overview_sha256": "1bebb05d4cbaa22080ec9ddb4f436858b86daa48af16229b004203906dea41f2",
+  "plan": "Damped Seasonal Ratio (Blend with Persistence) for weekly Illinois influenza\nhospital admissions.\n\nMechanism:\n- For target_lag_days <= 30 (short lag):\n  - Find analogue_at_target: admissions of the row closest to (target_end_date - 365 days)\n  - Find analogue_at_last: admissions of the row closest to (last_date - 365 days)\n  - If analogue_at_last > 5:\n      ratio = analogue_at_target / analogue_at_last\n      prediction = last_obs * (1.0 + 0.5 * (ratio - 1.0))\n    This is a 50/50 blend of persistence (last_obs) and the full seasonal ratio\n    (last_obs * ratio), reducing forecast variance while retaining partial\n    seasonal signal.\n  - Else (small/zero denominator fallback): prediction = last_obs (persistence)\n- For target_lag_days > 30 (long lag):\n  - prediction = analogue_at_target (annual analogue directly)\n- Clamp to max(0, prediction).\n- Fallback: if any analogue lookup fails (no rows), use last_obs.\n\nRationale: The persistence baseline (n000, MAE 275.23) outperforms the pure\nseasonal ratio (n007, MAE 283.61), indicating the full-strength ratio introduces\nnet noise on the 28 short-lag origins. Damping the ratio by 0.5 pulls predictions\nback toward the more stable persistence anchor while retaining partial seasonal\nsignal, expected to lower MAE on short-lag origins.\n\nCheck trace:\n  target_end_date=2024-11-23, last_date=2024-11-09, last_obs=34, lag=14 days\n  analogue_target_date = 2023-11-23 -> closest row 2023-11-25 -> 102\n  analogue_last_date   = 2023-11-09 -> closest row 2023-11-11 -> 54\n  54 > 5, ratio = 102/54 = 1.8889\n  prediction = 34 * (1.0 + 0.5 * (1.8889 - 1.0)) = 34 * 1.4444 = 49.11\n  (equivalently: 0.5*34 + 0.5*64.22 = 49.11)",
+  "prompt_sha256": "e9f16e952648f3c484b492c9cce37abd63aeb7083dfb53dc956425abeae5d4b7",
+  "response_sha256": "8eb4868bd7277c59577b82d78e1db69ca8c363e27cd2061656462c7810f02b78",
+  "code_sha256": "b1541c9fa993b1b66185a295b5edde3418e3404836e074e7770127250e9c9f1a",
+  "direction": {
+    "direction_id": "n007-d000",
+    "hypothesis": "The persistence baseline (n000, MAE 275.23) outperforms the pure seasonal ratio (n007, MAE 283.61), indicating the ratio introduces net noise on the 28 short-lag origins. A damped ratio last_obs*(1+0.5*(ratio-1)) reduces forecast variance while retaining partial seasonal signal, expected to lower MAE on short-lag origins by pulling predictions back toward the more stable persistence anchor.",
+    "implementation_instructions": "Read task.json and history.csv as in the parent. Compute target_lag_days = (target_end_date - last_date).days. For target_lag_days <= 30: find analogue_at_target (closest row to target_end_date - 365d) and analogue_at_last (closest row to last_date - 365d). If analogue_at_last > 5: ratio = analogue_at_target / analogue_at_last; prediction = last_obs * (1.0 + 0.5 * (ratio - 1.0)). Else: prediction = last_obs (persistence fallback for small denominator). For target_lag_days > 30: keep parent logic (prediction = analogue_at_target). Clamp to max(0, prediction). Fallback: if any analogue lookup fails (no rows), use last_obs.",
+    "rationale": "n000 (persistence, MAE 275.23) beats n007 (seasonal ratio, MAE 283.61) by ~8.4 MAE points, demonstrating that the full-strength ratio correction adds more error than it removes across the 28 short-lag validation origins.",
+    "title": "Damped Seasonal Ratio (Blend with Persistence)",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2023-11-25",
+        "2023-11-11"
+      ],
+      "expected": "Prediction is strictly between 34 (persistence) and 64.22 (full ratio 34*102/54), specifically 34*0.5 + 64.22*0.5 = 49.11"
+    }
+  },
+  "direction_sha256": "534aab6f4b1c88bab1024d3379c2c148a0b68a6362a8f108fea9120de5ed3f81",
+  "planning_parent_id": "n007",
+  "planning_sha256": "1985471f42c3ef6220bea36949ab57acd1b46af0724bb3a40ab342254e594921"
+}

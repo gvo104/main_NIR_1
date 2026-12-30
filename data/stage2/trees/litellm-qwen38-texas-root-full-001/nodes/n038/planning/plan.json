@@ -1,0 +1,62 @@
+{
+  "parent_id": "n038",
+  "context_sha256": "b86e9884a2db0f8bc7939404a3e0ca43de6e005fd182ad661f1d077f6dfee604",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n038-d000",
+      "hypothesis": "The proportional year-over-year ratio (seasonal_target / seasonal_recent) is a more stable predictive signal than the absolute gap used by the parent. Scaling the last observed value by this ratio captures both the seasonal shape and the year-to-year intensity shift. Expected to reduce MAE on both short-lag and long-lag origins by restoring the mechanism that achieved MAE 343 in ancestor n018.",
+      "implementation_instructions": "1. Read task.json for target_end_date. Read history.csv, parse dates, sort ascending.\n2. If history is empty, write prediction 0.\n3. Compute last_observed_date and last_observed_value from the final row.\n4. Compute target_lag_days = (target_end_date - last_observed_date).days.\n5. Compute target_last_year = target_end_date - 364 days. Search history for a row with date within ±7 days of target_last_year; take its admissions as seasonal_target. If none found, seasonal_target = None.\n6. Compute recent_last_year = last_observed_date - 364 days. Search history for a row with date within ±7 days of recent_last_year; take its admissions as seasonal_recent. If none found, seasonal_recent = None.\n7. If seasonal_target is not None AND seasonal_recent is not None AND seasonal_recent > 0: forecast = last_observed_value * (seasonal_target / seasonal_recent).\n8. Elif seasonal_target is not None: forecast = seasonal_target.\n9. Else: forecast = last_observed_value.\n10. Clamp forecast to max(0, forecast). Ensure finite. Write to ./working/prediction.json.",
+      "rationale": "Ancestor n018 (multiplicative ratio) scored MAE 343.01, substantially better than the parent n038 (additive) at MAE 403.26. The additive form amplifies single-week noise through subtraction when seasonal_recent is moderate, while the multiplicative form preserves the proportional seasonal structure.",
+      "title": "Multiplicative Seasonal Ratio",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09",
+          "2023-11-25",
+          "2023-11-11"
+        ],
+        "expected": "Multiplicative branch taken (lag=14, seasonal_recent=427>0); forecast = 182*(534/427) ≈ 227.6, which is finite and positive."
+      }
+    },
+    {
+      "direction_id": "n038-d001",
+      "hypothesis": "Averaging seasonal reference values over a ±7-day window (up to 3 weeks) reduces single-week noise in the ratio denominator and numerator, producing a more stable multiplicative forecast. Expected benefit: when a neighboring week last year had an outlier (spike or dip), the point ratio is distorted but the smoothed ratio is robust. This refinement is expected to help most on origins where the seasonal reference week had unusual volatility.",
+      "implementation_instructions": "1. Read task.json for target_end_date. Read history.csv, parse dates, sort ascending.\n2. If history is empty, write prediction 0.\n3. Compute last_observed_date and last_observed_value from the final row.\n4. Compute target_last_year = target_end_date - 364 days. Find all rows in history with date within ±7 days of target_last_year. If any exist, seasonal_target = mean of their admissions. If none, seasonal_target = None.\n5. Compute recent_last_year = last_observed_date - 364 days. Find all rows in history with date within ±7 days of recent_last_year. If any exist, seasonal_recent = mean of their admissions. If none, seasonal_recent = None.\n6. If seasonal_target is not None AND seasonal_recent is not None AND seasonal_recent > 0: forecast = last_observed_value * (seasonal_target / seasonal_recent).\n7. Elif seasonal_target is not None: forecast = seasonal_target.\n8. Else: forecast = last_observed_value.\n9. Clamp forecast to max(0, forecast). Ensure finite. Write to ./working/prediction.json.\nFallback: if the ±7-day window contains only one row, the mean equals that single value (reduces to point ratio). If seasonal_recent mean is 0 or negative, fall through to seasonal_target or last_obs.",
+      "rationale": "In the short_lag case, the point seasonal_target is 534 (2023-11-25) while the adjacent week 2023-11-18 is only 373 (from long_lag calendar rows). A ±7-day smoothed average would be (534+373+next_week)/3 ≈ 440-480, yielding a lower ratio and a more conservative forecast. This smoothing reduces sensitivity to single-week anomalies in the seasonal reference.",
+      "title": "Smoothed Multiplicative Seasonal Ratio",
+      "check": {
+        "case_id": "long_lag",
+        "observation_dates": [
+          "2024-04-27",
+          "2023-11-18",
+          "2023-04-29"
+        ],
+        "expected": "Smoothed multiplicative branch taken (seasonal_recent≈110>0); forecast = 150*(smoothed_target/smoothed_recent) > 373 because this year's spring level (150) exceeds last year's spring level (110), so the ratio > 1."
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "b86e9884a2db0f8bc7939404a3e0ca43de6e005fd182ad661f1d077f6dfee604",
+      "response_sha256": "84a3a21f8e2f33b2e786b2a0600128a6ff27491de05c326b9cba1bd8b3227108",
+      "result_sha256": "eaf21d125eadc4f57ec87b79e3f044a0bf3fb51b5333eb475b965f439eea6eec"
+    }
+  ]
+}

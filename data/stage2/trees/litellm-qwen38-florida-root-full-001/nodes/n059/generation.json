@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 37.024342659002286,
+  "input_tokens": 2821,
+  "output_tokens": 5068,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n059",
+  "data_overview_sha256": "0654cac3a83e79517a447ddeb75212f15d04354714918b13f8093d85a6b6a570",
+  "plan": "Damped ratio-scaled seasonal forecast for long-lag origins, with persistence-seasonal blend for short-lag origins.\n\nMechanism:\n1. Read target_end_date from task.json and history from history.csv (sorted by date).\n2. Compute gap_days = (target_end_date - last_obs_date).days.\n3. If gap_days < 100: use the parent's persistence-seasonal blend.\n   - persistence_value = last observation\n   - seasonal_value = row closest to (target_end_date - 364 days) within 21 days, else median\n   - weight = max(0.0, 1.0 - gap_days / 90.0)\n   - prediction = weight * persistence_value + (1.0 - weight) * seasonal_value\n4. If gap_days >= 100: use damped ratio-scaled seasonal.\n   (a) seasonal_value = row closest to (target_end_date - 364 days) within 21 days, else median\n   (b) recent_avg = mean of last min(4, n) observations\n   (c) lastyear_avg = mean of up to 4 observations closest to (last_obs_date - 364 days) within 21 days\n       Fallback: if fewer than 2 such rows exist, ratio = 1.0 (no scaling)\n   (d) ratio = recent_avg / lastyear_avg, clipped to [0.5, 2.0]\n   (e) damped_ratio = 1.0 + 0.5 * (ratio - 1.0)\n   (f) prediction = seasonal_value * damped_ratio\n5. Safety: if not finite or negative, use median.\n\nApplicability: In long-lag origins (gap >= 100 days), the last observation is stale and\nthe raw 1-year seasonal analogue may be biased if this year's flu intensity differs from\nlast year's. The damped ratio corrects for inter-annual intensity shifts by scaling the\nseasonal analogue with a conservative (50% damped) ratio of recent to same-period-last-year\nlevels. In short-lag origins, the parent's smooth persistence-seasonal blend is used unchanged.\n\nNote: The check input's simplified ratio (266/137) is a single-observation approximation.\nThe implementation follows the detailed instructions using 4-observation averages for both\nnumerator and denominator, yielding a consistent result (ratio clipped to 2.0, damped to 1.5,\nprediction = 652 * 1.5 = 978 > 652).",
+  "prompt_sha256": "454b47714ba31e9316596056a0eee1d76ef617ef047442d312abada2b4ebe64f",
+  "response_sha256": "2c54311067d6cbd12d90506081945314d3064c14d05bc830ea0acd65cf74ef60",
+  "code_sha256": "2dd79ebe165f44072166a80af637f746e753d4129db2d800e978cb247e3d0e4e",
+  "direction": {
+    "direction_id": "n028-d001",
+    "hypothesis": "In long-lag origins (gap >= 100 days, 7 of 35), the parent uses the raw 1-year analogue. If this year's flu intensity differs from last year's, the raw analogue is biased. Scaling by a damped ratio of this year's recent average to last year's same-period average corrects for inter-annual intensity shifts. Expected effect: lower error on long-lag origins where the season is running at a different level than the prior year.",
+    "implementation_instructions": "1. Read task.json and history.csv as in the parent. 2. Compute gap_days. 3. If gap_days < 100: use the parent's logic unchanged (persistence-seasonal blend). 4. If gap_days >= 100: (a) Compute seasonal_value as the row closest to target_end_date - 364 days (within 21 days, else median). (b) Compute recent_avg = mean of last min(4, n) observations. (c) Find the 4 observations in history closest to (last_obs_date - 364 days) within 21 days; compute lastyear_avg = their mean. Fallback: if fewer than 2 such rows exist, set ratio = 1.0 (no scaling). (d) ratio = recent_avg / lastyear_avg. Clip ratio to [0.5, 2.0]. (e) damped_ratio = 1.0 + 0.5 * (ratio - 1.0). (f) prediction = seasonal_value * damped_ratio. 5. Safety: if not finite or negative, use median. Write to ./working/prediction.json.",
+    "rationale": "In the long_lag case, the last observation (2024-04-27) is 266 while the same period last year (2023-04-29) is 137, a ratio of ~1.94. This suggests 2024 is running ~2x hotter than 2023. The raw 1-year analogue (652 at 2023-11-18) would under-predict if this intensity difference persists into fall. A damped ratio (0.5 damping) gives 652*1.47 ≈ 958, better tracking the elevated season.",
+    "title": "Damped ratio-scaled seasonal for long-lag origins",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2023-11-18",
+        "2023-04-29"
+      ],
+      "expected": "Seasonal base = 652 (2023-11-18). Ratio = 266/137 ≈ 1.94, clipped to 2.0, damped to 1.5. Adjusted prediction = 652 * 1.5 = 978, which is > 652 (parent's prediction for this origin)."
+    }
+  },
+  "direction_sha256": "3dbb7e0407d6dd856b3bcf0c0743f982213269f1724768d0ffca224bbe508ec3",
+  "planning_parent_id": "n028",
+  "planning_sha256": "cdedc7ef4e6f2bb63af38802e092299dcba245120d06bc8935a48810c73d9cf9"
+}

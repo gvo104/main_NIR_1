@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 56.68418804799876,
+  "input_tokens": 3352,
+  "output_tokens": 7472,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n071",
+  "data_overview_sha256": "0654cac3a83e79517a447ddeb75212f15d04354714918b13f8093d85a6b6a570",
+  "plan": "Long-lag current-season scaled prior-year anchor.\n\nMechanism:\n- Parse history.csv robustly with pd.to_numeric(errors='coerce'), parse dates,\n  drop nonfinite, clip negative to 0, sort.\n- If empty, prediction=0.\n- If target_end_date <= last_date, prediction=last_value.\n- Else compute lag_days = (target_end_date - last_date).days.\n- If lag <= 28 (short-lag):\n  - A_t = nearest to (target_end_date - 364d) within 7d\n  - A_l = nearest to (last_date - 364d) within 7d\n  - If A_t>0 and A_l>0: ratio=clamp(last_value/A_l, 0.5, 2.0), pred=A_t*(1+0.5*(ratio-1))\n  - Else: pred=A_t if A_t>0 else last_value\n- If lag > 28 (long-lag):\n  - A_t = nearest to (target_end_date - 364d) within 7d, else nearest to (target_end_date - 365d) within 28d\n  - A_l = nearest to (last_date - 364d) within 7d\n  - If A_t>0 and A_l>0: ratio=clamp(last_value/A_l, 0.5, 2.0), pred=A_t*(1+0.5*(ratio-1))\n  - If A_l<=0 or missing but A_t>0: pred=A_t\n  - If A_t missing/zero: pred=last_value\n- Clip to 0, ensure finite, write JSON.\n\nApplicability: For long-lag origins (161-203 days), the latest spring observation carries\ncurrent-season intensity information that a prior-year-only anchor discards. The damped\nscaling makes the long-lag forecast depend on the current season's relative intensity.\n\nDeviation from parent: The parent's long-lag branch used the prior-year target value directly\nwithout any current-season adjustment. This implementation adds a damped current-season\nscaling factor (last_value / A_l) to the prior-year target, making the forecast responsive\nto the current season's intensity relative to the prior year.",
+  "prompt_sha256": "76eff8f2e68d3a810641629d0a09d4ea323bdfd6db7b6fe92e3f4a9641c0cdda",
+  "response_sha256": "ac9b95f9b668ab9d7b1f7fbbafad648f46fe83d5f258f71512b4ade16edb5355",
+  "code_sha256": "57a5dd2bb91e17b12d3ee4231d93448f8757431b49508fa1e898172affed26d5",
+  "direction": {
+    "direction_id": "n034-d001",
+    "hypothesis": "For long-lag origins (161-203 days), the latest spring observation carries current-season intensity information that a prior-year-only anchor discards. In long_lag, 2024-04-27=266 versus 2023-04-29=137 indicates a stronger current season; damped scaling of prior-year target 2023-11-18=652 by this ratio should make the long-lag forecast depend on the current season and reduce repeated prior-year anchors.",
+    "implementation_instructions": "Parse history.csv robustly with pd.to_numeric(errors='coerce') rather than isinstance on NumPy scalars; parse dates, drop nonfinite, clip negative values to 0, sort. If empty, prediction=0. Let last_date/last_value; if target_end_date <= last_date, prediction=last_value. Else lag=(target_end_date-last_date).days. If lag<=28: A_t nearest target_end_date-364d within 7d; A_l nearest last_date-364d within 7d; if A_t>0 and A_l>0, ratio=min(2,max(0.5,last_value/A_l)), prediction=A_t*(1+0.5*(ratio-1)); else prediction=A_t if A_t>0 else last_value. If lag>28: A_t nearest target_end_date-364d within 7d, else nearest target_end_date-365d within 28d; A_l nearest last_date-364d within 7d. If A_t>0 and A_l>0, ratio=min(2,max(0.5,last_value/A_l)), prediction=A_t*(1+0.5*(ratio-1)). If A_l<=0 or missing but A_t>0, prediction=A_t. If A_t missing/zero, prediction=last_value. Clip to 0, ensure finite, write JSON.",
+    "rationale": "Parent long branch anchors on the nearest prior-year target week (652 at 2023-11-18) and ignores the visible current-season signal in the latest rows, especially 2024-04-27=266 versus prior-year 2023-04-29=137; the repeated_predictions diagnostic is consistent with relying on a single stale anchor.",
+    "title": "Long-lag current-season scaled prior-year anchor",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2023-04-29",
+        "2023-11-18"
+      ],
+      "expected": "last row 2024-04-27=266, lag_days=203, A_t=652 at 2023-11-18 and A_l=137 at 2023-04-29 are found, so scaled-anchor branch is taken and prediction is finite nonnegative, not unscaled 652."
+    }
+  },
+  "direction_sha256": "1b2a05a444ab06255f3acd17644ae942e95179b71337f3afbd072f4cf30a6ee5",
+  "planning_parent_id": "n034",
+  "planning_sha256": "9bab5478dc89a65ac5ab12861e121233d0a8acb50ef957f2dbef0b077772dcfc"
+}

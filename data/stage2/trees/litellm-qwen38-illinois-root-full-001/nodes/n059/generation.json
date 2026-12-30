@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 28.1901732919996,
+  "input_tokens": 3593,
+  "output_tokens": 3851,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n059",
+  "data_overview_sha256": "1bebb05d4cbaa22080ec9ddb4f436858b86daa48af16229b004203906dea41f2",
+  "plan": "Trend-Primary with Bounded Ratio Correction for one-week-ahead forecasting\nof weekly Illinois influenza hospital admissions.\n\nMechanism:\n- Compute lag_days = (target_end_date - last_observation_date).days\n- If lag_days > 28 (long-lag): use annual analogue logic (±7 day, then ±14 day,\n  then same-month prior-year median, then overall median).\n- If lag_days <= 28 and len(df) >= 2 (short-lag):\n  (a) Fit linear trend on last n=min(6, len(df)) observations.\n      x_target = (target_end_date - first_window_date).days / 7\n      trend = slope * x_target + intercept\n  (b) For each of the last n observations, find the observation closest to\n      (obs_date - 364 days) within ±14 days. Collect pairs (recent_val,\n      seasonal_val) where seasonal_val > 0.\n  (c) If at least 2 valid pairs: correction = clip(mean(ratios) - 1.0, -0.2, 0.2)\n      forecast = max(0.0, trend * (1.0 + correction))\n  (d) If fewer than 2 valid pairs: forecast = max(0.0, trend)\n- If lag_days <= 28 and len(df) == 1: forecast = max(0.0, last_obs)\n- Fallback: if df empty, forecast = 0.0.\n\nThe trend is the primary signal, capturing momentum during onset/decline.\nThe seasonal ratio serves only as a bounded multiplicative correction (±20%),\npreventing the ratio from dominating when it's noisy during rapid changes.\nThis differs from the parent (ratio-primary) by making trend dominant.",
+  "prompt_sha256": "23ed3e6bd009b3ba2ccb837b4b271ddfdc4203d6677c282cbf8bf136149421ea",
+  "response_sha256": "4c134da90e7ee4906cb6e5515d858b4effb6a8a295656da9b81226dd9adf55e8",
+  "code_sha256": "e4b6baabbbda78c2aba4381f24288c170ce5e7afa7ad8d92c11c040384700c67",
+  "direction": {
+    "direction_id": "n028-d001",
+    "hypothesis": "Making the linear trend the primary forecast and using the seasonal ratio only as a bounded multiplicative correction (±20%) preserves the trend's ability to track rapid onset/decline while incorporating seasonal level information as a small adjustment. This differs from the parent (ratio-primary) by making trend dominant. Expected effect: the forecast tracks momentum during onset/decline and is only modestly adjusted by the seasonal ratio, reducing the underforecasting that occurs when the ratio is computed during a phase of rapid change.",
+    "implementation_instructions": "1. Read task.json and history.csv as in parent. Compute lag_days. 2. If lag_days > 28: use parent's long-lag annual analogue logic unchanged. 3. If lag_days <= 28 and len(df) >= 2: (a) Compute linear trend on last n=min(6,len(df)) observations: fit slope/intercept, x_target = (target_end_date - first_window_date).days/7, trend = slope*x_target + intercept. (b) Compute mean ratio as in parent (mean of up to n ratios where seasonal_val > 0). (c) If at least 2 valid pairs exist: correction = clip(mean_ratio - 1.0, -0.2, 0.2); forecast = max(0.0, trend * (1.0 + correction)). (d) If fewer than 2 valid pairs: forecast = max(0.0, trend). 4. If lag_days <= 28 and len(df) == 1: forecast = max(0.0, last_obs). 5. Clamp to max(0.0, forecast). 6. Fallback: if df empty, forecast=0.0. The correction is bounded to ±20% so the trend always dominates. Required inputs: history.csv, task.json.",
+    "rationale": "The parent's ratio-primary approach (MAE 434.48) underperforms n013's additive blend (MAE 226.25) because the ratio is noisy during onset and discards momentum. In the short_lag case, the most recent ratio (34/54≈0.63) suggests this year is at ~63% of last year's level, but the trend is strongly positive. A trend-primary approach with a bounded correction retains momentum while using the ratio to adjust for seasonal level differences.",
+    "title": "Trend-Primary with Bounded Ratio Correction",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2024-04-20",
+        "2024-04-13"
+      ],
+      "expected": "Branch: lag_days=203 > 28, so long-lag annual analogue is used. Anchor = 2023-11-18, found in calendar_rows with value 72. Forecast = 72. This verifies the long-lag path is preserved unchanged from the parent."
+    }
+  },
+  "direction_sha256": "4fa63672615a38fff5845a5a05557764715590f81a879494873cfc538c086a81",
+  "planning_parent_id": "n028",
+  "planning_sha256": "729bd78f03e0e7d6ba14f5f8c84b09b11b100279757fd64b460f048d6854037b"
+}

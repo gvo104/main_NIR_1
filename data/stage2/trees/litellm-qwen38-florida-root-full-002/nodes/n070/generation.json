@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 49.8811195950002,
+  "input_tokens": 3396,
+  "output_tokens": 6111,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n070",
+  "data_overview_sha256": "0654cac3a83e79517a447ddeb75212f15d04354714918b13f8093d85a6b6a570",
+  "plan": "Short-lag weekly seasonal ETS (Exponential Smoothing) for influenza admissions forecasting.\n\nMechanism:\n- Parse dates with pd.to_datetime, coerce admissions with pd.to_numeric(errors='coerce'),\n  drop nonfinite rows, clip negatives to 0, sort by date.\n- If empty, prediction=0.\n- If target_end_date <= last_date, prediction=last_value.\n- Else compute lag_days = (target_end_date - last_date).days and\n  steps = max(1, int(round(lag_days / 7))).\n- If lag_days <= 28, len(df) >= 104, and steps <= 13:\n  - Resample to weekly (W-SAT) to ensure a regular time index.\n  - Fit statsmodels ExponentialSmoothing with seasonal_periods=52, trend='add',\n    damped_trend=True, seasonal='add', initialization_method='estimated',\n    enforce_stationarity=False.\n  - prediction = max(0, forecast(steps)[-1]).\n- If ETS fit or forecast is nonfinite, use damped ratio fallback:\n  - A_t = nearest history value to (target_end_date - 364d) within 7d.\n  - A_l = nearest history value to (last_date - 364d) within 7d.\n  - If A_t > 0 and A_l > 0: prediction = A_t * (1 + 0.5*(clamp(last_value/A_l, 0.5, 2.0) - 1)).\n  - Else: prediction = A_t if A_t > 0 else last_value.\n- If lag_days > 28 (long-lag regime):\n  - A_t = nearest to (target_end_date - 364d) within 7d, else nearest to\n    (target_end_date - 365d) within 28d.\n  - If valid use A_t else last_value.\n\nApplicability: At short lead times (<=28 days) with sufficient history (>=104 weeks),\na state-space seasonal model captures both the short-term trajectory and the prior-year\nseasonal shape, avoiding the information loss of using only a single prior-year anchor.\nThis should reduce repeated fallback or persistence predictions on short-lag origins.\n\nDeviation from parent: Replaces the parent's isinstance scalar filter with\npd.to_numeric(errors='coerce') for more robust numeric parsing. Adds the ETS seasonal\nbranch as the primary short-lag mechanism, falling back to the parent's damped ratio\nwhen ETS fails or is inapplicable.",
+  "prompt_sha256": "8166ced50c22a31d2f7eb80a8128f9ed5dad5f7b7e07d4686add9496c50fcfeb",
+  "response_sha256": "73777879337ab0a0044cd533d64c0410ed66143d4e38caff8bcacf5d750ccf8a",
+  "code_sha256": "00031821d64ce1732b8e3c87ec93b0d4a0261bd9e7ac6e74b13b0cd0d3a606c9",
+  "direction": {
+    "direction_id": "n034-d000",
+    "hypothesis": "At 14-day lag, weekly influenza admissions are affected by the current short-term trajectory and the prior-year seasonal peak. A fitted weekly seasonal state-space model can use all 111 short_lag rows, including the rise from 2024-10-19=135 to 2024-11-09=347, rather than only 2023-11-25=701 and one current/prior week. This should reduce repeated fallback or persistence predictions and lower MAE on short-lag origins when recent weeks and the prior seasonal shape are informative.",
+    "implementation_instructions": "Replace the parent's isinstance scalar filter with pd.to_numeric(errors='coerce'); parse dates, drop nonfinite admissions, clip negative values to 0, sort by date. If empty, prediction=0. Let last_date/last_value; if target_end_date <= last_date, prediction=last_value. Else lag=(target_end_date-last_date).days and steps=max(1, int(round(lag/7))). If lag<=28, len(df)>=104, and steps<=13, fit statsmodels.tsa.holtwinters.ExponentialSmoothing on the weekly series with seasonal_periods=52, trend='add', damped_trend=True, seasonal='add', initialization_method='estimated', enforce_stationarity=False; prediction=max(0, forecast(steps)[-1]). If the fit or forecast is nonfinite, use the damped ratio fallback: A_t nearest target_end_date-364d within 7d; A_l nearest last_date-364d within 7d; if A_t>0 and A_l>0, prediction=A_t*(1+0.5*(min(2,max(0.5,last_value/A_l))-1)); else prediction=A_t if A_t>0 else last_value. If lag>28, use A_t nearest target_end_date-364d within 7d, else nearest target_end_date-365d within 28d; if valid use A_t else last_value. Write finite nonnegative JSON.",
+    "rationale": "Parent short branch uses A_t=701 at 2023-11-25, last=347 at 2024-11-09, and A_l=462 at 2023-11-11, discarding earlier recent weeks 2024-10-19=135, 2024-10-26=113, and 2024-11-02=101; the repeated_predictions diagnostic suggests a stateful seasonal estimate is preferable.",
+    "title": "Short-lag weekly seasonal ETS",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2023-11-11",
+        "2023-11-25",
+        "2024-11-09"
+      ],
+      "expected": "last row 2024-11-09=347, target 2024-11-23 is 14 days later, history_rows=111, so steps=2 and the seasonal ETS branch is taken, producing a finite nonnegative forecast instead of fallback."
+    }
+  },
+  "direction_sha256": "0f493253edf1bcf51a2ed16651f1f66d97551867cb61dd166a5868993c078a51",
+  "planning_parent_id": "n034",
+  "planning_sha256": "9bab5478dc89a65ac5ab12861e121233d0a8acb50ef957f2dbef0b077772dcfc"
+}

@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 19.133205038997403,
+  "input_tokens": 2480,
+  "output_tokens": 2663,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n066",
+  "data_overview_sha256": "0654cac3a83e79517a447ddeb75212f15d04354714918b13f8093d85a6b6a570",
+  "plan": "Seasonal-naive long-lag forecast for weekly Florida influenza hospital admissions.\n\nMechanism:\n- Compute gap = (target_end_date - last_observation_date).days\n- If gap <= 60 (short lag): prediction = last_value (pure persistence)\n- If gap > 60 (long lag):\n  - analogue_target = target_end_date - 364 days\n  - Find the observation with minimum absolute date difference to analogue_target\n    (breaking ties by earlier date)\n  - If min difference <= 14 days: prediction = that observation's value\n  - Otherwise: prediction = median of all admissions (or 0.0 if none)\n- Clamp to >= 0 and finite.\n\nDeviation from parent: The parent used a 50/50 blend of last_value and analogue_value\nfor long-lag origins. This implementation uses the analogue value alone, based on the\nhypothesis that the last observation is stale (>60 days old) and blending introduces\nbias toward the wrong seasonal level. Using the same-season analogue alone should\nreduce MAE on the seven long-lag origins.",
+  "prompt_sha256": "1be0100968f2db660f4c85770129c61ae7bec0ce1cf85a772a270ffaa82a5842",
+  "response_sha256": "be1da73d1e17c2524e71f4f17c3a3c133e08227aceb8a31749519972bfadbee1",
+  "code_sha256": "4dc7bd6b33c6883ae5e8497daa9adc972a3bab5241b57ed605bd8d4d76e70495",
+  "direction": {
+    "direction_id": "n032-d000",
+    "hypothesis": "When the latest observation is >60 days before target_end_date, the 52-week-prior week is a same-season signal while the latest value is stale. Using the nearest 52-week-prior observation alone instead of a 50/50 blend should reduce bias toward the stale level and lower MAE on the seven long-lag origins.",
+    "implementation_instructions": "Read ./input/task.json and ./input/history.csv; parse dates; keep rows with date <= issue_date. Create ./working if needed. If no rows, write 0.0. Set last_date to max date, last_value to its admissions, gap=(target_end_date-last_date).days. If gap <= 60, pred=last_value. Else analogue_target=target_end_date - 364 days; choose the observation with minimum absolute date difference to analogue_target, breaking ties by earlier date. If that min difference <=14 days, pred=chosen value; otherwise pred=median(admissions), or 0.0 if none. Clamp pred to >=0 and finite; if non-finite use 0.0. Write {\"prediction\": float(pred)} to ./working/prediction.json.",
+    "rationale": "In long_lag, the last row is 2024-04-27 with 266, but the target 2024-11-16 has a prior-year week 2023-11-18 with 652, showing the last value is from a different season.",
+    "title": "Seasonal-naive long-lag forecast",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2023-11-18"
+      ],
+      "expected": "gap=203, so long branch applies; nearest 52-week prior to 2024-11-16 is 2023-11-18 (2 days) with value 652, so prediction is 652.0."
+    }
+  },
+  "direction_sha256": "c04284cc817147087167f92c647066c7934d5e3f22bd53128e16fa2e1c146af7",
+  "planning_parent_id": "n032",
+  "planning_sha256": "5a0313223f8fb198ed00b46a5dfe567c414d907bcbdee093968948657afbd2d8"
+}

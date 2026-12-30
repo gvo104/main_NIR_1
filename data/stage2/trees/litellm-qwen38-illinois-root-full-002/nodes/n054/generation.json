@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 24.086957441999402,
+  "input_tokens": 3186,
+  "output_tokens": 3495,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n054",
+  "data_overview_sha256": "1bebb05d4cbaa22080ec9ddb4f436858b86daa48af16229b004203906dea41f2",
+  "plan": "Damped seasonal ratio blend for weekly Illinois influenza hospital admissions.\n\nMechanism:\n  - Compute target_lag_days = (target_end_date - last_obs_date).days.\n  - If target_lag_days <= 14 (short-lag):\n    (1) Compute ly_same: obs closest to (last_obs_date - 365d) within ±10d.\n    (2) Compute ly_target: obs closest to (target_end_date - 365d) within ±10d.\n    (3) If both found, ly_same > 0, and n_rows >= 53:\n         ratio = ly_target / ly_same\n         ratio = clip(ratio, 0.3, 3.0)\n         prediction = 0.6 * last_obs + 0.4 * last_obs * ratio\n    (4) Fallback: prediction = last_obs\n  - If target_lag_days > 14 (long-lag):\n    Seasonal analogue logic (unchanged from parent).\n  - Clip prediction to [0, inf]. Fallback to 0.0 if history empty.\n\nApplicability:\n  - Damping the ratio to 40% weight preserves seasonal directional signal while\n    reducing noise from the raw ratio, which can amplify errors when the seasonal\n    shape differs year-over-year. This recovers most of the persistence advantage\n    while retaining some ratio benefit during clear seasonal phases.\n\nDeviation from parent:\n  - Replaces pure ratio (last_obs * ratio) with a damped blend:\n    0.6 * last_obs + 0.4 * last_obs * ratio, with ratio clipped to [0.3, 3.0].\n  - The long-lag branch is unchanged from the parent.",
+  "prompt_sha256": "0bbd82593c1d86a65bd86d4825f3e5009b667a6ac699345908b8d7c217a0be98",
+  "response_sha256": "0fd5358b3c5b0044012503801b3196141f3e094ff2fa8b4a2b95cec364fd2b2b",
+  "code_sha256": "3e29d6dac49a7e096b8f2ae86d466fcec53590c6c29d13ab7ed1538b63cced92",
+  "direction": {
+    "direction_id": "n026-d000",
+    "hypothesis": "The raw ratio (ly_target/ly_same) introduces variance that worsens MAE (n012 pure persistence scored 265.09 vs parent 283.61). Damping the ratio to 40% weight preserves seasonal directional signal while reducing noise, expected to recover most of the persistence advantage while retaining some ratio benefit during clear seasonal phases.",
+    "implementation_instructions": "Read task.json and history.csv as in parent. Compute target_lag_days = (target_end_date - last_obs_date).days. If target_lag_days <= 14 (short-lag): compute ly_same (obs closest to last_obs_date - 365d within ±10d) and ly_target (obs closest to target_end_date - 365d within ±10d). If both found, ly_same > 0, and n_rows >= 53: ratio = ly_target / ly_same; ratio = clip(ratio, 0.3, 3.0); prediction = 0.6 * last_obs + 0.4 * last_obs * ratio. Else fallback: prediction = last_obs. If target_lag_days > 14 (long-lag): use parent's seasonal analogue logic unchanged (find obs closest to target_end_date - 365d within ±14d, else mean of 3 nearest; if n_rows < 53 use month-median). Clip prediction to [0, inf]. Fallback to 0.0 if history empty.",
+    "rationale": "Ancestor n012 (last-observation persistence with seasonal fallback) achieved MAE 265.09, which is 18.5 points better than the parent n026 (283.61). The ratio method's projection of last_obs along last year's trajectory amplifies errors when the ratio is noisy or the seasonal shape differs year-over-year.",
+    "title": "Damped seasonal ratio blend",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2023-11-11",
+        "2023-11-25"
+      ],
+      "expected": "ratio = 102/54 ≈ 1.889 (within [0.3,3.0] cap), prediction = 0.6*34 + 0.4*(34*1.889) ≈ 46.0"
+    }
+  },
+  "direction_sha256": "b6dd9c39c9161e007457db890b561b5b8f42aea2e0fbc90bef7bebba3a6c721e",
+  "planning_parent_id": "n026",
+  "planning_sha256": "f7e902252743c0b393d7441e7b80b8cb8e20d03f7f546b4771dbb26bade4c52c"
+}

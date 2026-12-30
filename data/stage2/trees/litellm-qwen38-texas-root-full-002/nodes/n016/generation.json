@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 30.81540297200081,
+  "input_tokens": 3249,
+  "output_tokens": 4101,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n016",
+  "data_overview_sha256": "082267ce0a8a986679bead2b5ef76ab3a74599730cb2528033a50b3f096478eb",
+  "plan": "52-week seasonal-ratio forecast for weekly Texas influenza hospital admissions.\n\nMechanism:\n- Short-lag (target within 28 days of last observation): Use the 52-week-prior\n  target value adjusted by the ratio of the latest observed week to its own\n  52-week-prior anchor. This captures inter-annual level shifts while avoiding\n  least-squares trend overshoot on short horizons.\n- Long-lag (target more than 28 days beyond last observation): Use the\n  52-week-prior target value directly.\n\nThe 'closest' function finds the nearest history date within 14 calendar days\nof a given date (ties broken by earliest date).\n\nFallbacks:\n- If prior_anchor_val is None or <= 0: use prior_target_val directly.\n- If prior_target_val is None: use median of last min(12, n) observations.\n- If n == 0: prediction = 0.\n\nControl check (n016):\n- last_date=2024-11-09, last_val=182, target_end_date=2024-11-23, lag=14d\n- prior_target = 2024-11-23 - 52w = 2023-11-25 -> closest obs 2023-11-25 -> 534\n- prior_anchor = 2024-11-09 - 52w = 2023-11-11 -> closest obs 2023-11-11 -> 427\n- prediction = 534 * 182 / 427 ≈ 227.6",
+  "prompt_sha256": "1d6cc25688a2c28f78b6a2a1a33834e336755ad60bf7de04772faf839770adac",
+  "response_sha256": "fbedc1e6f931968542393c63c8e8a84b25fc1fa57059cee052879f5ab3db124e",
+  "code_sha256": "c6d8e5c1259a333af3b306c3ee1469c19af1d0a70e6b7f0ef1bf6a562362f1e1",
+  "direction": {
+    "direction_id": "n007-d000",
+    "hypothesis": "At the 14-day short-lag origins, the target week is in the same seasonal phase as its 52-week-prior week. Adjusting that prior-year target by the ratio of the latest observed week to its 52-week-prior anchor captures interannual level shifts while avoiding least-squares trend overshoot; expect lower MAE on the 28 short-lag origins when recent level differs from the prior year.",
+    "implementation_instructions": "Read ./input/task.json and ./input/history.csv; parse date. target=pd.Timestamp(task['target_end_date']); cutoff=min(pd.Timestamp(task['issue_date']), target) if 'issue_date' in task else target. Keep rows with date <= cutoff, sort by date. If n==0, prediction=0. Otherwise last_date,last_val; lag_days=(target-last_date).days. Define closest(d): nearest history date to d within 14 calendar days, tie choose earliest, return admissions or None. If lag_days<=28: prior_target_val=closest(target-pd.Timedelta(weeks=52)); prior_anchor_val=closest(last_date-pd.Timedelta(weeks=52)); if prior_target_val is not None: if prior_anchor_val is not None and prior_anchor_val>0: prediction=prior_target_val*last_val/prior_anchor_val else prediction=prior_target_val; else prediction=median of last min(12,n) admissions. If lag_days>28: prior_target_val=closest(target-pd.Timedelta(weeks=52)); prediction=prior_target_val if prior_target_val is not None else median of last min(12,n) admissions. If prediction is nonfinite or <0, set 0. Write ./working/prediction.json as {\"prediction\": prediction}.",
+    "rationale": "The parent fits a 6-week linear trend for target_lag_days<=28 and discards prior-year anchors, while fixed short_lag supplies exact 52-week matches: target 2024-11-23 to 2023-11-25=534 and last 2024-11-09 to 2023-11-11=427.",
+    "title": "52-week seasonal-ratio short-lag",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2023-11-25",
+        "2023-11-11"
+      ],
+      "expected": "lag=14 enters short branch; 52-week prior target=2023-11-25 (534), prior anchor=2023-11-11 (427), last=182, so prediction=534*182/427, about 227.6."
+    }
+  },
+  "direction_sha256": "666c0db65a1961ffdd5c3e00273e3395e4f562b32c409a0c3e64cf025ced6da9",
+  "planning_parent_id": "n007",
+  "planning_sha256": "0bcb46d47726194373ec419f5830c31b7899ff35a058d0fecc959376a17879be"
+}

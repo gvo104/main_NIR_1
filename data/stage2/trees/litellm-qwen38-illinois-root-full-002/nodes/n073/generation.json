@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 16.377343526000914,
+  "input_tokens": 2868,
+  "output_tokens": 2275,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n073",
+  "data_overview_sha256": "1bebb05d4cbaa22080ec9ddb4f436858b86daa48af16229b004203906dea41f2",
+  "plan": "Bounded Seasonal Ratio: Multi-Year Seasonal Average for Long Lag + Damped Seasonal Ratio (capped) for Short Lag.\n\nMechanism:\n- For target_lag_days <= 30 (short lag):\n  - Damped seasonal ratio with 0.5 damping factor.\n  - Find analogue_at_target (closest to target_end_date - 365)\n  - Find analogue_at_last (closest to last_date - 365)\n  - If analogue_at_last > 5:\n      ratio = analogue_at_target / analogue_at_last\n      ratio = min(ratio, 3.0)   # Bounded ratio to prevent extreme extrapolation from low-base denominators\n      prediction = last_obs * (1.0 + 0.5 * (ratio - 1.0))\n  - Else: prediction = last_obs (persistence fallback)\n\n- For target_lag_days > 30 (long lag):\n  - For offset in [1, 2, 3]: compute analogue_date = target_end_date - offset*365 days\n  - Find the observation closest to analogue_date; if within 14 days, record its value\n  - If at least one value found: prediction = mean of found values\n  - If none found: prediction = last_obs (persistence fallback)\n\n- Clamp to max(0, prediction); if not finite, set 0.\n\nDeviation from parent: Added ratio = min(ratio, 3.0) cap in the short-lag branch.\nThis prevents over-prediction when the base analogue value is very small (early or late\nseason when admissions are near zero), reducing MAE on origins where the uncapped ratio\nwould be inflated by a noisy low denominator.\n\nCheck trace (target_end_date=2024-11-23, last_date=2024-11-09, last_obs=34, lag=14):\n  Short lag branch (14 <= 30):\n  analogue_target_date = 2024-11-23 - 365 = 2023-11-23\n  analogue_last_date = 2024-11-09 - 365 = 2023-11-09\n  analogue_at_target = 102 (2023-11-25, 2 days away)\n  analogue_at_last = 54 (2023-11-11, 2 days away)\n  ratio = 102/54 ≈ 1.889 < 3.0, cap not triggered\n  prediction = 34 * (1.0 + 0.5 * (1.889 - 1.0)) = 34 * 1.444 ≈ 49.1",
+  "prompt_sha256": "c9f9056eab10d91de8ffeafd1a09f4f51117ed535befbb0fbd8101a4ff4e39e1",
+  "response_sha256": "8a660b30c646615361bd5aa226295251f14db380f5bbf0476344b3636cc9eec1",
+  "code_sha256": "e7599253d3a1270d2834a06eaaffbafd8958e883f76a17da04d43657dc4ff9e7",
+  "direction": {
+    "direction_id": "n035-d001",
+    "hypothesis": "Capping the seasonal ratio at 3.0 prevents over-prediction when the base analogue value is very small (early or late season when admissions are near zero), reducing MAE on origins where the uncapped ratio would be inflated by a noisy low denominator.",
+    "implementation_instructions": "In the damped ratio formula (short-lag branch, target_lag_days <= 30), after computing ratio = analogue_at_target / analogue_at_last, apply ratio = min(ratio, 3.0) before using it in the prediction formula. All other logic remains unchanged: if analogue_at_last <= 5, fall back to persistence (last_obs). Required inputs: history.csv, task.json (same as parent). No new dependencies. The cap value 3.0 was chosen as a conservative bound that allows moderate seasonal growth while preventing extreme extrapolation from low-base ratios.",
+    "rationale": "In the long_lag case, the ratio 72/19≈3.79 is inflated by a low base value of 19 admissions in late April (end-of-season noise). When the denominator is small, the ratio is unreliable and a cap provides a safeguard against extreme extrapolation that would increase absolute error.",
+    "title": "Bounded Seasonal Ratio",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2023-11-25",
+        "2023-11-11"
+      ],
+      "expected": "ratio = 102/54 ≈ 1.89 < 3.0, cap not triggered; prediction = 34*(1+0.5*(102/54-1)) ≈ 49, same as parent (verifies no behavioral change when ratio is within bounds)"
+    }
+  },
+  "direction_sha256": "f0f77352e23fb70c3c381dfeb1c4f960df4e689ce68bf90a701b2c3efe77f600",
+  "planning_parent_id": "n035",
+  "planning_sha256": "5e90efe7840d9d922004ec12f7a1a26e9583683f78173c29472b1c463fac2d9e"
+}

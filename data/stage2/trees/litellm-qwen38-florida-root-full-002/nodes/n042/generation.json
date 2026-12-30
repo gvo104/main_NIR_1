@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 13.423900807999416,
+  "input_tokens": 2961,
+  "output_tokens": 1777,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n042",
+  "data_overview_sha256": "0654cac3a83e79517a447ddeb75212f15d04354714918b13f8093d85a6b6a570",
+  "plan": "Gap-adaptive weight on annual analogue for long-gap origins.\n\nMechanism:\n1. Read task.json for target_end_date; read history.csv and sort by date.\n2. Compute gap = (target_end_date - last_obs_date).days.\n3. If gap <= 28 (short-gap branch): use seasonal ratio (last_obs * A / B),\n   where A is the value closest to target_end_date - 364d and B is the value\n   closest to last_obs_date - 364d. Fallback to persistence if A or B missing\n   or B == 0.\n4. If gap > 28 (long-gap branch):\n   a) Compute analogue_date = target_end_date - 364 days. Find A via\n      find_closest_value (±7 days).\n   b) Compute weight w = min(0.9, 0.5 + 0.4 * (gap - 28) / 100.0).\n   c) If A found: prediction = w * A + (1 - w) * last_obs_value.\n   d) Fallback if A not found: persistence (last_obs_value).\n5. Clamp to nonnegative, ensure finite. Write to ./working/prediction.json.\n\nRationale: When the gap between last observation and target exceeds ~100 days,\nthe last observation is from a different season (e.g., April spring values vs\nNovember peak) and is a poor level predictor. Increasing the weight on the\n364-day analogue (same season as target) from 0.5 toward 0.9 as gap grows\nanchors the forecast to the seasonally-relevant level.\n\nControl check: gap=203, w=min(0.9, 0.5+0.4*175/100)=0.9,\nprediction=0.9*652+0.1*266=613.4.",
+  "prompt_sha256": "7217222a00aec79cd86e70c38da2c9ce99e2f5053a42f034bb37d7710a658d6f",
+  "response_sha256": "308a5e36bbeaad65bade0f4cd2d65051bb7bafbf6d7d0f5593a4624d7f01fd76",
+  "code_sha256": "9004ca086cc484fb3052a0950337fd00df088bc85e1af458dca08a2fa1c9f732",
+  "direction": {
+    "direction_id": "n020-d000",
+    "hypothesis": "When the gap between last observation and target exceeds ~100 days, the last observation is from a different season (e.g., April spring values vs November peak) and is a poor level predictor. Increasing the weight on the 364-day analogue (same season as target) from 0.5 toward 0.9 as gap grows should reduce MAE on the 7 long-gap origins by anchoring the forecast to the seasonally-relevant level.",
+    "implementation_instructions": "1. Read task.json for target_end_date; read history.csv and sort by date.\n2. Compute gap = (target_end_date - last_obs_date).days.\n3. If gap <= 28: use the parent's seasonal ratio unchanged (last_obs * A/B, fallback to persistence).\n4. If gap > 28: compute analogue_date = target_end_date - 364 days; find A via find_closest_value (±7 days). Compute weight w = min(0.9, 0.5 + 0.4 * (gap - 28) / 100.0). If A is found: prediction = w * A + (1 - w) * last_obs_value. If A not found: prediction = last_obs_value (persistence fallback).\n5. Clamp to nonnegative, ensure finite. Write to ./working/prediction.json.\nFallback: empty history → 0.0; A not found → persistence; B not found or B==0 in short-gap → persistence.",
+    "rationale": "In the long-lag fixed input, the last observation (2024-04-27, value 266) is from late April (end of flu season) while the target (2024-11-16) is peak flu season. The annual analogue (2023-11-18, value 652) is from the same season. The parent's 50/50 blend gives 459, which is pulled down by the seasonally-irrelevant April value. A higher weight on the analogue (e.g., 0.9) yields 613, closer to the expected peak-season level.",
+    "title": "Gap-adaptive weight on annual analogue for long-gap origins",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2023-11-18"
+      ],
+      "expected": "With gap=203, w=min(0.9, 0.5+0.4*175/100)=0.9, prediction=0.9*652+0.1*266=613.4, which is >550 (parent gives 459)."
+    }
+  },
+  "direction_sha256": "dc1ba64048564e4f97cc64370ce0e1e9c5facbe6163f784070e6256d20c8f304",
+  "planning_parent_id": "n020",
+  "planning_sha256": "8a65219a8dcf92c7f4552a0e7d0b0b6091833cad14d1670c369279f13ca2e612"
+}

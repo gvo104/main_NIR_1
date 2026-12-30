@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 15.653116837000198,
+  "input_tokens": 2905,
+  "output_tokens": 2035,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n023",
+  "data_overview_sha256": "082267ce0a8a986679bead2b5ef76ab3a74599730cb2528033a50b3f096478eb",
+  "plan": "Current-season scaled prior-year for long lag, seasonal ratio for short lag.\n\nMechanism:\n- If the target end date is within 28 days of the latest observation (short-lag):\n  (1) Compute anchor_last = last_date - 365 days. Find the row in df whose\n      date is closest to anchor_last within 7 days; call its value py_last.\n  (2) Compute anchor_target = target_end_date - 365 days. Find the row in df\n      whose date is closest to anchor_target within 7 days; call its value py_target.\n  (3) If both py_last and py_target are found and py_last > 0:\n      prediction = py_target * (last_value / py_last).\n  (4) Fallback: if either prior-year observation is not found within 7 days,\n      or py_last == 0, use prediction = last_value (persistence).\n\n- If the gap exceeds 28 days (long-lag):\n  (1) Compute anchor_target = target_end_date - 365 days. Find the row in df\n      whose date is closest to anchor_target within 7 days; call its value py_target.\n  (2) Compute anchor_last = last_date - 365 days. Find the row in df whose\n      date is closest to anchor_last within 7 days; call its value py_last.\n  (3) If py_target is not None:\n      - If py_last is not None and py_last > 0:\n          prediction = py_target * (last_value / py_last)\n      - Else (py_last is None or py_last == 0):\n          prediction = py_target (fallback to raw prior-year)\n  (4) If py_target is None:\n      prediction = median of last min(12, len(df)) values.\n\n- Output is clipped to be nonnegative.\n\nApplicability: For long-lag origins (where the last observation is more than\n28 days before the target), the current season's relative strength versus the\nprior year is observable from the last available data. Scaling the prior-year\ntarget by the ratio of current to prior-year at the last observation date\nimproves accuracy when the current season is running above or below last\nyear's trajectory.\n\nDeviation from parent: The long-lag branch now uses seasonal ratio scaling\n(py_target * last_value / py_last) instead of the raw prior-year value, per\nplanner direction n010-d001. This captures the current season's relative\nstrength even when the observation gap is large.",
+  "prompt_sha256": "e95ec6564a1728f83f732b54967b879fb19673137467a215a0a45f980b100183",
+  "response_sha256": "9e9b5c67e91abe2ce26e3513904a3732352bd1e126dc2b29c8cece226c07f5be",
+  "code_sha256": "54d07a87b2133659840ab39f24aedfd69f962cfd071ddf0738e89458fd2f6a9c",
+  "direction": {
+    "direction_id": "n010-d001",
+    "hypothesis": "For long-lag origins (7 of 35), the current season's relative strength versus the prior year is observable from the last available data. Scaling the prior-year target by the ratio of current to prior-year at the last observation date should improve accuracy when the current season is running above or below last year's trajectory.",
+    "implementation_instructions": "1. Read task.json and history.csv. Filter df to date <= target_end_date. 2. Compute target_lag_days = (target_end_date - last_date).days. 3. If target_lag_days > 28 (long-lag branch): a) anchor_target = target_end_date - 365 days. Find nearest row within 7 days; call it py_target. b) anchor_last = last_date - 365 days. Find nearest row within 7 days; call it py_last. c) If py_target is not None: if py_last is not None and py_last > 0: prediction = py_target * (last_value / py_last). Else: prediction = py_target (fallback to raw prior-year). d) If py_target is None: prediction = median of last min(12, len(df)) values. e) If df is empty: prediction = 0. 4. If target_lag_days <= 28: use the short-lag branch from direction 1. 5. Clip to nonnegative. Write to ./working/prediction.json.",
+    "rationale": "In the long_lag fixed input, the last observation (2024-04-27, value 150) is 36% above the prior-year value at the comparable date (2023-04-29, value 110). The parent uses the raw prior-year target (373) ignoring this 36% seasonal strength difference. Scaling by 150/110 gives ~509, better reflecting the current season's trajectory.",
+    "title": "Current-season scaled prior-year for long lag",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2023-11-18",
+        "2023-04-29"
+      ],
+      "expected": "Long-lag scaling branch taken. py_target=373 (from 2023-11-18), py_last=110 (from 2023-04-29), last_value=150. Prediction = 373*(150/110) ≈ 508.7, a finite nonnegative number."
+    }
+  },
+  "direction_sha256": "744e72cf9f909106be632c3ba7cc46ea9bb47671d348b354e4fc76b31b31543c",
+  "planning_parent_id": "n010",
+  "planning_sha256": "7d3cb7f8a7401c656421a481c37feebfa728f3cc970219bc5ef2c60f652c8a7a"
+}

@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 28.18626606199996,
+  "input_tokens": 3000,
+  "output_tokens": 3623,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n023",
+  "data_overview_sha256": "0654cac3a83e79517a447ddeb75212f15d04354714918b13f8093d85a6b6a570",
+  "plan": "Seasonal neighbourhood weighted average for long-lag origins in weekly Florida\ninfluenza hospital admissions forecasting.\n\nMechanism:\n1. Read task.json for target_end_date; read history.csv, sort by date.\n2. If history is empty, write 0.0 and exit.\n3. Compute last_obs_date, last_obs, and gap_days = (target_end_date - last_obs_date).days.\n4. Short lag (gap_days <= 28):\n   - at = find_analogue(target_end_date)  (last year's value at target week)\n   - al = find_analogue(last_obs_date)    (last year's value at last observed week)\n   - If both found and al > 0: forecast = last_obs * (at / al)\n   - Otherwise: forecast = last_obs (persistence fallback)\n5. Long lag (gap_days > 28):\n   - analogue_date = target_end_date - 364 days\n   - Find all history rows with dates within +/-21 days of analogue_date\n   - If found: compute proximity weights w_i = 1/(1 + |date_i - analogue_date|.days / 7.0)\n     forecast = sum(w_i * obs_i) / sum(w_i)\n   - If not found: forecast = last_obs\n6. Clamp forecast to max(0.0, forecast).\n7. Write {\"prediction\": forecast} to ./working/prediction.json.\n\nRationale: For long-lag origins (where the last observation is from a different\nseason, e.g., April data when forecasting November), the parent's max(last_obs, at)\ncan over-predict when last_obs is from a strong spring season. A proximity-weighted\naverage of the annual analogue neighbourhood is more stable and principled: it\ncaptures the typical level around the target week last year without being skewed\nby a single point or by an unrelated season's peak.\n\nDeviation from parent: The parent used max(last_obs, at) for long-lag origins.\nThis version replaces that with a weighted average of all observations within\n±21 days of the 52-week analogue date, giving more weight to closer dates.\n\nDeterministic, no training. Well under 120 seconds.",
+  "prompt_sha256": "f80d5b9bb37e5cb9b9afb52a26e939250f5a38645347d3e51cb1dd867f8cdc72",
+  "response_sha256": "6dab85c01be31c873f28b13b217020f2f600cc6082a71898e7ec3888d5e6109e",
+  "code_sha256": "12e42318a6fae5e1c284332c349ec1f09fbdfeb76cc0aab4077af18a837c0da1",
+  "direction": {
+    "direction_id": "n010-d001",
+    "hypothesis": "Replacing max(last_obs, at) with a proximity-weighted average of history values within +/-21 days of the annual analogue date gives a more stable peak estimate for the 7 long-lag origins, avoiding over-prediction when last_obs (from a different season) exceeds the true target.",
+    "implementation_instructions": "1. Read task.json and history.csv as in parent. 2. Compute gap_days. If gap_days > 28 (long-lag): (a) Compute analogue_date = target_end_date - 364 days. (b) Find all history rows with dates within +/-21 days of analogue_date. (c) If found: compute weights w_i = 1/(1 + |date_i - analogue_date|.days / 7.0). forecast = sum(w_i * obs_i) / sum(w_i). (d) If not found: forecast = last_obs. 3. If gap_days <= 28 (short-lag): keep parent logic (last_obs * (at/al) with fallback). 4. Clamp to max(0, forecast). 5. Write prediction.json. Fallback: if history empty, write 0.0. Deterministic, no training.",
+    "rationale": "In the long_lag case, last_obs=266 (April) and at=652 (November analogue). The parent's max(266,652)=652 happens to be correct here, but if last_obs were 700 (strong spring) and at were 400 (mild autumn), max would give 700, over-predicting. A weighted average of the November neighbourhood (2023-11-18=652 plus nearby weeks) is more principled.",
+    "title": "Seasonal neighbourhood weighted average for long-lag",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2023-11-18",
+        "2024-04-20"
+      ],
+      "expected": "forecast is a weighted average of history values within 21 days of 2023-11-18 (which has value 652); result should be positive and within [400, 900], and should NOT equal max(266, 652) unless the weighted average happens to equal 652"
+    }
+  },
+  "direction_sha256": "d3a80dffa42890fba1a02ef0e2affd7aa4875aee3fd5fa5c5680481ec472abec",
+  "planning_parent_id": "n010",
+  "planning_sha256": "f98cefda7aa231011a8ba424aa92630fe82b9fcea19ebfe7da03a2b2a962c3d0"
+}

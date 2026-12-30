@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 31.609534900002473,
+  "input_tokens": 2796,
+  "output_tokens": 4385,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n052",
+  "data_overview_sha256": "1bebb05d4cbaa22080ec9ddb4f436858b86daa48af16229b004203906dea41f2",
+  "plan": "Rising-trend short-lag extrapolation for weekly Illinois influenza hospital\nadmissions forecasting.\n\nMechanism:\n  - Compute target_lag_days = (target_end_date - last_observation_date).days.\n  - If target_lag_days <= 28:\n    - Default: persistence (last observed value).\n    - If the last 3 observations are strictly increasing and span > 0 days:\n      * Fit a least-squares slope (per day) over those 3 points.\n      * If slope > 0: raw = base + slope * target_lag_days.\n      * Cap: S = admissions of the observation closest to\n        (target_end_date - 364 days) within 14 days, if available.\n        cap = max(base, S) if S exists; else cap = base + 3*(max(last3)-min(last3)).\n        If cap < base, cap = base.\n      * prediction = min(raw, cap).\n    - Fallback to base if fewer than 3 rows, not strictly increasing,\n      span <= 0, slope <= 0, target_lag_days <= 0, or any value nonfinite.\n  - If target_lag_days > 28: single-year 52-week seasonal analogue (parent logic).\n\nRationale:\n  On rising pre-season origins (e.g., late Oct / early Nov), the last 3 weeks\n  show a clear upward trend that pure persistence under-forecasts. A linear\n  extrapolation with a seasonal cap avoids over-shooting while capturing the\n  rising phase. The cap ensures the forecast does not exceed what was seen\n  last year at the same time or a reasonable multiple of the recent range.\n\nApplicability:\n  - Short-lag origins (lag <= 28 days) with a strict 3-week rise:\n    trend extrapolation with seasonal cap.\n  - Short-lag origins without a strict rise: persistence (parent behavior).\n  - Long-lag origins (lag > 28 days): single-year 52-week analogue (parent).",
+  "prompt_sha256": "0a86b43b31cfbb431dcf42c08c45e83160ab5c80334a38c98dcc798fbb2b13b1",
+  "response_sha256": "9c89fc453cd1635af26a0fc43f052b37b24caad6989dbb196135df1cbcd2f4cc",
+  "code_sha256": "0beb149eb2bd56401229a399247fab31f73f87fe5ff0cd1919a42dedb119319a",
+  "direction": {
+    "direction_id": "n025-d000",
+    "hypothesis": "When target_lag_days <= 28 and the last three released weeks are strictly increasing, the target week is in a rising phase, so a least-squares slope over the last three weeks should beat pure persistence; otherwise keep persistence to protect flat/descending origins. Expected effect: less under-forecasting on rising pre-season origins while preserving the parent's strong short-lag behavior elsewhere.",
+    "implementation_instructions": "Read ./input/task.json and ./input/history.csv; sort by date. If history is empty, write 0. Compute last_date and target_lag_days=(target_end_date-last_date).days. If target_lag_days > 28, use the parent long-lag 52-week analogue unchanged. If <=28, base=last admissions. Take the last 3 rows. If there are at least 3, admissions are strictly increasing, and the date span >0, fit a least-squares slope per day over those 3 points. If slope > 0, raw=base+slope*target_lag_days. Let S be the admissions value closest to target_end_date-364 within 14 days, if available. cap=max(base,S) when S exists; otherwise cap=base+3*(max(last3)-min(last3)). If cap<base, cap=base. prediction=min(raw,cap). Fallback to base if fewer than 3 rows, not strictly increasing, span<=0, slope<=0, target_lag_days<=0, or any value is nonfinite. Clip to finite nonnegative.",
+    "rationale": "short_lag recent_rows contain 2024-10-26=12, 2024-11-02=27, and 2024-11-09=34, a monotone rise that the parent's persistence branch discards.",
+    "title": "Rising-trend short-lag extrapolation",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-10-26",
+        "2024-11-02",
+        "2024-11-09"
+      ],
+      "expected": "Strict-rise short-lag branch triggers on 12,27,34 and the forecast is >34."
+    }
+  },
+  "direction_sha256": "d980d0934189b6b5450a8f17f2971c1a8afe88f5dbad8fcbb6b6a91392360aae",
+  "planning_parent_id": "n025",
+  "planning_sha256": "9c05f2c11d2955eba7f867160d50c249b8152fab639ece285aaf9484ff043c0a"
+}

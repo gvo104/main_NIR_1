@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 13.814531758999692,
+  "input_tokens": 2749,
+  "output_tokens": 1857,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n041",
+  "data_overview_sha256": "0654cac3a83e79517a447ddeb75212f15d04354714918b13f8093d85a6b6a570",
+  "plan": "Same-month-last-year average for long lag (n019-d001).\n\nMechanism:\n- Compute gap = (target_end_date - last_observation_date).days\n- If gap <= 28: use the last observation's admissions value (persistence).\n- If gap > 28:\n    M = target_end_date.month, Y = target_end_date.year - 1\n    Filter history to rows where month == M and year == Y.\n    If count > 0: prediction = mean of those admissions.\n    This captures the most recent year's seasonal intensity using multiple\n    data points (more robust than a single week) while remaining current\n    (more responsive than multi-year averaging).\n    Fallback: if no observations in that month/year, use multi-year\n    month + week-of-month average. If still no match, use overall mean.\n- If history is empty: prediction = 0.0.\n- Ensure prediction is finite and nonnegative.\n\nDeviation from parent: The parent selects the single closest observation to\n(target_end_date - 364 days) within a ±21-day window. This implementation\naverages ALL observations from the same calendar month in the previous year,\nwhich is more robust to weekly noise and better captures the overall seasonal\nlevel when flu intensity shifts between consecutive seasons.",
+  "prompt_sha256": "518392a2bedd34a33a38839d9f52680c9e1b54f76c8a7207ce64b497a9aa51a2",
+  "response_sha256": "0922be8f0867e400f1a96ecfd1e8465820ff49700af66da6daa3cdc851173416",
+  "code_sha256": "dfb230a480d2df5b6875cd9802401a9e43377a4671f1462d816efc159e8e98c7",
+  "direction": {
+    "direction_id": "n019-d001",
+    "hypothesis": "Averaging all observations from the same calendar month in the most recent year captures that year's seasonal intensity using multiple data points (more robust than a single week) while remaining current (more responsive than multi-year averaging). Expected to perform comparably to or better than multi-year month+week when flu intensity shifts between consecutive seasons.",
+    "implementation_instructions": "Read task.json for target_end_date and history.csv. Compute gap = (target_end_date - last_observation_date).days. If gap <= 28: prediction = last observation's admissions (persistence, unchanged). If gap > 28: M = target_end_date.month, Y = target_end_date.year - 1. Filter history to rows where month==M and year==Y. If count > 0: prediction = mean of those admissions. Else (zero denominator, no observations in that month/year): fall back to multi-year month+week average (compute W=ceil(day/7), find all rows with month==M and wom==W, take mean; if zero matches, use overall history mean). If history is empty: prediction = 0.0. Ensure prediction is finite and nonnegative. Write to ./working/prediction.json.",
+    "rationale": "The long_lag case shows November 2023 had elevated values (462, 652, 701 visible in calendar rows) while April 2023 was low (137). Using all November 2023 observations as a group gives a robust estimate of last season's November level without dilution from older, potentially different-intensity seasons.",
+    "title": "Same-month-last-year average for long lag",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2023-11-18",
+        "2024-04-27"
+      ],
+      "expected": "Gap=203>28 triggers seasonal branch. Target month=11, most recent prior year=2023. All November 2023 rows in history (at least 2023-11-04, 2023-11-11=462, 2023-11-18=652, 2023-11-25=701) are averaged. Prediction equals their mean, expected in range [400, 750] given visible values."
+    }
+  },
+  "direction_sha256": "abc82fbc02625c3d432ed2e4eeff8144ed675db70311974e6b91e263d3607ce0",
+  "planning_parent_id": "n019",
+  "planning_sha256": "f17460e89da1bd57c7caf3054962abccc7de658feae4344e91e613a88fa403b0"
+}

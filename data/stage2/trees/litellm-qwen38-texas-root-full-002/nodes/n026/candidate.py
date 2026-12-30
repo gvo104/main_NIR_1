@@ -1,0 +1,105 @@
+#!/usr/bin/env python3
+"""
+Last-observation persistence for short-lag forecasting of weekly Texas influenza hospital admissions.
+
+Mechanism:
+- If the target end date is within 28 days of the latest observation (short lag):
+  1. Set prediction = last observed admissions value (persistence).
+  2. Clip to nonnegative.
+
+- If the gap exceeds 28 days (long lag):
+  1. Find prior-year target value: nearest row to target_end_date - 365 within 7 days.
+  2. Find prior-year same-period value: nearest row to last_obs_date - 365 within 7 days.
+  3. If both exist and prior_year_same_period > 0:
+     prediction = prior_year_target * (last_obs / prior_year_same_period)
+  4. Fallback if prior_year_same_period is 0 or not found: use prior_year_target directly.
+  5. If prior_year_target not found either: median of last 12 rows, else median of all.
+
+Applicability: The persistence baseline (MAE 514.29) outperforms the linear trend parent
+(MAE 593.82) by 79.5 points. Since 28 of 35 origins are short-lag, the trend branch is
+the primary source of excess error. The trend assumes a constant rate of change that does
+not hold in noisy weekly influenza counts. Persistence is a more reliable one-step-ahead
+predictor because it avoids overfitting to short-term noise.
+
+Deviation from planner: None. The implementation follows the instructions exactly.
+"""
+
+import json
+import os
+from datetime import datetime, timedelta
+
+import numpy as np
+import pandas as pd
+
+
+def find_nearest_value(df, anchor_date, max_days=7):
+    """Find the nearest row to anchor_date within max_days.
+
+    Returns the admissions value or None if no row is within max_days.
+    Ties are broken by earlier date.
+    """
+    distances = (df["date"] - anchor_date).abs()
+    min_dist = distances.min()
+    if min_dist > timedelta(days=max_days):
+        return None
+    candidates = df[distances == min_dist]
+    candidate = candidates.sort_values("date").iloc[0]
+    return candidate["admissions"]
+
+
+def main():
+    # Read inputs
+    with open("./input/task.json", "r") as f:
+        task = json.load(f)
+
+    target_end_date = datetime.strptime(task["target_end_date"], "%Y-%m-%d")
+
+    df = pd.read_csv("./input/history.csv", parse_dates=["date"])
+    df = df.sort_values("date").reset_index(drop=True)
+
+    # Filter to rows with date <= target_end_date (no future observations)
+    df = df[df["date"] <= target_end_date].reset_index(drop=True)
+
+    if len(df) == 0:
+        prediction = 0.0
+    else:
+        last_date = df["date"].iloc[-1]
+        last_obs = float(df["admissions"].iloc[-1])
+        target_lag_days = (target_end_date - last_date).days
+
+        if target_lag_days <= 28:
+            # Short lag: persistence (last observation)
+            prediction = last_obs
+        else:
+            # Long lag branch: seasonal ratio scaling
+            # Step 1: Find prior-year target value
+            anchor_target = target_end_date - timedelta(days=365)
+            prior_year_target = find_nearest_value(df, anchor_target, max_days=7)
+
+            if prior_year_target is not None:
+                # Step 2: Find prior-year same-period value
+                anchor_same = last_date - timedelta(days=365)
+                prior_year_same = find_nearest_value(df, anchor_same, max_days=7)
+
+                if prior_year_same is not None and prior_year_same > 0:
+                    # Step 3: Scale by seasonal ratio
+                    prediction = prior_year_target * (last_obs / prior_year_same)
+                else:
+                    # Step 4: Fallback - use prior_year_target directly
+                    prediction = prior_year_target
+            else:
+                # Step 5: prior_year_target not found - median of last 12
+                n = min(12, len(df))
+                prediction = df["admissions"].iloc[-n:].median()
+
+    # Clip to nonnegative
+    prediction = max(0.0, float(prediction))
+
+    # Write output
+    os.makedirs("./working", exist_ok=True)
+    with open("./working/prediction.json", "w") as f:
+        json.dump({"prediction": prediction}, f)
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 37.584687346000464,
+  "input_tokens": 3292,
+  "output_tokens": 4900,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n089",
+  "data_overview_sha256": "1bebb05d4cbaa22080ec9ddb4f436858b86daa48af16229b004203906dea41f2",
+  "plan": "Peak-ratio seasonal anchor for long gaps.\n\nMechanism: For gap > 60 days, instead of using a ratio of recent spring values to\nprevious-year spring values (which conflates end-of-flu and start-of-flu dynamics),\nwe compute a peak-to-peak ratio across full seasons. The most recent complete season\nwindow (52 weeks before last_date) is compared to the previous season window\n(52-104 weeks before last_date). The ratio of their peaks, clipped to [0.5, 2.0],\nscales the previous-year target value (prev_target at target_end_date - 364 days).\n\nFor gap <= 60, we retain the parent's blending logic:\n- gap <= 21: 0.5 * last_val + 0.5 * seasonal\n- 22 <= gap <= 60: 0.7 * seasonal + 0.3 * last_val\n\nApplicability: Designed to improve MAE on long-gap origins (61-203 days) where\nthe parent's spring-to-spring ratio is miscalibrated for late-November targets.\nThe peak-to-peak ratio better captures year-over-year intensity change in a\ncomparable seasonal context.\n\nDeviation: None from the planner direction.",
+  "prompt_sha256": "9d40b89e1a5a03e336b3a939da6a9302e9c456f87f53ea58d552bf5604ca2780",
+  "response_sha256": "d7ff2cadd291b82c3b8eba9ba250d54893a13e5b7e97a3bb77d2a9c7074b7bed",
+  "code_sha256": "2f3efe7b867a8129bf69f0b2a6784456c471f4fec5e924daebc52369eb332bd0",
+  "direction": {
+    "direction_id": "n043-d001",
+    "hypothesis": "For gap > 60 days, the parent's ratio of recent spring values to previous-year spring values is miscalibrated because spring (end-of-flu) and late-November (start-of-flu) have different seasonal dynamics. A peak-to-peak ratio across full seasons better captures year-over-year intensity change. Expected effect: more stable long-gap forecasts by using a ratio computed in a comparable seasonal context.",
+    "implementation_instructions": "1. Read history.csv and task.json. Filter to date <= issue_date. 2. Compute gap. 3. If gap > 60: (a) Find prev_target = value at target_end_date - 364 days (nearest within 3 days). If unavailable, fallback to last_val. (b) Identify the most recent complete season window: from last_date going back 52 weeks. Find peak_current = max admissions in that window. (c) Identify the previous season window: 52-104 weeks before last_date. Find peak_prev = max admissions in that window. (d) If both peaks exist and peak_prev > 0: ratio = peak_current / peak_prev, clipped to [0.5, 2.0]. Else ratio = 1.0. (e) forecast = prev_target * ratio. (f) Cap to [0, 3 * max(1, prev_target, last_val)]. 4. If gap <= 60: use the parent's existing logic (0.5/0.5 blend for gap<=21, 0.7/0.3 for 22-60). 5. Ensure finite and nonnegative. Write to prediction.json. Fallback: if history < 10 rows or any computation yields NaN, output last_val (or 0.0 if no history).",
+    "rationale": "The long_lag case (gap=203) has prev_target=72 (2023-11-18) and last observation=86 (2024-04-27, end of flu). The parent's ratio_recent is computed from the latest 3 paired dates, which fall in spring (end of flu season 2023-24). Applying a spring-to-spring ratio to a late-November target conflates two different seasonal phases. The 2023-24 season peaked around 216; comparing this to the 2022-23 peak gives a season-intensity ratio that is more appropriate for scaling a late-November anchor.",
+    "title": "Peak-ratio seasonal anchor for long gaps",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2024-03-23",
+        "2023-11-18"
+      ],
+      "expected": "prev_target=72 (2023-11-18). peak_current (2023-24 season, ~52 weeks before 2024-04-27) should be >= 216. peak_prev (2022-23 season) is from earlier data. The forecast = 72 * ratio where ratio is clipped to [0.5, 2.0], so forecast is in [36, 144]. The forecast must be finite, nonnegative, and anchored to 72 (not to last_val=86)."
+    }
+  },
+  "direction_sha256": "f3c8c4e03dea3faa1dc160508c865d0cee8a31c07fb49595be2d2225d4d2bf7b",
+  "planning_parent_id": "n043",
+  "planning_sha256": "791fb5b07bbba17635ead8705510cfe9c41062c6ff2e1ada1bf8a8cc9808846d"
+}

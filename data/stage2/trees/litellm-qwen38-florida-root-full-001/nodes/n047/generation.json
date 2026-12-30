@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 36.0784313059994,
+  "input_tokens": 3141,
+  "output_tokens": 5023,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n047",
+  "data_overview_sha256": "0654cac3a83e79517a447ddeb75212f15d04354714918b13f8093d85a6b6a570",
+  "plan": "Trend-augmented seasonal ratio forecast for weekly Florida influenza hospital admissions.\n\nMechanism:\n- Short-lag (target_lag_days <= 14):\n  1. Seasonal ratio: find observation closest to (last_obs_date - 364 days) as\n     last_year_recent, and observation closest to (target_end_date - 364 days) as\n     last_year_target. If both within 21 days and last_year_recent > 0, compute\n     ratio = last_obs_value / last_year_recent, prediction_ratio = ratio * last_year_target.\n     Guards: ratio must be in [0.2, 5.0], else fall back to persistence.\n  2. 3-week trend: find observation closest to (last_obs_date - 21 days). If within\n     14 days of that anchor, compute trend = (last_obs_value - obs_3wk_ago_value) / 3.0.\n  3. Trend adjustment = 0.5 * trend, clipped to [-0.3 * prediction_ratio, 0.3 * prediction_ratio]\n     to prevent over-correction.\n  4. Final prediction = prediction_ratio + trend_adjustment.\n  If obs_3wk_ago not found within 14 days, use prediction_ratio unchanged.\n\n- Long-lag (target_lag_days > 14): Convex blend of recent level (last observation)\n  and annual analogue (closest observation to target_end_date - 364 days),\n  with weights 0.6 (recent) and 0.4 (analogue). If n_rows < 53 or analogue > 21 days off,\n  fall back to persistence.\n\nSafety: clamp prediction to [0, infinity]; if not finite, use median of all observations.\n\nDeviation from parent: The parent used pure seasonal ratio for short-lag origins.\nThis version adds a 3-week linear trend adjustment to capture within-season\nacceleration during the rising phase of flu season, reducing under-prediction\non short-lag origins during sharp rises.",
+  "prompt_sha256": "b9b8209adabc60140e78f02c8f00da4d524893bc56056fa87f3ce6b0a8d0959b",
+  "response_sha256": "867834dc9e194ded5a3a1a06634b94a1b2597a5c70a1dbfbddb4d6c03ba04d05",
+  "code_sha256": "9bc665e643da0ddff5dbc14044c1cfaf4d6a5e98df7142de15bba1f07a8cf8e1",
+  "direction": {
+    "direction_id": "n022-d001",
+    "hypothesis": "During the rising phase of flu season, the seasonal ratio captures the year-over-year intensity but not the within-season acceleration. Adding half the 3-week linear trend to the ratio forecast should reduce under-prediction on short-lag origins during sharp rises (like Oct-Nov), improving MAE by 5-20 points on the 28 short-lag origins.",
+    "implementation_instructions": "Read history.csv and task.json as in parent. For short-lag (target_lag_days <= 14): (1) Compute the seasonal ratio forecast exactly as the parent does (find last_year_recent, last_year_target, compute ratio, prediction_ratio = ratio * last_year_target). If ratio guards fail, fall back to persistence as in parent. (2) Find the observation closest to (last_obs_date - 21 days) as obs_3wk_ago. If within 14 days of that anchor, compute trend = (last_obs_value - obs_3wk_ago_value) / 3.0. (3) Compute trend_adjustment = 0.5 * trend, capped at 0.3 * prediction_ratio (to prevent over-correction when ratio is small). (4) prediction = prediction_ratio + trend_adjustment. (5) If obs_3wk_ago not found within 14 days, use prediction_ratio unchanged (parent behavior). Long-lag branch: use seasonal-phase-aware blend from direction 1 (0.3/0.7 when phase-mismatch, else 0.6/0.4). Fallback: if prediction not finite or negative, use median. Safety: clamp prediction to [0, infinity].",
+    "rationale": "In the short_lag fixed input, admissions jumped from 101 (2024-11-02) to 347 (2024-11-09), a 3.4x increase in one week. The ratio forecast (≈526) captures the seasonal shape but the 3-week trend of +70.7/week suggests the target week (2024-11-23) may be even higher. The parent's pure ratio does not account for this acceleration.",
+    "title": "Trend-augmented seasonal ratio for short-lag",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2024-10-19",
+        "2023-11-25"
+      ],
+      "expected": "Last obs 347 (2024-11-09), obs 3wk ago 135 (2024-10-19), trend=(347-135)/3≈70.7. Ratio forecast≈526.5. Trend adjustment=0.5*70.7≈35.3. Final≈561.8, which exceeds parent's ratio-only forecast of ≈526.5"
+    }
+  },
+  "direction_sha256": "ba2300568be3f15935d9c304da8a1beb3353e89aa6b14f2baffeedee7a487105",
+  "planning_parent_id": "n022",
+  "planning_sha256": "c05701cd6454e00e55ccc88348c7407712a10ee865ec37c921a712313790beea"
+}

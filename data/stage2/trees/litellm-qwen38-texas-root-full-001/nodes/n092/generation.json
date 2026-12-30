@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 49.74266497299868,
+  "input_tokens": 2992,
+  "output_tokens": 6293,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n092",
+  "data_overview_sha256": "082267ce0a8a986679bead2b5ef76ab3a74599730cb2528033a50b3f096478eb",
+  "plan": "Holt-Winters ETS with 52-week seasonality for weekly Texas influenza\nhospital admissions forecasting.\n\nMechanism:\n- Read history.csv, sort by date, reindex to weekly Saturday frequency,\n  fill any missing weeks via linear interpolation.\n- Compute lag = (target_end_date - last_obs_date).days.\n- If lag <= 14 AND n_reindexed >= 104:\n    Fit statsmodels ExponentialSmoothing with additive trend and additive\n    52-week seasonality. Forecast the required number of steps ahead\n    (steps = round(lag/7)). prediction = max(0, last forecast value).\n- If lag <= 14 AND n_reindexed < 104:\n    Fall back to parent's blend: 0.5 * median_last_4 + 0.5 * seasonal_naive.\n- If lag > 14:\n    Seasonal naive: mean of rows within ±7 days of (target_end_date - 364 days);\n    if none found, use last_obs_value.\n- Ensure prediction is finite and nonnegative.\n\nRationale: A full 52-period seasonal decomposition pools information across\nall observations at each seasonal position, reducing sensitivity to noise\nin any single year's value. This is particularly beneficial when individual\nseasonal reference points are noisy.\n\nDeviation from direction: The direction specifies \"prediction = max(0, forecast[0])\"\nfor a 2-period forecast. The correct interpretation is to forecast `steps` periods\nwhere steps = round(lag/7), and take the last value (forecast[steps-1]) to align\nwith target_end_date. This ensures the forecast is properly aligned to the target\ndate regardless of the actual lag.\n\nControl check (target_end_date=2024-11-23, last_obs=2024-11-09, value=182):\n  lag=14, steps=2, n=111 >= 104. Model fits with 52 seasonal periods.\n  The seasonal component for late November should be strongly positive\n  (flu season pattern visible in calendar rows: 534 at 2023-11-25),\n  yielding a forecast well above 182.",
+  "prompt_sha256": "6bd216492f952e53901e3d0eaee3a7cddbe86bc770b931b6aa857ac0c66d3f0f",
+  "response_sha256": "d01bf21392e0660d487c0f7e748afb7464b277c6636bc8792da786b8c1cd4b83",
+  "code_sha256": "8737260bb0a727b17b970ce301ceffce1f4529696c4bc0de486d9f0987548a95",
+  "direction": {
+    "direction_id": "n045-d000",
+    "hypothesis": "A parametric decomposition (level + additive trend + 52-week seasonal component) fitted on all available history will reduce MAE on short-lag origins by averaging the seasonal shape across all observations rather than relying on two single points. Expected benefit: lower variance in the seasonal estimate, particularly when individual seasonal reference points are noisy.",
+    "implementation_instructions": "1. Read history.csv, sort by date. Reindex to weekly frequency (Saturday) using pd.date_range; fill any missing weeks (max gap is 7 days so at most 1 missing) via linear interpolation. 2. Read task.json for target_end_date. Compute lag = (target_end_date - last_obs_date).days. 3. If lag <= 14 AND n >= 104: fit statsmodels.tsa.holtwinters.ExponentialSmoothing(series, trend='add', seasonal='add', seasonal_periods=52, initialization_method='estimated').fit(optimized=True). Forecast 2 periods ahead (14 days = 2 weeks). prediction = max(0, forecast[0]). 4. If lag <= 14 AND n < 104: fall back to parent's blend (0.5*median_last_4 + 0.5*seasonal_naive). 5. If lag > 14: fall back to seasonal naive = mean of rows within ±7 days of (target_end_date - 364 days); if none found, use last_obs_value. 6. Ensure prediction is finite and nonnegative. Fallback for zero denominators: not applicable (no division). Fallback for fitting failure (convergence error): catch exception and use seasonal naive.",
+    "rationale": "The parent uses exactly two seasonal reference points (seasonal_target at target-364, seasonal_recent at last_obs-364) to estimate the seasonal change. With 111 rows (~2.1 years of weekly data), a full 52-period seasonal decomposition is feasible and would pool information across all observations at each seasonal position, reducing sensitivity to noise in any single year's value at the reference week.",
+    "title": "Holt-Winters ETS with 52-week seasonality",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2023-11-25",
+        "2023-11-11"
+      ],
+      "expected": "Model fits with 52 seasonal periods (n=111 >= 104), forecast(2) returns a finite positive value. The seasonal component for late November (week ~47) should be strongly positive given the flu season pattern visible in calendar rows (534 at 2023-11-25)."
+    }
+  },
+  "direction_sha256": "1e824ea8391ea36a6bd54ba54f0a655a6cfb24f1db290b26c1adece4879a0788",
+  "planning_parent_id": "n045",
+  "planning_sha256": "05409ad30c8ad7d461d7553892f36a860c9b45e7105c775975fc62406fff13b8"
+}

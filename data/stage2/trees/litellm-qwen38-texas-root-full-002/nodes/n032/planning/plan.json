@@ -1,0 +1,62 @@
+{
+  "parent_id": "n032",
+  "context_sha256": "73194384917da917296e105aad3c3fe4fa2d8c649b4ca2504bb2a97a65fccd3f",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n032-d000",
+      "hypothesis": "The ratio of recent admissions to their prior-year counterparts captures year-over-year intensity shifts. Multiplying the prior-year target value by this ratio adapts the seasonal forecast to whether the current season is running hotter or cooler than last year. Expected to improve MAE on short-lag origins where recent data is available and the seasonal level has shifted.",
+      "implementation_instructions": "1. Read task.json (target_end_date) and history.csv (date, admissions). Sort by date. Filter to date <= target_end_date.\n2. Compute prior_year_target = target_end_date - 365 days.\n3. Find prior-year target value: median of admissions for observations within ±14 days of prior_year_target. If none found, fallback to median of last min(12, n) observations.\n4. Compute ratio: take the last min(8, n) observations. For each, compute its prior-year date (obs_date - 365). Find the observation within ±7 days of that prior-year date. If found and its admissions > 0, record ratio = current_admissions / prior_year_admissions.\n5. If at least 3 valid ratios exist: forecast = prior_year_target_value * median(ratios).\n6. Fallback: if fewer than 3 valid ratios, forecast = prior_year_target_value (plain seasonal naive).\n7. If prior_year_target_value was unavailable (no obs in ±14 days), use median of last min(12,n) observations as the base, and if ratios are available, multiply by median ratio; otherwise just use the median.\n8. Ensure prediction is finite and >= 0 (clip to 0 if negative). Write to ./working/prediction.json.",
+      "rationale": "The parent uses the absolute prior-year value directly, discarding information about whether the current season's level differs from last year. In the short_lag case, recent admissions (182 on 2024-11-09) are far below prior-year levels (534 on 2023-11-25), indicating a much weaker season. The parent would forecast ~500+ while the true level is likely much lower.",
+      "title": "Seasonal ratio (multiplicative YoY adjustment)",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09",
+          "2024-11-02",
+          "2023-11-25"
+        ],
+        "expected": "Forecast is less than 400. Recent admissions (182, 95, 63) are far below prior-year levels (534 on 2023-11-25, 427 on 2023-11-11), so the median ratio is well below 1, pulling the forecast down from the prior-year target value (~480) to roughly 100-250."
+      }
+    },
+    {
+      "direction_id": "n032-d001",
+      "hypothesis": "A wider ±21-day window with median aggregation is more robust to reporting gaps and single-week anomalies than the parent's ±14-day window with exponential weighting. The median is already proven superior to the weighted average (n015 MAE 429.36 vs n032 MAE 456.68). Widening the window provides more data points for the median, reducing variance from sparse observations.",
+      "implementation_instructions": "1. Read task.json (target_end_date) and history.csv (date, admissions). Sort by date. Filter to date <= target_end_date.\n2. Compute prior_year_target = target_end_date - 365 days.\n3. Find all observations whose date falls within ±21 days of prior_year_target.\n4. If at least 1 observation is found in this window: forecast = median of their admissions values.\n5. Fallback: if no observations fall within ±21 days of prior_year_target, use the median of the last min(12, n) observations.\n6. Ensure prediction is finite and >= 0 (clip to 0 if negative). Write to ./working/prediction.json.\n\nThis is a direct repair of the parent's failing aggregation: replace exponential weighting with median (proven better by n015) and widen the window from ±14 to ±21 days for additional robustness against gaps.",
+      "rationale": "The ancestor n015 (median, ±14 days, MAE 429.36) outperformed the parent n032 (exponential-weighted average, ±14 days, MAE 456.68) by 27 MAE points. This shows that robust aggregation (median) matters more than proximity weighting. Widening to ±21 days further increases the number of observations available for the median, improving stability especially when the seasonal peak spans multiple weeks.",
+      "title": "Wider robust seasonal window (median, ±21 days)",
+      "check": {
+        "case_id": "long_lag",
+        "observation_dates": [
+          "2024-04-27",
+          "2023-11-18",
+          "2024-04-20"
+        ],
+        "expected": "Forecast is approximately 373. The prior-year target is 2023-11-16; the calendar row 2023-11-18 (admissions=373) is 2 days away and falls within ±21 days. With likely 1-3 observations in this window, the median is dominated by 373, so the forecast should be in the range 300-400."
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "73194384917da917296e105aad3c3fe4fa2d8c649b4ca2504bb2a97a65fccd3f",
+      "response_sha256": "6b8229839a988a209e937c55abe4bca17ec65acd958d87969b51c0e6fe4c25c5",
+      "result_sha256": "f472b39d5eb03b0bbc18fdde0030ab4873afe2d11a3f8fe9b66e68dde0bf02bc"
+    }
+  ]
+}

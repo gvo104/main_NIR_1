@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 29.476224041999984,
+  "input_tokens": 3149,
+  "output_tokens": 4072,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n049",
+  "data_overview_sha256": "082267ce0a8a986679bead2b5ef76ab3a74599730cb2528033a50b3f096478eb",
+  "plan": "Long-lag ratio shrinkage for weekly Texas influenza hospital admissions.\n\nMechanism:\n- If the target end date is within 28 days of the latest observation (short-lag):\n  (1) Compute anchor_last = last_date - 365 days. Find the row in df whose\n      date is closest to anchor_last within 7 days; call its value py_last.\n  (2) Compute anchor_target = target_end_date - 365 days. Find the row in df\n      whose date is closest to anchor_target within 7 days; call its value py_target.\n  (3) If both py_last and py_target are found and py_last > 0:\n      prediction = py_target * (last_value / py_last).\n  (4) Fallback: if either prior-year observation is not found within 7 days,\n      or py_last == 0, use prediction = last_value (persistence).\n\n- If the gap exceeds 28 days (long-lag):\n  (1) Compute anchor_target = target_end_date - 365 days. Find the row in df\n      whose date is closest to anchor_target within 7 days; call its value py_target.\n  (2) Compute anchor_last = last_date - 365 days. Find the row in df whose\n      date is closest to anchor_last within 7 days; call its value py_last.\n  (3) If py_target is not None:\n      - If py_last is not None and py_last > 0 and last_value > 0:\n          ratio = last_value / py_last, clipped to [0.5, 2.0]\n          prediction = py_target * (1 + ratio) / 2\n      - Else (py_last is None, py_last == 0, or last_value == 0):\n          prediction = py_target (fallback to raw prior-year)\n  (4) If py_target is None:\n      prediction = median of last min(12, len(df)) values.\n\n- Output is clipped to be nonnegative.\n\nApplicability: For long-lag origins where the last observation is more than\n28 days before the target, the current season's relative strength versus the\nprior year may overstate the target if applied at full weight. Shrinking the\nratio 50% toward 1 (i.e., averaging the ratio with 1) reduces overforecasting\non origins with very long lags while preserving relative-season signal.\n\nDeviation from parent: The long-lag branch now uses 50% shrinkage of the ratio\ntoward 1: prediction = py_target * (1 + clipped_ratio) / 2, instead of the\nparent's full scaling prediction = py_target * ratio. This is per planner\ndirection n023-d001.",
+  "prompt_sha256": "8de2ac36cb43fff2a90b27cbb9260c6c2f1df0933980192cdee7efa7710a1ea6",
+  "response_sha256": "85efb77b409822eb67713e673818de5b878b98178763888323974bcb1878d88a",
+  "code_sha256": "95af2ba0a012d14d458535537b0e65482e10ab45e0e6ce008f6c8ca7c097f4bd",
+  "direction": {
+    "direction_id": "n023-d001",
+    "hypothesis": "For very long lags, the last available observation may not be from the target season, so full current/prior-year ratio scaling can overstate the target; shrinking the long-lag ratio 50% toward 1 should reduce overforecasting on the 7 long-lag origins while preserving relative-season signal.",
+    "implementation_instructions": "Patch only the long-lag branch (target_lag_days > 28) of the parent program. Use the same deterministic input loading and 7-day nearest-date lookup. If no rows remain, write prediction 0. For long-lag, find py_target at target_end_date - 365 days and py_last at last_date - 365 days. If py_target is missing, fallback to the median of the last min(12, len(df)) admissions. If py_target exists but py_last is missing or py_last == 0, prediction = py_target. If py_target exists, py_last > 0, and last_value > 0, compute ratio = last_value / py_last, clip ratio to [0.5, 2.0], and set prediction = py_target * (1 + ratio) / 2. If last_value == 0, use prediction = py_target to avoid forcing a zero seasonal level. Clip to nonnegative and write ./working/prediction.json. Preserve the parent interface and intended scaled-prior-year method.",
+    "rationale": "The supplied long_lag case has last observation 2024-04-27=150, prior-year last anchor 2023-04-29=110, and prior-year target 2023-11-18=373; full parent scaling gives about 508.6, while ancestor n010's prior-year long-lag approach had lower aggregate MAE (339.18 vs 358.08).",
+    "title": "Long-lag ratio shrinkage",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2023-11-18",
+        "2023-04-29"
+      ],
+      "expected": "long_lag enters the long-lag branch, ratio 150/110=1.3636 is inside the clip band, and 50/50 shrinkage outputs 373*(1+150/110)/2, approx. 440.8."
+    }
+  },
+  "direction_sha256": "b5355b00cdbc42a7b026345bf9f3f0a88f9eecdef4e11c4613c5305f57441bbf",
+  "planning_parent_id": "n023",
+  "planning_sha256": "6ae47ef5694c78e39a9939fb38dd709926c5278b3106bc77e8e6870a6caf3570"
+}

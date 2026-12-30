@@ -1,0 +1,60 @@
+{
+  "parent_id": "n022",
+  "context_sha256": "80552dc92031cacfad5791371a2db42e341dc979482faa27a48894782b329929",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n022-d000",
+      "hypothesis": "The 1-week momentum term (0.3×last change) captures the immediate seasonal trend more reliably than the prior-year ratio, which becomes noisy when the current season level diverges from last year. Expected effect: recover ~20+ MAE points across the 28 short-lag origins by removing the unreliable ratio adjustment.",
+      "implementation_instructions": "Read task.json and history.csv as before. Compute target_lag_days = (target_end_date - last_obs_date).days. If target_lag_days <= 28: if n_rows >= 2, prediction = last_value + 0.3*(last_value - prev_value); else prediction = last_value. If target_lag_days > 28: keep parent's seasonal-naive logic unchanged (closest obs to target-365 within ±14 days, fallback to mean of 3 nearest, then month-median). Fallback: if n_rows == 0, prediction = 0.0. Clip to nonnegative.",
+      "rationale": "n010 (momentum-adjusted persistence) achieved MAE 244.81 while the parent n022 (damped seasonal-ratio) achieved 267.30, a 22.5-point degradation isolated to the short-lag branch where the ratio replaced the momentum term.",
+      "title": "Restore momentum-adjusted persistence for short-lag",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09",
+          "2024-11-02"
+        ],
+        "expected": "Enters short-lag momentum branch: prediction = 34 + 0.3*(34-27) = 36.1"
+      }
+    },
+    {
+      "direction_id": "n022-d001",
+      "hypothesis": "Aggregating same-calendar-week observations across all available years reduces variance from a single-year seasonal-naive estimate. With 83 rows spanning Oct 2022–Apr 2024, two years of data exist at most fall calendar positions, giving a more robust long-lag forecast.",
+      "implementation_instructions": "For long-lag (target_lag_days > 28): compute the day-of-year of target_end_date. For each year present in the history, find the observation whose date is closest to that day-of-year in that year (within ±10 days). Collect all such values. If ≥2 values found: prediction = median of those values. If exactly 1: prediction = that value (equivalent to parent). If 0: fallback to median of observations in target month ±1 month; if still empty, prediction = 0.0. Short-lag branch unchanged from parent. Fallback for zero denominators: if no year yields a match, use overall history median.",
+      "rationale": "The parent's long-lag branch selects only the single closest observation to target_end_date−365d, discarding same-calendar-week observations from earlier years that are present in the history (e.g., 2022 November data for a November 2024 target).",
+      "title": "Multi-year calendar-week median for long-lag",
+      "check": {
+        "case_id": "long_lag",
+        "observation_dates": [
+          "2023-11-18",
+          "2024-04-27"
+        ],
+        "expected": "Enters multi-year median branch with ≥2 same-calendar-week observations (2023-11-18 value 72 and a 2022 November observation); prediction is their median, differing from parent's single-value 72"
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "80552dc92031cacfad5791371a2db42e341dc979482faa27a48894782b329929",
+      "response_sha256": "db93f20296d470867199f9d308740622311d8be0d1a177ebe2603cfad9efb4d6",
+      "result_sha256": "3d5f9391c2b072b6295af06e2345a44d55d39d1016241d8a8280776bc0102ec5"
+    }
+  ]
+}

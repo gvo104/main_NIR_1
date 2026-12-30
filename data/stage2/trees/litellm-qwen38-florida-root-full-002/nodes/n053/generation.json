@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 10.529254326000228,
+  "input_tokens": 2525,
+  "output_tokens": 1386,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n053",
+  "data_overview_sha256": "0654cac3a83e79517a447ddeb75212f15d04354714918b13f8093d85a6b6a570",
+  "plan": "Long-lag latest-level persistence for weekly Florida influenza hospital admissions.\n\nMechanism:\n1. Read task.json for target_end_date; read history.csv, sort by date.\n2. If history empty, write 0.0 and exit.\n3. Compute last_obs_date, last_obs, gap_days = (target_end_date - last_obs_date).days.\n4. If gap_days <= 28 and n >= 2: forecast = 0.7 * last_obs + 0.3 * second_last_obs.\n5. If gap_days <= 28 and n == 1: forecast = last_obs.\n6. If gap_days > 28: forecast = last_obs (latest observation persistence).\n7. Clamp forecast to max(0.0, forecast).\n8. Write {\"prediction\": forecast} to ./working/prediction.json.\n\nRationale:\nFor short-lag origins, the most recent observation carries a strong persistence signal,\nblended with the prior week for a conservative hedge. For long-lag origins (gap > 28 days),\nthe latest observation is used directly rather than a trailing 8-week mean. The hypothesis\nis that when the target is far ahead, an 8-week trailing mean mixes older weeks and can\ndilute the most current level. Using the latest observation as the long-lag persistence\nestimate should reduce MAE on the long-lag origins when the recent level is closer than\nthe smoothed mean. This is supported by the ancestor n000 (pure persistence, MAE 407.74)\noutperforming the parent's 8-week long-lag mean (MAE 466.11).\n\nDeviation from parent: The parent used mean of last min(8, n) observations for long-lag\norigins. This implementation replaces that with the single latest observation, following\nthe selected planner direction n025-d001.",
+  "prompt_sha256": "0e110e070735f1e0b20e0ddda1c62db667ab7e3f2dbf10b3ac425c34a16b3e4d",
+  "response_sha256": "61e802d4d18f85f2b220ed87fddf4a3ea30fe055c59fbc0c061cec63102494ff",
+  "code_sha256": "b9e2c93811201e758253cf6194fad32f274c8aa6a30a940f4c62a27e3a91d835",
+  "direction": {
+    "direction_id": "n025-d001",
+    "hypothesis": "For targets more than 28 days ahead, an 8-week trailing mean mixes older weeks and can dilute the most current level; using the latest observation as the long-lag persistence estimate should reduce MAE on the 7 long-lag origins when the recent level is closer than the smoothed 8-week mean.",
+    "implementation_instructions": "Read ./input/task.json and ./input/history.csv; sort by date and create ./working if needed. If the history is empty, write 0.0. Let last_date and last be the final row and n be the row count. Compute gap_days = (target_end_date - last_date).days. If gap_days <= 28, preserve the parent short-lag behavior: prediction = 0.7*last + 0.3*second_last, or last if n == 1. If gap_days > 28, set prediction = last instead of the parent mean of the last min(8, n) admissions. Clamp prediction to at least 0.0 and write the prediction key as a finite number to ./working/prediction.json. The modified branch has no denominator; the preserved short branch uses only existing rows.",
+    "rationale": "Ancestor n000 latest-observation persistence (407.74) outperforms the parent's 8-week long-lag mean (466.11), and the released long_lag recent series moves from 428 to 266, so an 8-week mean can overstate the latest level; this makes a shorter persistence window a supported refinement.",
+    "title": "Long-lag latest-level persistence",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2024-04-20"
+      ],
+      "expected": "For long_lag, last_date 2024-04-27 has gap 203 to 2024-11-16, so the modified long-lag branch is taken and prediction is 266.0, the admissions value on 2024-04-27, not the parent trailing 8-week mean."
+    }
+  },
+  "direction_sha256": "06634bc449f1068997e0ebb53f2635b4b1b72fdbb5b113f59255dd05b6d5bdb5",
+  "planning_parent_id": "n025",
+  "planning_sha256": "49554e3a70756872518c62a77dbe8eb07750f7ca9164f4382eaa4b031670845b"
+}

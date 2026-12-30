@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 28.652383829999962,
+  "input_tokens": 3540,
+  "output_tokens": 3814,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n081",
+  "data_overview_sha256": "082267ce0a8a986679bead2b5ef76ab3a74599730cb2528033a50b3f096478eb",
+  "plan": "Cumulative Season Progress Ratio for Long-Lag forecast for weekly Texas influenza hospital admissions.\n\nMechanism:\n  1. Read task.json for target_end_date. Read history.csv, sort by date.\n  2. Compute target_lag_days = (target_end_date - last_observed_date).days.\n  3. Compute target_last_year = target_end_date - 364 days; find admissions near that date (±7 days) → seasonal_target.\n  4. If seasonal_target is None: forecast = last_observed_value (or 0 if empty).\n  5. If target_lag_days <= 42: use short-lag logic (multiplicative ratio: last_obs * seasonal_target / seasonal_recent).\n  6. If target_lag_days > 42 (long-lag branch):\n     - Assign flu_year to each row (year if month >= 10, else year-1).\n     - Identify the two most recent flu years present in the data.\n     - last_week_of_current = last_observed_date\n     - prev_same_point = last_week_of_current - 364 days\n     - cum_current = sum of admissions in current flu year where date <= last_week_of_current\n     - cum_prev = sum of admissions in previous flu year where date <= prev_same_point\n     - If cum_prev > 0: prediction = seasonal_target * (cum_current / cum_prev)\n     - Else: prediction = seasonal_target\n  7. Clamp to max(0, prediction), ensure finite.\n\nRationale:\n  The parent's peak ratio (peak_current / peak_prev) depends entirely on the single maximum week\n  in each season. A single outlier week can distort the ratio. Using cumulative sums up to the\n  same calendar week leverages all available observations in the partial season, providing a\n  more stable and information-rich intensity estimate for long-lag origins.\n\nControl input trace:\n  target_end_date = 2024-11-16\n  last_observed_date = 2024-04-27, last_observed_value = 150\n  target_lag_days = 203\n  target_last_year = 2024-11-16 - 364 = 2023-11-18, seasonal_target = 373\n  Since 203 > 42, long-lag branch:\n    Flu year 2022: Oct 2022 – Sep 2023\n    Flu year 2023: Oct 2023 – Apr 2024 (partial)\n    last_week_of_current = 2024-04-27\n    prev_same_point = 2024-04-27 - 364 = 2023-04-29\n    cum_current = sum of flu-year-2023 rows where date <= 2024-04-27\n    cum_prev = sum of flu-year-2022 rows where date <= 2023-04-29\n    prediction = 373 * (cum_current / cum_prev)\n    Result is positive and finite.",
+  "prompt_sha256": "c6f96bc630c2889b508fef3f78faacb9e83bbed4048da8a70aa72c121501ebb2",
+  "response_sha256": "ad8d71a18b4ee5f2aa6516826c33d2a98685708e1a4dda52681688faafebfd56",
+  "code_sha256": "330da0d47a676b671bd2c9b0895a1f6ce1948aad71f9ccde684d0ba3d5e02c13",
+  "direction": {
+    "direction_id": "n039-d001",
+    "hypothesis": "Replacing the peak-to-peak ratio with a cumulative season-to-date ratio at the same calendar point provides a more robust intensity scaling for long-lag origins. The cumulative ratio uses all available weeks in the partial season rather than a single maximum, reducing sensitivity to one anomalous peak week. Expected benefit: lower MAE on the 7 long-lag origins by providing a more stable and information-rich intensity estimate.",
+    "implementation_instructions": "1. Read task.json for target_end_date; read history.csv, sort by date. 2. Compute target_lag_days = (target_end_date - last_observed_date).days. 3. Compute target_last_year = target_end_date - 364 days; find seasonal_target via ±7-day lookup. 4. If target_lag_days <= 42: use parent's short-lag logic unchanged (multiplicative ratio). 5. If target_lag_days > 42 (long-lag branch): assign flu_year to each row (year if month >= 10, else year-1). Identify the two most recent flu years. Determine the last calendar week present in the current (partial) flu year: last_week_of_current = last_observed_date. Find the corresponding date in the previous flu year: prev_same_point = last_week_of_current - 364 days. Compute cum_current = sum of admissions in current flu year where date <= last_week_of_current. Compute cum_prev = sum of admissions in previous flu year where date <= prev_same_point. If cum_prev > 0: prediction = seasonal_target * (cum_current / cum_prev). Else: prediction = seasonal_target. 6. If seasonal_target is None: fall back to last_observed_value. 7. Clamp to max(0, prediction), ensure finite. Fallback: if either cumulative sum is 0 or the previous flu year has no rows before prev_same_point, fall back to seasonal_target (pure seasonal naive).",
+    "rationale": "The parent's peak ratio (peak_current / peak_prev) depends entirely on the single maximum week in each season. A single outlier week can distort the ratio. In the long_lag case, the current season (flu year 2023, Oct 2023–Apr 2024) has 29 weeks of data, while the peak is just one of those weeks. Using cumulative sums up to the same calendar week (late April) leverages all 29 observations and is more representative of overall season intensity.",
+    "title": "Cumulative Season Progress Ratio for Long-Lag",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2024-03-30",
+        "2023-11-18"
+      ],
+      "expected": "Method identifies flu years 2022 and 2023; computes cum_current (sum of flu-year-2023 rows up to 2024-04-27) and cum_prev (sum of flu-year-2022 rows up to 2023-04-29); both sums are positive; prediction = 373 * (cum_current / cum_prev) is positive and finite."
+    }
+  },
+  "direction_sha256": "bd5d31aa2c919b1a889478571c36e92685f568ff3f287f52ea11b5f07b4919ac",
+  "planning_parent_id": "n039",
+  "planning_sha256": "68b24185defab8dc29c227e9f6922e1fb10fadacf83f332997fe250c34697520"
+}

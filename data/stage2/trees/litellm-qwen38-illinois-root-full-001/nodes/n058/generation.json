@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 55.34061569200003,
+  "input_tokens": 3763,
+  "output_tokens": 7076,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n058",
+  "data_overview_sha256": "1bebb05d4cbaa22080ec9ddb4f436858b86daa48af16229b004203906dea41f2",
+  "plan": "Exponential-Weight Ratio + Trend Blend for one-week-ahead forecasting of\nweekly Illinois influenza hospital admissions.\n\nMechanism:\n- Compute lag_days = (target_end_date - last_observation_date).days\n- If lag_days > 28 (long-lag): use annual analogue logic (±7 day, ±14 day,\n  same-month prior-year median, overall median).\n- If lag_days <= 28 and len(df) >= 2 (short-lag):\n  (a) For each of the last n=min(6,len(df)) observations, find the closest\n      observation to (obs_date - 364d) within ±14d. If found and > 0,\n      record the ratio (recent_val / seasonal_val) along with its original\n      position index i in the window.\n  (b) Apply exponential weights w_i = 0.7^(n-1-i) where i is the original\n      position (0 = oldest of the n). Compute weighted_ratio =\n      sum(w_i * r_i) / sum(w_i) over valid pairs only.\n  (c) Fit a linear trend (slope, intercept) to the last n observations\n      with x = 0..n-1. Compute x_target = (target_end_date - first_window_date).days / 7.\n      trend = max(0, slope * x_target + intercept).\n  (d) Find seasonal_at_target: closest obs to (target_end_date - 364d) within ±14d.\n  (e) If len(valid_pairs) >= 2 and seasonal_at_target is not None:\n      forecast = 0.5 * trend + 0.5 * max(0, weighted_ratio * seasonal_at_target)\n  (f) Else: forecast = trend.\n- If lag_days <= 28 and len(df) == 1: use the single value.\n- Clamp forecast to max(0.0, forecast).\n- Fallback: if df empty, forecast = 0.0.\n\nDeviation from parent: The parent uses equal-weight mean of ratios and\ndiscards the trend entirely in the main branch. This implementation applies\nexponential weighting (decay factor 0.7) so that recent ratios are more\ninfluential, and blends 50/50 with the linear trend to capture momentum\nduring onset/decline phases.",
+  "prompt_sha256": "ea00ed78204d055fbe184fce82ae12a2479549279efdb3e6b16b085851c34a19",
+  "response_sha256": "0352b39c3a2867b106eec87d47c37b6158bc59a14420f890cfc865b09f04b6f8",
+  "code_sha256": "e32b0512aca6e4698e240266acb46bf6c5a80dc719790b129f01b2724cdc5199",
+  "direction": {
+    "direction_id": "n028-d000",
+    "hypothesis": "The parent's equal-weight mean ratio is biased during rapid seasonal onset because early-season ratios (when both values are low and noisy) receive the same weight as recent ratios. Exponentially weighting ratios toward recent observations and blending 50/50 with the linear trend should reduce MAE by making the forecast more responsive to the current season's level while retaining the trend momentum the parent discards. Expected effect: lower MAE on the 28 short-lag origins, especially during onset/decline phases.",
+    "implementation_instructions": "1. Read task.json and history.csv as in parent. Compute lag_days = (target_end_date - last_obs_date).days. 2. If lag_days > 28: use parent's long-lag annual analogue logic unchanged (±7 day, ±14 day, same-month median, overall median). 3. If lag_days <= 28 and len(df) >= 2: (a) Compute up to n=min(6,len(df)) ratios as in parent: for each of the last n observations, find closest obs to (obs_date - 364d) within ±14d; if found and >0, record (recent_val/seasonal_val). (b) Apply exponential weights: w_i = 0.7^(n-1-i) where i=0 is oldest of the n. weighted_ratio = sum(w_i*r_i)/sum(w_i). (c) Compute linear trend: fit slope/intercept to last n observations (x=0..n-1, y=admissions). x_target = (target_end_date - first_window_date).days/7. trend = max(0, slope*x_target + intercept). (d) Find seasonal_at_target: closest obs to (target_end_date - 364d) within ±14d. (e) If len(pairs)>=2 and seasonal_at_target is not None: forecast = 0.5*trend + 0.5*max(0, weighted_ratio*seasonal_at_target). (f) Else: forecast = trend (if n>=2) or last observation (if n==1). 4. Clamp forecast to max(0.0, forecast). 5. Fallback: if df empty, forecast=0.0. Required inputs: history.csv, task.json. No external data needed.",
+    "rationale": "The short_lag case shows values 2,1,5,12,27,34 over 6 weeks (strong onset). The most recent ratio (34/54≈0.63) is more representative of the current season level than the mean of all 6 ratios. The parent discards the trend entirely, which n013 showed is valuable (MAE 226.25 vs parent's 434.48).",
+    "title": "Exponential-Weight Ratio + Trend Blend",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2024-11-02",
+        "2024-10-26"
+      ],
+      "expected": "Branch: seasonal_at_target=102 (2023-11-25 in calendar_rows), len(pairs)>=2. Exponential weight for 2024-11-09 pair (34/54≈0.63) is 1.0 vs 0.49 for 2024-10-26 pair. Trend slope is positive (values 2→34). Forecast = 0.5*trend + 0.5*weighted_ratio*102, which exceeds the parent's pure ratio*seasonal because the 0.5*trend term adds the positive trend component (≈22.5) that the parent discards."
+    }
+  },
+  "direction_sha256": "41e3c1323d37f577a3e50c68479be1d0dc0b6f08a83622d178456e7d9bb5a04b",
+  "planning_parent_id": "n028",
+  "planning_sha256": "729bd78f03e0e7d6ba14f5f8c84b09b11b100279757fd64b460f048d6854037b"
+}

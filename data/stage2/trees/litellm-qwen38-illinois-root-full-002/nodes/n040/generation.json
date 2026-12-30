@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "debug",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 16.322306781003135,
+  "input_tokens": 3053,
+  "output_tokens": 2124,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n040",
+  "data_overview_sha256": "1bebb05d4cbaa22080ec9ddb4f436858b86daa48af16229b004203906dea41f2",
+  "plan": "Windowed annual analogue for long-lag, persistence for short-lag.\n\nMechanism:\n- Compute lag_days = (target_end_date - last_obs_date).days\n- If lag_days <= 30: use persistence (last observation value) since recent momentum\n  is the best signal when we're close to the target date.\n- If lag_days > 30: use a windowed annual analogue:\n  (a) Compute analogue_target = target_end_date - 365 days.\n  (b) Find all observations within ±14 days of analogue_target.\n  (c) If at least one observation exists in the window, prediction = mean of those values.\n  (d) If no observations in the window, fall back to the single nearest observation\n      to analogue_target.\n  (e) If history is empty: prediction = 0.\n\nRationale: A single annual analogue point is noisy and may fall on a rising or falling\nedge of the seasonal curve. Averaging all observations within ±14 days of (target_end_date - 365)\nreduces variance and better represents the true seasonal level at that time of year,\nespecially when the season is in transition.\n\nRepair note: The parent used (series.index - analogue_target).abs() which raises\nAttributeError because TimedeltaIndex lacks .abs() in the sandbox pandas version.\nFixed by converting to numpy datetime64 arrays before subtraction and using np.abs(),\nwhich operates element-wise on timedelta64 arrays.",
+  "prompt_sha256": "9a9b809f34a1c651273328b218af4a812638e7d26e3e1a446cd15eacdc2ea0b8",
+  "response_sha256": "c4cc8582d81c5675c51750f7f912bbd2cf729dc34fd91884222478d6359c2663",
+  "code_sha256": "da7e828b30861df627df765715ed46e64081b92355a896a4814a73bbb58242ea",
+  "direction": {
+    "direction_id": "n019-d000",
+    "hypothesis": "The parent's windowed annual analogue logic is correct but crashes because TimedeltaIndex lacks .abs() in the sandbox pandas version. Replacing with np.abs() restores the intended behavior: for long-lag origins, averaging observations within ±14 days of the annual analogue date reduces variance versus a single point, improving MAE on the 7 long-lag origins while preserving the already-good persistence behavior on the 28 short-lag origins.",
+    "implementation_instructions": "1. Load task.json and history.csv as in the parent.\n2. Compute lag_days = (target_end_date - last_obs_date).days.\n3. If lag_days <= 30: prediction = float(series.iloc[-1]) (persistence).\n4. If lag_days > 30: compute analogue_target = target_end_date - pd.Timedelta(days=365). Then compute window_mask = np.abs(series.index - analogue_target) <= pd.Timedelta(days=14). Note: np.abs returns a TimedeltaIndex-compatible array of Timedelta objects; the comparison with pd.Timedelta(days=14) yields a boolean array usable as a mask.\n5. If len(window_values) >= 1: prediction = float(window_values.mean()). Else: fall back to nearest observation via series.index.get_indexer([analogue_target], method='nearest'). If still no valid index, prediction = 0.0.\n6. Clamp to nonnegative, ensure finite, write to ./working/prediction.json.",
+    "rationale": "The traceback shows AttributeError: 'TimedeltaIndex' object has no attribute 'abs' at line 58. The expression (series.index - analogue_target) produces a TimedeltaIndex, and .abs() is not available on it. np.abs() works element-wise on any array-like including TimedeltaIndex.",
+    "title": "Fix TimedeltaIndex.abs() with np.abs",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2023-11-18",
+        "2024-04-27"
+      ],
+      "expected": "Takes long-lag branch (lag=203>30). analogue_target=2023-11-18. The observation at 2023-11-18 (admissions=72) is within the ±14-day window, so prediction is the mean of all history rows in [2023-11-04, 2023-12-02], a positive value reflecting mid-November 2023 seasonal level."
+    }
+  },
+  "direction_sha256": "446f69e4e1400addb64c9ef8e8946d6a43d0ae5828ff452797c43e2b3d972d27",
+  "planning_parent_id": "n019",
+  "planning_sha256": "c95d5087db1e40cbcb5cc610a59c45e7f789d87770d048954ebdc3de8918b5c2"
+}

@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 24.48322307199851,
+  "input_tokens": 2947,
+  "output_tokens": 3227,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n035",
+  "data_overview_sha256": "1bebb05d4cbaa22080ec9ddb4f436858b86daa48af16229b004203906dea41f2",
+  "plan": "Multi-Year Seasonal Average for Long Lag + Damped Seasonal Ratio for Short Lag.\n\nMechanism:\n- For target_lag_days <= 30 (short lag):\n  - Same as parent: damped seasonal ratio with 0.5 damping factor.\n  - Find analogue_at_target (closest to target_end_date - 365)\n  - Find analogue_at_last (closest to last_date - 365)\n  - If analogue_at_last > 5: prediction = last_obs * (1.0 + 0.5 * (ratio - 1.0))\n  - Else: prediction = last_obs (persistence fallback)\n\n- For target_lag_days > 30 (long lag):\n  - For offset in [1, 2, 3]: compute analogue_date = target_end_date - offset*365 days\n  - Find the observation closest to analogue_date; if within 14 days, record its value\n  - If at least one value found: prediction = mean of found values\n  - If none found: prediction = last_obs (persistence fallback)\n\n- Clamp to max(0, prediction); if not finite, set 0.\n\nDeviation from instructions: Added a 14-day proximity threshold for \"found\" to avoid\nmatching observations that are hundreds of days away (e.g., when the target analogue\ndate falls before the start of available history). This ensures only genuinely\nseasonal analogues are used.\n\nCheck trace (target_end_date=2024-11-16, last_date=2024-04-27, last_obs=86, lag=203):\n  Long lag branch (203 > 30):\n  offset=1: analogue_date = 2023-11-16, closest row 2023-11-18 (2 days) -> 72\n  offset=2: analogue_date = 2022-11-16, closest row ~2022-11-12 or 2022-11-19 -> value\n  offset=3: analogue_date = 2021-11-16, closest row 2022-10-01 (~320 days) -> NOT found\n  Prediction = mean of [72, 2022-Nov-value]",
+  "prompt_sha256": "bc6b74d4e43a8896c98c151e8155a2ca17323e7f2529ab7067782f2be28865df",
+  "response_sha256": "335208d009fd76e5b4e0002e6b3470df794e1d472c79b74b9903c7c370466fc3",
+  "code_sha256": "adc598e53380f74522e063a73b9ce6ae5b6246ca387a4a2dc43cc4c64031704c",
+  "direction": {
+    "direction_id": "n016-d001",
+    "hypothesis": "Averaging annual analogues across all available years at the target calendar position reduces forecast variance on the 7 long-lag origins compared to using a single year's value, which is especially beneficial when one season is atypical (e.g., the mild 2022-23 season with peak ~19).",
+    "implementation_instructions": "Read history.csv and task.json. Compute target_lag_days. For target_lag_days > 30: (1) For offset in [1, 2, 3]: compute analogue_date = target_end_date - offset*365 days. Find the observation in df closest to analogue_date; if found, record its admissions value. (2) Collect all found values into a list (up to 3). (3) If the list is non-empty, prediction = mean of the list. (4) If the list is empty, prediction = last_obs (persistence fallback). For target_lag_days <= 30: use parent's damped ratio logic unchanged (analogue lookup, ratio, 0.5 damping, fallbacks). Clamp to max(0, prediction); if not finite, set 0. Write to ./working/prediction.json.",
+    "rationale": "The long_lag case has 83 rows from 2022-10-01 to 2024-04-27, providing November data for both 2022 and 2023. The parent uses only the 2023 analogue (2023-11-18→72), discarding the 2022 November value. A 2-year mean would be more robust to a single atypical year.",
+    "title": "Multi-Year Seasonal Average for Long Lag",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2023-11-18",
+        "2024-04-27",
+        "2023-04-29"
+      ],
+      "expected": "Multi-year branch: at least 2 annual analogues found (2023-11-18→72 and a 2022-November value from the 83-row history); prediction is their arithmetic mean, not just 72"
+    }
+  },
+  "direction_sha256": "262a6bfe4d304c258a1f6cb1b41f60ddf2583d752a9191ea6faa44fec41c42b2",
+  "planning_parent_id": "n016",
+  "planning_sha256": "c2ad634b823974a19900123dc4c44ec685c837a7f9056f7754010add1e2e0118"
+}

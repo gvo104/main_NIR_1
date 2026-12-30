@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "debug",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 8.208137412002543,
+  "input_tokens": 2938,
+  "output_tokens": 1163,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n084",
+  "data_overview_sha256": "1bebb05d4cbaa22080ec9ddb4f436858b86daa48af16229b004203906dea41f2",
+  "plan": "Windowed annual analogue for long-lag, persistence for short-lag.\n\nMechanism:\n- Compute lag_days = target_end_date.toordinal() - last_obs_date.toordinal()\n- If lag_days <= 30: use persistence (last observation value) since recent momentum\n  is the best signal when we're close to the target date.\n- If lag_days > 30: use a windowed annual analogue:\n  (a) Compute analogue_ord = target_ord - 365.\n  (b) Find all observations within ±14 days of analogue_ord (using integer abs).\n  (c) If at least one observation exists in the window, prediction = mean of those values.\n  (d) If no observations in the window, fall back to the single nearest observation\n      to analogue_ord.\n  (e) If history is empty: prediction = 0.\n\nDeviations from parent: Fixed the AttributeError on `.dt.toordinal()` (pandas' .dt\naccessor does not expose toordinal). Replaced with `.apply(lambda x: x.toordinal())`\nwhich calls the method on each Timestamp scalar individually. The numeric output is\nidentical to the parent's intended logic.",
+  "prompt_sha256": "b6230586aca7860f7694ac4f65f1fabaee667d476ca6c1992abacf1d3cf86112",
+  "response_sha256": "3cbdddf4273559d45f57519bd6629746e699c519fb8b833f04e9a4fcd6a31458",
+  "code_sha256": "3b5657d099c824ff3a8d18cbc30e36f03110e7c887e4618c3b9838aa48820ccc",
+  "direction": {
+    "direction_id": "n041-d000",
+    "hypothesis": "The parent's logic (persistence for short-lag, windowed annual analogue for long-lag) is sound; the only failure is the pandas API call. Using df[\"date\"].apply(lambda x: x.toordinal()) on Timestamp objects will produce the same integer ordinals and restore the intended forecast. Expected MAE should match n008's 265.1 or better since the windowed analogue reduces variance on long-lag origins.",
+    "implementation_instructions": "1. Load task.json to get target_end_date; compute target_ord = pd.to_datetime(task['target_end_date']).toordinal(). 2. Load history.csv, parse dates with pd.to_datetime, sort by date. 3. Compute day_ord = df['date'].apply(lambda x: x.toordinal()).values.astype(np.int64). 4. If series empty, prediction=0. 5. Compute lag_days = target_ord - int(day_ord[-1]). 6. If lag_days <= 30: prediction = float(series[-1]) (persistence). 7. Else: analogue_ord = target_ord - 365; diff = np.abs(day_ord - analogue_ord); window_mask = diff <= 14; if window_mask.sum() >= 1: prediction = float(series[window_mask].mean()); else: prediction = float(series[np.argmin(diff)]). 8. Clamp to max(0.0, prediction); if not finite, set 0. 9. Write {\"prediction\": prediction} to ./working/prediction.json. Fallback for empty history: prediction=0. No external packages beyond numpy, pandas, json, os needed.",
+    "rationale": "The error message shows AttributeError: 'DatetimeProperties' object has no attribute 'toordinal'. pandas Timestamp objects do have .toordinal(), but the .dt accessor does not expose it. The fix is a one-line change that preserves all downstream arithmetic.",
+    "title": "Fix ordinal via Timestamp.apply",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2024-11-02",
+        "2024-10-26"
+      ],
+      "expected": "lag_days = 14 <= 30, so the short-lag branch fires and prediction equals the last observation value 34 (from 2024-11-09)."
+    }
+  },
+  "direction_sha256": "77fb4a946bba00b6bc3c5e0f21ba7c871b09fba0586969040dc2e9e8dc4344e3",
+  "planning_parent_id": "n041",
+  "planning_sha256": "58d7da197b35af167b92323fa5aff45652a077ab251cd5b3cd1cb9e38089d72a"
+}

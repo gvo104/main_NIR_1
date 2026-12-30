@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 38.84366625699931,
+  "input_tokens": 2992,
+  "output_tokens": 5286,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n093",
+  "data_overview_sha256": "1bebb05d4cbaa22080ec9ddb4f436858b86daa48af16229b004203906dea41f2",
+  "plan": "Most-recent seasonal baseline forecaster for weekly Illinois influenza hospital admissions.\n\nMechanism: For short gaps (<=21 days between last observation and target end date),\nuses the seasonal ratio logic: ratio = last_val / last_prior clipped to [0.25, 4],\nprediction = target_prior * ratio.\n\nFor large gaps (>21 days), uses the most recent available prior-year value at the\ntarget week as the seasonal baseline. Scans k=1, 2, 3 in order; the first finite\nvalue found at target_end_date - 364*k days (with 3-day tolerance) is the prediction.\nThis avoids diluting the signal with older, potentially atypical seasons.\n\nApplicability: Most effective for the 7 large-gap origins (161-203 days) where the\nlast observation is far from the target. Using k=1 when available provides a cleaner\nseasonal anchor than averaging multiple years.\n\nDeviation: None from the planner direction. The implementation follows the specified\nformula exactly: for large gaps, scan k=1,2,3 and use the first found value.",
+  "prompt_sha256": "146be94de65a96d53d12987032aa5dbb62234b78b2bdfe26aea47d2c4fb2b2cb",
+  "response_sha256": "8e5cbdffbdd1b3ced70c85775cf88d4bcd17345e03e81e36d5f70093c9d7214a",
+  "code_sha256": "12404eaf6e574aa08ab7c52db40573b8f546daeaa9f1b5a1fc04ba2d7fba5cb1",
+  "direction": {
+    "direction_id": "n045-d001",
+    "hypothesis": "For the 7 origins with 161-203 day gaps, the most recent available prior-year value at the target week is a cleaner seasonal baseline than an unweighted average of up to three prior years. Using k=1 when available, with k=2 or k=3 only as fallbacks, should reduce large-gap MAE by avoiding older atypical seasons and should match the direct seasonal anchor in the fixed long_lag case.",
+    "implementation_instructions": "Read ./input/task.json and ./input/history.csv; keep rows with date <= issue_date and sort; if empty write 0.0. Compute last_date, last_val, and gap=(target_end_date-last_date).days. Reuse the parent get_value helper with 3-day tolerance. If gap <=21, use the parent short-lag branch unchanged. If gap >21, scan k=1,2,3; date_k=target_end_date-364*k days; val_k=get_value(date_k); the first finite val_k is prediction. If no val_k is found, prediction=last_val. If last_val is nonfinite, prediction=0.0. Clamp to max(0.0, float(prediction)). No division is used, so there is no zero-denominator case; a found zero admissions value is a valid forecast. This changes only the large-gap aggregation from an unweighted mean to the most recent available target-prior observation.",
+    "rationale": "Parent n045 has MAE 279.150, worse than ancestor n021 268.193, while its short-lag code is the same seasonal ratio; this makes the changed large-gap aggregation a plausible target for improvement. The fixed long_lag case supplies a direct target-prior observation 2023-11-18=72.",
+    "title": "Long-gap most-recent seasonal baseline",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2023-11-18",
+        "2024-04-27"
+      ],
+      "expected": "gap is 203 days, so it takes the large-gap branch; because target_end_date-364 days resolves to 2023-11-18=72, the first found target-prior value is 72 and the program writes exactly 72, not the last spring value 86 from 2024-04-27."
+    }
+  },
+  "direction_sha256": "b0f78fbc0f9b0418556b268073093ca368710805391001b0818e8a0c46a1580b",
+  "planning_parent_id": "n045",
+  "planning_sha256": "435a3bcf81f8269545f11a5e8752c042d23b8be1120a7cfab44233c6ae2a9203"
+}

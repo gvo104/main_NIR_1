@@ -1,0 +1,62 @@
+{
+  "parent_id": "n006",
+  "context_sha256": "969e602b0ce23347e1f0be849689c270573de4cc83008d39b74d89baae89987f",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n006-d000",
+      "hypothesis": "For long-lag origins (gap > 60 days), the last observed value comes from a different seasonal phase (e.g., spring tail vs. winter peak) and carries little signal about the target week. Shifting the blend weight from 50/50 to 25/75 (last/analogue) should reduce MAE on the 7 long-lag origins by anchoring the forecast to the correct seasonal level.",
+      "implementation_instructions": "Read task.json and history.csv as in the parent. Compute gap = (target_end_date - last_date).days. If gap <= 60, use last_value (unchanged). If gap > 60: compute analogue_target = target_end_date - 364 days; find the closest observation within 14 days; if found use its value, else use median of all observations. Set prediction = 0.25 * last_value + 0.75 * analogue_value. Clamp to >= 0. Write to ./working/prediction.json. Fallback: if history has < 2 rows, use the single value. If no observation within 14 days of analogue_target, use median as analogue component (same as parent).",
+      "rationale": "In the long_lag fixed input, the last observation is 266 (2024-04-27, end of spring season) while the annual analogue is 652 (2023-11-18, peak winter season). The current 50/50 blend yields 459, which is likely far below the true November peak. The annual analogue is the only observation matching the target's seasonal phase.",
+      "title": "Annual-analogue-dominant long-lag blend",
+      "check": {
+        "case_id": "long_lag",
+        "observation_dates": [
+          "2024-04-27",
+          "2024-04-20",
+          "2024-04-13"
+        ],
+        "expected": "prediction > 500 (dominated by the annual analogue of 652 rather than the spring last value of 266; with 25/75 blend the result is 555.5)"
+      }
+    },
+    {
+      "direction_id": "n006-d001",
+      "hypothesis": "For short-lag origins (gap <= 60 days, 28 of 35), using the arithmetic mean of the last two observations instead of the single last value reduces sensitivity to one-week anomalies while still tracking the current epidemic level. This should lower MAE when the most recent week is a spike or dip relative to the ongoing trend.",
+      "implementation_instructions": "Read task.json and history.csv as in the parent. Compute gap = (target_end_date - last_date).days. If gap <= 60: if len(df) >= 2, prediction = (df.iloc[-1]['admissions'] + df.iloc[-2]['admissions']) / 2.0; else prediction = float(df.iloc[-1]['admissions']). If gap > 60: keep the parent's 50/50 blend logic unchanged (0.5 * last_value + 0.5 * analogue_value with the same analogue fallback). Clamp to >= 0. Write to ./working/prediction.json. Fallback: if history has < 2 rows, use the single value.",
+      "rationale": "In the short_lag fixed input, the last observation is 347 (2024-11-09) following 101 (2024-11-02), a 3.4x jump in one week. Pure persistence locks onto 347; the two-week mean of 224 is more robust to a transient spike while still reflecting the elevated level of the current season.",
+      "title": "Two-week smoothed persistence for short-lag",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09",
+          "2024-11-02",
+          "2024-10-26"
+        ],
+        "expected": "prediction equals 224.0, the arithmetic mean of the two most recent observations (347 + 101) / 2"
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "969e602b0ce23347e1f0be849689c270573de4cc83008d39b74d89baae89987f",
+      "response_sha256": "95edbddfda9639a5260f402f216c605550a1254f048c6950211e373952511426",
+      "result_sha256": "042e4060139851e9ce80af283ac1029873dbcdc877365f413b798c695838d353"
+    }
+  ]
+}

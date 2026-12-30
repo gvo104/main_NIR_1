@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 21.559190567999394,
+  "input_tokens": 2441,
+  "output_tokens": 2780,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n004",
+  "data_overview_sha256": "0654cac3a83e79517a447ddeb75212f15d04354714918b13f8093d85a6b6a570",
+  "plan": "Lag-adaptive persistence/analogue switch for weekly Florida influenza hospital admissions.\n\nMechanism:\n- Short-lag (target_lag_days <= 14): The most recent observation is used as the\n  forecast (persistence). Flu admissions have strong week-to-week autocorrelation,\n  so a 1-2 week old observation is a better predictor than a 52-week old analogue.\n- Long-lag (target_lag_days > 14): The annual analogue (target_end_date - 364 days)\n  is used. When recent data is 4-5 months stale and in a different seasonal position,\n  the same calendar period from last year is the dominant signal.\n\nFallbacks:\n- If history has fewer than 53 rows and target_lag_days > 14, use the median.\n- If prediction is not finite or negative, use the median.\n\nNo material deviation from the assigned direction.",
+  "prompt_sha256": "38ff05bd7988c25a5a47aff22082808eec6cc2462f361667b06240c1d3e1ad39",
+  "response_sha256": "a7ce5972b12ccfac3c0b9fa1c2fc3fc4a1b94f57328e8ca400e35c4121ecec59",
+  "code_sha256": "d99d8b6ec93c05763ef3ed2e7de7625e286ee049b3a708c0c3850f2eff316300",
+  "direction": {
+    "direction_id": "n001-d000",
+    "hypothesis": "On short-lag origins (target_lag_days ≤ 14), the most recent observation is a stronger 1-week-ahead predictor than the annual analogue because flu admissions have strong week-to-week autocorrelation. On long-lag origins (target_lag_days > 14), the annual analogue remains the best signal since recent data is 4–5 months stale and in a different seasonal position. Expected effect: recover persistence-level accuracy on 28/35 short-lag origins while retaining the analogue's advantage on 7/35 long-lag origins, yielding MAE well below the parent's 667.",
+    "implementation_instructions": "1. Read ./input/task.json for target_end_date. Read ./input/history.csv, parse dates, sort by date. 2. Compute target_lag_days = (target_end_date - df['date'].iloc[-1]).days. 3. If target_lag_days <= 14: prediction = float(df['admissions'].iloc[-1]) (most recent observation). 4. Else (long-lag): compute analogue_date = target_end_date - Timedelta(days=364); find the row with minimum absolute date difference to analogue_date; prediction = that row's admissions value. 5. Fallback: if len(df) < 53 and target_lag_days > 14, use float(df['admissions'].median()). 6. Safety: if prediction is not finite or < 0, use median. 7. Write {'prediction': prediction} to ./working/prediction.json. Required inputs: task.json (target_end_date), history.csv (date, admissions). No external data needed.",
+    "rationale": "The parent (annual analogue, MAE 667.29) regressed sharply from the persistence baseline (MAE 407.74) despite using a valid seasonal mechanism. Since 28 of 35 validation origins have only a 14-day gap between the last observation and the target, the parent's uniform application of the 364-day lookback is the likely source of the regression: on those origins, a one-week-old observation is more informative than a one-year-old analogue.",
+    "title": "Lag-adaptive persistence/analogue switch",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2024-11-02",
+        "2024-10-26"
+      ],
+      "expected": "target_lag_days = (2024-11-23 − 2024-11-09) = 14 ≤ 14, so the short-lag branch activates and forecast equals the most recent observation: 347."
+    }
+  },
+  "direction_sha256": "d105449e87f2e477eef071d880f04b5bfef3ee04e2848257eaf023dfe23de7dd",
+  "planning_parent_id": "n001",
+  "planning_sha256": "79c43a4585390209fcb924577b03c43ff60d9a1b07e16d7cc2a2eaf1bcf78c6b"
+}

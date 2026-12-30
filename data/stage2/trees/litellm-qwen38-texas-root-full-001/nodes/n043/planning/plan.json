@@ -1,0 +1,85 @@
+{
+  "parent_id": "n043",
+  "context_sha256": "e82a5f30dc8d40fee08f657c67381b7041633a229241b6f0fafb745b9676aa0b",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n043-d000",
+      "hypothesis": "A linear regression on the last 6 observations yields a more stable slope than the 2-point difference, reducing over-extrapolation during volatile upturns. Expected to lower short-lag MAE by cutting variance in the trend component.",
+      "implementation_instructions": "Replace the 2-point slope computation in the short-lag branch. Steps: (1) Take the last k=min(6,n) rows; assign x=0..k-1 as week indices. (2) Fit OLS (numpy polyfit degree 1) to get slope and intercept. (3) Extrapolate to the target: weeks_to_target = target_lag_days/7.0; trend_estimate = intercept + slope*(k-1+weeks_to_target). (4) Clamp to 0. (5) Blend 50/50 with seasonal_naive (same weight as parent default). Fallback: if n<3, fall back to the original 2-point slope; if n<2, use last_obs as trend_estimate. All other logic (seasonal naive, long-lag branch, safety clamps) unchanged.",
+      "rationale": "In the short_lag case the 2-point slope is (182-95)/1 = 87/week, extrapolating to 356 after 2 weeks. A regression on all 6 recent points [2,79,46,63,95,182] gives slope ≈ 27.6/week and a trend estimate near 200, far less sensitive to the single most recent jump.",
+      "title": "Regression-based trend blend",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-10-05",
+          "2024-11-02",
+          "2024-11-09"
+        ],
+        "expected": "Regression slope on last 6 points is ~28/week (vs 87 for 2-point), trend estimate ~200, blended forecast ≈ 0.5*200+0.5*534 ≈ 367, well below the parent's 445."
+      }
+    },
+    {
+      "direction_id": "n043-d001",
+      "hypothesis": "Using the median of all observations within ±14 days of the 52-week-ago date reduces single-week outlier noise in the seasonal anchor, improving both short-lag and long-lag MAE where the point lookup lands on an atypical week.",
+      "implementation_instructions": "Modify the seasonal_naive computation (used by both short-lag and long-lag branches). Steps: (1) Compute anchor_date = target_end_date - 364 days. (2) Find all rows where |date - anchor_date| <= 14 days. (3) If at least one row exists, set seasonal_naive = median of their admissions values. (4) Fallback: if no rows within ±14 days, expand to ±21 days; if still none, use the single closest row; if n==0, use 0.0. All other logic (trend computation, blending, long-lag branch) unchanged.",
+      "rationale": "In the short_lag case the 364-day-ago date is 2023-11-24. Two calendar rows fall within ±14 days: 2023-11-11 (427) and 2023-11-25 (534). The parent picks only 534 (nearest), but the median of both (480.5) better represents the typical level for that calendar position.",
+      "title": "Median seasonal window",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2023-11-11",
+          "2023-11-25",
+          "2024-11-09"
+        ],
+        "expected": "Seasonal anchor becomes median(427, 534) = 480.5 instead of 534, reducing the parent's forecast by ~27 (from 445 to ~418 with the unchanged 2-point trend)."
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "e82a5f30dc8d40fee08f657c67381b7041633a229241b6f0fafb745b9676aa0b",
+      "response_sha256": "0d6770f724f67fb8cf957713fcdd26153b14ce8361adc0a255fc878b4879d8df",
+      "result_sha256": "dfc6be5cd8cf6dc9a9aba9838c4ec8e83e9fa07eba47fd98077d1cb16c2164da"
+    },
+    {
+      "directory": "attempts/0002",
+      "role": "primary",
+      "trigger": "primary_retry",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "diagnostic": {
+        "reason": "response_format"
+      },
+      "prompt_sha256": "e82a5f30dc8d40fee08f657c67381b7041633a229241b6f0fafb745b9676aa0b",
+      "response_sha256": "f744859b12bae246ea648d72749c9cf4e43acee3279ff79d19a8ea6a1d136e1a",
+      "result_sha256": "c7b8c3999bca07f8fd8ee92e06c2fd0f3d4bfe9b7e85fcba8d64781ba55e0cc5"
+    }
+  ]
+}

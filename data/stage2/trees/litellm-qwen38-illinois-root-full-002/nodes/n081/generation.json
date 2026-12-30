@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 24.93731991200184,
+  "input_tokens": 3026,
+  "output_tokens": 3440,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n081",
+  "data_overview_sha256": "1bebb05d4cbaa22080ec9ddb4f436858b86daa48af16229b004203906dea41f2",
+  "plan": "Trend-projected ratio-adjusted annual analogue for short-lag, windowed annual analogue for long-lag.\n\nMechanism:\n- Compute lag_days = (target_end_date - last_obs_date).days\n- If lag_days <= 30 (short-lag):\n  (a) Find observation nearest to (last_obs_date - 365 days) -> base_last_year\n  (b) Find observation nearest to (target_end_date - 365 days) -> analogue\n  (c) Compute a linear trend projection:\n      - Take the last min(6, len(series)) observations\n      - If n >= 3, fit OLS y = a*x + b with x = [0, 1, ..., n-1]\n      - Project to x_target = (target_end_date - first_of_window_date).days / 7.0\n      - projected = max(0, a * x_target + b)\n      - If n < 3, projected = last_obs_value\n  (d) If base_last_year >= 10: ratio = projected / base_last_year; prediction = analogue * ratio\n      Else: prediction = last_obs_value (persistence fallback)\n  (e) Cap: prediction = min(prediction, 3.0 * max(analogue, 1.0))\n  (f) Floor: prediction = max(prediction, 0.0)\n- If lag_days > 30 (long-lag):\n  Use windowed annual analogue: average of observations within +/-14 days of (target_end_date - 365).\n  Fallback to nearest single observation if window is empty; fallback to 0 if no history.\n\nDeviations from parent: The numerator in the year-over-year ratio is replaced from last_obs_value\nto a linear trend projection of the last 6 observations evaluated at the target date. This captures\nseasonal momentum (e.g., accelerating influenza onset) that the parent's static last-observation\nratio underestimates. When the season is ramping up, the projected value exceeds the last\nobservation, yielding a higher ratio and a more accurate prediction.",
+  "prompt_sha256": "d8f4ae11e6736b06e2647823987413f74b622e10935cec63946f9aae97b6970b",
+  "response_sha256": "47d52e4fad65a3f9b44ee0823537b3ad65e9b212b81ba7d4d3ac8cf31c044ca6",
+  "code_sha256": "1f3454e14b78d3b121ccdf7f88f021947ad4671adf74339f9a61eb5c798f6437",
+  "direction": {
+    "direction_id": "n039-d001",
+    "hypothesis": "The parent uses the last observation value as the numerator in the year-over-year ratio, discarding the recent trend. When the season is accelerating (e.g., short_lag case: 2,1,5,12,27,34), the ratio at the target date will exceed the ratio at the last observation date. Projecting a linear trend on the last 6 weekly observations to the target date captures this momentum and yields a higher, more accurate ratio.",
+    "implementation_instructions": "In the short-lag branch, after computing base_last_year and analogue: (1) Take the last min(6, len(series)) observations as arrays x=[0,1,...,n-1] and y=values. (2) If n>=3, fit OLS y=a*x+b via numpy polyfit or manual formula; project to x_target = (target_end_date - first_of_window_date).days / 7.0; projected = max(0, a*x_target + b). (3) If n<3, projected = last_obs_value. (4) If base_last_year>=10: ratio = projected / base_last_year; prediction = analogue * ratio. Else: prediction = last_obs_value (persistence fallback). (5) Keep parent's cap: prediction = min(prediction, 3.0*max(analogue,1.0)). (6) Floor: max(prediction, 0.0). Fallback: if series has fewer than 3 rows, skip trend and use last_obs_value directly (reduces to parent behavior).",
+    "rationale": "In the short_lag case, admissions rose from 2 to 34 over 6 weeks (slope≈7/week). The parent's ratio uses 34/54≈0.63, but a linear projection to the target (2 weeks ahead) gives ≈45, yielding ratio≈0.83 and prediction≈85 vs the parent's ≈64. On accelerating origins this reduces under-prediction.",
+    "title": "Trend-projected ratio for short-lag",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-10-05",
+        "2024-10-19",
+        "2024-11-09"
+      ],
+      "expected": "Last 6 values [2,1,5,12,27,34] fit a line with positive slope (~7/week). Projected to x=7 (target 2 weeks after last obs) gives ~45 > 34 (last_obs). Ratio = 45/54 ≈ 0.83 > parent's 34/54 ≈ 0.63. Prediction ≈ 102*0.83 ≈ 85 > parent's ≈64. Cap 3*102=306 does not bind."
+    }
+  },
+  "direction_sha256": "11768b06b256be2817905e91ba28a02ceefea15df9d77618fe1b1a95edf6cf01",
+  "planning_parent_id": "n039",
+  "planning_sha256": "9590319ebcd25e62cd7af86efbe8b9cae6ea7134b2258b90fd7753d96d789ee9"
+}

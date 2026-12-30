@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 53.437477908999426,
+  "input_tokens": 3238,
+  "output_tokens": 6903,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n087",
+  "data_overview_sha256": "082267ce0a8a986679bead2b5ef76ab3a74599730cb2528033a50b3f096478eb",
+  "plan": "YoY ratio-adjusted seasonal forecast for long-lag origins, with OLS trend blend for short-lag.\n\nMechanism:\n- Compute the lag between the last published observation and target_end_date.\n- Compute a seasonal naive forecast: the value from 364 days (52 weeks) before\n  target_end_date, with fallback to the closest row within ±7 days, then to the\n  last observation.\n- If target_lag_days <= 14 (short-lag origins): take the last min(6, n) rows,\n  fit OLS linear regression of admissions on x = 0,1,...,k-1, predict at\n  x = k + weeks_to_target, and blend 50/50 with seasonal naive.\n- If target_lag_days > 14 (long-lag origins): apply a year-over-year ratio\n  adjustment to the seasonal naive.\n    (1) Identify season_A: rows from the first date in the most recent October\n        month present in history through the last available row. If no October\n        exists, use all rows.\n    (2) For each row in season_A, find the row in the full history whose date\n        is closest to (row_date - 364 days) within ±7 days.\n    (3) Compute ratio_i = admissions_A / admissions_B for each valid pair\n        (exclude pairs where admissions_B == 0).\n    (4) median_ratio = median of all valid ratios. Fallback: if fewer than 3\n        valid pairs, use median_ratio = 1.0.\n    (5) prediction = seasonal_naive * median_ratio.\n\nApplicability: During long-lag origins (>14 days), the raw seasonal naive ignores\nsystematic level shifts between seasons. The YoY ratio captures whether the\ncurrent season's level has shifted relative to the previous season, correcting\nthe seasonal anchor accordingly.\n\nControl check: target_end_date=2024-11-16, last_obs=2024-04-27, lag=203 days.\nseasonal_naive = 373 (from 2023-11-18).\nOne ratio pair: 2024-04-27 (150) vs 2023-04-29 (110) → ratio = 1.3636.\nWith multiple pairs showing ratios > 1, median_ratio > 1, so\nadjusted_seasonal > 373. Expected: prediction > 373.",
+  "prompt_sha256": "03532d7199d852aa687967cac2758f11b6139a97f8950f4e84f319ff4c3ae829",
+  "response_sha256": "e174186f8a0465be8cd1491cc7d42e3338d31b72633e3f0fd5d347f4e4aad4d6",
+  "code_sha256": "47cf278ce4bcfcf5d18e1d19eeb0c1d19cebda7a660746050e0bc10db3899188",
+  "direction": {
+    "direction_id": "n042-d001",
+    "hypothesis": "For long-lag origins (>14 days), the raw seasonal naive from 364 days ago ignores systematic level shifts between seasons. Computing the median year-over-year ratio from all overlapping weeks of the two most recent seasons and applying it to the seasonal anchor corrects for this shift, reducing MAE on the 7 long-lag origins.",
+    "implementation_instructions": "In the long-lag branch (target_lag_days > 14), replace the raw seasonal_naive with a ratio-adjusted version. Steps: (1) Compute seasonal_naive as in the parent (364 days before target, with fallbacks). (2) Identify the two most recent complete or partial seasons in the history: season_A = rows from the most recent October (or first row if no October) through the last available row; season_B = the preceding season (364 days earlier for each row in season_A). (3) For each row in season_A, find the row in season_B whose date is within 7 days of (row_date - 364 days). Compute ratio_i = admissions_A / admissions_B. (4) Compute median_ratio = median of all valid ratio_i values. Fallback: if fewer than 3 valid pairs, use median_ratio = 1.0. If any admissions_B == 0, exclude that pair from the ratio computation. (5) adjusted_seasonal = seasonal_naive * median_ratio. (6) prediction = adjusted_seasonal. Fallback: if no matching pairs found at all, use seasonal_naive unchanged (ratio=1.0). Required inputs: history.csv, task.json (same as parent).",
+    "rationale": "In the long_lag fixed input, 2024-04-27 has 150 admissions while the same calendar position last year (2023-04-29) had 110, giving a ratio of 1.36. The raw seasonal naive for target 2024-11-16 is 373 (from 2023-11-18). If the overall level has increased by ~36%, the true target is likely closer to 507 than to 373.",
+    "title": "YoY ratio-adjusted seasonal forecast for long-lag",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2023-04-29",
+        "2023-11-18"
+      ],
+      "expected": "Adjusted forecast exceeds 373 (raw seasonal naive from 2023-11-18), since the YoY ratio from 2024-04-27 (150) vs 2023-04-29 (110) is 1.36 > 1"
+    }
+  },
+  "direction_sha256": "4b16013421d0f8a46e671161c23f3c8f664c2a19116e2d1a02d449162371fcd8",
+  "planning_parent_id": "n042",
+  "planning_sha256": "910ad5d0555e2d6fcc496e6889bdbd5cb84c7c5681280e5d26b5981260e413e9"
+}

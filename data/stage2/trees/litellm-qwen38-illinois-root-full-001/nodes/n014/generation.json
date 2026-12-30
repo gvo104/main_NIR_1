@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 20.001881337993836,
+  "input_tokens": 2865,
+  "output_tokens": 2947,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n014",
+  "data_overview_sha256": "1bebb05d4cbaa22080ec9ddb4f436858b86daa48af16229b004203906dea41f2",
+  "plan": "Same-Week-Last-Year (SWLY) with Lag-Adaptive Blending for weekly Illinois influenza hospital admissions.\n\nMechanism:\n  1. Compute swly_date = target_end_date - 364 days (one year in weeks).\n  2. Find the row in history closest to swly_date (within ±7 days). If found, use its admissions as swly_value.\n  3. Compute a recent linear trend forecast from the last min(4, n) observations, extrapolated to target_end_date.\n  4. Blend based on lag_days = (target_end_date - last_obs_date).days:\n     - lag_days <= 28: 0.5 * swly + 0.5 * trend\n     - lag_days <= 60: 0.7 * swly + 0.3 * trend\n     - lag_days > 60:  swly only\n  5. If no SWLY value found, fall back to trend_forecast (or last observation if n < 3).\n  6. Clamp to >= 0.\n\nApplicability:\n  - In long-lag regimes (spring-to-winter gap), linear trend extrapolation fails badly\n    (predicts ~0 from a declining spring trend). SWLY provides the correct seasonal level.\n  - In short-lag regimes, blending SWLY with recent trend captures both seasonal level and\n    current momentum.\n  - The 4-week trend window captures local slope more accurately during seasonal acceleration\n    or deceleration, reducing systematic under-prediction during ramps and over-prediction\n    during declines compared to a 6-week window.\n\nDeviation from parent:\n  - Changed n_use from min(6, n) to min(4, n) for the trend window.\n  - Rationale: During seasonal acceleration (early flu ramp) or deceleration (post-peak decline),\n    a 6-week linear fit averages over curvature and underestimates the current slope.\n    A 4-week window captures the local trajectory more accurately.\n  - All other logic (SWLY, blend weights, clamping, fallback) remains identical.",
+  "prompt_sha256": "f7cda176b4761e4f06d43b1f78d0806c15c05fd2f5a308996ab1a7300600a3ac",
+  "response_sha256": "1b5c6a5c3dc9be277070e961961a654d8b7e0142c428a9702e991485dfae5d02",
+  "code_sha256": "decba9e1b9171781d0db1c838001049a20a0ca66ad097ed39f5dfd70feefbe7f",
+  "direction": {
+    "direction_id": "n006-d000",
+    "hypothesis": "During seasonal acceleration (early flu ramp) or deceleration (post-peak decline), a 6-week linear fit averages over curvature and underestimates the current slope. A 4-week window captures the local trajectory more accurately, reducing systematic under-prediction during ramps and over-prediction during declines. Expected benefit: ~5-10 MAE reduction on the 28 short-lag origins where the season is typically in a dynamic phase.",
+    "implementation_instructions": "Modify the trend calculation in the parent code: change n_use from min(6, n) to min(4, n). Keep all other logic identical (same OLS fit, same weeks_ahead extrapolation, same blend weights, same SWLY logic, same clamping). Required inputs: history.csv (last 4 rows for trend), task.json (target_end_date). Fallback: if n < 3, use last observation as trend (same as parent). If n == 3 or 4, use all available points. The 4-point linear fit is well-determined (2 parameters, 4 observations) and stable.",
+    "rationale": "In the short_lag case, the 6-week slope is 7/week (points: 2,1,5,12,27,34) but the 4-week slope is 10.2/week (points: 5,12,27,34) and the 3-week slope is 11/week. The season is clearly accelerating, and the 6-week window dilutes the current momentum. The parent's trend of 45 underestimates the trajectory; a 4-week trend gives ~55, which is more consistent with the observed acceleration pattern.",
+    "title": "4-Week Trend Window for Local Slope Capture",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-10-19",
+        "2024-10-26",
+        "2024-11-09"
+      ],
+      "expected": "The 4-week trend (slope ~10.2/week from values 5,12,27,34) yields a trend forecast of ~55 vs the parent's ~45, producing a final blended forecast of ~79 vs the parent's ~74."
+    }
+  },
+  "direction_sha256": "ca07a4ab5914686621bd99a3c9c1fc2ecdd82f606ee72559b6e6937631dfa4c1",
+  "planning_parent_id": "n006",
+  "planning_sha256": "b8837dffb8b5b64495cce7ac6031c54431a517d5bca7d3ec1c911dc14322fcf9"
+}

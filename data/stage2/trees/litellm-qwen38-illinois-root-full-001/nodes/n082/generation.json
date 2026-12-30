@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 22.307510147000357,
+  "input_tokens": 3363,
+  "output_tokens": 2956,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n082",
+  "data_overview_sha256": "1bebb05d4cbaa22080ec9ddb4f436858b86daa48af16229b004203906dea41f2",
+  "plan": "Seasonal-momentum blend (0.6 linear / 0.4 seasonal) for short-lag weekly\nIllinois influenza hospital admissions.\n\nMechanism:\n  1. Read task.json and history.csv; filter to dates <= issue_date; sort by date.\n  2. Compute gap_days = (target_end_date - d_last).days.\n  3. If 0 <= gap_days <= 28 (short-lag branch):\n     a) Linear trend: select last 3 rows, fit OLS y = a + b*x with x_i = (date_i - d_last).days/7,\n        project to x_target = gap_days/7. Call this pred_linear.\n     b) Seasonal ratio: find y_target_prior at (target_end_date - 364 days) with 3-day tolerance;\n        find y_dlast_prior at (d_last - 364 days) with 3-day tolerance.\n        If both found and y_dlast_prior > 0, compute pred_seasonal = y_target_prior * y_last / y_dlast_prior.\n     c) If both pred_linear and pred_seasonal are finite and nonnegative,\n        prediction = 0.6 * pred_linear + 0.4 * pred_seasonal.\n     d) If seasonal ratio unavailable (missing dates or zero denominator), fall back to pred_linear alone.\n     e) If pred_linear is invalid, fall back to pred_seasonal alone.\n  4. If gap_days > 28 or short-lag branch fails entirely (long-gap fallback):\n     find value at (target_end_date - 364 days) with 3-day tolerance; if found use it, else use y_last, else 0.\n  5. Clamp to nonnegative finite. Write to ./working/prediction.json.\n\nApplicability: Best when the last observation is within ~4 weeks of the target\n(short-lag origins). Combines current momentum (linear trend) with prior-year\nseasonal shape (ratio method). The linear trend receives 0.6 weight and the\nseasonal ratio 0.4, reflecting that the linear signal has lower standalone MAE\n(266.5 vs 308.5) and thus lower noise.\n\nDeviation from parent: The parent uses a 0.5/0.5 blend. This version shifts\nweight toward the linear trend (0.6) and away from the seasonal ratio (0.4),\nbased on the observation that the seasonal ratio has higher standalone variance.",
+  "prompt_sha256": "e929307b4c38684061931160894cc315239641cd3c2dc0b55bf42292f957a160",
+  "response_sha256": "c3726a2bfa2a02857996ecf807381b04b5bad05dafdcfc8afb6fec41dba7ebf3",
+  "code_sha256": "6eaa89905153a2e47b483e859f8901e6a558a559d8cfaabacd028537fb562708",
+  "direction": {
+    "direction_id": "n040-d000",
+    "hypothesis": "The seasonal ratio has higher standalone MAE (308.5) than the linear trend (266.5), indicating more noise. Reducing its blend weight from 0.5 to 0.4 (giving 0.6 to linear) should reduce forecast variance for the 28 short-lag origins while retaining the seasonal anchor benefit.",
+    "implementation_instructions": "In the short-lag branch, change the blend from 0.5*pred_linear + 0.5*pred_seasonal to 0.6*pred_linear + 0.4*pred_seasonal. All other logic (linear trend from last 3 rows, seasonal ratio computation, long-gap fallback, clamping) remains identical. Required inputs: same as parent (history.csv, task.json). Fallback: if only one signal is available, use it alone (unchanged).",
+    "rationale": "n008 (52-week seasonal ratio alone) scored MAE 308.50, worse than n019 (linear momentum alone) at 266.55, yet the 0.5/0.5 blend (n040) achieves 236.20. The seasonal signal adds information but with higher variance, suggesting its optimal weight is below 0.5.",
+    "title": "Lower seasonal blend weight to 0.4",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2024-11-02",
+        "2024-10-26"
+      ],
+      "expected": "Short-lag branch active (gap=14 days). pred_linear≈57.3, pred_seasonal≈64.2. Prediction = 0.6*57.3 + 0.4*64.2 ≈ 60.1, a positive finite number."
+    }
+  },
+  "direction_sha256": "98ce35192e539a5600c0a5b19c39b31b86f47be2f81ae09bb53af4b637fd1730",
+  "planning_parent_id": "n040",
+  "planning_sha256": "1193e35b3b3bee63433136cce61bec92173e6e714126862c07f9cbf7b769da2a"
+}

@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 15.312555130999996,
+  "input_tokens": 3062,
+  "output_tokens": 2009,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n047",
+  "data_overview_sha256": "082267ce0a8a986679bead2b5ef76ab3a74599730cb2528033a50b3f096478eb",
+  "plan": "Multi-week seasonal ratio for short lag, scaled prior-year for long lag.\n\nMechanism:\n- If the target end date is within 28 days of the latest observation (short-lag branch):\n  (1) W = min(3, len(df)). Compute recent_mean = mean of last W admissions.\n  (2) For each of the last W dates d_i, compute anchor_i = d_i - 365 days.\n      Find the nearest row within 7 days; collect values into py_recent_vals.\n  (3) If all W prior-year values are found and all > 0:\n      py_recent_mean = mean(py_recent_vals).\n  (4) Compute anchor_target = target_end_date - 365. Find nearest row within 7 days -> py_target.\n  (5) If py_target is not None and py_recent_mean > 0:\n      prediction = py_target * (recent_mean / py_recent_mean).\n  (6) Fallback: if any prerequisite fails, prediction = last_value (persistence).\n\n- If the gap exceeds 28 days (long-lag branch):\n  (1) Compute anchor_target = target_end_date - 365 days. Find nearest row within 7 days -> py_target.\n  (2) Compute anchor_last = last_date - 365 days. Find nearest row within 7 days -> py_last.\n  (3) If py_target is not None and py_last is not None and py_last > 0:\n      prediction = py_target * (last_value / py_last).\n  (4) Fallback: if py_target is found but py_last is missing or zero, use py_target (raw prior-year).\n  (5) If py_target is not found, use median of last min(12, len(df)) values.\n\n- Output is clipped to be nonnegative.\n\nApplicability: The inter-year level ratio corrects for seasonal severity differences\nwhen the last observation is far from the target date. If the current season is running\nhotter or cooler than the prior year at the same calendar point, the raw prior-year\ntarget value would be biased. Scaling by the ratio of current level to prior-year level\nat the last observation date adjusts for this shift.\n\nDeviation from parent: Replaced the raw prior-year lookup in the long-lag branch with\na level-scaled prior-year forecast, per planner direction n022-d001.",
+  "prompt_sha256": "b1b1309ea7d784b9583e8e1bdeaa2d6d2c7223e9f7da9a54d006255d14c84fcf",
+  "response_sha256": "52cd9740a2f84ee606d1071590fea7db0bd762382d0e7a673f703c33d8949d94",
+  "code_sha256": "6356b2d42f90f74bd9829f48274235d29dc638bd39df4a052061095e383a7bcf",
+  "direction": {
+    "direction_id": "n022-d001",
+    "hypothesis": "For long-lag origins (161-203 day gap), the raw prior-year target value ignores inter-year level shifts. Scaling by the ratio of current level to prior-year level at the last observation date corrects for seasonal severity differences. Expected to reduce error on the 7 long-lag origins where the current season may run hotter or cooler than the prior year.",
+    "implementation_instructions": "In the long-lag branch (target_lag_days > 28): (1) Compute anchor_target = target_end_date - 365 days. Find nearest row within 7 days -> py_target. (2) Compute anchor_last = last_date - 365 days. Find nearest row within 7 days -> py_last. (3) If py_target is not None and py_last is not None and py_last > 0: prediction = py_target * (last_value / py_last). (4) Fallback: if py_target is found but py_last is missing or zero, use py_target (raw prior-year). (5) If py_target is not found, use median of last min(12, len(df)) values. Clip to nonnegative.",
+    "rationale": "In the long_lag case, the last observation (2024-04-27) shows 150 admissions while the prior-year equivalent (2023-04-29) shows 110, indicating the current season is running ~36% hotter. The raw prior-year target (373 from 2023-11-18) would under-forecast if this level shift persists into fall.",
+    "title": "Scale long-lag forecast with inter-year level ratio",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2023-11-18",
+        "2023-04-29"
+      ],
+      "expected": "Long-lag branch taken (lag=203>28). py_target=373 (2023-11-18, 2 days from anchor 2023-11-16). py_last=110 (2023-04-29, 2 days from anchor 2023-04-27). last_value=150. prediction = 373*(150/110) ≈ 508.6."
+    }
+  },
+  "direction_sha256": "bed7bd6a917a31a8965200cebaa4e118b702f8ff7cb82d29bbebceae7181c8fd",
+  "planning_parent_id": "n022",
+  "planning_sha256": "f946284b7de3c44c86a6547c0c972b0ec16338fbccdec55163a76eeaca688f00"
+}

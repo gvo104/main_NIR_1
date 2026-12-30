@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 26.686751807999826,
+  "input_tokens": 2762,
+  "output_tokens": 3647,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n009",
+  "data_overview_sha256": "0654cac3a83e79517a447ddeb75212f15d04354714918b13f8093d85a6b6a570",
+  "plan": "Robust multi-week median ratio with seasonal window average for weekly Florida influenza hospital admissions.\n\nMechanism:\n  1. Compute seasonal window: find all rows within ±21 days of (target_end_date - 364d).\n     If any exist, seasonal_target = mean of their admissions; else seasonal_target = None.\n  2. Compute ratio pairs: for each of the last min(8, len(df)) rows, find the row closest\n     to (row.date - 364d) within 14 days. If found and its value > 0, compute\n     ratio_i = row.admissions / counterpart.admissions.\n  3. If at least 3 valid ratio pairs: ratio = median(ratio_pairs), capped to [0.3, 3.0].\n     If fewer than 3: ratio = 1.0.\n  4. If seasonal_target is None: forecast = last_obs_val.\n     Else: forecast = seasonal_target * ratio.\n\nApplicability: Works for both short-lag and long-lag origins. The multi-week median\nratio reduces variance compared to the parent's single-week ratio, and the seasonal\nwindow average provides a more robust baseline than a single point.\n\nControl trace (issue_date=2024-11-06, target_end_date=2024-11-16):\n  - seasonal_target_date = 2023-11-18; rows within ±21d exist (e.g. 2023-11-18=652)\n    → seasonal_target ≈ 652 (or mean of nearby weeks)\n  - Last 8 rows include 2024-04-27(266) whose counterpart 2023-04-29(137) is 1 day away\n    → ratio pair ≈ 1.94; other April pairs also > 1\n  - Median of ≥3 pairs > 1, capped to [0.3, 3.0]\n  - forecast = seasonal_target * ratio > 652  ✓ matches check expectation",
+  "prompt_sha256": "6e0d00202fb267333079cc87bda332579121d9ceabbb76bf25c10cfae007c162",
+  "response_sha256": "599667b248ec1ef215958555b1c886f0e3e3a3ab8137153f862fe13381ce26b9",
+  "code_sha256": "699c1bcab96285e2147b1c98360db191b0c300c3d78dd6ce72b2212e295ff124",
+  "direction": {
+    "direction_id": "n003-d001",
+    "hypothesis": "The parent's single-week ratio is noisy. Using the median of 4-8 week-over-year ratios reduces variance. Using a window average (±3 weeks) for the seasonal target instead of a single point further reduces noise. This should improve the seasonal ratio's accuracy when the year-over-year intensity signal is genuine.",
+    "implementation_instructions": "Read history.csv and task.json. Compute last_obs_date and target_end_date. (1) Compute seasonal window: find all rows within ±21 days of (target_end_date - 364d); if any exist, seasonal_target = mean of their admissions; else seasonal_target = None. (2) Compute ratio pairs: for each of the last min(8, len(df)) rows, find the row closest to (row.date - 364d) within 14 days; if found and its value > 0, compute ratio_i = row.admissions / counterpart.admissions. (3) If at least 3 valid ratio pairs: ratio = median(ratio_pairs), capped to [0.3, 3.0]. If fewer than 3: ratio = 1.0. (4) If seasonal_target is None: forecast = last_obs_val. Else: forecast = seasonal_target * ratio. Ensure finite and nonnegative. Fallback: zero denominators guard (skip pair if counterpart is 0); if no seasonal window rows, use persistence.",
+    "rationale": "In the long_lag case, 2024-04-27 (266) vs 2023-04-29 (137) gives ratio ~1.94. Other recent weeks (428, 404, 314, 328, 243) are all substantially above their likely 2023 counterparts, suggesting a genuine intensity increase. The parent uses only the last single pair; the median of multiple pairs is more stable. The seasonal target 2023-11-18 (652) is a single point; a window average around it is more robust.",
+    "title": "Robust multi-week median ratio with seasonal window average",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2023-04-29",
+        "2023-11-18"
+      ],
+      "expected": "Median ratio from multiple April pairs exceeds 1 (e.g., 266/137≈1.94); forecast = median_ratio * window_avg(around 2023-11-18, value 652), so forecast > 652"
+    }
+  },
+  "direction_sha256": "25459f1fe873ac996cdd8a80f783604f2e99b3774e625536f1c56cd7509376e8",
+  "planning_parent_id": "n003",
+  "planning_sha256": "450e7aae8bc8746250f78d8aadaba16458afd87ad2098ddb78e9f886accdd45b"
+}

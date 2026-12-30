@@ -1,0 +1,97 @@
+{
+  "parent_id": "n041",
+  "context_sha256": "59625026106860a8adfaafcb2ff6919134a86aad19d83f68bd8073a6c43b4041",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n041-d000",
+      "hypothesis": "Multi-year averaging of the same month and week-of-month provides a more stable seasonal estimate than single-year same-month averaging, reducing year-to-year flu intensity variation. Expected to recover approximately 17 MAE points (from 420.44 back toward 403.29) on the 7 long-lag origins.",
+      "implementation_instructions": "Read task.json and history.csv as before. Compute gap = (target_end_date - last_obs_date).days. If gap <= 28: use persistence (last observation value) unchanged. If gap > 28: compute M = target_end_date.month, W = ceil(target_end_date.day / 7). Add columns month and week_of_month to df. Filter to rows where month == M and week_of_month == W. If count > 0: prediction = mean of those admissions. Fallback: if no rows match, use overall mean of df['admissions']. If history is empty: prediction = 0.0. Ensure prediction is finite and nonnegative. Write to ./working/prediction.json.",
+      "rationale": "n008 (MAE 403.29) used a multi-year seasonal component for long lag. The parent (n041, MAE 420.44) replaced it with single-year same-month average, regressing by 17.15 MAE. The multi-year approach smooths over years with different peak intensities, which is more robust when predicting 161-203 days ahead.",
+      "title": "Multi-year month-week-of-month seasonal for long lag",
+      "check": {
+        "case_id": "long_lag",
+        "observation_dates": [
+          "2023-11-18",
+          "2024-04-27"
+        ],
+        "expected": "Prediction equals the mean of all rows in history where month=11 and week_of_month=3; this set must include 2023-11-18 (admissions=652). The result should be a value in the range [652, 701] if a 2022 November week-3 row also exists, or exactly 652 if it is the only match."
+      }
+    },
+    {
+      "direction_id": "n041-d001",
+      "hypothesis": "Blending the last observation with the same-week-last-year value at 50/50 captures both the current admission level and the expected seasonal trajectory. When the season is ramping (as shown by the sharp 101→347 increase in recent rows), pure persistence under-predicts the target week; the seasonal anchor pulls the forecast toward the expected seasonal level.",
+      "implementation_instructions": "Read task.json and history.csv. Compute gap = (target_end_date - last_obs_date).days. If gap <= 28: find the observation in history whose date is closest to (target_end_date - 364 days). If the closest observation is within 21 days of that target date, let swly = its admissions value; prediction = 0.5 * last_obs + 0.5 * swly. If no observation is within 21 days of target-364d, fall back to pure persistence (prediction = last_obs). If gap > 28: use multi-year month+week-of-month average (M = target month, W = ceil(target day / 7); mean of matching rows; fallback to overall mean). If history is empty: prediction = 0.0. Ensure finite and nonnegative. Write to ./working/prediction.json.",
+      "rationale": "In the short_lag case, recent rows show a sharp increase (101→347 in one week) while the same week last year (2023-11-25) recorded 701 admissions. Pure persistence predicts 347, which may under-estimate if the seasonal ramp continues. A 50/50 blend (524) hedges between current level and seasonal expectation, reducing MAE when the season is in a consistent phase but the current year's level differs from last year's.",
+      "title": "Seasonal-blend persistence for short lag",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09",
+          "2023-11-25"
+        ],
+        "expected": "The closest observation to 2024-11-23 minus 364 days (i.e., 2023-11-24) is 2023-11-25 (admissions=701, 1 day off, within 21-day window). Prediction = 0.5*347 + 0.5*701 = 524.0."
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "expert",
+      "trigger": "stagnation",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 32768,
+        "temperature": 1.0,
+        "reasoning_effort": "xhigh",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "diagnostic": {
+        "reason": "mae_stagnation",
+        "path": [
+          {
+            "node_id": "n008",
+            "mae": 403.2857142857143
+          },
+          {
+            "node_id": "n019",
+            "mae": 416.54285714285714
+          },
+          {
+            "node_id": "n041",
+            "mae": 420.4357142857143
+          }
+        ]
+      },
+      "prompt_sha256": "78df9fd5cc88133a878cc80824dbb721acdb4f0f5758d2fc03d9386193db6361",
+      "response_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "result_sha256": "e7bc2c73143384717b516226b0956d4d921d88a97f76b509da15f06cfdb2754d"
+    },
+    {
+      "directory": "attempts/0002",
+      "role": "primary",
+      "trigger": "manual",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "59625026106860a8adfaafcb2ff6919134a86aad19d83f68bd8073a6c43b4041",
+      "response_sha256": "6d3631b1f0d69c87760cacf8a21bc287ca230f9c20585a142de7bfadb1d9fcbb",
+      "result_sha256": "ba7f8eebe537ddb3b8b97c6e74ab20baacf908a30656948c700053823415cb60"
+    }
+  ]
+}

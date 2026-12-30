@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 21.71214906000023,
+  "input_tokens": 3458,
+  "output_tokens": 2914,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n080",
+  "data_overview_sha256": "082267ce0a8a986679bead2b5ef76ab3a74599730cb2528033a50b3f096478eb",
+  "plan": "Smoothed Year-over-Year Ratio for Short-Lag Forecasting of Weekly Texas Influenza Hospital Admissions.\n\nMechanism:\n  1. Read task.json for target_end_date; read history.csv, sort by date.\n  2. Compute target_lag_days = (target_end_date - last_observed_date).days.\n  3. Compute target_last_year = target_end_date - 364 days; find seasonal_target via ±7-day lookup.\n  4. If target_lag_days <= 42 (short-lag branch):\n     - For each of the last 3 rows in history, compute the prior-year date (row_date - 364 days)\n       and look up admissions within ±7 days.\n     - Collect all valid (current, prior) pairs where prior > 0.\n     - Compute smoothed_ratio = mean(current_i / prior_i) over valid pairs.\n     - If at least 1 valid pair exists: prediction = seasonal_target * smoothed_ratio.\n     - If no valid pairs: fall back to single-point ratio (last_obs * seasonal_target / seasonal_recent),\n       or seasonal_target if seasonal_recent is None or 0.\n  5. If target_lag_days > 42 (long-lag branch): use parent's peak ratio scaling logic.\n  6. Clamp to max(0, prediction), ensure finite.\n\nRationale:\n  The parent uses a single-point ratio (last_obs / seasonal_recent) which is sensitive to one\n  week's noise. In the short-lag case, recent values can be rapidly changing (e.g., 46, 63, 95, 182),\n  where a single week's deviation can significantly shift the ratio. Smoothing over 3 weeks where\n  both years have data provides a more robust intensity estimate, reducing variance from anomalous\n  individual weeks, particularly in early-season weeks when absolute values are small and ratio\n  noise is high.\n\nControl input trace:\n  target_end_date = 2024-11-23\n  last_observed_date = 2024-11-09, last_observed_value = 182\n  target_lag_days = 14 (short-lag branch)\n  target_last_year = 2024-11-23 - 364 = 2023-11-25, seasonal_target = 534\n  Last 3 rows: 2024-10-26 (63), 2024-11-02 (95), 2024-11-09 (182)\n  Prior-year lookups:\n    2024-10-26 - 364 = 2023-10-28 → look up ±7 days (likely found in history)\n    2024-11-02 - 364 = 2023-11-04 → look up ±7 days (likely found in history)\n    2024-11-09 - 364 = 2023-11-11 → found 427\n  At least 1 valid pair confirmed (182/427 ≈ 0.426).\n  smoothed_ratio will be positive and < 1.0 (current Nov 2024 values well below Nov 2023).\n  prediction = 534 * smoothed_ratio → positive and finite.",
+  "prompt_sha256": "8a4c5086fd5eb989112be45a0c90f621bfab81959badaa446dffb85477e8c593",
+  "response_sha256": "cea8dcf8599a555da8fd0efdda410231cf78ecf014301a2425ad2fbaed642168",
+  "code_sha256": "f055fc339321c2bc9898c72d151994d66dd06ea31081fb7eb872bffde135cdc3",
+  "direction": {
+    "direction_id": "n039-d000",
+    "hypothesis": "Averaging the year-over-year intensity ratio over the last 3 weeks where both current and prior-year data are available reduces single-week noise in the ratio estimate, producing a more stable multiplicative seasonal adjustment. Expected benefit: lower MAE on the 28 short-lag origins by reducing variance from anomalous individual weeks, particularly in early-season weeks when absolute values are small and ratio noise is high.",
+    "implementation_instructions": "1. Read task.json for target_end_date; read history.csv, sort by date. 2. Compute target_lag_days = (target_end_date - last_observed_date).days. 3. Compute target_last_year = target_end_date - 364 days; find seasonal_target via ±7-day lookup. 4. If target_lag_days <= 42 (short-lag branch): for each of the last 3 rows in history, compute the prior-year date (row_date - 364 days) and look up admissions within ±7 days. Collect all valid (current, prior) pairs where prior > 0. Compute smoothed_ratio = mean(current_i / prior_i) over valid pairs. If at least 1 valid pair exists: prediction = seasonal_target * smoothed_ratio. If no valid pairs: fall back to parent logic (last_obs * seasonal_target / seasonal_recent, or seasonal_target if seasonal_recent is None or 0). 5. If target_lag_days > 42: use parent's long-lag logic unchanged (peak ratio scaling). 6. Clamp to max(0, prediction), ensure finite. Fallback: if fewer than 1 valid pair in the 3-week window, fall back to single-point ratio (parent behavior). If seasonal_target is None, fall back to last_observed_value.",
+    "rationale": "The parent uses a single-point ratio (last_obs / seasonal_recent) which is sensitive to one week's noise. In the short_lag case, recent values are 46, 63, 95, 182 — a rapidly changing series where a single week's deviation can significantly shift the ratio. Smoothing over 3 weeks where both years have data provides a more robust intensity estimate.",
+    "title": "Smoothed YoY Ratio for Short-Lag",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2024-11-02",
+        "2023-11-11"
+      ],
+      "expected": "Method finds at least 2 valid YoY ratio pairs in the 3-week smoothing window (2024-11-09 vs 2023-11-11=427 is one confirmed pair); smoothed ratio is positive and < 1.0 (current Nov 2024 values are well below Nov 2023); prediction is positive and finite."
+    }
+  },
+  "direction_sha256": "c10f740834e1a6aaff0bf1d050cd0949bcfe569b33dbe3c092da1a625e234f20",
+  "planning_parent_id": "n039",
+  "planning_sha256": "68b24185defab8dc29c227e9f6922e1fb10fadacf83f332997fe250c34697520"
+}

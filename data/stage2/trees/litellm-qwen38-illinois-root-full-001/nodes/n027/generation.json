@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 19.943030841997825,
+  "input_tokens": 2984,
+  "output_tokens": 2885,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n027",
+  "data_overview_sha256": "1bebb05d4cbaa22080ec9ddb4f436858b86daa48af16229b004203906dea41f2",
+  "plan": "Seasonal-level blend for short-lag, annual analogue for long-lag.\n\nMechanism:\n- Compute lag_days = (target_end_date - last_observation_date).days\n- If lag_days <= 28 and len(df) >= 2:\n  (1) Compute trend forecast: take last 6 observations, fit linear regression\n      (numpy polyfit degree 1) with x = week index (0-based), y = admissions.\n      Extrapolate to x = (target_end_date - first_date_in_window).days / 7.\n      Clamp to max(0, result).\n  (2) Compute persistence = last observed admissions value.\n  (3) trend_persistence = 0.5 * trend_forecast + 0.5 * persistence.\n  (4) Find seasonal reference: anchor = target_end_date - 364 days;\n      among all df rows, find the one with minimum |date - anchor| within\n      14 days tolerance. If found, seasonal_value = that row's admissions.\n  (5) If seasonal_value is found and > 0:\n        forecast = 0.7 * trend_persistence + 0.3 * seasonal_value\n      If seasonal_value not found or is 0:\n        forecast = trend_persistence\n  (6) Clamp to max(0, forecast).\n- If lag_days <= 28 and len(df) == 1: use the single value.\n- If lag_days > 28: annual analogue logic (closest to target_end_date - 364\n  with ±7 then ±14 tolerance, then same-month prior-year median, then overall median).\n- Fallback: if any step produces NaN or the window is empty, use 0.0.\n\nThe seasonal blend anchors the short-lag forecast to the expected level for\nthat phase of the flu season (one year prior), reducing systematic\nunder-prediction during onset when current values are still low relative\nto last year's peak at the same calendar time.",
+  "prompt_sha256": "52fd4ca43b91e55bb1c62788c1fbbcee8c947c9787fb97e773107dc032fa96ab",
+  "response_sha256": "a9ed3340cfd1fda749a7e574792cb72f5b9033294e5de3830f9c245e7830b6da",
+  "code_sha256": "6d6ea96ea8a10916f67e477d3d46a6774e0307b46615477648a15806f935ca2b",
+  "direction": {
+    "direction_id": "n012-d001",
+    "hypothesis": "The parent's short-lag path ignores the same-calendar-week-last-year value entirely. Blending in the seasonal reference (closest observation to target_end_date - 364) anchors the forecast to the expected level for that phase of the flu season, reducing systematic under-prediction during onset when current values are still low relative to last year's peak.",
+    "implementation_instructions": "In the short-lag branch (lag_days <= 28, len(df) >= 2): (1) Compute trend_persistence = 0.5*trend_forecast + 0.5*persistence as in the parent (6-week window). (2) Find the seasonal reference: anchor = target_end_date - 364 days; among all df rows, find the one with minimum |date - anchor| within 14 days tolerance. If found, seasonal_value = that row's admissions. (3) If seasonal_value is found and > 0: forecast = 0.7 * trend_persistence + 0.3 * seasonal_value. (4) If seasonal_value not found or is 0: forecast = trend_persistence (same as parent). Clamp to max(0, forecast). The long-lag branch is unchanged. Fallback for zero denominators: if seasonal_value == 0, skip the seasonal blend and use trend_persistence directly.",
+    "rationale": "In the short_lag case, the seasonal reference 2023-11-25 has 102 admissions while the current last value is only 34. The parent's 50/50 trend-persistence blend gives ~40.5, which likely under-predicts given the rapid rise (2→34 in 6 weeks) and the fact that last year was at 102 by this calendar time. A 70/30 blend of the trend-persistence with the seasonal value gives ~59, better calibrated to the seasonal level.",
+    "title": "Seasonal-level blend for short-lag",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2023-11-25"
+      ],
+      "expected": "The seasonal reference (2023-11-25, value 102) exceeds the persistence (34), so the 70/30 blend pulls the forecast above the parent's ~40.5, yielding a value in the range [45, 65]."
+    }
+  },
+  "direction_sha256": "77ca70d457aa4d215deced347d86b811ba6c7863e7351e1469106041ff9e6461",
+  "planning_parent_id": "n012",
+  "planning_sha256": "f970f4f045eb24fb80766ed591ed49e48b5ec4419cadc6b65ac485d6deb4493f"
+}

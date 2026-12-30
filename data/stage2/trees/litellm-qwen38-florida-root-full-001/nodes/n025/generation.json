@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 12.416114888001175,
+  "input_tokens": 2742,
+  "output_tokens": 1589,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n025",
+  "data_overview_sha256": "0654cac3a83e79517a447ddeb75212f15d04354714918b13f8093d85a6b6a570",
+  "plan": "Persistence with minimal seasonal nudge (long-lag only).\n\nMechanism:\n- Short-lag (target_lag_days <= 14): Pure persistence — prediction equals the\n  last observed admission value. This preserves the most recent signal without\n  introducing smoothing bias.\n- Long-lag (target_lag_days > 14): A very light seasonal blend of\n  0.92 * last_observation + 0.08 * annual_analogue, where the annual analogue\n  is the observation closest in date to (target_end_date - 364 days). The\n  0.08 weight provides a small correction toward the seasonal norm without\n  the large bias seen in heavier blends. Falls back to pure persistence if\n  fewer than 53 rows are available.\n\nRationale: The parent (0.6/0.4 blend) achieved MAE 512.27. A full annual\nanalogue (n004) increased MAE to 416.54, implying the analogue carries some\nsignal but is too strong at higher weights. Reducing the weight to 0.08 keeps\nthe prediction close to persistence while allowing a small seasonal adjustment.\n\nControl check:\n  target_end_date = 2024-11-16, last_obs = 266 (2024-04-27),\n  analogue_date = 2023-11-17, closest row = 2023-11-18 (admissions=652),\n  prediction = 0.92*266 + 0.08*652 = 244.72 + 52.16 = 296.88.",
+  "prompt_sha256": "643abc2578950e106ec6f70b12e09b426df239567bfee974c17bd903f24b410a",
+  "response_sha256": "013c2390ce642031982d3536aef8e23668ecbe0c43efd93a73981346b06c4884",
+  "code_sha256": "317ca5d3a4293890e6296cb4576a95233e1b20c9e4ca349679c6418e2c11644e",
+  "direction": {
+    "direction_id": "n011-d001",
+    "hypothesis": "On long-lag origins (target_lag_days > 14), the last observation is 5–6 months old and from a different flu season. A very light seasonal reference (weight 0.08) provides a small correction toward the seasonal norm without the large bias seen in heavier blends. Expected effect: marginal improvement on the 7 long-lag origins with no change on the 28 short-lag origins.",
+    "implementation_instructions": "1. Read ./input/task.json for target_end_date. 2. Read ./input/history.csv, parse dates, sort ascending. 3. Compute target_lag_days = (target_end_date - last_obs_date).days. 4. If target_lag_days <= 14: prediction = last_observation (pure persistence). 5. If target_lag_days > 14: compute analogue_date = target_end_date - 364 days. Find the row in history whose date is closest to analogue_date (minimum absolute date difference). If found and n_rows >= 53: prediction = 0.92 * last_obs + 0.08 * analogue_value. If not found or n_rows < 53: prediction = last_obs (fallback to persistence). 6. Ensure prediction is finite and nonnegative; if not, use the median of all admissions. 7. Write {\"prediction\": <value>} to ./working/prediction.json.",
+    "rationale": "n004 (full annual analogue on long-lag) increased MAE from 407.74 to 416.54, implying the analogue carries some signal but is too strong at weight 1.0. The parent's 0.4 weight was still too heavy (MAE 512.27). A weight of 0.08 reduces the analogue's influence by 5× relative to the parent, keeping the prediction close to persistence while allowing a small seasonal adjustment.",
+    "title": "Persistence with minimal seasonal nudge (long-lag only)",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-03-23",
+        "2024-04-20",
+        "2024-04-27"
+      ],
+      "expected": "Prediction = 0.92*266 + 0.08*652 = 296.88, where 266 is the last observation (2024-04-27) and 652 is the value on 2023-11-18 (closest to target_end_date - 364d = 2023-11-17)."
+    }
+  },
+  "direction_sha256": "e2017a6f7af99c507b528d1d84a5ab0aabb89a821fc4b239ef62b1edeaa97c76",
+  "planning_parent_id": "n011",
+  "planning_sha256": "83358183dbf3ca2536d18be2ae46ebda6667a6db6fabe9b1849691b4ec3071a9"
+}

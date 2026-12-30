@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 28.363450880000528,
+  "input_tokens": 2643,
+  "output_tokens": 3866,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n074",
+  "data_overview_sha256": "082267ce0a8a986679bead2b5ef76ab3a74599730cb2528033a50b3f096478eb",
+  "plan": "Lag-aware recent-season median for 14-day lag origins.\n\nMechanism:\n- For origins where the latest released observation is within 14 days of\n  target_end_date, the current-season admissions carry the most recent level\n  signal. We use the median of the last min(3, len) released values as a\n  stable short-horizon estimate.\n- For longer-lag origins, we fall back to the seasonal analogue: the\n  observation closest to target_end_date - 364 days (exactly 52 weeks prior),\n  with linear interpolation when the exact date is missing.\n\nSteps:\n1. Read task.json and history.csv; keep rows with date <= issue_date, sort by date.\n2. If empty, prediction = 0.\n3. Let last_date = max date in filtered history.\n4. If (target_end_date - last_date).days <= 14:\n   - prediction = median of last min(3, len(df)) admissions values.\n5. Else (long-lag branch):\n   - d0 = target_end_date - 364 days.\n   - If exact row at d0 exists, use its admissions.\n   - Else find prev row (date < d0, within 7 days) and next row (date > d0, within 7 days).\n   - If both exist: linearly interpolate (guard against zero denominator).\n   - If only one side exists: use that row's admissions.\n   - If none within 7 days: use mean of last min(4, len(df)) admissions.\n6. Clamp to finite nonnegative.\n\nApplicability: The 28 of 35 validation origins have a 14-day lag between the\nlatest observation and target_end_date. In those cases, recent current-season\nvalues (e.g., 182 on 2024-11-09) are far more informative than the prior-year\nanalogue (e.g., 534 on 2023-11-25), which was the parent's sole signal.\n\nMaterial deviation: None. The implementation follows the planner instructions exactly.",
+  "prompt_sha256": "3f0e36c2acd18c9fc9d4ef923e6021f1ac6b21247ca074efde58d63be70c46e2",
+  "response_sha256": "cafa749fa4988e7aac43d06bc5773228a0479fe546f24992583c32cb4a1d5b21",
+  "code_sha256": "c9a39f984e44946c66424e45bdd8bdffcce2090c8e497d96f0b714868dede010",
+  "direction": {
+    "direction_id": "n036-d000",
+    "hypothesis": "For the 28 origins whose latest released observation is 14 days before target_end_date, current-season admissions carry the most recent level and should often beat a static prior-year week. Using the median of the last three released values gives a stable short-horizon estimate; long-lag origins fall back to the seasonal analogue. Expected effect: lower MAE on short-lag origins and fewer repeated predictions.",
+    "implementation_instructions": "Read ./input/task.json and ./input/history.csv; keep rows with date <= issue_date and sort by date. If empty, prediction=0. Let last_date be max date. If (target_end_date - last_date).days <= 14, take the last min(3, len(df)) rows and set prediction to their median; if fewer than 3, use the available values. Else compute d0=target_end_date-364 days; if exact row exists use its admissions. Else find prev row date<d0 and next row date>d0 within 7 days; if both exist and the day denominator is nonzero, linearly interpolate; if denominator is zero, use the mean of rows at that date; if only one side exists, use that row; if none within 7 days, use mean of last min(4,len(df)). Clamp to finite nonnegative and write ./working/prediction.json.",
+    "rationale": "The released validation facts show 28 of 35 origins have a 14-day lag, while the parent code predicts from target_end_date - 364 days regardless of that gap. The fixed short_lag case contains recent 2024-11-09 value 182 versus 52-week 2023-11-25 value 534, showing recent current-season information is discarded.",
+    "title": "Lag-aware recent-season median for 14-day lag origins",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-10-26",
+        "2024-11-02",
+        "2024-11-09"
+      ],
+      "expected": "Short-lag branch triggers because 2024-11-23 is 14 days after 2024-11-09; prediction is median(63, 95, 182) = 95.0."
+    }
+  },
+  "direction_sha256": "9f082c026020e5c38e16132257f0297aad217db2547821cb70e4d0a6ca51cf3c",
+  "planning_parent_id": "n036",
+  "planning_sha256": "a7fb2241962331f4a78cfb76e3c2417e3527fb092fc32e1c4156a3d2ea42bf6b"
+}

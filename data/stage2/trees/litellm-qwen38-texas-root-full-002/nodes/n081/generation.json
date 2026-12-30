@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 30.75206934299996,
+  "input_tokens": 3940,
+  "output_tokens": 4062,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n081",
+  "data_overview_sha256": "082267ce0a8a986679bead2b5ef76ab3a74599730cb2528033a50b3f096478eb",
+  "plan": "Additive seasonal with momentum for short lags - weekly Texas influenza hospital admissions.\n\nMechanism:\n- Core forecast is additive seasonal: latest_observation + (target_anchor_value - recent_anchor_value).\n  This directly anchors on the current level and adjusts by the seasonal difference between\n  the target week's prior-year value and the most recent week's prior-year value.\n- For short lags (target_end_date within 30 days of last observation), a momentum term is\n  added: 0.5 * (latest - second_latest). This captures short-term acceleration visible in\n  the most recent week's change.\n- For long lags (> 30 days), momentum = 0 because recent trend is less reliable over\n  longer horizons.\n- target_anchor: nearest observation to (target_end_date - 365d) within 7-day tolerance,\n  trying offsets 365/364/366 in order.\n- recent_anchor: nearest observation to (last_date - 365d) within 7-day tolerance,\n  trying offsets 365/364/366 in order.\n- Fallbacks: if either or both anchors are missing, prediction = latest + momentum.\n- If history has < 2 rows, second_latest = latest so momentum = 0.\n- If history is empty, prediction = 0.\n- Clip final prediction to max(0, prediction).\n\nDeviation from parent: The parent uses ratio-based scale transfer as primary. This direction\nuses additive seasonal difference, which preserves the absolute level of the most recent\nobservation rather than rescaling a prior-year anchor. This is more robust when prior-year\nvalues are small (avoiding division by near-zero) and better captures level shifts.\n\nControl check trace (long_lag case):\n  target_end_date=2024-11-16, last_date=2024-04-27, latest=150, second_latest=190\n  lag_days = (2024-11-16 - 2024-04-27).days = 203 > 30, so momentum = 0\n  target_anchor: 2024-11-16 - 365d = 2023-11-16 -> nearest 2023-11-18 (373), 2 days away\n  recent_anchor: 2024-04-27 - 365d = 2023-04-27 -> nearest 2023-04-29 (110), 2 days away\n  prediction = 150 + (373 - 110) + 0 = 413 (finite, nonnegative, exactly 413) ✓",
+  "prompt_sha256": "b7f1231452499a6a9fe66485bd785696e254bddb9fe674e87f9689b338ee6c2b",
+  "response_sha256": "6df73b5d367ab4c652cf342f7b0382d743b74f440e99609b8907e371e58d6ec2",
+  "code_sha256": "b2ee57f1a93ce9087045e0bd4f4a495ec70b075a1004bfaf437d0c160e260742",
+  "direction": {
+    "direction_id": "n039-d001",
+    "hypothesis": "For 14-day lag origins, the target is one week after the last observation. The additive seasonal (latest + seasonal_difference) directly anchors on the current level, and adding half the last week's change (momentum) captures the short-term acceleration visible in the recent uptrend (e.g., 95→182). This mechanism is fundamentally different from ratio scaling: it preserves the absolute level rather than rescaling a prior-year anchor.",
+    "implementation_instructions": "1. Read history.csv and task.json. 2. Find last_date, latest, second_latest (second-to-last row). 3. Find target_anchor: nearest row to (target_end_date - 365d) with 7-day tolerance, trying offsets 365/364/366. 4. Find recent_anchor: nearest row to (last_date - 365d) with 7-day tolerance, trying offsets 365/364/366. 5. Compute lag_days = (target_end_date - last_date).days. 6. If lag_days <= 30 (short lag): momentum = 0.5 * (latest - second_latest) if second_latest exists, else 0. 7. If lag_days > 30 (long lag): momentum = 0. 8. If target_anchor and recent_anchor both exist: prediction = latest + (target_anchor_value - recent_anchor_value) + momentum. 9. Fallbacks: if only target_anchor exists, prediction = latest + momentum. If only recent_anchor exists, prediction = latest + momentum. If neither exists, prediction = latest + momentum. If history has < 2 rows, second_latest = latest so momentum = 0. If history empty, prediction = 0. 10. Clip to max(0, prediction).",
+    "rationale": "The parent's 4-way blend (scale + additive + trend) for short lags dilutes the most informative signal—the current level—by mixing it with a prior-year-scaled estimate. The recent rows for short_lag show a strong uptrend (2, 79, 46, 63, 95, 182) where the last week's jump (+87) is the most relevant predictor for the next week.",
+    "title": "Additive seasonal with momentum for short lags",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2023-04-29",
+        "2023-11-18"
+      ],
+      "expected": "lag_days=203 so momentum=0; latest=150, target_anchor=373, recent_anchor=110; prediction = 150 + (373-110) + 0 = 413 (finite, nonnegative, exactly 413)"
+    }
+  },
+  "direction_sha256": "75c015eb35c6dbe592ee0ef30b697b8f1a1dc98a957a19fcaa925928907d98db",
+  "planning_parent_id": "n039",
+  "planning_sha256": "5864674ccf2077ec21550f1633e6d625ce04d7182f5d5cfc85c5543bbc0aa3ba"
+}

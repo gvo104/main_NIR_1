@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 26.011591045000387,
+  "input_tokens": 3119,
+  "output_tokens": 3026,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n022",
+  "data_overview_sha256": "082267ce0a8a986679bead2b5ef76ab3a74599730cb2528033a50b3f096478eb",
+  "plan": "Smoothed multi-week prior-year ratio for Texas influenza hospital admissions.\n\nMechanism: Instead of using a single nearest point for the prior-year seasonal\nratio, this implementation averages all prior-year observations within a ±14-day\nwindow around the target prior date and the d0 prior date. This reduces single-\npoint noise in the seasonal ratio r = T/L, yielding a more stable prediction.\n\nSteps:\n1. Read task.json and history.csv.\n2. Compute target_prior = target_end_date - 1 year and d0_prior = d0 - 1 year.\n3. For T: select all rows with date in [target_prior - 14d, target_prior + 14d].\n   If count >= 1, set T = mean of their admissions. If count == 0, expand to\n   ±21d, then ±28d; if still empty, fall back to find_nearest_row with windows\n   (7, 14, 21).\n4. For L: same procedure around d0_prior.\n5. If L > 0 and T is finite: r = clip(T/L, 0.25, 4); prediction = max(0, v0 * r).\n6. Fallbacks: if T missing, predict v0. If L missing or zero, predict T if\n   available else v0. If no history, predict 0.\n\nRationale: In the short_lag case, both 2023-11-25 (534) and 2023-11-11 (427)\nfall within 14 days of target_prior 2023-11-23. Averaging gives T=480.5 instead\nof the parent's 534, producing a more conservative ratio of ~1.125 vs ~1.25.\n\nNo material deviation from the selected planner direction.",
+  "prompt_sha256": "3bf8742c73ccd0bea8c16bf7f456f5e98601da9ca5ae54d163b9cbe9099be156",
+  "response_sha256": "3a51a6e1630cb7ac18b67f37d4803b5e49c070fad9a853aa2db92968c41f6149",
+  "code_sha256": "9bdd2cbbbb282200aefaafd21d5a2897eaf0eca328788b2a7f000d6167340adb",
+  "direction": {
+    "direction_id": "n010-d000",
+    "hypothesis": "Averaging all prior-year observations within a ±14-day window around target_prior and d0_prior reduces single-point noise in the seasonal ratio, yielding a more stable prediction. Expected benefit: lower MAE on origins where 2+ prior-year points fall in the window, by reducing variance in r = T/L.",
+    "implementation_instructions": "1. Read task.json and history.csv as in the parent. 2. Compute target_prior = target_end_date - 1 year and d0_prior = d0 - 1 year. 3. For T: select all rows with date in [target_prior - 14d, target_prior + 14d]. If count >= 2, set T = mean of their admissions. If count == 1, set T to that value. If count == 0, expand to ±21d, then ±28d; if still empty, fall back to parent's find_nearest_row with windows (7,14,21). 4. For L: same procedure around d0_prior. 5. If L > 0 and T is finite: r = clip(T/L, 0.25, 4); prediction = max(0, v0 * r). 6. Fallbacks: if T missing, predict v0. If L missing or zero, predict T if available else v0. If no history, predict 0.",
+    "rationale": "The parent uses a single nearest point for T and L. In the short_lag case, both 2023-11-25 (534) and 2023-11-11 (427) fall within 14 days of target_prior 2023-11-23, so the parent discards 427 entirely. Averaging them gives T=480.5 instead of 534, producing a ratio of 480.5/427≈1.125 rather than 534/427≈1.25, a more conservative seasonal step.",
+    "title": "Smoothed multi-week prior-year ratio",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2023-11-25",
+        "2023-11-11"
+      ],
+      "expected": "T is computed as the mean of admissions for all dates in [2023-11-09, 2023-12-07], which includes 2023-11-25 (534) and 2023-11-11 (427); the code enters the multi-point averaging branch (count>=2) and the resulting ratio differs from the parent's 534/427≈1.25."
+    }
+  },
+  "direction_sha256": "8855fe5e5efe7a4b84a5c458542d193f5ac0e833094d8f8a2b0577c9a678a721",
+  "planning_parent_id": "n010",
+  "planning_sha256": "6cb415f9a9e0a155cb831a344e93dd3d700be121e1ad7886558eb5ed68f30b3b"
+}

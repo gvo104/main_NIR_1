@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 10.818109923999145,
+  "input_tokens": 2590,
+  "output_tokens": 1403,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n076",
+  "data_overview_sha256": "0654cac3a83e79517a447ddeb75212f15d04354714918b13f8093d85a6b6a570",
+  "plan": "Reverted long-lag blend weight to 0.25 with multi-point seasonal anchor.\n\nMechanism:\n- Compute lag_days = (target_end_date - last_observed_date).days\n- If lag_days <= 28: use pure persistence (last observed value)\n- If lag_days > 28 (long-lag):\n    a) Compute target_prior = target_end_date - 364 days\n    b) Find all history dates within 28 days of target_prior\n    c) If at least one such date exists: anchor = median of their admission values;\n       prediction = 0.75 * last_value + 0.25 * anchor\n    d) Fallback: if no history dates within 28 days of target_prior, use pure persistence\n\nApplicability: For the 7 origins with 161-203-day lags, the last observed value\nis from a different season (spring) and is a poor level predictor for a fall target.\nThe multi-point median anchor reduces noise versus a single point, but weight 0.4\nover-corrects toward the seasonal anchor. Reverting to 0.25 (as in n017) while\nretaining the median should recover n017's MAE advantage (404.76) without the\nsingle-point noise, improving the 7 long-lag origins.\n\nDeviation: None from the selected direction.",
+  "prompt_sha256": "ced701ab35b7faffe01306ac440f20faf78de4c3b2c4aec7f23047f34c223881",
+  "response_sha256": "6478e1d17ac89097b2a7f7033a14dc4e065bbed32534756e987db81239861248",
+  "code_sha256": "b49dbf7a3d301e607a87425395ad2f0c197bcbf644ed98414a7d976d207b08c0",
+  "direction": {
+    "direction_id": "n037-d000",
+    "hypothesis": "The multi-point median anchor reduces noise versus a single point, but weight 0.4 over-corrects toward the seasonal anchor. Reverting to 0.25 (as in n017) while retaining the median should recover n017's MAE advantage (404.76) without the single-point noise, improving the 7 long-lag origins.",
+    "implementation_instructions": "In the long-lag branch (lag_days > 28), change the blend from 0.6*last_value + 0.4*anchor to 0.75*last_value + 0.25*anchor. Keep the multi-point median anchor construction (all history dates within 28 days of target_end_date - 364 days). Fallback unchanged: if no prior-year dates found within the window, use pure persistence (last_value). Required inputs: history.csv, task.json (target_end_date). No new dependencies.",
+    "rationale": "n017 (weight 0.25, single-point anchor) achieved MAE 404.76; the parent (weight 0.4, multi-point median) achieved 404.93. The weight increase from 0.25 to 0.4 degraded overall MAE by 0.17, indicating the seasonal anchor is being over-weighted relative to the current level.",
+    "title": "Revert long-lag anchor weight to 0.25",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2023-11-18"
+      ],
+      "expected": "Long-lag branch taken (lag=203>28); anchor=652 from 2023-11-18 (within 28d of target_prior 2023-11-18); prediction = 0.75*266 + 0.25*652 = 362.5"
+    }
+  },
+  "direction_sha256": "f4a5b50bf331c2d7c30246545b55be62e7f90ddb7d0a8820c6f69ec6c7e3d150",
+  "planning_parent_id": "n037",
+  "planning_sha256": "7eb18b21776042561f0122c7cd3b0a53ed74f7680737bfb2698f98a9aef5fa4b"
+}

@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 38.809527058998356,
+  "input_tokens": 3233,
+  "output_tokens": 5426,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n040",
+  "data_overview_sha256": "1bebb05d4cbaa22080ec9ddb4f436858b86daa48af16229b004203906dea41f2",
+  "plan": "Seasonal-momentum blend for short-lag weekly Illinois influenza hospital admissions.\n\nMechanism:\n  1. Read task.json and history.csv; filter to dates <= issue_date; sort by date.\n  2. Compute gap_days = (target_end_date - d_last).days.\n  3. If 0 <= gap_days <= 28 (short-lag branch):\n     a) Linear trend: select last 3 rows, fit OLS y = a + b*x with x_i = (date_i - d_last).days/7,\n        project to x_target = gap_days/7. Call this pred_linear.\n     b) Seasonal ratio: find y_target_prior at (target_end_date - 364 days) with 3-day tolerance;\n        find y_dlast_prior at (d_last - 364 days) with 3-day tolerance.\n        If both found and y_dlast_prior > 0, compute pred_seasonal = y_target_prior * y_last / y_dlast_prior.\n     c) If both pred_linear and pred_seasonal are finite and nonnegative, prediction = 0.5 * pred_linear + 0.5 * pred_seasonal.\n     d) If seasonal ratio unavailable (missing dates or zero denominator), fall back to pred_linear alone.\n     e) If pred_linear is invalid, fall back to pred_seasonal alone.\n  4. If gap_days > 28 or short-lag branch fails entirely (long-gap fallback):\n     find value at (target_end_date - 364 days) with 3-day tolerance; if found use it, else use y_last, else 0.\n  5. Clamp to nonnegative finite. Write to ./working/prediction.json.\n\nApplicability: Best when the last observation is within ~4 weeks of the target\n(short-lag origins). Combines current momentum (linear trend) with prior-year\nseasonal shape (ratio method) to reduce variance from either signal's weakness.\nFor stale origins (long gaps), falls back to the prior-year same-week value.\n\nDeviation from parent: The parent uses pure linear momentum for short-lag origins.\nThis version blends the linear trend with a 52-week seasonal ratio at equal weights,\ncapturing both current intensity/direction and the prior-year seasonal anchor.",
+  "prompt_sha256": "77051fa58ec4f2373f59452821a02305d686e516380c8e26deedfee62a4e8e3d",
+  "response_sha256": "ba01f8233e1e12fb90b5a39ed0986c9c91631a745ed59561e9d6d0d4e2481e3a",
+  "code_sha256": "f02617c008359536b8ff324904a0d8ce836bb67a4683f9bb2e8cce22172addb7",
+  "direction": {
+    "direction_id": "n019-d000",
+    "hypothesis": "Blending the 3-point linear trend (momentum) with the 52-week seasonal ratio (seasonal shape) at equal weights reduces MAE by combining two complementary signals. Expected to help most when the recent trend deviates from the prior-year seasonal shape, such as during early-season acceleration or a shifted peak.",
+    "implementation_instructions": "1. Read task.json and history.csv; filter to dates <= issue_date; sort by date. 2. Compute gap_days = (target_end_date - d_last).days. 3. If 0 <= gap_days <= 28 (short-lag branch): a) Linear trend: select last 3 rows, fit OLS y = a + b*x with x_i = (date_i - d_last).days/7, project to x_target = gap_days/7. Call this pred_linear. b) Seasonal ratio: find y_target_prior at (target_end_date - 364 days) with 3-day tolerance; find y_dlast_prior at (d_last - 364 days) with 3-day tolerance. If both found and y_dlast_prior > 0, compute pred_seasonal = y_target_prior * y_last / y_dlast_prior. c) If both pred_linear and pred_seasonal are finite and nonnegative, prediction = 0.5 * pred_linear + 0.5 * pred_seasonal. d) If seasonal ratio unavailable (missing dates or zero denominator), fall back to pred_linear alone. e) If pred_linear is invalid, fall back to pred_seasonal alone. 4. If gap_days > 28 or short-lag branch fails entirely (long-gap fallback): find value at (target_end_date - 364 days) with 3-day tolerance; if found use it, else use y_last, else 0. 5. Clamp to nonnegative finite. Write to ./working/prediction.json.",
+    "rationale": "The parent (MAE 266.5) uses pure linear momentum for the 28 short-lag origins, discarding the prior-year seasonal information entirely. Ancestor n008 (pure seasonal ratio, MAE 308.5) shows the seasonal signal alone is weaker, but the two signals capture different aspects: momentum captures current intensity and direction, while the seasonal ratio anchors to the prior-year shape at the target week. A 50/50 blend should outperform either alone by reducing variance from either signal's weakness.",
+    "title": "Seasonal-momentum blend for short-lag",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2024-11-02",
+        "2024-10-26"
+      ],
+      "expected": "Enters short-lag blend branch. Linear component ≈ 56 (slope 11/week from 12,27,34). Seasonal ratio = 102*34/54 ≈ 64. Blended forecast ≈ 60, strictly between the two component values."
+    }
+  },
+  "direction_sha256": "a505007439fc90bde55844c7092f6aac474b6b77686c7c00d9d62b9bb09f76a0",
+  "planning_parent_id": "n019",
+  "planning_sha256": "d3b6360e8a76049d34891e02458a1aaddd6a99d6e523896a6b4bd05ebf69be0c"
+}

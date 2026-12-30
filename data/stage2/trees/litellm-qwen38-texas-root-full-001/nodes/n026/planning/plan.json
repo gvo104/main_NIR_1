@@ -1,0 +1,66 @@
+{
+  "parent_id": "n026",
+  "context_sha256": "6ed63c329d2c652c8612375f54234f2738274f7c2ccde0b3dbc3c17a61e30ec8",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n026-d000",
+      "hypothesis": "When the latest observation is within 28 days of target_end_date, the prior-year week-to-week change between the target week and the last observed week is a short-horizon seasonal signal. Multiplying the current last observation by this ratio should reduce underprediction in rising short-lag flu weeks and make the forecast vary with target week instead of repeating the last value.",
+      "implementation_instructions": "Read ./input/task.json and ./input/history.csv. Parse date, keep rows with date <= issue_date, sort by date. If no rows remain or the last admission is missing, write 0.0. Let d be the last date and v the last admission. If (target_end_date - d).days > 28, set prediction = max(0.0, v). Otherwise find s_t among filtered rows closest to target_end_date - 364 days and s_b closest to d - 364 days; use exact dates when present, choose the earlier date on ties, and treat a match as missing if farther than 7 days. If either s_t or s_b is missing or s_b <= 0, set prediction = max(0.0, v). Otherwise ratio = min(2.0, max(0.5, s_t / s_b)) and prediction = max(0.0, v * ratio). Write a finite nonnegative number to ./working/prediction.json. All lookups use only rows already filtered by issue_date, so no future observations are used.",
+      "rationale": "The short_lag case has last observation 182 on 2024-11-09 and prior-year values 427 on 2023-11-11 and 534 on 2023-11-25, so the discarded seasonal ratio is 534/427, about 1.25, while the parent would output only 182.",
+      "title": "Short-lag seasonal-ratio persistence",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09",
+          "2023-11-25",
+          "2023-11-11"
+        ],
+        "expected": "gap=14 <= 28; s_t=534 on 2023-11-25 and s_b=427 on 2023-11-11; prediction=max(0, 182*534/427) about 227.6, not parent 182."
+      }
+    },
+    {
+      "direction_id": "n026-d001",
+      "hypothesis": "When the latest observation is more than 28 days before target_end_date, the seven long-lag origins would otherwise repeat stale spring persistence values. A clipped prior-year target-to-base ratio adds target-date dependence while limiting the overprediction observed with raw seasonal persistence, expected to reduce repeated long-lag forecasts and possibly lower MAE on those origins.",
+      "implementation_instructions": "Read ./input/task.json and ./input/history.csv. Parse date, keep rows with date <= issue_date, sort by date. If no rows remain or the last admission is missing, write 0.0. Let d be the last date and v the last admission. If (target_end_date - d).days <= 28, set prediction = max(0.0, v). Otherwise find s_t among filtered rows closest to target_end_date - 364 days and s_b closest to d - 364 days; use exact dates when present, choose the earlier date on ties, and treat a match as missing if farther than 7 days. If either s_t or s_b is missing or s_b <= 0, set prediction = max(0.0, v). Otherwise multiplier = min(1.5, max(0.5, s_t / s_b)) and prediction = max(0.0, v * multiplier). Write a finite nonnegative number to ./working/prediction.json. The 1.5 cap keeps the seasonal uplift bounded, and all lookups use only rows filtered by issue_date.",
+      "rationale": "The long_lag case has last observation 150 on 2024-04-27, prior-year target-week 373 on 2023-11-18, and prior-year base-week 110 on 2023-04-29; the raw ratio 373/110 is about 3.39, while ancestor n005 raw seasonal persistence increased MAE, so the ratio needs a cap.",
+      "title": "Long-lag clipped seasonal-ratio persistence",
+      "check": {
+        "case_id": "long_lag",
+        "observation_dates": [
+          "2024-04-27",
+          "2023-11-18",
+          "2023-04-29"
+        ],
+        "expected": "gap=203 > 28; s_t=373 on 2023-11-18 and s_b=110 on 2023-04-29; ratio clipped to 1.5; prediction=max(0, 150*1.5)=225.0, not repeated parent 150."
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "expert",
+      "trigger": "stagnation",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 32768,
+        "temperature": 1.0,
+        "reasoning_effort": "xhigh",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "diagnostic": {
+        "reason": "repeated_predictions",
+        "ancestor_id": "n000"
+      },
+      "prompt_sha256": "cfd1560045f1831dc8525d7e884f7903a2ac367e3c981ee2114bf9098497e532",
+      "response_sha256": "31ec4848c2d1b898aa9ce17c3b20829f7bf7e41bf9696d6ba0f3d61b96e8c8dc",
+      "result_sha256": "02f5bc23fce655c6b041b32702ba9d1b336fc5a5a19920957853c4e46440cd05"
+    }
+  ]
+}

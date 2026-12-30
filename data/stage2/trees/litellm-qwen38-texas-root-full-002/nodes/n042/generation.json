@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 25.336899076999543,
+  "input_tokens": 2793,
+  "output_tokens": 3512,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n042",
+  "data_overview_sha256": "082267ce0a8a986679bead2b5ef76ab3a74599730cb2528033a50b3f096478eb",
+  "plan": "Single-point seasonal ratio blended with persistence for short-lag origins.\n\nMechanism:\n- Compute target_ref = target_end_date - 365 days. Find the single row in\n  history with date closest to target_ref (within ±14 days, expanding to\n  ±28 if needed). Call this target_anchor.\n- Compute recent_ref = last_date - 365 days. Find the single row in history\n  with date closest to recent_ref (within ±14 days, expanding to ±28 if\n  needed). Call this recent_anchor.\n- ratio = latest_admission / recent_anchor, clipped to [0.1, 5.0].\n  If recent_anchor == 0, ratio = 1.0.\n- seasonal_ratio_pred = max(0, target_anchor * ratio).\n- If target_lag_days <= 14: prediction = 0.5 * seasonal_ratio_pred + 0.5 * latest_admission.\n- If target_lag_days > 14: prediction = seasonal_ratio_pred.\n- Fallback: if target_anchor or recent_anchor is None, set seasonal_ratio_pred = latest_admission.\n\nApplicability:\n- For short-lag origins (≤14 days), the last observed value is a strong\n  predictor of next week's admissions. Blending with the seasonal ratio\n  at 50/50 reduces variance while retaining the seasonal adjustment.\n- For longer-lag origins, the seasonal ratio alone is used as in the parent.\n\nDeviation from plan: None. The implementation follows the planner direction\nexactly.",
+  "prompt_sha256": "387b7d9cc721a640ac433b684a0e3cd5e36e29b6dbcdf1dc9d8a751ce0113b7c",
+  "response_sha256": "74a1719637a5732f79cc942ebefecbfc3c97129180bbad2e58058561f47fe8b5",
+  "code_sha256": "e74248dcab34800f03ec787d64b344ebd7b83e2a9f26d327b59f2d5513c3716a",
+  "direction": {
+    "direction_id": "n020-d000",
+    "hypothesis": "For short-lag origins (14-day lag), the last observed value is a strong predictor of next week's admissions. The seasonal ratio adjusts for year-over-year phase shift but can be noisy when the ratio deviates from 1. Blending at 50/50 with the last observed value reduces variance while retaining the seasonal adjustment. Expected effect: lower MAE on the 28 short-lag origins when the seasonal ratio diverges from the last value.",
+    "implementation_instructions": "1. Read task.json and history.csv as in the parent. Compute last_date and latest_admission.\n2. Compute target_lag_days = (target_end_date - last_date).days.\n3. Compute seasonal_ratio_pred exactly as in the parent (target_anchor, recent_anchor, ratio clipped to [0.1, 5.0], prediction = target_anchor * ratio).\n4. If target_lag_days <= 14: prediction = 0.5 * seasonal_ratio_pred + 0.5 * latest_admission.\n5. If target_lag_days > 14: prediction = seasonal_ratio_pred (unchanged from parent).\n6. Fallback: if target_anchor or recent_anchor is None, set seasonal_ratio_pred = latest_admission, so the blend becomes latest_admission regardless of lag.",
+    "rationale": "In the short_lag fixed input, the last value is 182 and the seasonal ratio gives ~227.5 (ratio 0.426, target_anchor 534). The 25% upward adjustment comes from last year's Nov 25 (534) being higher than last year's Nov 11 (427). Blending hedges against cases where this phase-shift adjustment is wrong.",
+    "title": "Blend seasonal ratio with persistence for short-lag",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-02",
+        "2024-11-09"
+      ],
+      "expected": "Prediction is between 182 (last value) and 227.5 (seasonal ratio), specifically approximately 204.75 = 0.5*227.5 + 0.5*182."
+    }
+  },
+  "direction_sha256": "a3943216816a259a5925f386235a0e564e501a1f3f66fc6cd157096504a95e35",
+  "planning_parent_id": "n020",
+  "planning_sha256": "a4937c6e0d49555afc3ee5edad00f10fd29bbe547ad42b5a389cc611d842b718"
+}

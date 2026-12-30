@@ -1,0 +1,85 @@
+{
+  "parent_id": "n028",
+  "context_sha256": "d43c3927a49a5d455fe677f8b095e6fc8b9e57992c0e60e1a8fe9b34e845c147",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n028-d000",
+      "hypothesis": "The last released observation is the best single predictor regardless of lag distance. For long-lag origins (161-203 day gap), the current spring level is a better predictor of the upcoming fall than the prior-year same-period value because flu seasons are largely independent. Expected to match or exceed n000's MAE of 514.29 by eliminating the error the seasonal naive branch introduces on 7 long-lag origins.",
+      "implementation_instructions": "Read ./input/task.json and ./input/history.csv. Parse dates, sort by date, filter to rows with date <= min(issue_date, target_end_date). If no rows remain, write 0. Otherwise, prediction = float(admissions of the last row). Clip to >= 0. Write to ./working/prediction.json. No seasonal logic, no branching on lag distance. Fallback: if history is empty after filtering, prediction = 0.0.",
+      "rationale": "n000 (pure persistence for all origins) achieved MAE 514.29, while the parent (persistence for short-lag, seasonal naive for long-lag) achieved MAE 529.8. The 15.6 MAE degradation comes entirely from the 7 long-lag origins where seasonal naive is used instead of the last observation.",
+      "title": "Universal persistence",
+      "check": {
+        "case_id": "long_lag",
+        "observation_dates": [
+          "2024-04-27",
+          "2024-04-20",
+          "2024-04-13"
+        ],
+        "expected": "prediction equals 150.0, the admissions value of the last row (2024-04-27)"
+      }
+    },
+    {
+      "direction_id": "n028-d001",
+      "hypothesis": "For long-lag origins, the last observation often sits at the tail of a declining spring season and underestimates the upcoming fall level. The median of the last 6 weekly observations captures a more representative recent level that is less sensitive to the terminal decline. Expected to reduce MAE on long-lag origins relative to pure persistence by providing a higher, more central estimate.",
+      "implementation_instructions": "Read ./input/task.json and ./input/history.csv. Parse dates, sort by date, filter to rows with date <= min(issue_date, target_end_date). If no rows remain, write 0. Compute target_lag_days = (target_end_date - last_date).days. If target_lag_days <= 28: prediction = float(admissions of the last row). If target_lag_days > 28: take the last min(6, len(df)) rows, compute the median of their admissions values, and use that as the prediction. Clip to >= 0. Write to ./working/prediction.json. Fallback: if fewer than 2 rows exist, use the single available observation. If zero rows, prediction = 0.0.",
+      "rationale": "In the long_lag case, the last 6 observations (339, 301, 247, 208, 190, 150) show a clear declining trend from March to April. The last value (150) is the minimum of this window, while the median (227.5) is more central. Since the target is in November (flu season onset), a value closer to the recent central level is more plausible than the tail-end spring minimum.",
+      "title": "Recent median for long-lag",
+      "check": {
+        "case_id": "long_lag",
+        "observation_dates": [
+          "2024-04-27",
+          "2024-03-30",
+          "2024-03-23"
+        ],
+        "expected": "prediction equals 227.5, the median of the last 6 observations (150, 190, 208, 247, 301, 339)"
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "d43c3927a49a5d455fe677f8b095e6fc8b9e57992c0e60e1a8fe9b34e845c147",
+      "response_sha256": "a0a0c89048902f9ecc3a0fc515c0e0b161c4bc2c0117ee80c5a00bb43de652ea",
+      "result_sha256": "40899f99d7f70749f7db9f7d348bc8ce2e3bd04e208043ea60e79b304e6536a9"
+    },
+    {
+      "directory": "attempts/0002",
+      "role": "primary",
+      "trigger": "primary_retry",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "diagnostic": {
+        "reason": "response_format"
+      },
+      "prompt_sha256": "d43c3927a49a5d455fe677f8b095e6fc8b9e57992c0e60e1a8fe9b34e845c147",
+      "response_sha256": "9e8d3db8971c37fc0b9e654fbff46b3dc49914af2d7aa496f54b5d695f0eabaa",
+      "result_sha256": "e9ba01891c1c0b825a9f346157eb3dee3d3578868b6df0919d4d93ab11079d30"
+    }
+  ]
+}

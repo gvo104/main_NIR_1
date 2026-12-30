@@ -1,0 +1,84 @@
+{
+  "parent_id": "n012",
+  "context_sha256": "ba253c342f37526820c162330b324957e05f8f8317381d95d51ecda9af9c0cbd",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n012-d000",
+      "hypothesis": "For short-lag origins, projecting the last observation along last year's seasonal trajectory (ratio of last-year target to last-year same-position) captures the epidemic's expected growth or decline shape, reducing MAE when the epidemic is in a trend phase. Expected effect: improves accuracy during growth/decline phases by encoding the seasonal shape rather than assuming flat persistence.",
+      "implementation_instructions": "Read task.json and history.csv as in the parent. Compute target_lag_days = (target_end_date - last_obs_date).days. If target_lag_days <= 14: (1) Compute target_minus_1yr = target_end_date - 365 days. (2) Find the observation in history closest to (last_obs_date - 365 days) within ±10 days; call its value ly_same. (3) Find the observation closest to target_minus_1yr within ±10 days; call its value ly_target. (4) If ly_same > 0 and ly_target is found: prediction = last_obs * (ly_target / ly_same). (5) Fallback: if ly_same is 0, not found, or n_rows < 53, use pure persistence (last_obs). If target_lag_days > 14: use the parent's seasonal analogue logic unchanged. Clip to [0, inf]. Fallback to 0.0 if history is empty.",
+      "rationale": "In the short_lag fixed input, recent values show clear growth (2,1,5,12,27,34) while last year at the same position was 54 and at the target position was 102 (ratio ~1.89). Pure persistence (34) ignores this seasonal acceleration; the ratio method would predict ~64, better reflecting the expected trajectory.",
+      "title": "Seasonally-scaled persistence (ratio method)",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09",
+          "2023-11-11",
+          "2023-11-25"
+        ],
+        "expected": "Ratio method activates: last_obs=34 (2024-11-09), ly_same=54 (2023-11-11), ly_target=102 (2023-11-25). Prediction = 34*(102/54) ≈ 64.3, significantly above the parent's 34."
+      }
+    },
+    {
+      "direction_id": "n012-d001",
+      "hypothesis": "Adding half the last week's change to the last observation captures short-term momentum without over-extrapolating, reducing MAE during trend phases while remaining close to persistence during stable periods. Expected effect: modest improvement on origins where the epidemic is in a clear growth or decline phase over the last 2 weeks.",
+      "implementation_instructions": "Read task.json and history.csv as in the parent. Compute target_lag_days = (target_end_date - last_obs_date).days. If target_lag_days <= 14: (1) If n_rows >= 2: d = last_obs - prev_obs; prediction = last_obs + 0.5 * d. (2) If n_rows < 2: prediction = last_obs. (3) Clip to [0, inf]. If target_lag_days > 14: use the parent's seasonal analogue logic unchanged (find observation closest to target_end_date - 365 days within ±14 days; if not found, mean of 3 nearest; if n_rows < 53, median of same calendar month ±1). Fallback to 0.0 if history is empty.",
+      "rationale": "In the short_lag fixed input, the last two observations are 27 (2024-11-02) and 34 (2024-11-09), showing a +7 weekly increase. Pure persistence (34) ignores this momentum; a damped trend correction (34 + 0.5*7 = 37.5) better reflects the expected next-week value during growth, while during decline it would correctly reduce the forecast.",
+      "title": "Damped trend-corrected persistence",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09",
+          "2024-11-02"
+        ],
+        "expected": "Trend correction activates: last_obs=34 (2024-11-09), prev_obs=27 (2024-11-02), d=+7. Prediction = 34 + 0.5*7 = 37.5, slightly above the parent's 34."
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "ba253c342f37526820c162330b324957e05f8f8317381d95d51ecda9af9c0cbd",
+      "response_sha256": "8b0907fea2bfa23d2fbaf539e1f02269ba97b1302354922c5d2ef911ecc77f9c",
+      "result_sha256": "8a984f455b5425fce767893bc5465f90369845f5ca8e9f106e2737ec3283cd62"
+    },
+    {
+      "directory": "attempts/0002",
+      "role": "primary",
+      "trigger": "primary_retry",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "diagnostic": {
+        "reason": "response_format"
+      },
+      "prompt_sha256": "ba253c342f37526820c162330b324957e05f8f8317381d95d51ecda9af9c0cbd",
+      "response_sha256": "45f5a8463895baadd23a301361e5f602330d32aff55f254c78dea51250617a4a",
+      "result_sha256": "9a67f0a03110269c8b31d71fa09fe3960eae8f601fbd61ff344ef3766f20adbc"
+    }
+  ]
+}

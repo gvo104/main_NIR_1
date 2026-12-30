@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 31.290668147004908,
+  "input_tokens": 2141,
+  "output_tokens": 4284,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n008",
+  "data_overview_sha256": "1bebb05d4cbaa22080ec9ddb4f436858b86daa48af16229b004203906dea41f2",
+  "plan": "52-week seasonal ratio forecast for weekly Illinois influenza hospital admissions.\n\nMechanism: Uses the value from the same week last year (target_end_date - 364 days)\nas the base seasonal estimate, scaled by the ratio of the current last observation\nto its own 52-week counterpart. This captures both the seasonal pattern and the\ncurrent intensity level.\n\nFormula:\n  Let t = target_end_date, d_last = last observation date, y_last = admissions[d_last]\n  y_t364 = admissions at t-364 (nearest within 3 days if exact missing)\n  y_dlast364 = admissions at d_last-364 (nearest within 3 days if exact missing)\n\n  If y_t364 exists:\n    If y_dlast364 exists and > 0: pred = y_t364 * y_last / y_dlast364\n    Else: pred = y_t364\n  Else:\n    pred = y_last (or 0 if no history)\n\nApplicability: Best when last year's data is available in the history and the\nseason is building (short-lag origins) or when the stale spring observation is\nrepeated across long-lag targets. Falls back to last observation when no\nseasonal counterpart exists.\n\nDeviation from parent: Replaces the naive last-observation baseline with a\nseasonal ratio that leverages the strong annual periodicity of flu admissions.",
+  "prompt_sha256": "2519b5577c390ebb79c0bdc11df749cf4768400cbd8ecc16e4d3122b275de8fd",
+  "response_sha256": "1d09e68c42c6a3231e193d83675747a87d97d1384e13841852f469bc33a5bf37",
+  "code_sha256": "9151b86bdb30fb4979390106ee772b7c22b60a99fa1e2951c734b6984b2d4163",
+  "direction": {
+    "direction_id": "n003-d000",
+    "hypothesis": "Flu admissions are strongly annual. Scaling the previous-year target-week value by the current last observation divided by its previous-year counterpart uses the seasonal calendar and recent intensity. It should reduce MAE on the 28 fourteen-day origins when the season is building and on the 161-203-day origins where the same stale spring last observation is repeated across targets.",
+    "implementation_instructions": "Read ./input/task.json and history.csv; parse date, sort, keep date <= issue_date. Build a date-to-admissions map. Let t=target_end_date, d_last=max date, y_last=value[d_last]. Find y_t364 at t-364 days and y_dlast364 at d_last-364 days; if exact missing use nearest within 3 days, else absent. If y_t364 exists: if y_dlast364 exists and >0, pred=y_t364*y_last/y_dlast364; if y_dlast364 is 0 or missing, pred=y_t364. If y_t364 missing: pred=y_last if y_last exists else 0. If pred is NaN, Inf, or <0, set 0. Write prediction.",
+    "rationale": "The ancestor path is two last-observation baselines with the same 275.23 MAE and diagnostic repeated_predictions. In short_lag, last 2024-11-09=34, its 52-week counterpart 2023-11-11=54, and target 2023-11-25=102 show a seasonal jump that naive 34 discards.",
+    "title": "52-week seasonal ratio forecast",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2023-11-11",
+        "2023-11-25"
+      ],
+      "expected": "Takes seasonal-ratio branch and writes 102.0*34.0/54.0 = 64.2222222222 (finite nonnegative)."
+    }
+  },
+  "direction_sha256": "7bf49864451a18c68616881a970210bdc4ca88ffaa8a02ba48327790496705c7",
+  "planning_parent_id": "n003",
+  "planning_sha256": "0250af2444719e8520fc8341496d3d3205c1368cb912da0a8b9482ec54998979"
+}

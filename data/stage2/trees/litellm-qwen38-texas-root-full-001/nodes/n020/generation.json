@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 17.213113292000344,
+  "input_tokens": 2662,
+  "output_tokens": 2216,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n020",
+  "data_overview_sha256": "082267ce0a8a986679bead2b5ef76ab3a74599730cb2528033a50b3f096478eb",
+  "plan": "Trend-extrapolated seasonal blend for weekly Texas influenza hospital admissions.\n\nMechanism:\n- Compute the lag between the last published observation and target_end_date.\n- Compute a seasonal naive forecast: the value from 364 days (52 weeks) before\n  target_end_date, with fallback to the closest row within ±7 days, then to the\n  last observation.\n- If target_lag_days <= 14 (short-lag origins where recent data is from the same\n  season): compute a linear slope from the last two observations, extrapolate it\n  forward to the target date, and blend 50/50 with the seasonal naive.\n- If target_lag_days > 14 (long-lag origins where recent data is from a different\n  season): use seasonal naive alone.\n\nApplicability: During rapid seasonal transitions (autumn upturns), the slope of\nthe last two observations captures momentum that a flat median misses. Blending\nthe trend extrapolation with the seasonal anchor captures both the current\ntrajectory and the expected seasonal level, reducing under-prediction during\nupturns while the seasonal component prevents over-extrapolation.\n\nControl check: target_end_date=2024-11-23, last_obs=2024-11-09 (182),\nsecond_last=2024-11-02 (95), lag=14 days.\nslope=(182-95)/1.0=87/week, weeks_to_target=2, trend=182+87*2=356,\nseasonal_naive from 2023-11-25=534, forecast=0.5*356+0.5*534=445.",
+  "prompt_sha256": "028165bc1274ba3d380a5039831921cb327ee2c2cb5bd20058c64e949b245cac",
+  "response_sha256": "7112cccda520b76eb20b444788c147b2c4d089bbb7aade813b098a387c09381d",
+  "code_sha256": "c686a455e8a15c5c17095fb4e199ebad4b6b2c52ba1215fbf23ac71cf88db8ba",
+  "direction": {
+    "direction_id": "n009-d000",
+    "hypothesis": "During rapid seasonal transitions (autumn upturns), the slope of the last two observations predicts the target better than a flat median. Extrapolating the slope to the target date and blending 50/50 with the seasonal anchor captures both momentum and seasonal level, reducing under-prediction during upturns.",
+    "implementation_instructions": "1. Read task.json and history.csv as in parent. 2. Compute target_lag_days = (target_end_date - last_obs_date).days. 3. Compute seasonal_naive identically to parent (364 days before target, fallback to nearest within ±7 days, then last obs). 4. If target_lag_days <= 14: compute slope = (last_obs - second_last_obs) / weeks_between (where weeks_between = (last_obs_date - second_last_obs_date).days / 7.0, fallback to 1.0 if zero). Compute weeks_to_target = target_lag_days / 7.0. Compute trend_estimate = last_obs + slope * weeks_to_target. Clamp trend_estimate to max(0, trend_estimate). Forecast = 0.5 * trend_estimate + 0.5 * seasonal_naive. 5. If target_lag_days > 14: forecast = seasonal_naive (same as parent). 6. Fallback: if n < 2, use last_obs as trend_estimate. 7. Ensure finite nonnegative output.",
+    "rationale": "The short_lag case shows a clear uptrend (95 on 2024-11-02 to 182 on 2024-11-09, slope=87/week). The parent's flat median of last 4 (79) ignores this momentum, while the trend extrapolation (182+2*87=356) better reflects the trajectory toward the target two weeks out.",
+    "title": "Trend-extrapolated seasonal blend",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2024-11-02",
+        "2023-11-25"
+      ],
+      "expected": "slope=87/week, weeks_to_target=2, trend=356, seasonal=534, forecast=0.5*356+0.5*534=445"
+    }
+  },
+  "direction_sha256": "1e185481a264d8b7b6c7fbfd4cdfbf05cbb6c50ed8407a8f8bdbc63e0eb042a9",
+  "planning_parent_id": "n009",
+  "planning_sha256": "e54d1eb25d7d4aad4b05250544bcc21ec48abb91eaaf6b80f44441d72447ce43"
+}

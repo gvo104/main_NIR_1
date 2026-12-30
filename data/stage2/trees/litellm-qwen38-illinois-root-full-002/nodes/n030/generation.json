@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 24.839997222999955,
+  "input_tokens": 3099,
+  "output_tokens": 3467,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n030",
+  "data_overview_sha256": "1bebb05d4cbaa22080ec9ddb4f436858b86daa48af16229b004203906dea41f2",
+  "plan": "Multi-week ratio averaging for short-lag analogue forecasting of weekly Illinois influenza hospital admissions.\n\nMechanism:\n1. Compute target_lag = (target_end_date - last_obs_date).days.\n2. Find A = closest history value to (target_end_date - 365 days) within 42 days.\n3. If target_lag <= 56:\n   a. For each of the last 3 observations (dates d1, d2, d3 with values v1, v2, v3),\n      find its analogue (di - 365 days, closest within 42 days) with value Bi.\n   b. Compute ratios ri = vi / Bi for each i where Bi > 0.\n   c. If at least 2 valid ratios exist, ratio = mean(valid ratios), clamped to [0.2, 5.0].\n      Prediction = A * ratio.\n   d. If fewer than 2 valid ratios, fall back to parent's single-week ratio logic.\n4. If target_lag > 56: prediction = A (no ratio correction; different season).\n5. Fallback: if A is None, use last_obs_value.\n6. Clamp to max(0, prediction); ensure finite.\n\nRationale: Averaging the year-over-year ratio over the last 3 weeks instead of using only\nthe last week's ratio reduces noise in the scaling factor, particularly when individual\nweekly counts are low (e.g., 2, 1, 5 in early October). This produces a more stable\nestimate of seasonal intensity drift, reducing MAE on short-lag origins.\n\nControl check (sample n014):\n- target_end_date = 2024-11-23, last_obs = 2024-11-09 (34 admissions)\n- target_lag = 14 days <= 56\n- Last 3 obs: 2024-10-26(12), 2024-11-02(27), 2024-11-09(34)\n- A: analogue_date = 2023-11-23, closest is 2023-11-25 (102), diff=2 days\n- B1: analogue of 2024-10-26 -> 2023-10-26, closest in history\n- B2: analogue of 2024-11-02 -> 2023-11-02, closest in history\n- B3: analogue of 2024-11-09 -> 2023-11-09, closest is 2023-11-11 (54), diff=2 days\n- ratios = [12/B1, 27/B2, 34/54], prediction = 102 * mean(ratios)\n- This differs from parent's 102*(34/54)≈64.2",
+  "prompt_sha256": "e12a255fc64131de3dccfea7a43f83d56624474ebb6859043cac58340d7ec5bb",
+  "response_sha256": "f057d0ad949f5146a14930a9bc3db37b1447cd32226ca9506954ded9c428313f",
+  "code_sha256": "1804f0402894e2eba5f568f6921683fdb84359927866684dcb4104b5a1a27961",
+  "direction": {
+    "direction_id": "n014-d000",
+    "hypothesis": "Averaging the year-over-year ratio over the last 3 weeks instead of using only the last week's ratio reduces noise in the scaling factor, particularly when individual weekly counts are low (e.g., 2, 1, 5 in early October). This should reduce MAE on the 28 short-lag origins by producing a more stable estimate of seasonal intensity drift.",
+    "implementation_instructions": "1. Read history.csv and task.json as before. 2. Compute target_lag = (target_end_date - last_obs_date).days. 3. If target_lag <= 56: (a) Find A = closest history value to (target_end_date - 365 days) within 42 days. (b) For each of the last 3 observations (dates d1, d2, d3), find its analogue (di - 365 days, closest within 42 days) with value Bi. (c) Compute ratios ri = value_i / Bi for each i where Bi > 0. (d) If at least 2 valid ratios exist, ratio = mean(valid ratios), clamped to [0.2, 5.0]. Prediction = A * ratio. (e) If fewer than 2 valid ratios, fall back to parent's single-week logic. 4. If target_lag > 56: prediction = A (same as parent). 5. Fallback: if A is None, use last_obs_value. 6. Clamp to max(0, prediction); ensure finite. Required inputs: history.csv, task.json. No new dependencies.",
+    "rationale": "The parent uses a single-point ratio (34/54 ≈ 0.63 for the short_lag case). The recent rows show high variance in early-season values (2, 1, 5, 12) before the upswing to 27, 34. A 3-week average ratio smooths this noise while still capturing the seasonal trend, and the last 3 weeks (12, 27, 34) are all in the same upswing phase, making their ratios more mutually consistent.",
+    "title": "Multi-week ratio averaging for short-lag",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-10-26",
+        "2024-11-02",
+        "2024-11-09"
+      ],
+      "expected": "Prediction equals A * mean(r1, r2, r3) where A is closest to 2023-11-23 (value 102 at 2023-11-25), r1=12/analogue(2023-10-26), r2=27/analogue(2023-11-02), r3=34/analogue(2023-11-09≈2023-11-11=54). Result is positive, finite, and differs from parent's 102*(34/54)≈64.2."
+    }
+  },
+  "direction_sha256": "d2d87e29fdf5be3958e2ac473436b489b1fd56427455f603221c72c3cd5b77fb",
+  "planning_parent_id": "n014",
+  "planning_sha256": "c4e804674cd9be6d674665fa8474b82a63af2c95d0da779776a0fa258fca0ad9"
+}

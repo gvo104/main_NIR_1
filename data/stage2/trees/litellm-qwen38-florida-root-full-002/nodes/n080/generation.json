@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 30.643513008999435,
+  "input_tokens": 3251,
+  "output_tokens": 4147,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n080",
+  "data_overview_sha256": "0654cac3a83e79517a447ddeb75212f15d04354714918b13f8093d85a6b6a570",
+  "plan": "Short-gap persistence restore for one-week-ahead Florida influenza\nhospital admission forecasting.\n\nMechanism:\n- Read ./input/task.json for target_end_date and ./input/history.csv for\n  historical admissions.\n- Sort history by date; let last_date be the maximum date.\n- gap = (target_end_date - last_date).days\n- If gap <= 28: prediction = admissions at last_date (last-value\n  persistence). If that value is nonfinite, use the mean of finite\n  admissions.\n- If gap > 28: seasonal branch. Compute M = target month, W = ceil(day/7).\n  Select rows with month==M and wom==W; keep the maximum year present and\n  mean those finite admissions. If no rows, use the closest row to\n  target_end_date - 364 days within +/-14 days. If none, use overall mean\n  of finite admissions.\n- Ensure prediction is finite and nonnegative.\n\nDeviation from parent: The short-gap branch (gap <= 28) now uses simple\nlast-value persistence instead of the parent's 3-week exponentially weighted\naverage. Rationale: 28/35 validation origins have a 14-day lag, and ancestor\nn008 with last-value persistence scored 403.29 vs. parent's 504.53 with\n3-week EWMA. The EWMA smoothing introduces bias when the latest observation\nis the strongest one-week-ahead signal.",
+  "prompt_sha256": "4177db26eb21027b2cb5c03249c127dbe6402cc5b6b8848aad305eaf22fa0bf9",
+  "response_sha256": "9a053ae51d713f7c2036313a6e7018d831b7916eb67d8f61ba14bb24d145f091",
+  "code_sha256": "c2969ecd49604bca3ee41bcdeeac8e0ba5aafb084d831339afa52e10ba0530aa",
+  "direction": {
+    "direction_id": "n039-d000",
+    "hypothesis": "For the 28 origins with a 14-day gap, the latest published week is the strongest one-week-ahead signal. Replacing the parent's 3-week exponentially weighted average with last-value persistence should reduce smoothing bias and lower MAE when gap <= 28.",
+    "implementation_instructions": "Read ./input/task.json and ./input/history.csv; parse date; write ./working/prediction.json. If history is empty or has no finite admissions, output 0.0. Sort by date and let last_date be the maximum date. gap = (target_end_date - last_date).days. If gap <= 28: prediction = admissions at last_date; if that value is nonfinite, use the mean of finite admissions. If gap > 28: retain parent long branch: M=target month, W=ceil(day/7); select rows with month==M and wom==W; keep the maximum year present and mean those finite admissions; if no rows, use the closest row to target_end_date - 364 days within +/-14 days; if none, use overall mean of finite admissions. All means require a positive denominator. Ensure finite and max(0, prediction). Do not impute rows after issue_date.",
+    "rationale": "Ancestor n008 used last-value persistence for gap <= 28 and scored 403.29, while n018 with the parent's 3-week EWMA short branch scored 491.28 and n039 scored 504.53. Since 28/35 validation origins have a 14-day lag, the short branch dominates the aggregate score.",
+    "title": "Short-gap persistence restore",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2024-11-02",
+        "2024-10-26"
+      ],
+      "expected": "gap = (2024-11-23 - 2024-11-09).days = 14, so the short branch is taken and the forecast equals the last observed admissions value 347."
+    }
+  },
+  "direction_sha256": "90eb54646734e8df738e88bfd24a42fe6f3263b84165f0fa14f4e5276790c058",
+  "planning_parent_id": "n039",
+  "planning_sha256": "dfb8ceca61b85c3150592dc3e40dc7c2eee409463600ee3549cc657e70450bc7"
+}

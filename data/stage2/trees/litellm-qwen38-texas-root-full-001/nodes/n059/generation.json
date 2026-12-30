@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 56.15839033100019,
+  "input_tokens": 2704,
+  "output_tokens": 7244,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n059",
+  "data_overview_sha256": "082267ce0a8a986679bead2b5ef76ab3a74599730cb2528033a50b3f096478eb",
+  "plan": "Short-lag backtested 364-day blend for Texas influenza hospital admissions.\n\nMechanism:\n- Read task.json for issue_date and target_end_date.\n- Read history.csv, filter to rows with date <= issue_date.\n- If no rows remain, predict 0.0.\n- Compute lag_days = (target_end_date - last_obs_date).days.\n- If lag_days > 28 (long-lag): use seasonal match (target_end_date - 364 days),\n  falling back to last observation if no match within 7 days.\n- If lag_days <= 28 (short-lag):\n  * p = last observation's admissions\n  * s = admissions from the row closest to (target_end_date - 364 days) within\n    7 days (choosing the later date if tied); if no such row, prediction = p.\n  * Determine alpha in [0, 1] via 14-day-ahead backtesting:\n    - Build training pairs from rows d where d+14 is also a row date,\n      d+14 <= issue_date, and a seasonal value for d+14 exists.\n    - For each pair: y = admissions[d+14], x_p = admissions[d], x_s = seasonal.\n    - Grid-search alpha in {0, 0.05, ..., 1.0} minimizing MAE of\n      alpha*x_p + (1-alpha)*x_s vs y. On ties, choose alpha=1.\n    - If fewer than 10 valid training pairs, set alpha=1.\n  * Prediction = max(0, alpha*p + (1-alpha)*s).\n\nThis direction modifies only the parent's short-lag branch to blend the last\npublished value with the closest 364-day-earlier target week, with the blend\nweight chosen by backtesting. When the seasonal week carries information the\nblend improves over pure persistence; otherwise the backtest will favor\nalpha near 1 (persistence).",
+  "prompt_sha256": "349e1ef7213f40aee65cc9b5bd00f5a4eae232e3668ec7f67126422fc037aa88",
+  "response_sha256": "51962572e92eaee836380231f0ee204445f0807a9ad65fd04be7846a357d123c",
+  "code_sha256": "d3ca6fdbcc84b12a7f2f82fc1fb35761b14012ede5510a9badce75f4553959d1",
+  "direction": {
+    "direction_id": "n028-d001",
+    "hypothesis": "For 14-day short-lag origins, the parent discards the previous-year target week. A convex blend of the last published value and the closest 364-day-earlier target week, with the weight chosen by 14-day-ahead backtesting on released history, should improve MAE when the seasonal week carries information and otherwise fall back to persistence, while producing origin-specific forecasts instead of repeated persistence.",
+    "implementation_instructions": "Modify only the parent's short-lag branch. Filter history to date <= issue_date; if empty predict 0. If (target_end_date - last_date).days > 28, keep the parent long-lag branch. For short-lag, set p = last_val and s = admissions closest to target_end_date - 364 days within 7 days, choosing the later date if tied. If s is missing, prediction = p. To choose alpha in [0,1] deterministically, build a training set from history rows d where d+14 days is a row date, d+14 <= issue_date, and a seasonal value for d+14 (closest to d+14-364 within 7 days) exists. For each such d, y = admissions[d+14], x_p = admissions[d], x_s = seasonal value. Grid-search alpha in {0, 0.05, ..., 1.0} minimizing mean absolute error of alpha*x_p + (1-alpha)*x_s; on ties choose alpha=1. If fewer than 10 valid training pairs, set alpha=1. Prediction = max(0, alpha*p + (1-alpha)*s). If nonfinite, predict 0 and write ./working/prediction.json.",
+    "rationale": "The fixed short_lag input has both 2024-11-09=182 and 2023-11-25=534 available at issue_date, so a 364-day target-week signal is present but unused by the parent's last-observation rule.",
+    "title": "Short-lag backtested 364-day blend",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2023-11-25"
+      ],
+      "expected": "Lag 14 enters the short branch; p=182 from 2024-11-09 and s=534 from 2023-11-25, so the output is a finite convex blend in [182, 534]."
+    }
+  },
+  "direction_sha256": "4e16f13d05418291e82de3ab0efe45c765b84d3987753e3a8a0291aea8ba7ec1",
+  "planning_parent_id": "n028",
+  "planning_sha256": "34d91ade3a7f892c542a34dd28a0917f2302b94fa1ec6b0e5d9b7352fb3e5c7e"
+}

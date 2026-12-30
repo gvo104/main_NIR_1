@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 10.264059056000406,
+  "input_tokens": 2976,
+  "output_tokens": 1313,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n038",
+  "data_overview_sha256": "0654cac3a83e79517a447ddeb75212f15d04354714918b13f8093d85a6b6a570",
+  "plan": "Lag-aware hybrid with pure persistence for short gap.\n\nMechanism:\n- Compute gap = (target_end_date - last_observation_date).days\n- If gap <= 28: use pure persistence — the last observation is the prediction.\n  This avoids the downward bias introduced by EWA smoothing when the flu\n  season is accelerating (e.g., values jumping from 101 to 347).\n- If gap > 28: the series is in a different seasonal phase, so a\n  same-period-last-year signal is needed. Find all history rows matching\n  (month == target_month) AND (week_of_month == target_wom) where\n  week_of_month = ceil(day_of_month / 7). Prediction = mean of matches.\n  If no matches, find the observation closest to (target_end_date - 364 days)\n  within ±14 days and use its value. If still no match, use overall mean.\n\nDeviation from parent: The short-lag branch (gap <= 28) is changed from\nexponentially weighted average of last up to 3 observations to pure\npersistence (last observation value). The parent's EWA was found to introduce\ndownward bias during accelerating flu seasons, costing ~88 MAE points.\n\nFallback: if history is empty, output 0.0. Ensure prediction is finite and\nnonnegative.",
+  "prompt_sha256": "cd4cb1b66c53d7f58edc8ab499ad1a8346c2ad7b785065dab5643f9fdc9a2bf7",
+  "response_sha256": "ecebb3b47fba1333ff5cce6fd218b2d51459b7dceadd0f81807cdd246307c5a0",
+  "code_sha256": "26555a1099a139c9d2dc143188b806c2154d91b9b51a1c84c168635f7638bf1a",
+  "direction": {
+    "direction_id": "n018-d000",
+    "hypothesis": "The last observation is the strongest single predictor for the next 1-2 weeks during an active flu season. Smoothing with older values via EWA introduces downward bias when the season is accelerating (as seen in the short_lag case where values jump from 101 to 347). Expected effect: recover approximately 88 MAE points lost by the EWA change, returning toward the n008 baseline of 403.",
+    "implementation_instructions": "In the gap <= 28 branch, replace the exponentially weighted average computation with: prediction = float(df['admissions'].iloc[-1]). Keep all other logic unchanged (gap computation, seasonal branch for gap > 28, fallbacks). Required inputs: ./input/task.json for target_end_date, ./input/history.csv for the last observation value. Fallback: if df is empty, output 0.0. Ensure prediction is finite and nonnegative via the existing guard.",
+    "rationale": "n008 (pure persistence hybrid) scored MAE 403.29 while n018 (EWA hybrid, the current parent) scored 491.28. Since 28 of 35 origins have gap=14 days and both use identical long-lag logic, the entire 88-point degradation comes from the short-lag EWA branch. The short_lag case illustrates the issue: last 3 values are 113, 101, 347; EWA gives (113+202+1388)/7≈243, pulling the forecast well below the last observation of 347 which is likely more representative of the imminent week.",
+    "title": "Revert to pure persistence for short gap",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-02",
+        "2024-11-09"
+      ],
+      "expected": "Prediction equals 347, the admissions value at 2024-11-09 (the last observation), since gap=14<=28 triggers pure persistence."
+    }
+  },
+  "direction_sha256": "ada41e59c05eff23fdaece63097f2305f34287630521019f6bc62c1ab27a664d",
+  "planning_parent_id": "n018",
+  "planning_sha256": "75e5dd1c3873760222055356a1e93500fb1f7c37af47ecd34989734394e1a746"
+}

@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 32.725853576999725,
+  "input_tokens": 3163,
+  "output_tokens": 4366,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n039",
+  "data_overview_sha256": "082267ce0a8a986679bead2b5ef76ab3a74599730cb2528033a50b3f096478eb",
+  "plan": "Season Intensity Scaling for Long-Lag forecast for weekly Texas influenza hospital admissions.\n\nMechanism:\n  1. Read task.json for target_end_date. Read history.csv, sort by date.\n  2. Compute target_lag_days = (target_end_date - last_observed_date).days.\n  3. Compute target_last_year = target_end_date - 364 days; find admissions near that date (±7 days) → seasonal_target.\n  4. If seasonal_target is None: forecast = last_observed_value (or 0 if empty).\n  5. If target_lag_days <= 42: use the parent's multiplicative ratio logic\n     (last_obs * seasonal_target / seasonal_recent, fallback to seasonal_target).\n  6. If target_lag_days > 42 (long-lag branch): assign each row a flu_year = year if month>=10\n     else year-1. Identify the two most recent flu years present in the data. Compute\n     peak_current = max admissions in the most recent flu year; peak_prev = max admissions\n     in the prior flu year. If peak_prev > 0: forecast = seasonal_target * (peak_current / peak_prev).\n     Else: forecast = seasonal_target.\n  7. Clamp to max(0, forecast), ensure finite.\n  Fallbacks: if either season's rows are missing (no rows in that flu year), fall back to\n  seasonal_target. If peak_prev = 0, fall back to seasonal_target.\n\nRationale:\n  For long-lag origins (161-203 days), the parent uses pure seasonal naive (last year's\n  same-week value). Scaling that value by the ratio of the current season's peak to the\n  previous season's peak captures the year-over-year intensity shift, reducing systematic\n  bias when one season is markedly stronger or weaker than the other.\n\nControl input trace:\n  target_end_date = 2024-11-16\n  last_observed_date = 2024-04-27, last_observed_value = 150\n  target_lag_days = 203\n  target_last_year = 2024-11-16 - 364 = 2023-11-18, seasonal_target = 373\n  Since 203 > 42, long-lag branch:\n    Flu year assignment: month >= 10 → same year, else year-1\n    Data spans 2022-10-01 to 2024-04-27\n    Flu year 2022: Oct 2022 – Sep 2023\n    Flu year 2023: Oct 2023 – Apr 2024 (partial)\n    Two most recent flu years: 2023 and 2022\n    peak_current = max admissions in flu year 2023\n    peak_prev = max admissions in flu year 2022\n    forecast = 373 * (peak_current / peak_prev)\n    Result is positive and finite.",
+  "prompt_sha256": "9e2ddeb982f25f937e1174cf822c21b65d40816f6d78ee321cadfefadc09c8ef",
+  "response_sha256": "7363158c117b8c2199b337867ce9bfaf7987a21e748cd26afaa0d8b8430d906e",
+  "code_sha256": "38c5c2042367cbf97f3e6e2dd684d71d102a6ac6217bb6945ef906958bcb1959",
+  "direction": {
+    "direction_id": "n018-d001",
+    "hypothesis": "For the 7 long-lag origins (161–203 days), the parent uses pure seasonal naive (last year's same-week value). Scaling that value by the ratio of the current season's peak to the previous season's peak captures the year-over-year intensity shift, reducing systematic bias when one season is markedly stronger or weaker than the other. Expected effect: lower MAE on long-lag origins where season intensity differs.",
+    "implementation_instructions": "1. Read task.json for target_end_date. Read history.csv, sort by date. 2. Compute target_lag_days = (target_end_date - last_observed_date).days. 3. Compute target_last_year = target_end_date - 364 days; find admissions near that date (±7 days) → seasonal_target. 4. If seasonal_target is None: forecast = last_observed_value (or 0 if empty). 5. If target_lag_days <= 42: use the parent's multiplicative ratio logic (last_obs * seasonal_target / seasonal_recent, fallback to seasonal_target). 6. If target_lag_days > 42 (long-lag branch): assign each row a flu_year = year if month>=10 else year-1. Identify the two most recent flu years present in the data (e.g., 2023 and 2022). Compute peak_current = max admissions in the most recent flu year; peak_prev = max admissions in the prior flu year. If peak_prev > 0: forecast = seasonal_target * (peak_current / peak_prev). Else: forecast = seasonal_target. 7. Clamp to max(0, forecast), ensure finite. Fallback: if either season's rows are missing (no rows in that flu year), fall back to seasonal_target. If peak_prev = 0, fall back to seasonal_target.",
+    "rationale": "The long_lag case has target_end_date=2024-11-16 and last observation 2024-04-27 (lag=203 days). The seasonal naive gives 373 (from 2023-11-18). But the 2023-24 season (Oct 2023–Apr 2024) may have peaked at a different level than the 2022-23 season (Oct 2022–Apr 2023). Both seasons are fully present in the 83-row history (2022-10-01 to 2024-04-27), so the peak ratio is computable at forecast time.",
+    "title": "Season Intensity Scaling for Long-Lag",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2023-11-18",
+        "2023-04-29"
+      ],
+      "expected": "Long-lag branch taken (target_lag=203>42); forecast = 373 * (peak_flu_year_2023 / peak_flu_year_2022) where peaks are max admissions among rows assigned to each flu year; result is positive and finite"
+    }
+  },
+  "direction_sha256": "7c95da50a8cb45f3a26cbf638a3cbaf0f0f20e2e18a144d6e7c6c0c634bd53e0",
+  "planning_parent_id": "n018",
+  "planning_sha256": "2a00033dd91260cab84a0bf6cb7bdb4f0be2a7772bd467398fbca1fcbffb9872"
+}

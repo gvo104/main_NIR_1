@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 35.46334931900492,
+  "input_tokens": 3374,
+  "output_tokens": 5160,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n070",
+  "data_overview_sha256": "1bebb05d4cbaa22080ec9ddb4f436858b86daa48af16229b004203906dea41f2",
+  "plan": "Seasonal Peak Ratio Scaling for Long-Lag weekly Illinois influenza hospital admissions.\n\nMechanism:\n- For target_lag_days <= 30 (short lag):\n  1. Find analogue_at_target: admissions of the row closest to (target_end_date - 365 days)\n  2. Find analogue_at_last: admissions of the row closest to (last_date - 365 days)\n  3. If either is None or analogue_at_last <= 5, fall back to last_obs (persistence)\n  4. Otherwise compute ratio = analogue_at_target / analogue_at_last\n  5. Compute trend: find the observation closest to (last_date - 28 days); call its value obs_4w.\n     If n >= 5, trend = (last_obs - obs_4w) / 4.0. If n < 5, set trend = 0.\n  6. Determine weight:\n     - If (trend > 2 and ratio > 1.1) or (trend < -2 and ratio < 0.9): weight = 0.65\n       (trend and ratio agree in direction → higher confidence in seasonal signal)\n     - Elif (trend > 2 and ratio < 0.9) or (trend < -2 and ratio > 1.1): weight = 0.35\n       (trend and ratio disagree → dampen the seasonal signal)\n     - Else: weight = 0.5 (neutral)\n  7. prediction = last_obs * (1.0 + weight * (ratio - 1.0))\n\n- For target_lag_days > 30 (long lag):\n  1. Find analogue_at_target: admissions of the row closest to (target_end_date - 365 days)\n  2. Current season window: rows with date >= (last_date - 200 days) and date <= last_date\n  3. Prior season window: rows with date >= (last_date - 565 days) and date < (last_date - 200 days)\n  4. peak_current = max(admissions) in current season window\n  5. peak_prior = max(admissions) in prior season window\n  6. If peak_prior > 5 and peak_current > 5:\n     scale = peak_current / peak_prior\n     prediction = analogue_at_target * scale\n  7. Fallback: if peak_prior <= 5 or either window is empty, prediction = analogue_at_target\n  8. If analogue_at_target is None, prediction = last_obs\n\n- Clamp to max(0, prediction); if not finite, set 0.\n\nRationale: For long-lag origins where the last observation is far from the target,\nthe raw annual analogue may come from a season with different intensity. Scaling by\nthe ratio of current-season peak to prior-season peak adapts the seasonal level\nto the observed intensity of the ongoing season. For example, if the current season\npeaks at 216 while the prior season peaked at 120, the scale factor of 1.8 would\nadjust a prior-year November value of 72 to approximately 130, better reflecting\nthe stronger current season.\n\nCheck trace (control input):\n  target_end_date=2024-11-16, last_date=2024-04-27, last_obs=86, lag=203 days\n  → long-lag branch\n  analogue_target_date = 2024-11-16 - 365d = 2023-11-16 → closest row 2023-11-18 → 72\n  current_start = 2024-04-27 - 200d = 2023-10-10\n  current_window: rows 2023-10-10..2024-04-27, peak_current >= 216\n  prior_start = 2024-04-27 - 565d = 2022-10-08\n  prior_window: rows 2022-10-08..2023-10-09, peak_prior = some value > 5\n  scale = peak_current / peak_prior > 1 (since 2024 season is stronger)\n  prediction = 72 * scale > 72 ✓",
+  "prompt_sha256": "e2465e2c36f28b80548c70866da6dc419eb8516735eb4a38402d5e5943f473a9",
+  "response_sha256": "b73209381a915819b47bfe54e9c87d1301dc1adcdaa024b40472788386c038cf",
+  "code_sha256": "99bf1ed68f72169028c1916f2d4af4f85401fd7ff2357017972633c06e149a57",
+  "direction": {
+    "direction_id": "n034-d000",
+    "hypothesis": "For long-lag origins (161-203 days), the raw annual analogue ignores that the current season may be stronger or weaker than the prior year. Scaling the analogue by the ratio of current-season peak to prior-season peak should reduce MAE on the 7 long-lag origins by adapting the seasonal level to the observed intensity of the ongoing season.",
+    "implementation_instructions": "Replace the long-lag branch (target_lag_days > 30) as follows: (1) Find analogue_at_target as before (closest row to target_end_date - 365d). (2) Identify the current season window: all rows with date >= (last_date - 200 days) and date <= last_date. Identify the prior season window: all rows with date >= (last_date - 565 days) and date < (last_date - 200 days). (3) Compute peak_current = max(admissions) in current season window; peak_prior = max(admissions) in prior season window. (4) If peak_prior > 5 and peak_current > 5: scale = peak_current / peak_prior; prediction = analogue_at_target * scale. (5) Fallback: if peak_prior <= 5 or either window is empty, prediction = analogue_at_target. (6) Clamp to max(0, prediction); if not finite, set 0. Required inputs: history.csv (already loaded), task.json for target_end_date. No new external inputs needed.",
+    "rationale": "The parent's long-lag branch simply outputs the annual analogue (e.g., 72 for the long_lag check case). The 2024 season shows peaks of 216+ admissions while the 2023 season's November value was only 72, suggesting the 2024 season is substantially stronger. A raw analogue from a weaker prior year underestimates the target.",
+    "title": "Seasonal Peak Ratio Scaling for Long-Lag",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-03-23",
+        "2024-04-27",
+        "2023-11-18"
+      ],
+      "expected": "Code takes the scaled branch (peak_prior > 5). The 2024 season peak (>=216 from 2024-03-23) exceeds the 2023 season peak, so scale > 1 and prediction = 72 * scale > 72."
+    }
+  },
+  "direction_sha256": "8d6ffe6aa466bf606735afcce9c892a8e7fb3afdac1e584203505420cee179b6",
+  "planning_parent_id": "n034",
+  "planning_sha256": "94a0ce0b13e79ca34738a1394055b59c817978a5fd3e738f8d7e2001d8ec9a27"
+}

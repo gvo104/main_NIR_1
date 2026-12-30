@@ -1,0 +1,85 @@
+{
+  "parent_id": "n038",
+  "context_sha256": "266aabca53c00c6d2e49f94418328694541317ea42e747a520a8cc5d6e6b1710",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n038-d000",
+      "hypothesis": "The parent's linear trend fit on 2-4 individual point ratios overfits to weekly noise, causing the extrapolated ratio to deviate from the true year-over-year level shift. A sum-based ratio over the last 4 weeks averages out weekly noise while capturing the overall level difference between seasons, producing a more stable multiplier for the annual analogue.",
+      "implementation_instructions": "1. Load history.csv and task.json. Parse target_end_date. Sort by date. 2. If len(series) < 8, output 0. 3. Compute lag_days = (target_end_date - last_obs_date).days. 4. If lag_days <= 30 (short-lag): (a) Take last min(4, n) observations. (b) For each, find the observation nearest to (date - 365 days) in the full history. (c) sum_current = sum of the last 4 obs values. (d) sum_last_year = sum of the 4 corresponding last-year values. (e) If sum_last_year < 10, fall back to persistence (last_obs_value). (f) shape_ratio = sum_current / sum_last_year. (g) analogue = observation nearest to (target_end_date - 365 days). (h) prediction = shape_ratio * analogue. (i) Clip prediction to [0, 5.0 * analogue]. 5. If lag_days > 30 (long-lag): use parent's windowed annual analogue (mean of obs within +/-14 days of target-365; fallback to nearest single obs if window empty). 6. Floor at 0, ensure finite. Fallback: if history < 8 rows, output 0. If get_indexer returns -1 for any lookup, skip that point; if all skipped, use persistence.",
+      "rationale": "The parent (n038, MAE 315.73) regressed from n018 (MAE 252.14) which used a simpler ratio approach. The trend extrapolation on very few data points (2-4 ratios) amplifies noise, especially when denominators are small. The 28 short-lag origins dominate the MAE, so stabilizing the ratio estimator for these origins is the highest-leverage change.",
+      "title": "Sum-based shape ratio for short-lag",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09",
+          "2024-11-02",
+          "2024-10-26"
+        ],
+        "expected": "prediction equals (5+12+27+34)/(sum of 4 obs nearest to 2023-10-19,2023-10-26,2023-11-02,2023-11-09) * (obs nearest to 2023-11-23); since recent sum is 78 and last-year values in that window include 54 (2023-11-11), shape_ratio > 1 and prediction > analogue"
+      }
+    },
+    {
+      "direction_id": "n038-d001",
+      "hypothesis": "For long-lag origins (161-203 days), the fixed +/-14-day window around target-365 can miss the relevant seasonal peak if timing shifts by more than 2 weeks between years. A wider +/-28-day window with inverse-distance weighting, combined with a season-level scaling factor (current peak / last-year peak in the same window), should be more robust to interannual timing shifts.",
+      "implementation_instructions": "1. Load history.csv and task.json. Parse target_end_date. Sort by date. 2. If len(series) < 8, output 0. 3. Compute lag_days = (target_end_date - last_obs_date).days. 4. If lag_days > 30 (long-lag): (a) analogue_target = target_end_date - 365 days. (b) Find all observations within +/-28 days of analogue_target. (c) If none found, fall back to nearest single observation. (d) Compute weighted mean: weight_i = 1.0 / (1.0 + abs(date_i - analogue_target).days / 7.0). weighted_mean = sum(w_i * v_i) / sum(w_i). (e) Season scaling: find max value in all available history (current_peak). Find max value in observations within +/-90 days of analogue_target (last_year_peak). If last_year_peak >= 20, scale = current_peak / last_year_peak, clipped to [0.5, 2.0]. Else scale = 1.0. (f) prediction = weighted_mean * scale. 5. If lag_days <= 30 (short-lag): use sum-based shape ratio (same as Direction 1) or parent's approach. 6. Floor at 0, ensure finite. Fallback: if no obs in +/-28 window, use nearest single obs as weighted_mean. If last_year_peak < 20, scale = 1.0.",
+      "rationale": "The 7 long-lag origins contribute 20% of total MAE. The parent uses a narrow +/-14-day window which is sensitive to the exact timing of the seasonal peak. Flu peak timing can shift 1-3 weeks between years, and a wider weighted window reduces this sensitivity. The season-level scaling captures whether the current season is overall stronger or weaker than last year.",
+      "title": "Weighted window with season-level scaling for long-lag",
+      "check": {
+        "case_id": "long_lag",
+        "observation_dates": [
+          "2024-04-27",
+          "2024-04-20",
+          "2024-04-13"
+        ],
+        "expected": "prediction is positive and within [30, 150]: the weighted mean near 2023-11-16 is anchored by the 2023-11-18 observation (value 72), and the season scale (current peak 216 / last-year peak in +/-90d window) is clipped to [0.5, 2.0], so prediction = weighted_mean * scale falls in [36, 144] approximately"
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "266aabca53c00c6d2e49f94418328694541317ea42e747a520a8cc5d6e6b1710",
+      "response_sha256": "7796cf2549ff9506d709d047d09c2352e01234b6a198ca36af036184feeaf742",
+      "result_sha256": "356e5cb9a3748473a74e25993b1569e9cbdee0b50fc7b4007c89f3c5b3b07104"
+    },
+    {
+      "directory": "attempts/0002",
+      "role": "primary",
+      "trigger": "primary_retry",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "diagnostic": {
+        "reason": "response_format"
+      },
+      "prompt_sha256": "266aabca53c00c6d2e49f94418328694541317ea42e747a520a8cc5d6e6b1710",
+      "response_sha256": "d85271d6b59929539357423e33c3fad48d8138ae5f451112330d4251b22b35a1",
+      "result_sha256": "92dad8d5a13619eaf10ecdf6b880a3ad82f9c11aa7043e428ef0af3136c20852"
+    }
+  ]
+}

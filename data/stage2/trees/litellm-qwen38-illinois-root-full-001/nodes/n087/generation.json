@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 37.8219135749996,
+  "input_tokens": 5428,
+  "output_tokens": 4695,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n087",
+  "data_overview_sha256": "1bebb05d4cbaa22080ec9ddb4f436858b86daa48af16229b004203906dea41f2",
+  "plan": "Seasonal anchor with year-over-year ratio adjustment.\n\nMechanism: For short gaps (<=14 days), use persistence (last observation).\nFor longer gaps, find the seasonal anchor (value at target_end_date - 364 days,\nnearest within 3 days tolerance) and scale it by the ratio of recent current-season\nto previous-season levels (computed from the last 3 overlapping paired weeks).\nThe ratio is clipped to [0.25, 4.0] to prevent extreme adjustments.\n\nApplicability: This approach is designed for long-lag forecasts where the\ncurrent season may be systematically stronger or weaker than the previous year.\nThe ratio adjustment captures year-over-year severity changes that a raw\nseasonal anchor would miss. For the control case (gap=203, 2024-04-27=86 vs\n2023-04-29=19), the ratio clips to 4.0 giving prediction = 72 * 4.0 = 288.\n\nDeviation: None from the planner direction.",
+  "prompt_sha256": "92cac4fa4b41f12ed08f207e9cc669ed73f42365652d1ed9a7440044a9d1a8a6",
+  "response_sha256": "ce8cc0e071a73959345a6cc7e61385ceaa75a21b432b92a47ce80f4be5c495aa",
+  "code_sha256": "7dcc494533f43ba22ce6460f15d294e267c79bd2a18371e2c48f1cc83d4355fe",
+  "direction": {
+    "direction_id": "n042-d001",
+    "hypothesis": "Influenza season severity varies year to year. Scaling the previous-year same-week anchor by the ratio of recent current-season to previous-season levels (computed from the last 3 overlapping paired weeks) should improve long-lag forecasts when one season is systematically stronger or weaker. For the long_lag case, the 2023-24 season is clearly stronger (86 vs 19 in late April), so the raw anchor of 72 likely underestimates the November 2024 target.",
+    "implementation_instructions": "1. Read task.json and history.csv as in Direction 1. 2. Filter to date <= issue_date. If empty, write 0.0. 3. Compute gap. 4. If gap <= 14: prediction = last observation (persistence). 5. If gap > 14: (a) Find seasonal_anchor = value at (target_end_date - 364 days) with nearest-within-3-days tolerance. If not found, prediction = last observation. (b) If found, compute ratio: iterate dates d in descending order from last_date; for each d, check if val(d) exists and val(d-364) exists (nearest within 3 days) and val(d-364) > 0. Collect up to 3 such pairs. ratio = mean(val_d) / mean(val_d_364). If no valid pairs, ratio = 1.0. Clip ratio to [0.25, 4.0]. (c) prediction = seasonal_anchor * ratio. 6. Clamp prediction to >= 0. 7. Write to ./working/prediction.json. Fallback: zero denominator in ratio -> ratio = 1.0; no seasonal anchor -> last observation.",
+    "rationale": "The long_lag fixed input shows 2024-04-27=86 versus 2023-04-29=19 (a 4.5x ratio), indicating the current season is much stronger than the prior year at the same calendar point. A raw seasonal anchor of 72 (Nov 2023) would under-predict if this severity ratio carries into November. The parent's ratio candidate exists but is gated behind a backtest that may not select it.",
+    "title": "Seasonal anchor with year-over-year ratio adjustment",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-20",
+        "2024-04-27"
+      ],
+      "expected": "gap=203 > 14 so seasonal branch is taken. Seasonal anchor = 72 (value at 2023-11-18). Ratio is computed from last 3 paired weeks including (86, 19) giving ratio >= 4.5 which clips to 4.0, so prediction = 72 * 4.0 = 288. Invariant: prediction is in [18, 288]."
+    }
+  },
+  "direction_sha256": "95495174ca701d9cdc44676048d5a9cfd11aa9e72fa3e18be237cfab1fb004d5",
+  "planning_parent_id": "n042",
+  "planning_sha256": "70b3de25e2e5fae861305bd514a86b6ea8c8dcc9e65da4f4aba44bc547e4dbf9"
+}

@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 40.52878635699926,
+  "input_tokens": 3701,
+  "output_tokens": 5256,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n047",
+  "data_overview_sha256": "082267ce0a8a986679bead2b5ef76ab3a74599730cb2528033a50b3f096478eb",
+  "plan": "Two-year seasonal ratio blend for Texas influenza hospital admissions.\n\nMechanism: Computes both a 1-year and a 2-year seasonal ratio. The 1-year ratio\nr1 = T1/L1 uses the nearest observations to (target_end_date - 1y) and (d0 - 1y).\nThe 2-year ratio r2 = T2/L2 uses the nearest observations to (target_end_date - 2y)\nand (d0 - 2y). When both ratios are available, they are averaged (0.5*r1 + 0.5*r2)\nto reduce variance from single-year anomalies. When only one is available, that\nratio is used. The final prediction is max(0, v0 * r).\n\nThis provides robustness against single-year anomalies (e.g., unusually early or\nlate flu seasons) by blending two independent seasonal estimates.\n\nSteps:\n1. Read task.json and history.csv. Filter to date <= issue_date. Sort by date.\n2. Find d0, v0 (latest non-missing row).\n3. Compute 1-year ratio with expanding windows (7,14,21,28,35).\n4. Compute 2-year ratio with same windows.\n5. Blend: if both available, r = 0.5*r1 + 0.5*r2; else use whichever is available.\n6. prediction = max(0, v0 * r).\n7. Fallbacks: if no ratio but T1 finite, predict T1. If T1 missing, predict v0.\n   If no history, predict 0.\n8. Ensure output is finite and nonnegative.\n\nDeviation from parent: The parent uses window means (averaging all rows within\n±14d) for T and L. This implementation follows the direction's instruction to use\nnearest single rows with expanding windows (7,14,21,28,35), which is simpler and\naligns with the direction's check expectations.",
+  "prompt_sha256": "f48a0a9e08a98b42f02c38e02a9a08d36cfacae00365de9b6e085a661f5d9aca",
+  "response_sha256": "2ceff0bee64a4231f5870972a59741f3410f248e161bd253dec07ab4243d4333",
+  "code_sha256": "0508992f8f347e2ed85ea1852fdc362f3f28b4c98a7107bf8b4562d3144f8e39",
+  "direction": {
+    "direction_id": "n022-d001",
+    "hypothesis": "Using the prior-year ratio from 2 years ago as an independent seasonal estimate provides robustness against single-year anomalies (e.g., an unusually early or late flu season). When both 1-year and 2-year ratios are available, averaging them reduces variance in the seasonal estimate. When only 1-year is available (insufficient history depth), the method gracefully falls back to the standard prior-year ratio, preserving the parent's behavior.",
+    "implementation_instructions": "1. Read task.json and history.csv. Filter to date <= issue_date. Sort by date.\n2. Find d0, v0 as in parent.\n3. Compute 1-year ratio: target_prior1 = target_end_date - 1y, d0_prior1 = d0 - 1y. Find nearest rows T1, L1 (expanding windows 7,14,21,28,35). If L1>0: r1 = clip(T1/L1, 0.25, 4).\n4. Compute 2-year ratio: target_prior2 = target_end_date - 2y, d0_prior2 = d0 - 2y. Find nearest rows T2, L2 (same windows). If L2>0 and T2 finite: r2 = clip(T2/L2, 0.25, 4).\n5. If both r1 and r2 available: r = 0.5*r1 + 0.5*r2. If only r1: r = r1. If only r2: r = r2. If neither: skip to fallback.\n6. prediction = max(0, v0 * r).\n7. Fallbacks: if no ratio available but T1 finite, predict T1. If T1 also missing, predict v0. If no history, predict 0.\n8. Ensure output is finite and nonnegative.",
+    "rationale": "The history ranges from 83 to 138 rows (1.6 to 2.6 years). For origins with sufficient depth, a second independent seasonal ratio is available. The long_lag case (83 rows, starting 2022-10-01) has 2-year data for T2 (2022-11-16 is in range) but not for L2 (2022-04-27 is before history start), demonstrating the need for a clean fallback path.",
+    "title": "Two-year seasonal ratio blend",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2023-11-18",
+        "2023-04-29",
+        "2024-04-27"
+      ],
+      "expected": "r1: T1=373 (2023-11-18, 2d from target_prior 2023-11-16), L1=110 (2023-04-29, 2d from d0_prior 2023-04-27), r1=373/110≈3.39. r2: d0_prior2=2022-04-27 is before history start 2022-10-01, so L2 unavailable, r2=None. Fallback to r1 only: prediction=150*3.39≈508.5"
+    }
+  },
+  "direction_sha256": "d32731438564be377365830f775012f1fd08f2e752eeb4e72e08331a1b26b8f8",
+  "planning_parent_id": "n022",
+  "planning_sha256": "b7afb96389d8f3fe651746d60f42f5cdd5184522b6bf139022eb2a3f49fab87b"
+}

@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 28.478590369999438,
+  "input_tokens": 3495,
+  "output_tokens": 3829,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n061",
+  "data_overview_sha256": "0654cac3a83e79517a447ddeb75212f15d04354714918b13f8093d85a6b6a570",
+  "plan": "Blend of scaled seasonal analogue and persistence for weekly Florida influenza hospital admissions forecasting.\n\nMechanism:\n1. Read task.json and history.csv.\n2. Compute lookup_date = target_end_date - 364 days (52 weeks, preserves Saturday).\n3. Find annual analogue A at lookup_date (exact match, then ±14-day nearest, then median fallback).\n4. Compute lag_diff = (target_end_date - last_obs_date).days.\n5. If lag_diff <= 42 (short-lag):\n   a. Get most recent observation v2 at date d2.\n   b. Compute d2_ly = d2 - 364, find E2 at d2_ly.\n   c. If E2 found and E2 > 0: scale = v2/E2 clamped to [0.2, 5.0]; scaled = A * scale.\n   d. Else: scaled = A.\n   e. forecast = 0.7 * scaled + 0.3 * v2.\n6. If lag_diff > 42 (long-lag): forecast = A (no blend; persistence is unreliable 6+ months out).\n7. Clamp to max(0, forecast).\n8. Fallback: if history < 4 rows, forecast = max(0, median).\n\nApplicability: The persistence baseline is robust during stable periods but lags during\ntransitions; the scaled analogue captures seasonal shape but can be wrong when the season\nis atypical. A 70/30 convex combination exploits both signals, capping tail errors when\nthe season is atypical while barely changing the forecast when the season is typical.\n\nDeviation from parent: The parent used a 2-observation smoothed scale without persistence\nblending. This implementation follows the direction's hypothesis: a single-observation\nscale (v2/E2) combined with 30% persistence (v2) provides a stabilizing anchor at the\ncurrent level, reducing extreme errors when the season diverges from last year.\n\nDeterministic. No training required. Runs in well under 1 second per origin.",
+  "prompt_sha256": "873598f888dce064ed88080829a5c48e9e5ea3e7a8845ff84f88a6e6bd5034d9",
+  "response_sha256": "f8c37a3676444ae83853f5280b63c0ae9266931db4440a37702f624d967ea5f3",
+  "code_sha256": "73498b9b68d419b233e0b05919f3e6bb7fd4b7ab79023953d1361b0e830e2d40",
+  "direction": {
+    "direction_id": "n029-d001",
+    "hypothesis": "The scaled annual analogue can overshoot or undershoot when the current season's shape diverges from last year. Blending 70% scaled-analogue with 30% most-recent observation (persistence) provides a stabilizing anchor at the current level. When the season is typical, the blend barely changes the forecast; when atypical, it reduces extreme errors. Expected MAE improvement of 10-30 over the single-obs scale by capping tail errors.",
+    "implementation_instructions": "1. Read task.json and history.csv. 2. Compute lookup_date = target_end_date - 364 days. 3. Find A at lookup_date (exact, then ±14-day nearest, then median fallback). 4. Compute lag_diff = (target_end_date - last_obs_date).days. 5. If lag_diff <= 42 (short-lag): a. Get most recent observation v2 at date d2. b. Compute d2_ly = d2 - 364, find E2 at d2_ly. c. If E2 found and E2 > 0: scale = v2/E2 clamped to [0.2, 5.0]; scaled = A * scale. d. Else: scaled = A. e. forecast = 0.7 * scaled + 0.3 * v2. 6. If lag_diff > 42 (long-lag): forecast = A (no blend; persistence is unreliable 6+ months out). 7. Clamp to max(0, forecast). 8. Fallback: if history < 4 rows, forecast = max(0, median). Required inputs: task.json, history.csv. No training. Deterministic, <1 second.",
+    "rationale": "The persistence baseline (n000, MAE 407.74) and the single-obs scaled analogue (n005, MAE 369.16) have complementary error profiles: persistence is robust during stable periods but lags during transitions; the scaled analogue captures seasonal shape but can be wrong when the season is atypical. A convex combination exploits both signals.",
+    "title": "Blend of scaled seasonal analogue and persistence",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2023-11-25",
+        "2023-11-11"
+      ],
+      "expected": "forecast = 0.7*(701*347/462) + 0.3*347 ≈ 0.7*526.5 + 104.1 ≈ 472.7 (blended value between scaled analogue 526.5 and persistence 347)"
+    }
+  },
+  "direction_sha256": "139e3e0ff41cade2cc783bfb1bacbf37a0e9f5313530139d50cb62a0a8b7ef49",
+  "planning_parent_id": "n029",
+  "planning_sha256": "4c8a9eb7ee02b8a4974a5e1ebd2772eb47e1aa36c1dc46f08809a51e7fd75cdf"
+}

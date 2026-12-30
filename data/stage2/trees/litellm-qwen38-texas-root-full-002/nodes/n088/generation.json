@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 26.297256586000003,
+  "input_tokens": 3153,
+  "output_tokens": 3683,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n088",
+  "data_overview_sha256": "082267ce0a8a986679bead2b5ef76ab3a74599730cb2528033a50b3f096478eb",
+  "plan": "Geometric-mean blend of YoY growth and persistence for short-lag origins,\nfor weekly Texas influenza hospital admissions forecasting.\n\nMechanism:\n- Compute target_lag_days = (target_end_date - last_date).days.\n- If target_lag_days <= 14 (short-lag):\n  1. Find target_anchor: nearest row to (target_end_date - 365), within ±14 days,\n     expand to ±28. Fallback: median of admissions.\n  2. Find recent_anchor: nearest row to (last_date - 365), within ±14 days,\n     expand to ±28. Fallback: median of first 52 rows or overall median.\n  3. P_yoy = target_anchor * (latest / recent_anchor), clipped to [0, inf].\n     If recent_anchor == 0, P_yoy = latest.\n  4. P_persist = latest.\n  5. prediction = sqrt(max(0, P_yoy) * P_persist).\n     If P_yoy is 0, prediction = 0.\n- If target_lag_days > 14 (long-lag): use parent's method unchanged:\n  - ratio = latest / recent_anchor, clipped to [0.1, 5.0]. If recent_anchor == 0, ratio = 1.0.\n  - prediction = max(0, target_anchor * sqrt(ratio)).\n\nApplicability:\n- For short-lag origins, the prior-year week-over-week growth rate can be extreme\n  (sharp spike or dip in that specific week last year). Blending with persistence\n  via geometric mean regularizes toward the recent level, reducing MAE on origins\n  where the prior-year growth rate was an outlier.\n- For long-lag origins, the cross-seasonal ratio is noisier, so geometric shrinkage\n  (ratio^0.5) is applied as in the parent.\n\nDeviation from plan: None. The implementation follows the planner direction exactly.",
+  "prompt_sha256": "206406c849ea05a43b6fdde09ab350d135afc4a1fe252e4ff47860fa40cea1c4",
+  "response_sha256": "68b62c84e3223f251ddd5f975f523281f6b2fdee6f57592b64e6c22de1d40e17",
+  "code_sha256": "f5a9bffe55abfce99d5d9b067456beafd29c100edb09cc974581b988fd9c5724",
+  "direction": {
+    "direction_id": "n043-d000",
+    "hypothesis": "The parent's short-lag prediction equals latest * (target_anchor / recent_anchor), which applies the prior year's week-over-week growth rate. When that growth rate is extreme (e.g., the prior year had a sharp spike or dip in that specific week), the prediction is unreliable. Blending with persistence via geometric mean regularizes toward the recent level, reducing MAE on origins where the prior-year WoW rate was an outlier. Expected benefit: modest MAE reduction on a subset of the 28 short-lag origins where the prior-year growth rate deviates from typical.",
+    "implementation_instructions": "Read task.json and history.csv as in the parent. Compute target_lag_days = (target_end_date - last_date).days. If target_lag_days <= 14 (short-lag): (1) Find target_anchor as in parent (nearest row to target_end_date-365, within +/-14 days, expand to +/-28). Fallback: median of admissions. (2) Find recent_anchor as in parent (nearest row to last_date-365, within +/-14, expand to +/-28). Fallback: median of first 52 rows or overall median. (3) Compute P_yoy = target_anchor * (latest / recent_anchor), clipped to [0, inf]. If recent_anchor==0, P_yoy = latest. (4) P_persist = latest. (5) prediction = sqrt(max(0, P_yoy) * P_persist). If P_yoy is 0, prediction = 0. If target_lag_days > 14: use the parent's method unchanged (target_anchor * sqrt(ratio), ratio clipped to [0.1,5.0], fallback ratio=1.0). Write prediction to ./working/prediction.json.",
+    "rationale": "In the short_lag case, target_anchor=534 (2023-11-25) and recent_anchor=427 (2023-11-11), giving a WoW growth of 534/427=1.25. The parent predicts 182*1.25=227.5. If the prior year's growth was unusually high or low at that specific week, the prediction overshoots or undershoots. The geometric mean with persistence (182) gives sqrt(227.5*182)=203.5, a more conservative estimate.",
+    "title": "Geometric-mean blend of YoY growth and persistence for short-lag",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2024-11-02",
+        "2023-11-25"
+      ],
+      "expected": "prediction equals sqrt(P_yoy * 182) where P_yoy = 534*(182/427)≈227.5, giving ≈203.5, which is strictly between 182 and 227.5"
+    }
+  },
+  "direction_sha256": "ff6c5524b27fb8116f08c89b0170cc142308f90c439104cfcacf013743b213ed",
+  "planning_parent_id": "n043",
+  "planning_sha256": "607b9ef9e1fb176d02a1ca748a305fc02d42141317d9fed11e259e92c5038c03"
+}

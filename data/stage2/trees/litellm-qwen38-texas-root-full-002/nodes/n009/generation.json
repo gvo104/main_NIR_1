@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 35.68994861899955,
+  "input_tokens": 2960,
+  "output_tokens": 4060,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n009",
+  "data_overview_sha256": "082267ce0a8a986679bead2b5ef76ab3a74599730cb2528033a50b3f096478eb",
+  "plan": "Windowed multi-point seasonal ratio for weekly Texas influenza hospital\nadmissions forecasting.\n\nMechanism:\n- Compute target_ref = target_end_date - 365 days (try 364, 366 if no rows\n  within ±14 days of that date).\n- Compute recent_ref = last_date - 365 days (try 364, 366 similarly).\n- target_window = all history rows within ±14 days of target_ref.\n- recent_window = all history rows within ±14 days of recent_ref.\n- target_value = mean(target_window.admissions) if non-empty, else 28-day\n  median fallback around target_end_date - 365.\n- ratio = latest_admission / mean(recent_window.admissions), clipped to\n  [0.1, 5.0]; if recent_window is empty or mean is 0, ratio = 1.0.\n- prediction = max(0, target_value * ratio).\n\nApplicability:\n- Works for both short-lag and long-lag forecast origins.\n- Averaging over a ±14-day window around each anchor date reduces sensitivity\n  to single-week anomalies and produces a more robust seasonal level estimate,\n  particularly when the seasonal peak is broad (as in Texas influenza where\n  admissions span multiple weeks near the peak).\n\nNo material deviations from the plan.",
+  "prompt_sha256": "fc6e2e0211b62116da3b36eb2aa752b40e2fb5a030f8b60782c54b01cb28ef14",
+  "response_sha256": "a848fa6eb6020f1cdce86667006ec9c94878622034c773fd0f87eed3b25bc86c",
+  "code_sha256": "c78340509a346956546aa09e1b686710f8bad2efaa5fb2603fc2191f957b6506",
+  "direction": {
+    "direction_id": "n003-d001",
+    "hypothesis": "The parent uses a single prior-year data point for both the target anchor and the ratio denominator. Averaging over a ±14-day window around each anchor date reduces sensitivity to single-week anomalies and produces a more robust seasonal level estimate, particularly when the seasonal peak is broad (as in Texas influenza where admissions span multiple weeks near the peak).",
+    "implementation_instructions": "1. Read history.csv and task.json as in the parent. 2. Compute target_ref = target_end_date - 365 days (try 364, 366 if no match). 3. Compute recent_ref = last_date - 365 days (try 364, 366). 4. target_window = all rows within ±14 days of target_ref. recent_window = all rows within ±14 days of recent_ref. 5. If target_window is non-empty: target_value = mean(target_window.admissions). Else fall back to parent's single-point logic. 6. If recent_window is non-empty and mean(recent_window.admissions) > 0: ratio = latest_admission / mean(recent_window.admissions). Clip ratio to [0.1, 5.0]. 7. If recent_window is empty or mean is 0: ratio = 1.0 (no scaling). 8. prediction = target_value * ratio. 9. Fallback: if target_window is empty, use parent's 28-day median fallback. 10. Clip to max(0, prediction). 11. Write to ./working/prediction.json.",
+    "rationale": "In the long_lag case, the target date 2024-11-16 maps to 2023-11-16 last year. The calendar rows show 2023-11-18 (373) and 2023-11-11 (427) both within ±14 days of 2023-11-16. The parent uses only 373 (the nearest), but the window mean is 400. Combined with the ratio 150/110≈1.36, the windowed prediction (~545) better represents the seasonal peak level than the single-point estimate (~509).",
+    "title": "Windowed multi-point seasonal ratio",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2024-04-20",
+        "2023-11-18"
+      ],
+      "expected": "prediction > 500, using the mean of prior-year values within ±14 days of the target reference date (2023-11-16), which includes both 2023-11-18 (373) and 2023-11-11 (427), yielding a higher seasonal anchor than the parent's single nearest-point choice"
+    }
+  },
+  "direction_sha256": "78c6c0a1460c7e62fc1f1a5d4de6e366dcc81a78d7bc4188dac3a4d3871c2df5",
+  "planning_parent_id": "n003",
+  "planning_sha256": "7198740694072b596bb83db8f4f2ed658760db161aefe6b10d45fcdf6e9b164c"
+}

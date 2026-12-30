@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 19.40091723200021,
+  "input_tokens": 2720,
+  "output_tokens": 2573,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n058",
+  "data_overview_sha256": "0654cac3a83e79517a447ddeb75212f15d04354714918b13f8093d85a6b6a570",
+  "plan": "Momentum-adjusted persistence-seasonal blend for weekly Florida influenza hospital admissions.\n\nMechanism:\n1. Read target_end_date from task.json and history from history.csv (sorted by date).\n2. Compute gap_days = (target_end_date - last_obs_date).days.\n3. If gap_days <= 30 (short-lag): compute momentum_value = last_value + 0.3*(last_value - prev_value).\n   Fallbacks: if n_rows < 2, use last_value; if prev_value == 0, use last_value.\n   If gap_days > 30 (long-lag): use last_value as persistence (no momentum adjustment).\n4. seasonal_value = admissions of the history row whose date is closest to\n   (target_end_date - 364 days), provided that row is within 21 days of the\n   analogue date; otherwise use the median of all admissions.\n5. weight = max(0.0, 1.0 - gap_days / 90.0), giving full persistence weight\n   for gap=0 and zero persistence weight for gap >= 90.\n6. prediction = weight * momentum_value + (1.0 - weight) * seasonal_value.\n\nApplicability: In short-lag origins (gap <= 30 days, 28 of 35 validation origins),\nflu admissions often exhibit short-term momentum (accelerating or decelerating seasons).\nThe momentum term captures immediate directional change, reducing MAE when the season\nis trending. In long-lag origins, the last observation is stale and the seasonal\nanalogue dominates.\n\nFallbacks:\n- If fewer than 5 rows, use median of all admissions.\n- If no row within 21 days of the 1-year analogue, seasonal_value = median.\n- If prediction is not finite or negative, use median of all admissions.\n\nNo material deviation from the assigned direction.",
+  "prompt_sha256": "ea078dbfae9851075883d1f5a43b1eae8e1fea328af52a167aee7a34d1c3264a",
+  "response_sha256": "e7b479d347377520051fee2df429480d6bdea3416f879f1329e101bb8f99da1e",
+  "code_sha256": "a701c2ecc9180a8aa913c15a7162d2fc0279ee07f109bbd3820642d80d41fda5",
+  "direction": {
+    "direction_id": "n028-d000",
+    "hypothesis": "In short-lag origins (gap=14 days, 28 of 35), flu admissions often exhibit short-term momentum (accelerating or decelerating seasons). Replacing the single last observation with last_value + 0.3*(last_value - prev_value) captures immediate directional change, reducing MAE when the season is trending. Expected effect: lower error on origins where the last 2 weeks show a consistent direction.",
+    "implementation_instructions": "1. Read task.json and history.csv as in the parent. 2. Compute gap_days as before. 3. If gap_days <= 30: compute momentum_value = last_value + 0.3 * (last_value - prev_value), where prev_value is the second-to-last observation. Fallback: if n_rows < 2, use last_value. If prev_value is 0, use last_value (avoid division issues). 4. If gap_days > 30: use last_value as persistence (unchanged from parent). 5. Compute seasonal_value exactly as in the parent (closest row to target_end_date - 364 days, within 21 days, else median). 6. weight = max(0.0, 1.0 - gap_days / 90.0). 7. prediction = weight * momentum_value + (1 - weight) * seasonal_value. 8. Safety: if not finite or negative, use median. Write to ./working/prediction.json.",
+    "rationale": "The short_lag recent rows show a sharp uptrend: 101 (2024-11-02) then 347 (2024-11-09). The parent uses only the last value (347) as persistence. A momentum term (0.3 * 246 = 74) would push the persistence estimate to ~421, better tracking the accelerating season. Since 28/35 origins are short-lag, even a small improvement here dominates the overall MAE.",
+    "title": "Momentum-adjusted persistence for short-lag origins",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2024-11-02"
+      ],
+      "expected": "Momentum component = 347 + 0.3*(347-101) = 420.8, which is greater than the parent's persistence value of 347. The final prediction should be > 0.844*347 + 0.156*seasonal (parent's value)."
+    }
+  },
+  "direction_sha256": "5119adda7c9ea62188db182e7e7d61fb8add6476fe4f6dfdf74fa0c05967fde6",
+  "planning_parent_id": "n028",
+  "planning_sha256": "cdedc7ef4e6f2bb63af38802e092299dcba245120d06bc8935a48810c73d9cf9"
+}

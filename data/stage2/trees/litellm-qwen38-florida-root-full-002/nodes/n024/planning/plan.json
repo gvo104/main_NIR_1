@@ -1,0 +1,83 @@
+{
+  "parent_id": "n024",
+  "context_sha256": "e8ab9e5f5341b863e4c54e44a15145b2bccc1bd7eda143d3452ddaa4dfd24d1f",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n024-d000",
+      "hypothesis": "The last available observation is the best single predictor across all lag regimes. For short-lag (14-day gap) it is the week immediately before target. For long-lag (161-203 day gap) it is the most recent spring value, which outperforms both the 8-week mean and the annual analogue because November values in this dataset are closer to late-spring levels than to peak-season analogues.",
+      "implementation_instructions": "1. Read ./input/task.json for target_end_date. 2. Read ./input/history.csv, parse date column, sort ascending by date. 3. If history is empty, write {\"prediction\": 0.0} to ./working/prediction.json and exit. 4. forecast = float(last row admissions). 5. Clamp: forecast = max(0.0, forecast). 6. Write {\"prediction\": forecast} to ./working/prediction.json. No other inputs or parameters required.",
+      "rationale": "n000 (pure persistence) achieved MAE 407.74, the best score in the entire ancestor path. The parent n024 (persistence short-lag, mean-of-8 long-lag) degraded to 418.57, a 10.83-point increase entirely attributable to the 7 long-lag origins where the 8-week mean overshoots the true target relative to the last observation.",
+      "title": "Pure persistence for all origins",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09"
+        ],
+        "expected": "prediction equals 347.0 (the admissions value at the last observation date 2024-11-09)"
+      }
+    },
+    {
+      "direction_id": "n024-d001",
+      "hypothesis": "For long-lag origins, the last observation (late-spring, end-of-season) modestly underestimates the November target because flu admissions rise from spring into winter. A heavily damped (15%) year-over-year seasonal delta, applied only when positive, nudges the forecast upward without the large overshoot seen with the raw annual analogue or the 8-week mean.",
+      "implementation_instructions": "1. Read ./input/task.json for target_end_date; read ./input/history.csv, parse dates, sort ascending. 2. If empty, write 0.0 and exit. 3. Compute gap_days = (target_end_date - last_obs_date).days. 4. If gap_days <= 28: forecast = last_obs (persistence). 5. If gap_days > 28: a) analogue_date = target_end_date - 364 days; b) same_week_ly_date = last_obs_date - 364 days; c) Search history for exact date matches. If both found: seasonal_delta = analogue_value - same_week_ly_value; forecast = last_obs + 0.15 * max(0.0, seasonal_delta). If either date not found in history: forecast = last_obs (fallback to persistence). 6. Clamp forecast = max(0.0, forecast). 7. Write {\"prediction\": forecast} to ./working/prediction.json.",
+      "rationale": "The parent's 8-week mean (MAE 418.57) and n004's raw annual analogue (MAE 416.54) both overshoot relative to pure persistence (407.74) on long-lag origins, indicating the true November values sit between the spring level and the peak-season analogue. A 15% damped adjustment lands in this intermediate zone with less variance than the 8-week mean.",
+      "title": "Damped seasonal nudge for long-lag",
+      "check": {
+        "case_id": "long_lag",
+        "observation_dates": [
+          "2024-04-27",
+          "2023-11-18",
+          "2023-04-29"
+        ],
+        "expected": "prediction equals 266 + 0.15*(652-137) = 343.25, using last_obs=266, analogue=652 at 2023-11-18, same-week-last-year=137 at 2023-04-29"
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "e8ab9e5f5341b863e4c54e44a15145b2bccc1bd7eda143d3452ddaa4dfd24d1f",
+      "response_sha256": "57828abac925695fcf78dc52b648a733a450765b187d4bf22897e13fb8047ff1",
+      "result_sha256": "28b85c4cc80c9a5911bac93f08f27c525f4124daf48546c892cdcdaac38f8a3d"
+    },
+    {
+      "directory": "attempts/0002",
+      "role": "primary",
+      "trigger": "primary_retry",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "diagnostic": {
+        "reason": "response_format"
+      },
+      "prompt_sha256": "e8ab9e5f5341b863e4c54e44a15145b2bccc1bd7eda143d3452ddaa4dfd24d1f",
+      "response_sha256": "22e89dae87edca1dc7c8425b7dd459233b292aadd52662262832cc821b388243",
+      "result_sha256": "29842eccf0e0495fcd12a5268b358d2c030ca5d032cf0ca64243183a09bfa90e"
+    }
+  ]
+}

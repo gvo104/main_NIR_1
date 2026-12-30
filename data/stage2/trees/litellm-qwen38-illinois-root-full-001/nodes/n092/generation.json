@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 20.864956004000305,
+  "input_tokens": 3146,
+  "output_tokens": 2752,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n092",
+  "data_overview_sha256": "1bebb05d4cbaa22080ec9ddb4f436858b86daa48af16229b004203906dea41f2",
+  "plan": "Short-lag trend-anchored seasonal blend for weekly Illinois influenza hospital admissions.\n\nMechanism: For short gaps (<=21 days between last observation and target end date),\nblends a damped two-step trend from the last four weeks with the parent's 52-week\nseasonal ratio. The seasonal component uses ratio = clip(last_val/last_prior, 0.25, 4.0)\napplied to the target's prior-year value. The trend component extrapolates a linear\nslope from the last 4 finite rows, damped by 0.7, projected over the gap in weeks.\nThe final prediction is 0.6*seasonal + 0.4*trend.\n\nFor large gaps (>21 days), the parent's multi-year seasonal baseline is preserved\nunchanged: average of values at target_end_date - 364*k for k in [1,2,3].\n\nApplicability: Most effective for the 28 short-lag origins where recent weekly\nmomentum (e.g., a visible ramp from 5 to 34 over four weeks) carries information\nbeyond the single last-value-to-prior-year ratio used by the parent.\n\nDeviation: None from the planner direction. The implementation follows the specified\nformula exactly.",
+  "prompt_sha256": "553e64001a96648df8fd33fd580aeb8e0e9bc91d1ee95c1d1690a40a130a17d2",
+  "response_sha256": "9035e39c952e7169710dd37d4f2c84fe235d2d101194d9e267ee0fa372e2a33c",
+  "code_sha256": "88e74be76a1e1de90ffae2c2758a4db34cb23f78ccf9dacf7ff329c73a5f3b78",
+  "direction": {
+    "direction_id": "n045-d000",
+    "hypothesis": "For the 28 fourteen-day origins, the target week is close enough that recent weekly momentum carries information not in the parent's single last-value-to-prior-year ratio. Blending a damped two-step trend from the last four weeks with the parent 52-week seasonal ratio should lower MAE in ramping weeks, and the method should degrade to the parent seasonal forecast when the seasonal prerequisite is missing.",
+    "implementation_instructions": "Read ./input/task.json and ./input/history.csv; keep rows with date <= issue_date and sort; if empty write 0.0. Compute last_date, last_val, and gap=(target_end_date-last_date).days. Reuse the parent get_value helper with 3-day tolerance. If gap <=21, compute seasonal exactly as parent: target_prior=get_value(target_end_date-364 days), last_prior=get_value(last_date-364 days); if both are finite and >0, ratio=clip(last_val/last_prior,0.25,4.0) and seasonal=target_prior*ratio, otherwise seasonal=last_val. Compute trend: take the last up to 4 finite rows; if at least 3 exist, set slope=(last_val-val_at_start)/((last_date-start_date).days/7.0) when the date span is >0 days, otherwise set slope=0; trend=last_val+0.7*slope*(gap/7.0). If fewer than 3 rows, the date span is zero, trend is nonfinite, or trend<0, set trend=last_val. If seasonal is finite and trend is finite, prediction=0.6*seasonal+0.4*trend; otherwise prediction=seasonal. If prediction is nonfinite, fallback to last_val; if last_val nonfinite, use 0.0. Clamp to max(0.0, float(prediction)). For gap>21, leave the parent large-gap branch unchanged. Uses only supplied files and fixed constants.",
+    "rationale": "Fixed short_lag recent rows show admissions rising from 2024-10-19=5 to 2024-11-09=34, while the parent only uses last_val=34 relative to 2023-11-11=54 and target prior 2023-11-25=102, discarding the visible four-week ramp.",
+    "title": "Short-lag trend-anchored seasonal blend",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-02",
+        "2024-11-09",
+        "2023-11-25"
+      ],
+      "expected": "gap is 14 days, so the program takes the short-lag branch; with target prior 2023-11-25=102, last 2024-11-09=34, and positive recent trend from 2024-11-02=27 to 2024-11-09=34, it writes a finite nonnegative forecast greater than 34 and not equal to the raw last value."
+    }
+  },
+  "direction_sha256": "9070ba49f32ce237fa9a29f3a911a7863d5bf56c7dfb33f4c9fa38c2b1953256",
+  "planning_parent_id": "n045",
+  "planning_sha256": "435a3bcf81f8269545f11a5e8752c042d23b8be1120a7cfab44233c6ae2a9203"
+}

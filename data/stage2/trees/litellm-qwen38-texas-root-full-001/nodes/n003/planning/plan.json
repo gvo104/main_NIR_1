@@ -1,0 +1,85 @@
+{
+  "parent_id": "n003",
+  "context_sha256": "4dec4a47eafccd3dc4db1e248b6455ec218089263d87383f532ae734424e874f",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n003-d000",
+      "hypothesis": "The value from exactly 52 weeks before target_end_date captures the seasonal level of influenza admissions. For long-lag origins (161-203 days), the parent's linear trend extrapolates a spring declining slope into November, producing large errors. The seasonal naive uses the actual November value from last year, which should be far more accurate. For short-lag origins, it provides a seasonal anchor that may outperform a noisy two-point trend.",
+      "implementation_instructions": "1. Read ./input/task.json to get target_end_date. Read ./input/history.csv, parse date column, sort by date.\n2. Compute target_last_year = target_end_date - Timedelta(days=364). This is exactly 52 weeks prior and lands on the same day-of-week (Saturday).\n3. Search history for a row where date equals target_last_year. If found, set forecast = float(that row's admissions).\n4. Fallback: if no exact match, search for a row within ±7 days of target_last_year and use the closest one.\n5. Fallback: if no row within ±7 days, use the last observation's admissions.\n6. Fallback: if history is empty, forecast = 0.\n7. Clamp to max(0, forecast). Ensure finite.\n8. Write {\"prediction\": forecast} to ./working/prediction.json.",
+      "rationale": "The parent (MAE 568.34) is worse than the persistence baseline (MAE 514.29). The 7 long-lag origins have last observations from spring (e.g., 2024-04-27 with 150 admissions) but targets in November, where the calendar_rows show values like 373 (2023-11-18) and 534 (2023-11-25). The parent's slope extrapolation from spring values is directionally wrong for the target season.",
+      "title": "Seasonal Naive (52-week lookup)",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09",
+          "2023-11-25",
+          "2024-10-26"
+        ],
+        "expected": "Forecast equals 534, the admissions value at 2023-11-25 (exactly 52 weeks before target_end_date 2024-11-23)."
+      }
+    },
+    {
+      "direction_id": "n003-d001",
+      "hypothesis": "For short-lag origins (14 days), the recent level carries information about the current season's trajectory that a pure seasonal lookup misses. For long-lag origins (>14 days), the recent level is from a different season and is uninformative, so the forecast should rely entirely on the seasonal naive. Blending by lag exploits both signals where they are valid.",
+      "implementation_instructions": "1. Read ./input/task.json to get target_end_date. Read ./input/history.csv, parse dates, sort.\n2. Compute last_obs_date = date of last row. Compute target_lag_days = (target_end_date - last_obs_date).days.\n3. Compute seasonal_naive: find row where date == target_end_date - 364 days. If found, use its value. Fallback: closest row within ±7 days. Fallback: last observation.\n4. Compute recent_level: median of the last min(4, n) admissions values. If n==0, recent_level=0.\n5. If target_lag_days <= 14: forecast = 0.5 * recent_level + 0.5 * seasonal_naive.\n6. If target_lag_days > 14: forecast = seasonal_naive.\n7. Fallback: if seasonal_naive could not be computed (no history), forecast = recent_level.\n8. Clamp to max(0, forecast). Ensure finite.\n9. Write {\"prediction\": forecast} to ./working/prediction.json.",
+      "rationale": "The 28 short-lag origins have the last observation just 1 week before target (e.g., 2024-11-09 with 182 admissions), while the same-week-last-year (2023-11-25) shows 534. The true value likely falls between these, suggesting a blend is more accurate than either alone. For the 7 long-lag origins, the recent level (spring, ~150-340) is irrelevant to the November target, so seasonal naive alone is appropriate.",
+      "title": "Lag-adaptive seasonal blend",
+      "check": {
+        "case_id": "long_lag",
+        "observation_dates": [
+          "2024-04-27",
+          "2023-11-18",
+          "2024-04-13"
+        ],
+        "expected": "Since target_lag_days=203 > 14, the long-lag branch is taken and forecast equals 373 (the seasonal naive value from 2023-11-18, exactly 52 weeks before 2024-11-16)."
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "4dec4a47eafccd3dc4db1e248b6455ec218089263d87383f532ae734424e874f",
+      "response_sha256": "1ae2cb8dc480a5ac95836fb9f11a86e1dc862b64813331c9fe9927dc9e824d4b",
+      "result_sha256": "585d204f9c291ac6f3a8f2d3e7f7136a25874bc15c5c5bd0f983f3a63d2c972a"
+    },
+    {
+      "directory": "attempts/0002",
+      "role": "primary",
+      "trigger": "primary_retry",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "diagnostic": {
+        "reason": "response_format"
+      },
+      "prompt_sha256": "4dec4a47eafccd3dc4db1e248b6455ec218089263d87383f532ae734424e874f",
+      "response_sha256": "33e1b25f07c2cc02771ac21d4201c8f5a296b0f8c69688290a374699c682a5ce",
+      "result_sha256": "48716ae7b04fd99754aa30e48e9aa210752c8532d926d83a92f35342053ee0b1"
+    }
+  ]
+}

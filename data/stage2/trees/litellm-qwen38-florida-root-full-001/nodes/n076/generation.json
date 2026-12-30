@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 19.711159341000894,
+  "input_tokens": 2747,
+  "output_tokens": 2806,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n076",
+  "data_overview_sha256": "0654cac3a83e79517a447ddeb75212f15d04354714918b13f8093d85a6b6a570",
+  "plan": "Single-year (k=1) seasonal ratio for short-lag, single-year annual analogue for long-lag.\n\nMechanism:\n- If gap (last observation date to target_end_date) <= 60 days (short-lag):\n  - Compute a = last_date - 364 days and b = target_end_date - 364 days.\n  - Find the closest observation to date a within 14 days (row_a).\n  - Find the closest observation to date b within 14 days (row_b).\n  - If both found and row_a admissions > 0: prediction = last_value * row_b_value / row_a_value.\n  - Fallback: if row_b found, use row_b_value; else use last_value.\n\n- If gap > 60 days (long-lag):\n  - Compute analogue_target = target_end_date - 364 days.\n  - Find the closest observation to analogue_target within 14 days.\n  - If found: prediction = that observation's admissions value.\n  - Else: prediction = median of all observations.\n  - Clamp to max(0, prediction).\n\nRationale: Using only the immediately prior year's target/current admissions ratio\nfor short-lag origins better captures the imminent seasonal step-up than averaging\nolder years. The most recent season's trajectory is the most relevant predictor.\nThis is supported by n007 (single-year ratio, MAE 370.82) outperforming n017\n(multi-year averaged ratio, MAE 391.08) and the parent (MAE 402.01).\n\nNo material deviation from the planner direction.",
+  "prompt_sha256": "74b0212c5d9fd0c08a8b465d4e6e6c44719541d161836ea90dfb5e54aec2c860",
+  "response_sha256": "1ca70b84c5fd4293568198cdd0b04b4e6acad002cb43273847a4970e9ddd9b6d",
+  "code_sha256": "919762e7a99ad08288501905aff97b0e7b19b63b47a95e28a75387ffc71e0f2b",
+  "direction": {
+    "direction_id": "n037-d000",
+    "hypothesis": "Using only the immediately prior year's target/current admissions ratio for short-lag origins should better capture the imminent seasonal step-up than averaging older years, lowering MAE on the 28 origins with a 14-day observation lag.",
+    "implementation_instructions": "Modify the parent's gap<=60 branch only. Read task.json and history.csv; filter history to date <= issue_date. Let last_date/last_value be the final row. Compute a=last_date-364d and b=target_end_date-364d. Find the closest rows to a and b within 14 days. If both exist and a_value > 0, prediction = last_value * b_value / a_value. Do not average k=2 or k=3 ratios. If the ratio prerequisites fail (missing row or a_value == 0), use b_value if found, otherwise last_value. Leave the parent's gap>60 branch unchanged. Clamp to max(0, finite value) and write prediction.json.",
+    "rationale": "n007, which used a single-year seasonal ratio for short-lag, had lower aggregate MAE (370.82) than n017's multi-year averaged short-lag ratio (391.08) and the selected parent (402.01).",
+    "title": "Single-year short-lag seasonal ratio",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2023-11-11",
+        "2023-11-25"
+      ],
+      "expected": "gap=14 uses short branch; 2023-11-11=462 and 2023-11-25=701 are found, so prediction = 347*701/462 ≈ 526.51 and older ratios are ignored."
+    }
+  },
+  "direction_sha256": "c0dbb966d2735a6c8a81ca68c97d7cd024a5c7ecfea19dde824b6b3084b3a9c8",
+  "planning_parent_id": "n037",
+  "planning_sha256": "776670e98192c5cef6df25d2ed4d413bf26a9f2b4db8a0b26246af0aa4c2af47"
+}

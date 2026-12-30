@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 27.159926586999973,
+  "input_tokens": 2907,
+  "output_tokens": 3465,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n074",
+  "data_overview_sha256": "1bebb05d4cbaa22080ec9ddb4f436858b86daa48af16229b004203906dea41f2",
+  "plan": "Additive Seasonal Holt-Winters ETS for weekly Illinois influenza hospital admissions.\n\nMechanism:\n  1. Read history.csv and task.json. Parse target_end_date.\n  2. Sort by date, deduplicate (keep last).\n  3. Resample to W-SAT frequency over the full date range (first to last released date);\n     fill gaps with linear interpolation then ffill.\n  4. Compute steps = (target_end_date - last_date).days // 7. If steps <= 0, forecast = last value.\n  5. If n_obs >= 105: fit ExponentialSmoothing(y, trend='add', seasonal='add',\n     seasonal_periods=52, initialization_method='estimated'); forecast = fit.forecast(steps)[-1].\n  6. If n_obs < 105 or fit fails: fit ExponentialSmoothing(y, trend='add',\n     damped_trend=True, initialization_method='estimated') when n_obs >= 3, otherwise use last_value.\n  7. If any exception or nonfinite result occurs, use last_value.\n  8. Clamp forecast to >= 0. Write {'prediction': float(forecast)} to ./working/prediction.json.\n\nApplicability:\n  - Flu admissions near zero in off-season make multiplicative seasonality problematic\n    (amplitude scales with level, which is near zero).\n  - Additive seasonal HW treats the seasonal component as a fixed offset from the trend,\n    which is more appropriate when off-season values approach zero and in-season ramps\n    are not strictly proportional to the level.\n  - The additive seasonal component can be negative (pulling below trend) which is\n    natural for off-season weeks.\n\nDeviation from parent (n036):\n  - Replaces multiplicative seasonal (seasonal='mul' with +1 shift) with additive seasonal\n    (seasonal='add' directly on y). This avoids the multiplicative extrapolation issue\n    where near-zero off-season values cause the +1 shifted series to have a near-constant\n    multiplicative factor, losing seasonal signal. Ancestor n007 (additive seasonal HW)\n    achieved MAE 252.94 vs parent n036 (multiplicative) MAE 436.36, confirming additive\n    seasonality is a stronger assumption for this data.",
+  "prompt_sha256": "0cffd8f6c5335241edd7b009a9c3755880f4918f663ea5356e18ba85b20e4038",
+  "response_sha256": "16269eedf253e7cb73abc8b0d058174a7b1ddc789ff052c7a4ffbdca79124550",
+  "code_sha256": "bc2abffaddb60239cb55edb46c2645b579e7870cb1c8c029ab0673830bf7d29d",
+  "direction": {
+    "direction_id": "n036-d000",
+    "hypothesis": "Replacing the parent's multiplicative seasonal component with additive seasonal ETS should improve MAE when off-season values are near zero and in-season ramps are not strictly proportional; the short-lag 2-step case remains a within-season additive forecast, while long lags avoid multiplicative extrapolation of a +1 shifted series.",
+    "implementation_instructions": "Read ./input/history.csv and ./input/task.json; parse target_end_date. Sort by date, deduplicate, reindex to W-SAT from first to last released date, linear interpolate then ffill. Let last_date and last_value be the final resampled row. steps = (target_end_date - last_date).days // 7. If steps <= 0, prediction = last_value. If len(y) >= 105, fit ExponentialSmoothing(y, trend='add', seasonal='add', seasonal_periods=52, initialization_method='estimated') and take forecast(steps)[-1]; the model uses only released rows up to last_date and forecasts the calendar step count to target_end_date. If len(y) < 105 or fit fails, fit ExponentialSmoothing(y, trend='add', damped_trend=True) when len(y) >= 3, otherwise use last_value. If any exception or nonfinite result occurs, use last_value; clamp final to >= 0 and write finite JSON.",
+    "rationale": "Ancestor n007 additive seasonal HW had MAE 252.94, better than selected multiplicative parent n036 MAE 436.36, so additive seasonality is a stronger released-data assumption overall.",
+    "title": "Additive seasonal Holt-Winters ETS",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2023-11-25"
+      ],
+      "expected": "With released last row 2024-11-09=34 and prior-year row 2023-11-25=102, steps=2 and n_obs>=105 trigger the additive seasonal ETS branch; output is finite nonnegative."
+    }
+  },
+  "direction_sha256": "03d94622f6f0aa45e6ac4260721ab202361a65612886742daf1c7f1d47fa3d4b",
+  "planning_parent_id": "n036",
+  "planning_sha256": "0456aca1dfd63350b452845a4e863d21e5a5c10dbe3cf1be1e852209b6cd1388"
+}

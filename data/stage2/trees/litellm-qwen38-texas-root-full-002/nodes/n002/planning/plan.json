@@ -1,0 +1,62 @@
+{
+  "parent_id": "n002",
+  "context_sha256": "ea5323cef8d861bfd50d8aeec34855a83919401ae9b2254070f85764bcf2dfea",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n002-d000",
+      "hypothesis": "For short-lag origins (target 14 days ahead), the prior-year same-week value captures the seasonal level more reliably than a 6-week linear trend extrapolation. Influenza peaks are driven by recurring seasonal drivers, so the value from ~52 weeks before the target week is a better single-point forecast than extrapolating a noisy 6-week trend 2 more weeks. Expected effect: lower MAE on the 28 short-lag origins by removing trend-extrapolation overshoot/undershoot.",
+      "implementation_instructions": "1. Read ./input/task.json to get target_end_date. Read ./input/history.csv, parse dates, sort by date, filter to date <= target_end_date.\n2. Compute prior_year_target = target_end_date - 365 days.\n3. Find the row in history whose date is closest to prior_year_target (minimize |date - prior_year_target|). Let its date be anchor_date and its value be anchor_val.\n4. If |anchor_date - prior_year_target|.days <= 14: forecast = anchor_val.\n5. Fallback: if no observation within 14 days of prior_year_target, use the median of the last min(12, n) observations.\n6. Clip forecast to max(0, forecast). Ensure finite.\n7. Write {\"prediction\": forecast} to ./working/prediction.json.\n\nRequired inputs: history.csv (date, admissions), task.json (target_end_date). No learned model needed. Deterministic, O(n) scan.",
+      "rationale": "The parent (n002, MAE 538.4) is worse than the persistence baseline (n000, MAE 514.3), indicating the 6-week linear trend extrapolation adds error. The calendar_rows in the short_lag fixed input show 2023-11-25 (534) and 2023-11-11 (427), confirming prior-year same-period data is available in history and provides a seasonally-aligned anchor that the parent only uses as a fallback for long-lag.",
+      "title": "Seasonal naive (prior-year same-week) for short-lag",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2023-11-25",
+          "2024-11-09",
+          "2024-11-02"
+        ],
+        "expected": "target_end_date 2024-11-23 minus 365d = 2023-11-23; closest history observation is 2023-11-25 (2 days off, within 14-day tolerance), so the branch selects anchor_val = 534 as the forecast."
+      }
+    },
+    {
+      "direction_id": "n002-d001",
+      "hypothesis": "For long-lag origins (target 161-203 days ahead), the prior-year target-period value alone ignores inter-annual level shifts. Adjusting it by the ratio of the most recent observation to its own prior-year equivalent captures whether the current season is running above or below last year, yielding a more accurate level estimate. Expected effect: lower MAE on the 7 long-lag origins when the current season deviates from the prior year.",
+      "implementation_instructions": "1. Read ./input/task.json for target_end_date. Read ./input/history.csv, parse dates, sort, filter to date <= target_end_date.\n2. Let last_date = last observation date, last_val = its admissions.\n3. Compute prior_year_last = last_date - 365d. Find closest history observation to prior_year_last within 14 days. Let its value be prior_last_val.\n4. Compute prior_year_target = target_end_date - 365d. Find closest history observation to prior_year_target within 14 days. Let its value be prior_target_val.\n5. If prior_last_val > 0 and prior_target_val is found: ratio = last_val / prior_last_val; forecast = ratio * prior_target_val.\n6. Fallback A: if prior_last_val is 0 or not found within 14 days, use prior_target_val directly (if found).\n7. Fallback B: if prior_target_val not found within 14 days, use median of last min(12, n) observations.\n8. Clip forecast to max(0, forecast). Ensure finite.\n9. Write {\"prediction\": forecast} to ./working/prediction.json.\n\nRequired inputs: history.csv, task.json. Deterministic, O(n) scans. Handles zero denominators via Fallback A.",
+      "rationale": "In the long_lag fixed input, the last observation is 2024-04-27 (150) and the prior-year equivalent is 2023-04-29 (110), giving a ratio of ~1.36. The prior-year target is 2023-11-18 (373). The parent would forecast 373 directly, but the 2024 spring is running ~36% above 2023, suggesting the November peak will also be elevated. The ratio method would forecast ~509, better reflecting the inter-annual shift.",
+      "title": "Ratio-adjusted seasonal forecast for long-lag",
+      "check": {
+        "case_id": "long_lag",
+        "observation_dates": [
+          "2024-04-27",
+          "2023-04-29",
+          "2023-11-18"
+        ],
+        "expected": "last_val=150 (2024-04-27), prior_last_val=110 (2023-04-29), ratio=150/110≈1.364, prior_target_val=373 (2023-11-18), forecast≈1.364*373≈509. Branch takes the ratio path since prior_last_val>0."
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "ea5323cef8d861bfd50d8aeec34855a83919401ae9b2254070f85764bcf2dfea",
+      "response_sha256": "94ea7c62358b792a6798a6c78f61a46de37918400d34d039cbd38472a8c8c98f",
+      "result_sha256": "6d6480dacc621d124ad6b137c4b29b049e4c67872a2aa06e3e2a28d617589294"
+    }
+  ]
+}

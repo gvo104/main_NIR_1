@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 11.86577507400034,
+  "input_tokens": 2586,
+  "output_tokens": 1583,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n023",
+  "data_overview_sha256": "0654cac3a83e79517a447ddeb75212f15d04354714918b13f8093d85a6b6a570",
+  "plan": "Adaptive long-lag blend weight based on recent-analogue agreement for weekly Florida\ninfluenza hospital admissions.\n\nMechanism:\n- Short-lag (target_lag_days <= 14): Pure persistence (last observation), unchanged from parent.\n- Long-lag (target_lag_days > 14): Convex blend of the recent level (last observation)\n  and the annual analogue (closest observation to target_end_date - 364 days), with\n  adaptive analogue weight:\n    * If relative_diff < 0.3 (agreement): weight_analogue = 0.5\n    * If relative_diff >= 0.3 (disagreement): weight_analogue = 0.2\n  where relative_diff = |recent_level - analogue_value| / max(recent_level, analogue_value, 1)\n\nThis reduces over-prediction on long-lag origins where the analogue is from a peak-season\nweek but the recent level is from a trough (or vice versa).\n\nFallbacks:\n- If n_rows < 53 or the closest analogue observation is more than 21 days from the\n  target analogue date, fall back to persistence (last observation).\n- If prediction is not finite or negative, use the median of all observations.\n\nDeviation from parent: The parent used a fixed 0.6/0.4 blend. This version adapts the\nanalogue weight downward (from 0.4 to 0.2) when recent and analogue values disagree\nsubstantially, and slightly upward (from 0.4 to 0.5) when they agree, to better\nhandle different seasonal regimes.",
+  "prompt_sha256": "d716cee9f047e2aed49c7f4a45fb945666e36418381d533c779dbd3169427492",
+  "response_sha256": "88b008042d3ec5a1e75db3ab2511562a9daf013a2a2ef19ab7927faf5d193c01",
+  "code_sha256": "72627533a898dbf8424a438e6b9a2827ba0c6188ebfd6c8fe86b994e8bbc4f6d",
+  "direction": {
+    "direction_id": "n010-d001",
+    "hypothesis": "The fixed 0.6/0.4 blend over-weights the annual analogue when recent and analogue values disagree substantially (different seasonal regimes). Adapting the analogue weight downward when disagreement is large (relative diff ≥ 0.3) reduces over-prediction on long-lag origins where the analogue is from a peak-season week but the recent level is from a trough.",
+    "implementation_instructions": "For long-lag (target_lag_days > 14): (1) Compute recent_level (last observation) and analogue_value (closest observation to target_end_date - 364 days) as in parent. (2) Compute relative_diff = |recent_level - analogue_value| / max(recent_level, analogue_value, 1). (3) If relative_diff < 0.3: weight_analogue = 0.5 (agreement → trust seasonal signal more). If relative_diff >= 0.3: weight_analogue = 0.2 (disagreement → trust recent level more). (4) prediction = (1 - weight_analogue) * recent_level + weight_analogue * analogue_value. (5) Fallbacks: if n_rows < 53 or analogue date > 21 days off, fall back to persistence (last_obs_value). For short-lag (target_lag_days <= 14): keep parent logic unchanged (pure persistence). Safety: if prediction is not finite or negative, use median of all observations.",
+    "rationale": "In the long_lag case, the last observation (2024-04-27, value 266) is from the end of flu season, while the annual analogue (2023-11-18, value 652) is from peak season. The relative difference is 386/652 ≈ 0.59, indicating strong disagreement. The parent's fixed 0.4 analogue weight pulls the forecast to 420, likely over-predicting relative to the recent level of 266.",
+    "title": "Adaptive long-lag blend weight based on recent-analogue agreement",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2023-11-18"
+      ],
+      "expected": "relative_diff = 386/652 ≈ 0.59 ≥ 0.3, so weight_analogue = 0.2; prediction = 0.8×266 + 0.2×652 = 343.2, lower than parent's 420.4"
+    }
+  },
+  "direction_sha256": "9024b9d2353c362ec65994362f145e25a07ddc46acc28a507bc8c2027bb533f9",
+  "planning_parent_id": "n010",
+  "planning_sha256": "c45c00af1a7352746f6427316e649fded7bcd361ce27e5f82b653350a44d4481"
+}

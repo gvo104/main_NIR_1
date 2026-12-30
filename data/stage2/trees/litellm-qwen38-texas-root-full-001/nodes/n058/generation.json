@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 22.46572087700042,
+  "input_tokens": 2659,
+  "output_tokens": 2919,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n058",
+  "data_overview_sha256": "082267ce0a8a986679bead2b5ef76ab3a74599730cb2528033a50b3f096478eb",
+  "plan": "Long-lag 52-week seasonal ratio for Texas influenza hospital admissions.\n\nMechanism:\n- Read task.json for issue_date and target_end_date.\n- Read history.csv, sort by date, keep only rows with date <= issue_date.\n- If no rows remain, predict 0.0.\n- Compute lag_days = (target_end_date - last_obs_date).days.\n- If lag_days <= 28 (short-lag): prediction = max(0, last_obs_admissions) [persistence].\n- If lag_days > 28 (long-lag): apply seasonal ratio scaling.\n  * target_seasonal_date = target_end_date - 364 days\n  * base_seasonal_date = last_obs_date - 364 days\n  * Find the history row closest to target_seasonal_date (within 7 days, tie → later date).\n  * Find the history row closest to base_seasonal_date (within 7 days, tie → later date).\n  * If target seasonal is missing → use last_val.\n  * If base seasonal is missing or base_value <= 0 → use target seasonal value if valid, else last_val.\n  * If both valid → prediction = max(0, last_val * target_seasonal_value / base_value).\n- Replace nonfinite or negative values with 0.\n- Write {\"prediction\": value} to ./working/prediction.json.\n\nRationale: When the last published observation is far from the target (long-lag origins),\nthe current season's level may differ from the prior year's. Scaling the prior-year\ntarget-week value by the ratio (last_val / base_seasonal_value) adjusts for the\ninter-seasonal level shift, reducing MAE on those origins compared to using the\nprior-year value alone.\n\nControl check (issue_date=2024-11-06, target_end_date=2024-11-16):\n  last_date=2024-04-27, last_val=150, lag=203d > 28 → long-lag branch.\n  target_seasonal = 2023-11-18 → found 2023-11-18, value=373.\n  base_seasonal = 2023-04-29 → found 2023-04-29, value=110.\n  prediction = 150 * 373 / 110 = 508.636...",
+  "prompt_sha256": "ed5a3b70341d2958ad97680a58ff7141558ae7cfacb0f15b3d054e6828df0d32",
+  "response_sha256": "be8f099368cd3c7304ffbab665937e271d2138e81127c5120c1fa6e18bf500d0",
+  "code_sha256": "9850f9d02cec8216292e650430cf4cbacfd0c7938c3cb8695448bb6a3de5b6d8",
+  "direction": {
+    "direction_id": "n028-d000",
+    "hypothesis": "For the 7 long-lag origins, the parent's same-week-last-year value can be wrong when the current season is above or below the prior season at the last published week. Scaling the prior-year target week by last_value divided by its prior-year same week should reduce MAE on those origins and avoid repeated seasonal-persistence outputs.",
+    "implementation_instructions": "Modify only the parent's long-lag branch. Read task.json and history.csv; sort by date and keep only date <= issue_date; if empty predict 0. Let last_date and last_val be the final row. If (target_end_date - last_date).days <= 28, keep parent persistence. Otherwise compute target_seasonal = target_end_date - 364 days and base_seasonal = last_date - 364 days. For each, choose the history date closest to that seasonal date within 7 days; if tied, choose the later date. If target seasonal is missing, use last_val. If base seasonal is missing or base_value <= 0, use target seasonal if valid, otherwise last_val. If both are valid, prediction = max(0, last_val * target_seasonal_value / base_value). Replace nonfinite or negative values with 0 and write ./working/prediction.json.",
+    "rationale": "The fixed long_lag input contains 2024-04-27=150, 2023-04-29=110, and 2023-11-18=373, so the current last-published spring level is about 1.36 times the prior-year spring level while the parent would only use 373.",
+    "title": "Long-lag 52-week seasonal ratio",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2023-11-18",
+        "2023-04-29"
+      ],
+      "expected": "Lag 203 enters the long branch; closest target seasonal is 2023-11-18=373 and closest base seasonal is 2023-04-29=110, so prediction is 150*373/110 = 508.636..., not 373."
+    }
+  },
+  "direction_sha256": "8846435e1275954a6adfc198aa71f8a2844d76d6789ef4d9e1bef124bc6ae6e9",
+  "planning_parent_id": "n028",
+  "planning_sha256": "34d91ade3a7f892c542a34dd28a0917f2302b94fa1ec6b0e5d9b7352fb3e5c7e"
+}

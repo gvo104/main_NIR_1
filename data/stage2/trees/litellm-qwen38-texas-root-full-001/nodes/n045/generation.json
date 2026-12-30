@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 38.92305504700016,
+  "input_tokens": 2718,
+  "output_tokens": 5011,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n045",
+  "data_overview_sha256": "082267ce0a8a986679bead2b5ef76ab3a74599730cb2528033a50b3f096478eb",
+  "plan": "Year-over-year change on most recent observation for weekly Texas influenza\nhospital admissions forecasting.\n\nMechanism:\n- Compute lag = (target_end_date - last_obs_date).days.\n- Compute seasonal_ref = target_end_date - 364 days. Find the closest history\n  row to seasonal_ref; call its value seasonal_target.\n- Compute last_year_recent_ref = last_obs_date - 364 days. Find the closest\n  history row to last_year_recent_ref; call its value seasonal_recent.\n- If lag <= 14 AND a row exists within ±14 days of last_year_recent_ref:\n    yoy_change = seasonal_target - seasonal_recent\n    prediction = last_obs_value + yoy_change\n- If lag > 14 OR no row within ±14 days of last_year_recent_ref:\n    Fall back to parent's blend:\n      seasonal_estimate = mean of rows within ±7 days of seasonal_ref\n      (or last_obs_value if none found)\n      recent_level = median of last min(4, n) values\n      If lag <= 14: prediction = 0.5 * recent_level + 0.5 * seasonal_estimate\n      If lag > 14:  prediction = seasonal_estimate\n- Ensure prediction is finite and nonnegative.\n\nRationale: During rapid seasonal transitions (autumn ramp-up, spring decline),\nthe year-over-year change between the seasonal target week and the week\ncorresponding to our last observation captures the expected seasonal\nacceleration better than a symmetric blend. This is an additive mechanism\nthat adapts to the current season's level while incorporating the expected\nseasonal trajectory.\n\nControl check (target_end_date=2024-11-23, last_obs=2024-11-09, value=182):\n  lag=14, seasonal_ref=2023-11-25 (value=534), last_year_recent_ref=2023-11-11\n  (value=427), yoy_change=107, prediction=182+107=289.",
+  "prompt_sha256": "70c18c5ddd34c484d4231c1fa55fb4e33113bce557383107c1cd91d00b1ccdbc",
+  "response_sha256": "d64beb374604ad7e9cf24d66ca17fc5627eb943c6ee93df50b660f4b000c8dac",
+  "code_sha256": "d13a710b4f8c30ba55b126e33f054286e909674026688c0aa1470fd9362e9dec",
+  "direction": {
+    "direction_id": "n021-d001",
+    "hypothesis": "For short-lag origins during rapid seasonal transitions, adding the year-over-year change (last year's seasonal_ref value minus last year's value at the equivalent of our last observation) to the most recent observation better captures the trajectory than a symmetric 50/50 blend. This is a multiplicative-free, additive mechanism that adapts to the current season's level while incorporating the expected seasonal acceleration. Expected benefit when the season is ramping (autumn) or declining (spring).",
+    "implementation_instructions": "1. Read task.json and history.csv as in the parent. 2. Compute lag = (target_end_date - last_obs_date).days. 3. Compute seasonal_ref = target_end_date - 364 days. Find the closest row to seasonal_ref; call its value seasonal_target. 4. Compute last_year_recent_ref = last_obs_date - 364 days. Find the closest row to last_year_recent_ref; call its value seasonal_recent. 5. If lag <= 14: yoy_change = seasonal_target - seasonal_recent; prediction = last_obs_value + yoy_change. 6. If lag > 14: prediction = seasonal_target (same as parent). 7. Fallback: if no row is found within ±14 days of last_year_recent_ref, fall back to the parent's blend (0.5*recent_level + 0.5*seasonal_estimate). 8. Ensure prediction is finite and nonnegative. Required inputs: ./input/history.csv, ./input/task.json.",
+    "rationale": "The short_lag recent rows show a rapid autumn ramp-up (2, 79, 46, 63, 95, 182). The parent's median of last 4 (79) is conservative relative to the most recent value (182). The YoY change from 2023-11-11 (427) to 2023-11-25 (534) is +107, reflecting the expected 2-week seasonal acceleration. Applying this to the most recent observation (182) gives 289, which better reflects the trajectory than the 50/50 blend's 306.5 or the median-based 266.",
+    "title": "Year-over-year change on most recent observation",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2023-11-11",
+        "2023-11-25"
+      ],
+      "expected": "forecast = 182 + (534 - 427) = 289, computed as the most recent observation (182 at 2024-11-09) plus the YoY change from 2023-11-11 (427) to 2023-11-25 (534)"
+    }
+  },
+  "direction_sha256": "7a7b5ca47582b385dbc6c546fc27a3db5a27d72e74f17c90407af33a86e33a56",
+  "planning_parent_id": "n021",
+  "planning_sha256": "02dfdf9fac6e96dc63ca65d20f1aec98fe5d385d3e5ddd04b3bff2d65124c040"
+}

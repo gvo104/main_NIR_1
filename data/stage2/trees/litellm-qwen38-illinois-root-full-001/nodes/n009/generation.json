@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 66.80873478599824,
+  "input_tokens": 2298,
+  "output_tokens": 9351,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n009",
+  "data_overview_sha256": "1bebb05d4cbaa22080ec9ddb4f436858b86daa48af16229b004203906dea41f2",
+  "plan": "Gap-aware seasonal Ridge model for weekly Illinois influenza hospital admissions.\n\nMechanism: A Ridge regression model is trained on simulated forecast origins across\nthe history. For each potential target date d and lag L in {14,161,168,175,182,189,\n196,203}, a training example is created with features [value(d-L), value(d-364),\nvalue(d-L-364) or 0, L/7] and target value(d). Only observations <= d-L are used,\nmatching the information available at the simulated origin. At prediction time, the\nsame feature structure is applied using the actual last observation date, the\nprevious-year target date, the previous-year last-observation date, and the gap.\n\nApplicability: Most beneficial when the last observation is far from the target\n(large seasonal gap of 161-203 days), where the naive last-observation baseline\ncaptures the wrong season. For short gaps (14 days), the model still leverages\nseasonal information. Falls back to the previous-year same-date value when the\nmodel cannot be trained (fewer than 20 examples) or when the previous-year target\nvalue is unavailable.\n\nDeviation: None from the planner direction. The 'nearest within 3 days' tolerance\nis implemented but rarely triggered since all L values are multiples of 7 and\ndates are weekly Saturdays.",
+  "prompt_sha256": "9d90fb21ec741754657993a92dea70167f4ddc31fb4d91f40b5972256348ce98",
+  "response_sha256": "26363fcecf7bf382359c3f5c677315db92d6512dc185a73f635fc209e74cc300",
+  "code_sha256": "fd44f8d21264d8b5ac0cf9b3a9af564509da39576717789846283c49150e8c91",
+  "direction": {
+    "direction_id": "n003-d001",
+    "hypothesis": "A learned gap-aware linear model can combine previous-year target, last available value, last previous-year value, and availability gap. It should lower MAE by using multi-year seasonal lag relationships, especially for the seven 161-203-day origins, while a fallback preserves the parent's success if training is insufficient.",
+    "implementation_instructions": "Read inputs; parse dates, sort, keep <= issue_date; map date->value. Last_date=max date; gap=(target_end-last_date).days. Test features: x_last=value[last_date] or 0; x_t364=value[target_end-364] or 0; x_last364=value[last_date-364] or 0; x_gap=gap/7. If x_t364 is missing, use fallback. Training: for each historical target date d and each L in {14,161,168,175,182,189,196,203}, if d-L and d-364 exist (exact or nearest within 3 days), use y=value[d] and features value[d-L], value[d-364], value[d-L-364] or 0, L/7. Use only rows <= d-L, matching the simulated horizon. Fit sklearn.linear_model.Ridge(alpha=1.0) if at least 20 examples; otherwise fallback. Predict, replace nonfinite with fallback, clip to 0. Fallback: if x_t364 exists use it; elif x_last exists use x_last; else 0. If a ratio fallback is used and last364=0, do not divide and use x_t364 or x_last. Ridge is deterministic; runtime is small.",
+    "rationale": "Long_lag has 83 rows spanning two seasons and shows 2024-04-27=86, 2023-11-18=72, and 2023-04-29=19. The parent would repeat 86 and discard the prior-year target and last-year spring value. The released validation lags (14 and 161-203 days) support gap-aware training.",
+    "title": "Gap-aware seasonal Ridge model",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2023-11-18",
+        "2023-04-29"
+      ],
+      "expected": "Enters Ridge branch (training count >=20) and uses test features target_prev 2023-11-18=72, last 2024-04-27=86, gap 203, last_prev 2023-04-29=19; writes finite nonnegative."
+    }
+  },
+  "direction_sha256": "79cb192e1eb84398a1c90933a57386050930f8a78419fc39a64ccf7e27226ab1",
+  "planning_parent_id": "n003",
+  "planning_sha256": "0250af2444719e8520fc8341496d3d3205c1368cb912da0a8b9482ec54998979"
+}

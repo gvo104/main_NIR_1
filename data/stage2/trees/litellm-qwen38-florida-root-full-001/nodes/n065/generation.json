@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 28.150866473006317,
+  "input_tokens": 2923,
+  "output_tokens": 4014,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n065",
+  "data_overview_sha256": "0654cac3a83e79517a447ddeb75212f15d04354714918b13f8093d85a6b6a570",
+  "plan": "YoY ratio-scaled seasonal forecast for weekly Florida influenza hospital\nadmissions.\n\nMechanism:\n- Compute gap = (target_end_date - last_date).days.\n- If gap > 60 (long-lag):\n  - Find the nearest history row to (target_end_date - 364 days) within 42 days.\n  - If found: prediction = 0.3 * last_value + 0.7 * analogue_value.\n  - If not found: prediction = last_value (persistence fallback).\n- If gap <= 60 (short-lag):\n  - Find last_analogue: nearest history row to (last_date - 364 days) within 21 days.\n  - Find target_analogue: nearest history row to (target_end_date - 364 days) within 21 days.\n  - If both found and last_analogue_val >= 10:\n    - ratio = last_value / last_analogue_val\n    - If 0.2 <= ratio <= 5.0: prediction = target_analogue_val * ratio\n    - Else: prediction = last_value\n  - Else: prediction = last_value (persistence fallback).\n- Clamp to >= 0.\n\nRationale: During the rising phase of the flu season, the last observed value\nunderestimates the target because the epidemic is accelerating week-over-week.\nScaling the target's annual analogue by the ratio of the last value to its own\nannual analogue captures both the seasonal level and the current year's relative\nintensity, producing a forecast that adapts to the epidemic trajectory rather\nthan assuming flat levels.\n\nDeviation from parent: The parent used pure persistence for short-lag and a\nwindow-average analogue with 0.5/0.5 blend for long-lag. This implementation\nuses the ratio-scaled approach for short-lag and a single-point nearest analogue\nwith 0.3/0.7 blend for long-lag, as specified by the planner direction.",
+  "prompt_sha256": "3654b77107f231d91cd0c7bb0e3192b6f9e394bc3e4b8134d97b35af10ef1bcb",
+  "response_sha256": "764d85513e39de59d2792848817a0bb413d5b4512a2a7ec94a1ad3cf77f46beb",
+  "code_sha256": "d3c80b0f0251bfbd5205aba1ceba3d811f2eb6870a19131e5b74869a9a53db5c",
+  "direction": {
+    "direction_id": "n031-d001",
+    "hypothesis": "During the rising phase of the flu season, the last observed value (2 weeks prior) underestimates the target because the epidemic is accelerating week-over-week. Scaling the target's annual analogue by the ratio of the last value to its own annual analogue captures both the seasonal level and the current year's relative intensity, producing a forecast that adapts to the epidemic trajectory rather than assuming flat levels.",
+    "implementation_instructions": "Read history.csv and task.json. Compute gap = (target_end_date - last_date).days. If gap > 60: use the parent's long-lag logic (single-point nearest analogue, 0.3/0.7 blend). If gap <= 60: (1) last_analogue_center = last_date - 364 days; find nearest history row within 21 days → last_analogue_val. (2) target_analogue_center = target_end_date - 364 days; find nearest history row within 21 days → target_analogue_val. (3) If last_analogue_val >= 10 and both analogues found: ratio = last_value / last_analogue_val; if 0.2 <= ratio <= 5.0, prediction = target_analogue_val * ratio; else prediction = last_value. (4) If either analogue not found or last_analogue_val < 10: prediction = last_value (pure persistence fallback). (5) Clamp to >= 0. No new inputs beyond history.csv and task.json.",
+    "rationale": "In the short_lag case, the last value (347 on 2024-11-09) is 75% of the previous year's same period (462 on 2023-11-11), yet the target week corresponds to 701 in the previous year (2023-11-25). Pure persistence (347) ignores the seasonal acceleration and likely underestimates the target. The ratio approach yields 701*0.751≈526, which better reflects the rising trajectory.",
+    "title": "YoY ratio-scaled seasonal forecast for short-lag",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2023-11-11",
+        "2023-11-25"
+      ],
+      "expected": "gap=14 <= 60 branch; last_analogue_centre=2023-11-08, nearest is 2023-11-11 (462, 3 days); target_analogue_centre=2023-11-24, nearest is 2023-11-25 (701, 1 day); ratio=347/462≈0.751; prediction≈526.5"
+    }
+  },
+  "direction_sha256": "940c5ea28a03d72e01c2157264b50619301c46902f15d7cc4a0de155634e2104",
+  "planning_parent_id": "n031",
+  "planning_sha256": "f59348ea1b2dc86f28f9eb42c7d95c9268a1ad6de2bdfac4b41765ed61c1019a"
+}

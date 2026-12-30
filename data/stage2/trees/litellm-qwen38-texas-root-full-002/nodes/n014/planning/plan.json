@@ -1,0 +1,109 @@
+{
+  "parent_id": "n014",
+  "context_sha256": "fb52dee1f8e90dc9f51ff87db54bef0665679c1a4ae626925a54f4f67f3e1d73",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n014-d000",
+      "hypothesis": "For the 28 origins with a 14-day lag, the parent's mean ratio of the last four weeks to their prior-year equivalents can be distorted by isolated high or zero weeks. A clipped median ratio, shrunk toward 1, preserves the useful season-to-season level shift but lowers variance, expected to reduce short-lag MAE when weekly admissions are noisy.",
+      "implementation_instructions": "Read ./input/task.json and ./input/history.csv; parse dates, sort by date, keep rows with date <= issue_date. If n=0, write 0. Compute S as the observation closest to target_end_date - 365 days if within 14 days; tie-break earlier date; if none, S=median of the last min(12,n) values. If (target_end_date - last_date).days <= 42, take the last min(4,n) rows. For each row (d,v), find the closest observation to d - 365 days within 14 days; if found with prior value p > 0, add r = v/p. If at least 2 valid r values exist, set r0=median(r), R=1+0.6*(r0-1), clip R to [0.25,4], and prediction=S*R; otherwise prediction=S. If lag > 42, prediction=S. Clamp the final value to finite and nonnegative.",
+      "rationale": "short_lag recent rows show 2024-10-05=2, 2024-11-02=95, and 2024-11-09=182, so the mean current level is sensitive to one large week, which the parent uses directly.",
+      "title": "Robust short-lag seasonal ratio",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-02",
+          "2024-11-09",
+          "2023-11-25"
+        ],
+        "expected": "target_lag_days=14 takes short-lag branch; S=534 from 2023-11-25; last-4 window includes 2024-11-02=95 and 2024-11-09=182; output is finite nonnegative, with fallback to 534 if fewer than 2 valid ratios."
+      }
+    },
+    {
+      "direction_id": "n014-d001",
+      "hypothesis": "For the 7 origins with 161-203-day lags, the parent uses only the prior-year target and discards the latest available spring level. Scaling the prior-year target by a clipped median ratio from the last 12 available weeks to their prior-year equivalents captures a persistent season-intensity shift, expected to reduce long-lag MAE when the latest season is running above or below the prior year.",
+      "implementation_instructions": "Read ./input/task.json and ./input/history.csv; parse dates, sort, keep date <= issue_date. If n=0, write 0. Compute S as the observation closest to target_end_date - 365 days if within 14 days; tie-break earlier date; if none, S=median of the last min(12,n) values. If lag_days <= 42, keep the parent short-lag logic: last min(4,n) rows, mean current / mean matched prior-year values where p>0; if at least 2 pairs and R in [0.1,10], prediction=S*R, else S. If lag_days > 42, take the last min(12,n) rows; for each (d,v), find closest d - 365 within 14 days; if p>0 add r=v/p. If at least 4 valid r values exist, R=median(r), clip R to [0.25,4], prediction=S*R; otherwise prediction=S. Clamp finite nonnegative.",
+      "rationale": "long_lag has 2024-04-27=150 and calendar row 2023-04-29=110, a comparable spring observation that the parent's plain seasonal naive for target 2024-11-16 ignores.",
+      "title": "Long-lag season-scale seasonal forecast",
+      "check": {
+        "case_id": "long_lag",
+        "observation_dates": [
+          "2024-04-27",
+          "2023-11-18",
+          "2023-04-29"
+        ],
+        "expected": "target_lag_days=203 takes long-lag branch; S=373 from 2023-11-18; the 12-week scale window includes 2024-04-27=150 matched to 2023-04-29=110; output is finite nonnegative and equals 373 if fewer than 4 valid ratios."
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "fb52dee1f8e90dc9f51ff87db54bef0665679c1a4ae626925a54f4f67f3e1d73",
+      "response_sha256": "a01a5b18f1b3ac29376fd18b8702ad1d5c1813fa976fdec1eedb632c7368a3b8",
+      "result_sha256": "e70193a7b6fbadf83a70f2cbc494ce1cbd02b062b52538ca67b7756c51718311"
+    },
+    {
+      "directory": "attempts/0002",
+      "role": "primary",
+      "trigger": "primary_retry",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "diagnostic": {
+        "reason": "response_format"
+      },
+      "prompt_sha256": "fb52dee1f8e90dc9f51ff87db54bef0665679c1a4ae626925a54f4f67f3e1d73",
+      "response_sha256": "406b65b85b105e456cc1b4fce4e1cde7b07f74fb5ce180e63ddfa5c8a2581029",
+      "result_sha256": "d65dce5d0fbb24f730a193871e42e7e6741b6e5aa53393e258d8865fdc267bf7"
+    },
+    {
+      "directory": "attempts/0003",
+      "role": "expert",
+      "trigger": "planning_failure",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 32768,
+        "temperature": 1.0,
+        "reasoning_effort": "xhigh",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "diagnostic": {
+        "reason": "response_format",
+        "message": "planner must return exactly 2 directions"
+      },
+      "prompt_sha256": "67a2bcf5ef5877f2d4285d7ad58890fb7ff77a6a4e482ec4f32375a879c835ab",
+      "response_sha256": "8f9e2c01601b0c028b3836d40e67af3d059319a288b51d87e6d5f765062d3832",
+      "result_sha256": "bdd252a0045766e7cd3c22032bad57b06495d866c2a20c6820d9cd25669ca822"
+    }
+  ]
+}

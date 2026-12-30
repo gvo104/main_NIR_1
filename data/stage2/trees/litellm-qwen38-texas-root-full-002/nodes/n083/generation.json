@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 15.025338745999932,
+  "input_tokens": 3121,
+  "output_tokens": 1925,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n083",
+  "data_overview_sha256": "082267ce0a8a986679bead2b5ef76ab3a74599730cb2528033a50b3f096478eb",
+  "plan": "Single-week ratio with momentum adjustment for weekly Texas influenza hospital admissions.\n\nMechanism:\n- Load history, sort by date, filter to dates <= target_end_date.\n- Find target_anchor: nearest row to (target_end_date - 365) within ±14 days; expand to ±28 if needed; fallback to median of all admissions.\n- Compute single-week ratio: last row's admissions / its prior-year counterpart (date - 365, within ±7 days).\n- base_prediction = anchor * ratio if ratio is valid (finite, in [0.1, 5.0]), else anchor.\n- Momentum adjustment: if lag_days <= 28 AND len(df) >= 2:\n    momentum = last_adm - second_last_adm\n    prediction = base_prediction + 0.5 * momentum\n  Otherwise (lag_days > 28 or insufficient rows): prediction = base_prediction.\n- Clip to max(0.0, prediction).\n\nDeviation from parent (n040):\n- Replaced 3-week smoothed ratio with single-week ratio as specified by direction n040-d001.\n- Added momentum adjustment (0.5x last weekly change) for short-lag origins (<=28 days).\n- The momentum term is a minimal 2-point adjustment that captures near-term direction\n  without the variance of fitting a trend line (which degraded MAE in n008/n019).\n\nCheck trace (long_lag case):\n  last_date=2024-04-27, target_end=2024-11-16, lag_days=203\n  target_anchor: nearest to 2023-11-16 -> 2023-11-18 (373)\n  Single-week ratio: last row 2024-04-27 (150), counterpart 2023-04-29 (110)\n  ratio = 150/110 ≈ 1.3636\n  base_prediction = 373 * 1.3636 ≈ 508.64\n  lag_days=203 > 28, so no momentum adjustment\n  prediction ≈ 508.64",
+  "prompt_sha256": "b334ccb3e55cf24647178d0ea3c01745b6258d135bd6ab619cb6910a043781b9",
+  "response_sha256": "084180d593a6bf26e9f02513a47dbe324754231d4ef6e10156d0a450d9d7aaf8",
+  "code_sha256": "d4d145d8c2b40ccccb9c62ef37bb7d6ae27226a4bc5eb9a44bcc5c62f4de8344",
+  "direction": {
+    "direction_id": "n040-d001",
+    "hypothesis": "For short-lag origins (≤28 days), the seasonal ratio captures the level but not the immediate week-over-week momentum. Adding 0.5× the last weekly change as a small adjustment improves forecasts during rapid seasonal upswings or downdswings, while remaining conservative enough to avoid the overfitting that caused n008's OLS trend blend to degrade MAE to 489.91.",
+    "implementation_instructions": "1-7. Identical to single-week ratio: load history, find target_anchor (nearest to target_end_date−365 within ±14, expand ±28, fallback median), compute single-week ratio from last row vs its prior-year counterpart (±7 days), base_prediction = anchor×ratio if ratio valid else anchor. 8. Momentum adjustment: compute lag_days = (target_end_date − last_date).days. If lag_days ≤ 28 AND len(df) ≥ 2: momentum = last_adm − second_last_adm; prediction = base_prediction + 0.5 × momentum. If lag_days > 28 OR len(df) < 2: prediction = base_prediction (no adjustment). 9. prediction = max(0.0, prediction). Write to ./working/prediction.json. Fallback: if fewer than 2 rows, skip momentum. If no counterpart or zero denominator, base_prediction = anchor (ratio=None).",
+    "rationale": "n008's 50/50 OLS trend blend degraded MAE to 489.91 vs n003's 360.65, showing that aggressive trend blending is harmful. However, a minimal 2-point momentum term (0.5× one weekly difference) is a much smaller perturbation that may capture near-term direction without the variance introduced by fitting a line to multiple points.",
+    "title": "Single-week ratio with momentum adjustment",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2024-04-20",
+        "2024-04-13"
+      ],
+      "expected": "lag_days=203 > 28, so momentum adjustment is skipped; prediction = 373 × (150/110) ≈ 508.7 using single-week ratio with no trend adjustment"
+    }
+  },
+  "direction_sha256": "f8b8ba497d86f88347d5c7c813d83af3f530f9e8a0e93c659a2216d249cf5184",
+  "planning_parent_id": "n040",
+  "planning_sha256": "e76c088f350c227e75fd22954fd331a6882e16b555a331f350a8c890502d97c4"
+}

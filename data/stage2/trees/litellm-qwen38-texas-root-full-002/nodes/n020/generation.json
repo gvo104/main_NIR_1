@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 13.461089831000209,
+  "input_tokens": 3002,
+  "output_tokens": 1760,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n020",
+  "data_overview_sha256": "082267ce0a8a986679bead2b5ef76ab3a74599730cb2528033a50b3f096478eb",
+  "plan": "Single-point seasonal ratio for weekly Texas influenza hospital admissions\nforecasting.\n\nMechanism:\n- Compute target_ref = target_end_date - 365 days. Find the single row in\n  history with date closest to target_ref (within ±14 days, expanding to\n  ±28 if needed). Call this target_anchor.\n- Compute recent_ref = last_date - 365 days. Find the single row in history\n  with date closest to recent_ref (within ±14 days, expanding to ±28 if\n  needed). Call this recent_anchor.\n- ratio = latest_admission / recent_anchor, clipped to [0.1, 5.0].\n  If recent_anchor == 0, ratio = 1.0.\n- prediction = max(0, target_anchor * ratio).\n\nApplicability:\n- Works for both short-lag and long-lag forecast origins.\n- Using single nearest data points (rather than windowed averages) preserves\n  the natural persistence property for short-lag origins and provides a\n  cleaner seasonal signal by avoiding averaging over overlapping windows.\n\nDeviation from plan: None. The implementation follows the planner direction\nexactly.",
+  "prompt_sha256": "c68b2781740b3cac35c2a44c57c7037a03868a7233101cdf4156a1ee7bd09e40",
+  "response_sha256": "4692f42ebab784c61b33ea599bbf0a2517ef56dc5bd91a733f40f14f9938ef1b",
+  "code_sha256": "18bfd2a13b3c68469ce17f629c4330ad6c5294c841802b861867ef4bb31fa5e6",
+  "direction": {
+    "direction_id": "n009-d000",
+    "hypothesis": "The ±14-day windowing in the parent introduced noise by averaging over overlapping windows that are only 14 days apart for short-lag origins, breaking the natural persistence property. Reverting to single nearest prior-year data points restores cleaner seasonal signal and better approximates persistence for the 28 short-lag origins, expected to recover the ~20 MAE lost relative to n003.",
+    "implementation_instructions": "1. Read task.json for target_end_date; read history.csv, sort by date, filter to date <= target_end_date. 2. If df empty, prediction=0. 3. Compute target_ref = target_end_date - 365 days. Find the single row in df with date closest to target_ref (within ±14 days). If none within ±14, expand to ±28. If still none, use overall median of df. Call this target_anchor. 4. Compute recent_ref = last_date - 365 days. Find the single row in df with date closest to recent_ref (within ±14 days). If none within ±14, expand to ±28. If still none, use median of rows in the first 52 rows. Call this recent_anchor. 5. ratio = latest_admission / recent_anchor. If recent_anchor == 0, ratio = 1.0. Clip ratio to [0.1, 5.0]. 6. prediction = max(0, target_anchor * ratio). 7. Write to ./working/prediction.json. Required inputs: ./input/task.json, ./input/history.csv. Fallback for zero denominators: ratio=1.0. Fallback for missing prior-year data: use overall median.",
+    "rationale": "n003 (single-point seasonal ratio) achieved MAE 360.65 while n009 (windowed, the parent) achieved 380.23 — a 20-point regression. The windowing merged two nearby seasonal anchors into a noisier ratio, degrading performance across both lag regimes.",
+    "title": "Single-point seasonal ratio (revert windowing)",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2023-11-25",
+        "2023-11-11"
+      ],
+      "expected": "prediction > 182 (last observation) because prior-year target anchor (534 on 2023-11-25) exceeds prior-year recent anchor (427 on 2023-11-11), so the seasonal ratio scales the current level upward, yielding approximately 534*(182/427) ≈ 228."
+    }
+  },
+  "direction_sha256": "dad784e7a5030e40888a54f1af96a5ed99a16af5a873a42f76b1fcd5087583b3",
+  "planning_parent_id": "n009",
+  "planning_sha256": "f4ada655d8154c9a9caf1370787d656e6a2b7005e33ed5a879d70ef31bf38e03"
+}

@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 17.03650231100073,
+  "input_tokens": 3174,
+  "output_tokens": 2312,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n035",
+  "data_overview_sha256": "0654cac3a83e79517a447ddeb75212f15d04354714918b13f8093d85a6b6a570",
+  "plan": "Year-to-year scaled annual analogue for long-lag Florida influenza\nhospital admissions forecasting.\n\nMechanism:\n- If gap <= 60 days AND we have >= 104 observations (2 full seasonal cycles):\n  - Fit statsmodels ExponentialSmoothing with trend='add', seasonal='add',\n    seasonal_periods=52, initialization_method='estimated'.\n  - Compute h = max(1, round(gap / 7)) as the number of weekly steps ahead.\n  - Call fitted.forecast(h) and take the last element.\n  - Fallback to seasonal ratio logic if HW fails.\n- If gap > 60 days (long-lag branch, the key modification):\n  a. Find analogue_idx: closest observation to (target_end_date - 364 days)\n     within 14 days.\n  b. Find ref_idx: closest observation to (last_date - 364 days) within 14 days.\n  c. If both found and value at ref_idx > 0:\n     - ratio = last_value / value_at_ref_idx\n     - damped_ratio = ratio ** 0.5\n     - prediction = value_at_analogue_idx * damped_ratio\n  d. Else: prediction = value_at_analogue_idx (raw annual analogue).\n  e. If analogue_idx not found: prediction = median of all admissions.\n- Clamp: prediction = max(0.0, prediction).\n\nApplicability: For long-lag origins (gap > 60 days), the raw annual analogue\nignores the current season's relative intensity. Scaling the analogue by the\nsquare root of the year-to-year ratio at the last observed week partially\naccounts for a stronger or weaker current season. The square root provides\na damped adjustment that avoids overreacting to a single observation.\n\nNo material deviation from the planner direction.",
+  "prompt_sha256": "b368d3d5d6a9e26c46fefcdc5bdf4f8ff946fa47c2f5d7973c11f9226d56010e",
+  "response_sha256": "33bf7a02ec4f4c1cdcd3ff549addbc05a9780da18ff7f0632803d9b787b0c4e1",
+  "code_sha256": "1801172c3c6e3ce2d51fc412e2f4ef2d5f74278f21e2d152335da084f372f0cb",
+  "direction": {
+    "direction_id": "n016-d001",
+    "hypothesis": "For long-lag origins (gap 161-203 days), the raw annual analogue ignores the current season's relative intensity. Scaling the analogue by the square root of the year-to-year ratio at the last observed week should partially account for a stronger or weaker current season, reducing MAE on the 7 long-lag origins.",
+    "implementation_instructions": "1. Read task.json and history.csv as in the parent.\n2. Compute gap = (target_end_date - last_date).days.\n3. If gap <= 60: use the parent's additive HW logic unchanged (trend='add', seasonal='add', seasonal_periods=52, initialization_method='estimated'; fallback to seasonal ratio).\n4. If gap > 60:\n   a. Find analogue_idx: closest observation to (target_end_date - 364 days) within 14 days.\n   b. Find ref_idx: closest observation to (last_date - 364 days) within 14 days.\n   c. If both found and the value at ref_idx > 0:\n      - ratio = last_value / value_at_ref_idx\n      - damped_ratio = ratio ** 0.5\n      - prediction = value_at_analogue_idx * damped_ratio\n   d. Else: prediction = value_at_analogue_idx (raw annual analogue).\n   e. If analogue_idx not found: prediction = median of all admissions.\n5. Clamp: prediction = max(0.0, prediction). Write to ./working/prediction.json.\n\nRequired inputs: ./input/history.csv, ./input/task.json. Fallback: if ref_idx not found or value is zero, use raw annual analogue; if analogue_idx not found, use median.",
+    "rationale": "In the long_lag case, the last observation (2024-04-27, value 266) is 1.94x the same week last year (2023-04-29, value 137), indicating a substantially stronger current season. The parent's raw annual analogue (652) does not incorporate this signal at all, likely under-predicting if the season is indeed stronger.",
+    "title": "Year-to-year scaled annual analogue for long-lag",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2023-11-18",
+        "2023-04-29"
+      ],
+      "expected": "The scaled analogue branch is taken (gap=203>60). With last_value=266, ref value=137 (ratio=1.94, damped=sqrt(1.94)≈1.39), and analogue=652, the forecast should be approximately 652*1.39≈906, which is strictly greater than the raw annual analogue (652)."
+    }
+  },
+  "direction_sha256": "716eb4cfaf55b30723e0afdd4c11c5388f59ebe554947b861121c66532cb4c4b",
+  "planning_parent_id": "n016",
+  "planning_sha256": "64a48324dac2843850d778711adcdca848ea6948b00f6b587de4c09e2b0b16c9"
+}

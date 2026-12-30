@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 28.117547719004506,
+  "input_tokens": 2966,
+  "output_tokens": 3771,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n069",
+  "data_overview_sha256": "1bebb05d4cbaa22080ec9ddb4f436858b86daa48af16229b004203906dea41f2",
+  "plan": "Fourier seasonal regression for weekly Illinois influenza hospital admissions.\n\nMechanism:\n1. Read task.json and history.csv. Parse dates, sort by date.\n2. Compute week index: t_i = (date_i - date_0).days / 7.0 for each row, where date_0 is the first row's date.\n3. Construct design matrix X with columns: [1, t, sin(2*pi*t/52), cos(2*pi*t/52)].\n4. Fit OLS: beta = np.linalg.lstsq(X, y, rcond=None)[0].\n5. Compute t_forecast = (target_end_date - date_0).days / 7.0.\n6. prediction = beta[0] + beta[1]*t_forecast + beta[2]*sin(2*pi*t_forecast/52) + beta[3]*cos(2*pi*t_forecast/52).\n7. Fallback: if n < 10 or the design matrix is rank-deficient (np.linalg.matrix_rank(X) < 4) or prediction is not finite: prediction = last_obs.\n8. Clamp to max(0, prediction).\n9. Write to ./working/prediction.json.\n\nRationale: Uses all available history (83-138 rows spanning 1.5-2.5 flu seasons) to fit a\nparametric model with intercept, linear trend, and one Fourier harmonic pair (period 52\nweeks). This captures the annual flu cycle more robustly than two-point ratio scaling,\nespecially when the current season's trajectory deviates from last year's shape. For long\nlags, the model extrapolates through the gap using the learned seasonal shape rather than\nrelying on a single analogue point.\n\nControl check: target_end_date=2024-11-16, date_0=2022-10-01.\nt_forecast = (2024-11-16 - 2022-10-01).days/7 = 777/7 = 111.0.\n83 rows >= 10, design matrix is full rank (4), so regression branch taken.\nThe seasonal terms at t=111 correspond to the November upswing position in the annual\ncycle. Prediction is finite, nonnegative, and uses all 83 observations.",
+  "prompt_sha256": "14631ee8bad6a332ea097aac4bd897e64471b404700bbfe7b0167e28a9b5ac0b",
+  "response_sha256": "e15f71df72e482f3e48695b6fe4f9863acdb486dca312683174622fc352c7837",
+  "code_sha256": "28992be0bad00d0a223839b9592bb73e6f07480f6221376fb21983dc789041e6",
+  "direction": {
+    "direction_id": "n033-d001",
+    "hypothesis": "A parametric OLS model with intercept, linear trend, and one Fourier harmonic pair (period 52) fitted to all available history captures the annual flu cycle more robustly than two-point ratio scaling, especially when the current season's trajectory deviates from last year's shape. Uses all 83-138 rows instead of discarding all but 3.",
+    "implementation_instructions": "1. Read task.json and history.csv. Parse dates, sort by date.\n2. Compute week index: t_i = (date_i - date_0).days / 7.0 for each row, where date_0 is the first row's date.\n3. Construct design matrix X with columns: [1, t, sin(2*pi*t/52), cos(2*pi*t/52)].\n4. Fit OLS: beta = np.linalg.lstsq(X, y, rcond=None)[0].\n5. Compute t_forecast = (target_end_date - date_0).days / 7.0.\n6. prediction = beta[0] + beta[1]*t_forecast + beta[2]*sin(2*pi*t_forecast/52) + beta[3]*cos(2*pi*t_forecast/52).\n7. Fallback: if n < 10 or the design matrix is rank-deficient (np.linalg.matrix_rank(X) < 4) or prediction is not finite: prediction = last_obs.\n8. Clamp to max(0, prediction).\n9. Write to ./working/prediction.json.\nThis works for both short and long lag because the seasonal terms encode the annual cycle; for long lag the model extrapolates through the gap using the learned seasonal shape.",
+    "rationale": "The parent discards all historical data except the last observation and two analogue points (A and B). With 83-138 rows of continuous weekly data spanning 1.5-2.5 flu seasons, a 4-parameter seasonal regression can estimate the seasonal shape and level from the full sample, reducing sensitivity to noise in individual analogue matches.",
+    "title": "Fourier seasonal regression",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2023-11-18",
+        "2023-04-29"
+      ],
+      "expected": "83 rows >= 10 and design matrix is full rank (4), so regression branch taken. t_forecast = (2024-11-16 - 2022-10-01).days/7 ≈ 110.9. The seasonal terms sin/cos at this position capture the November upswing. Prediction is finite, nonnegative, and distinct from the parent's analogue-only value of 72."
+    }
+  },
+  "direction_sha256": "f11c2c8421a8604e09398c4586740a54c7c32a847b8add32b5eb8098e4d530b4",
+  "planning_parent_id": "n033",
+  "planning_sha256": "855d8f1bbff01b846a6cdc3279557ff826ed62af2eab9128884c48421f44e24f"
+}

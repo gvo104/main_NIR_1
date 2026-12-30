@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 34.00805773100001,
+  "input_tokens": 3106,
+  "output_tokens": 4142,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n091",
+  "data_overview_sha256": "1bebb05d4cbaa22080ec9ddb4f436858b86daa48af16229b004203906dea41f2",
+  "plan": "Seasonal ratio with week-over-week momentum correction for weekly Illinois influenza hospital admissions.\n\nMechanism: For short gaps (<=21 days between last observation and target end date),\ncomputes a base forecast using the single-week seasonal ratio (last_val / prior_val)\napplied to the previous-year target value. Then adds a momentum correction based on\nthe difference between this year's week-over-week growth rate and last year's\nweek-over-week growth rate, scaled by 0.5. This captures whether the current season\nis accelerating or decelerating relative to the same period last year.\n\nFor large gaps (>21 days), uses the previous-year target value directly since recent\nobservations are from a different season.\n\nApplicability: Most effective during active flu seasons when week-over-week changes\ncarry directional signal. The momentum term helps when the season is ramping up or\nwinding down at a different rate than last year.\n\nDeviation: The momentum term is clipped to [-1.0, 1.0] to prevent extreme adjustments\nwhen prior_prev_val or prev_val are very small (which would make growth rates\nunreliable). This is a robustness measure that doesn't change the mechanism for\ntypical values where growth rates are in a reasonable range.",
+  "prompt_sha256": "d6c7a203e0e0fab611d550768e1166093b0dd7bc5f0f0c6df447c9b3647a86bb",
+  "response_sha256": "71ffa22ab71c307ebde08de32fad4f4bc029995da7ac58e23ff2cf03e535469d",
+  "code_sha256": "f08e672d6d774a9a6ed587c7ad1cac92ee1643a50bb383c6044c3cdcca1420d0",
+  "direction": {
+    "direction_id": "n044-d001",
+    "hypothesis": "During active flu seasons, the week-over-week growth rate carries signal about the next week's direction that a static seasonal ratio discards. Adding a momentum correction (this year's WoW growth minus last year's WoW growth, scaled by 0.5) to the single-week ratio forecast should improve accuracy when the season is accelerating or decelerating relative to last year.",
+    "implementation_instructions": "1. Read task.json and history.csv; filter to date <= issue_date. 2. Compute gap. 3. If gap <= 21: compute prior_val (last_date - 364d, 3-day tol), target_prior (target_end_date - 364d, 3-day tol), prev_val (last_date - 7d, 3-day tol), prior_prev_val (last_date - 364d - 7d, 3-day tol). Base forecast: if prior_val > 0 and target_prior > 0: base = target_prior * clip(last_val/prior_val, 0.25, 4.0), else base = last_val. Momentum: if prev_val > 0 and prior_prev_val > 0: this_growth = last_val/prev_val; last_growth = prior_val/prior_prev_val; momentum = this_growth - last_growth; prediction = base * (1 + 0.5 * momentum). Else prediction = base. 4. If gap > 21: prediction = target_prior if available else last_val. 5. Clamp to max(0, prediction). Fallback: if any prerequisite missing, use base (pure ratio) or last_val.",
+    "rationale": "The short_lag case shows a clear upward trajectory (2,1,5,12,27,34) while last year at the same point also rose (54 at 2023-11-11 to 102 at 2023-11-25, an 89% jump). The parent's static ratio captures the level difference but not whether this year's trajectory is steeper or flatter than last year's, discarding actionable momentum information.",
+    "title": "Seasonal ratio with week-over-week momentum correction",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2024-11-02",
+        "2023-11-11"
+      ],
+      "expected": "If 2023-11-04 is in history and prior_prev_val > 0, momentum is applied and prediction differs from the pure ratio forecast (~64); specifically prediction = ~64 * (1 + 0.5*(34/27 - 54/prior_prev_val)), deviating above 64 if this year's growth exceeds last year's"
+    }
+  },
+  "direction_sha256": "af6ab879810a9484caf6417cdb1a8d3b47c4abf36b3f6865437154a479d106b4",
+  "planning_parent_id": "n044",
+  "planning_sha256": "57eab708fac292e83c4c2e14bd14b3397b843097613dd44e7910ccd9a6ff9c6a"
+}

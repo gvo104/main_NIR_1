@@ -1,0 +1,60 @@
+{
+  "parent_id": "n020",
+  "context_sha256": "c81d516f0e9210558c619415c28d7da7e470aefe8fd0a1bef71b698df752d606",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n020-d000",
+      "hypothesis": "For short-lag origins (14-day lag), the last observed value is a strong predictor of next week's admissions. The seasonal ratio adjusts for year-over-year phase shift but can be noisy when the ratio deviates from 1. Blending at 50/50 with the last observed value reduces variance while retaining the seasonal adjustment. Expected effect: lower MAE on the 28 short-lag origins when the seasonal ratio diverges from the last value.",
+      "implementation_instructions": "1. Read task.json and history.csv as in the parent. Compute last_date and latest_admission.\n2. Compute target_lag_days = (target_end_date - last_date).days.\n3. Compute seasonal_ratio_pred exactly as in the parent (target_anchor, recent_anchor, ratio clipped to [0.1, 5.0], prediction = target_anchor * ratio).\n4. If target_lag_days <= 14: prediction = 0.5 * seasonal_ratio_pred + 0.5 * latest_admission.\n5. If target_lag_days > 14: prediction = seasonal_ratio_pred (unchanged from parent).\n6. Fallback: if target_anchor or recent_anchor is None, set seasonal_ratio_pred = latest_admission, so the blend becomes latest_admission regardless of lag.",
+      "rationale": "In the short_lag fixed input, the last value is 182 and the seasonal ratio gives ~227.5 (ratio 0.426, target_anchor 534). The 25% upward adjustment comes from last year's Nov 25 (534) being higher than last year's Nov 11 (427). Blending hedges against cases where this phase-shift adjustment is wrong.",
+      "title": "Blend seasonal ratio with persistence for short-lag",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-02",
+          "2024-11-09"
+        ],
+        "expected": "Prediction is between 182 (last value) and 227.5 (seasonal ratio), specifically approximately 204.75 = 0.5*227.5 + 0.5*182."
+      }
+    },
+    {
+      "direction_id": "n020-d001",
+      "hypothesis": "For long-lag origins (161-203 days), the ratio compares spring levels to estimate a November year-over-year change. This cross-seasonal ratio is noisy because the spring-to-November trajectory may differ year-over-year. Shrinking the ratio toward 1.0 via geometric mean (ratio^0.5) regularizes toward no year-over-year change, reducing the impact of extreme ratios. Expected effect: lower MAE on the 7 long-lag origins when the raw ratio deviates substantially from 1.0.",
+      "implementation_instructions": "1. Read task.json and history.csv as in the parent. Compute last_date and latest_admission.\n2. Compute target_lag_days = (target_end_date - last_date).days.\n3. Compute target_anchor and recent_anchor as in the parent (nearest row within ±14 days, expanding to ±28).\n4. Compute raw ratio = latest_admission / recent_anchor, clipped to [0.1, 5.0]. If recent_anchor == 0, ratio = 1.0.\n5. If target_lag_days > 14: ratio_shrunk = sqrt(ratio). prediction = max(0.0, target_anchor * ratio_shrunk).\n6. If target_lag_days <= 14: prediction = max(0.0, target_anchor * ratio) (unchanged from parent).\n7. Fallback: if target_anchor is None, use median of all admissions. If recent_anchor is None, use median of first 52 rows (or all if fewer). If ratio <= 0, set ratio = 1.0.",
+      "rationale": "In the long_lag fixed input, the last value is 150 (declining tail of the season) and the recent_anchor is 110, giving ratio 1.364 and prediction ~509. The ratio assumes this year's November will be 36% higher than last year's, based solely on a spring comparison. Shrinking to sqrt(1.364)=1.168 gives prediction ~435, a more conservative estimate.",
+      "title": "Shrink ratio toward 1.0 for long-lag origins",
+      "check": {
+        "case_id": "long_lag",
+        "observation_dates": [
+          "2024-04-20",
+          "2024-04-27"
+        ],
+        "expected": "Prediction is between 373 (target_anchor * 1.0) and 509 (target_anchor * raw ratio 1.364), specifically approximately 435 = 373 * sqrt(150/110) = 373 * 1.168."
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "c81d516f0e9210558c619415c28d7da7e470aefe8fd0a1bef71b698df752d606",
+      "response_sha256": "2a21149073dfc82db6f76373aabaafb2c29fac4c4627cd23735398c069328a78",
+      "result_sha256": "349749e7299807fd82b2ebd3d41d1b6bad075dfec2620123272b179da009de6f"
+    }
+  ]
+}

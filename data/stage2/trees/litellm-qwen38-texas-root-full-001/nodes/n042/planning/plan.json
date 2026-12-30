@@ -1,0 +1,62 @@
+{
+  "parent_id": "n042",
+  "context_sha256": "d93f67bc2d1bd7ac8aa6d2c7e50bd149a31a163b42ef8dfec3b401128f1b1540",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n042-d000",
+      "hypothesis": "During rapid seasonal upturns the trend accelerates, so equal-weight OLS on 6 weeks underestimates the current trajectory. Exponential weighting (half-life 2 weeks) upweights recent observations, producing a steeper slope and higher trend estimate, which should reduce MAE on the 28 short-lag origins where the parent's 50/50 blend is anchored to a too-low trend.",
+      "implementation_instructions": "Replace the equal-weight OLS in the short-lag branch with weighted OLS using exponential decay weights. Steps: (1) Take the last min(6, n) rows as before. (2) Assign weights w_i = 0.5^((k-1-i)/2) for i=0..k-1 (half-life 2 weeks, most recent gets weight 1.0). (3) Compute weighted x_mean, y_mean, Sxx_w = sum(w_i*(x_i-x_mean)^2), Sxy_w = sum(w_i*(x_i-x_mean)*(y_i-y_mean)). (4) slope = Sxy_w/Sxx_w (fallback slope=0, intercept=weighted_y_mean if Sxx_w==0). (5) intercept = weighted_y_mean - slope*weighted_x_mean. (6) Predict at x = k + weeks_to_target as before. (7) Clamp to nonnegative. (8) Blend 50/50 with seasonal_naive as in the parent. Fallback: if n<2, use last_obs as trend_estimate. If all weights produce Sxx_w==0, fall back to equal-weight OLS. Required inputs: history.csv, task.json (same as parent).",
+      "rationale": "In the short_lag fixed input, the last 6 values are 2, 79, 46, 63, 95, 182. The parent's equal-weight OLS gives slope 27.57 and trend estimate 229.5 at x=8. The most recent three values (63, 95, 182) show clear acceleration that equal-weight OLS dilutes with the early low values (2, 79).",
+      "title": "Exponentially-weighted OLS trend for short-lag",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09",
+          "2024-11-02",
+          "2024-10-26"
+        ],
+        "expected": "Trend estimate exceeds 229 (parent's equal-weight OLS), so blended forecast exceeds 382"
+      }
+    },
+    {
+      "direction_id": "n042-d001",
+      "hypothesis": "For long-lag origins (>14 days), the raw seasonal naive from 364 days ago ignores systematic level shifts between seasons. Computing the median year-over-year ratio from all overlapping weeks of the two most recent seasons and applying it to the seasonal anchor corrects for this shift, reducing MAE on the 7 long-lag origins.",
+      "implementation_instructions": "In the long-lag branch (target_lag_days > 14), replace the raw seasonal_naive with a ratio-adjusted version. Steps: (1) Compute seasonal_naive as in the parent (364 days before target, with fallbacks). (2) Identify the two most recent complete or partial seasons in the history: season_A = rows from the most recent October (or first row if no October) through the last available row; season_B = the preceding season (364 days earlier for each row in season_A). (3) For each row in season_A, find the row in season_B whose date is within 7 days of (row_date - 364 days). Compute ratio_i = admissions_A / admissions_B. (4) Compute median_ratio = median of all valid ratio_i values. Fallback: if fewer than 3 valid pairs, use median_ratio = 1.0. If any admissions_B == 0, exclude that pair from the ratio computation. (5) adjusted_seasonal = seasonal_naive * median_ratio. (6) prediction = adjusted_seasonal. Fallback: if no matching pairs found at all, use seasonal_naive unchanged (ratio=1.0). Required inputs: history.csv, task.json (same as parent).",
+      "rationale": "In the long_lag fixed input, 2024-04-27 has 150 admissions while the same calendar position last year (2023-04-29) had 110, giving a ratio of 1.36. The raw seasonal naive for target 2024-11-16 is 373 (from 2023-11-18). If the overall level has increased by ~36%, the true target is likely closer to 507 than to 373.",
+      "title": "YoY ratio-adjusted seasonal forecast for long-lag",
+      "check": {
+        "case_id": "long_lag",
+        "observation_dates": [
+          "2024-04-27",
+          "2023-04-29",
+          "2023-11-18"
+        ],
+        "expected": "Adjusted forecast exceeds 373 (raw seasonal naive from 2023-11-18), since the YoY ratio from 2024-04-27 (150) vs 2023-04-29 (110) is 1.36 > 1"
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "d93f67bc2d1bd7ac8aa6d2c7e50bd149a31a163b42ef8dfec3b401128f1b1540",
+      "response_sha256": "c59377d1f882e51e11e94ad976c6abf0b6442f71684657aed4b1720d889addce",
+      "result_sha256": "8536195e58beb775db7d5137b503804b3c0f9bb48d234d56ce3f9d715a6ebddb"
+    }
+  ]
+}

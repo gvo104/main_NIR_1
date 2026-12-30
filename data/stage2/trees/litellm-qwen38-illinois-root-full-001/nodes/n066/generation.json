@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 22.241106272000252,
+  "input_tokens": 3851,
+  "output_tokens": 2752,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n066",
+  "data_overview_sha256": "1bebb05d4cbaa22080ec9ddb4f436858b86daa48af16229b004203906dea41f2",
+  "plan": "Phase-Adaptive SWLY/Trend Blend for weekly Illinois influenza hospital admissions.\n\nMechanism:\n  1. Read ./input/history.csv and ./input/task.json; parse dates and keep only rows with date <= issue_date.\n  2. Compute lag_days = (target_end_date - last_obs_date).days.\n  3. Compute swly_date = target_end_date - 364 days; find closest history date within 7 days as swly_value.\n  4. Compute linear trend from last min(6, n) rows, extrapolated to target_end_date.\n  5. If swly_value is None: forecast = trend (or median fallback if history is empty).\n  6. If swly_value is available:\n     - If lag_days > 60: return swly_value directly (long-lag branch avoids unreliable trend extrapolation).\n     - Otherwise (short-lag): use phase-adaptive blend:\n       a. Find closest neighbor within 14 days of swly_date (excluding the swly row itself), tie to earliest date.\n       b. Estimate last_year_slope from the neighbor and swly_value.\n       c. Choose weight: 0.5 for missing/weak slopes, 0.6 for same-sign slopes, 0.4 for opposite signs.\n       d. forecast = weight * swly_value + (1 - weight) * trend_forecast.\n  7. Clamp to finite nonnegative float and write prediction.json.\n\nApplicability:\n  - The same-week-last-year (SWLY) anchor captures the seasonal level well.\n  - The short momentum adjustment (trend) helps when the target is near the latest observation\n    and the season is in a similar phase to last year.\n  - For long-lag origins (lag > 60 days), the trend extrapolation over many weeks is unreliable,\n    so the SWLY anchor alone is used.\n\nDeviation from parent:\n  - Replaces the parent's primary multiplicative YoY ratio mechanism with the ancestor's\n    additive phase-adaptive blend. The parent scored 402.75 MAE while the ancestor scored 233.05.\n  - Does not compute or use YoY ratios at all.",
+  "prompt_sha256": "170f37adf8f41d28f07e0cd46fe0b2d1b30b61816960e4ba8827a8a1e3490da0",
+  "response_sha256": "5fc75b4cebabfec98db3cacf1e61d796395cf433d3a46632a15e27f278f94ecb",
+  "code_sha256": "78d20265566d3c9b8866c1ae447a42c45a6b3ed53c2509c690e972c7084db078",
+  "direction": {
+    "direction_id": "n032-d000",
+    "hypothesis": "The target-week level is better captured by same-week-last-year plus a short momentum adjustment when the target is near the latest observation, and by the same-week-last-year anchor alone when the target is more than 60 days ahead. Replacing the parent's primary multiplicative ratio with the ancestor's additive phase-adaptive blend should reduce MAE because ancestor n015 scored 233.05 versus the parent's 402.75, while avoiding 20+ week trend extrapolation on the seven long-lag origins.",
+    "implementation_instructions": "Read ./input/history.csv and ./input/task.json; parse dates and keep only rows with date <= issue_date. Let last_obs_date be the final history date and lag_days=(target_end_date-last_obs_date).days. Compute swly_date=target_end_date-364 days and find the closest history date within 7 days as swly_value; if none, set swly_value to None. Compute a linear trend and slope from the last min(6,n) rows, extrapolated to target_end_date; if n<3 use the last value; if Sxx is zero use slope 0; clamp trend to 0. If any value is NaN or infinite, replace it with the median of the last min(4,n) values, or 0 if history is empty. If swly_value is None, forecast the trend value if available, else the median fallback. If swly_value is available, use the parent's phase_adaptive_blend logic: if lag_days>60 return swly_value; otherwise find the closest row within 14 days of swly_date excluding the swly row, tie to earliest date, estimate last_year_slope, and choose weight 0.5 for missing/weak slopes, 0.6 for same-sign slopes, and 0.4 for opposite signs; forecast=weight*swly_value+(1-weight)*trend_forecast. Do not compute or use YoY ratios. Clamp to a finite nonnegative float and write prediction.json.",
+    "rationale": "The aggregate score shows the multiplicative parent is worse than the phase-adaptive SWLY/trend ancestor (402.75 vs 233.05), and the fixed long_lag case has a 203-day gap from 2024-04-27 to 2024-11-16 with an available calendar anchor 2023-11-18=72.",
+    "title": "Restore phase-adaptive SWLY/trend blend",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2023-11-18"
+      ],
+      "expected": "With last observation 2024-04-27 and target 2024-11-16, lag_days=203 triggers the long-lag branch; swly_value=72 from 2023-11-18, so the written prediction is 72.0."
+    }
+  },
+  "direction_sha256": "01bffc30504d2467849c232d233c9d25c14bae3c12be50b14cb0e79057432240",
+  "planning_parent_id": "n032",
+  "planning_sha256": "751122bef25cc3de9950a909c90a63d36f3e0cea21c1cbd5f62dd258f7a66988"
+}

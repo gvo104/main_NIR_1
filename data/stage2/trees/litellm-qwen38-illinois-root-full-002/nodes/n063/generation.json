@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 36.307878215993696,
+  "input_tokens": 3526,
+  "output_tokens": 5064,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n063",
+  "data_overview_sha256": "1bebb05d4cbaa22080ec9ddb4f436858b86daa48af16229b004203906dea41f2",
+  "plan": "Local trend base with single-week ratio for weekly Illinois influenza hospital admissions.\n\nMechanism:\n1. Read task.json and history.csv.\n2. analogue_date = target_end_date - 365 days.\n3. Select all history rows with |date - analogue_date| <= 14 days.\n4. If >= 2 such rows: fit OLS linear regression (x = days from analogue_date, y = admissions);\n   A_trend = predicted value at x=0 (the analogue date).\n   If < 2 such rows: find closest row within 42 days of analogue_date; A_trend = that row's value.\n5. If A_trend is None (no row within 42 days): prediction = last_obs_value.\n6. Compute target_lag = (target_end_date - last_obs_date).days.\n7. If target_lag <= 56: find B = closest row to (last_obs_date - 365) within 42 days;\n   if B > 0, ratio = last_obs_value / B clamped to [0.2, 5.0]; prediction = A_trend * ratio;\n   else prediction = A_trend.\n8. If target_lag > 56: prediction = A_trend.\n9. Clamp to max(0, pred); ensure finite.\n10. Write to ./working/prediction.json.\n\nRationale: When last year's season was changing rapidly around the target's analogue date,\na single point may misrepresent the true value at that exact date. Fitting a local linear\ntrend captures the shape of last year's trajectory and evaluates it at the exact analogue\ndate, providing a more accurate base for the year-over-year ratio adjustment.\n\nDeviation from parent: The parent uses a single closest-point analogue A and averages\nratios over the last 3 weeks. This direction replaces A with a local OLS trend evaluation\nand uses only the single-week ratio (last obs / its analogue), which is simpler and\ndirectly addresses the rapid-change scenario.\n\nControl check (sample n063):\n- target_end_date = 2024-11-23, last_obs = 2024-11-09 (34 admissions)\n- target_lag = 14 days <= 56\n- analogue_date = 2023-11-23\n- Rows within ±14 days: 2023-11-11 (x=-12, y=54), 2023-11-25 (x=+2, y=102)\n- OLS slope = 48/14 ≈ 3.429, intercept at x=0 ≈ 95.14\n- B: closest to 2023-11-09 is 2023-11-11 (54), ratio = 34/54 ≈ 0.630\n- prediction = 95.14 * 0.630 ≈ 59.9 (vs parent's 102 * 0.630 ≈ 64.2)",
+  "prompt_sha256": "3d2b3f88ee72f5b150fb63d942da8145165c83e8e8ef88f53afb292463b06a2a",
+  "response_sha256": "163a1d0b7a786cceb695df2d2d5a80351ab38986308c38bd123df14b8d15bddf",
+  "code_sha256": "e1eb535549afbe89e5076c4da8561855176d3c3e9417ed52c6d5530341865b2e",
+  "direction": {
+    "direction_id": "n030-d001",
+    "hypothesis": "The closest single point to the target's analogue date may misrepresent the true value at that exact date when last year's season was changing rapidly. Fitting a local OLS linear trend to last year's observations within ±14 days of the analogue date and evaluating at the exact analogue date yields a more accurate base. Combined with the single-week YoY ratio, this uses the shape (not just a point) of last year's trajectory, which should improve accuracy on both short-lag and long-lag origins.",
+    "implementation_instructions": "1. Read task.json and history.csv. 2. analogue_date = target_end_date - 365 days. 3. Select all history rows with |date - analogue_date| <= 14 days. 4. If >= 2 such rows: fit OLS linear regression (x = days from analogue_date, y = admissions); A_trend = predicted value at x=0. If < 2 such rows: find closest row within 42 days of analogue_date; A_trend = that row's value. 5. If A_trend is None (no row within 42 days): prediction = last_obs_value. 6. Compute target_lag = (target_end_date - last_obs_date).days. 7. If target_lag <= 56: find B = closest row to (last_obs_date - 365) within 42 days; if B > 0, ratio = last_obs_value / B clamped to [0.2, 5.0]; prediction = A_trend * ratio; else prediction = A_trend. 8. If target_lag > 56: prediction = A_trend. 9. Clamp to max(0, pred); ensure finite. 10. Write to ./working/prediction.json. Fallback for zero-denominator: if B is None or B <= 0, use A_trend directly.",
+    "rationale": "In the short_lag case, last year's values around the target's analogue date (2023-11-23) show a steep rise: 54 on 2023-11-11 and 102 on 2023-11-25. The closest point (2023-11-25, value 102) overestimates the value at 2023-11-23. A linear trend through these points gives approximately 95 at Nov 23, a more accurate base for the ratio adjustment.",
+    "title": "Local trend base with single-week ratio",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2023-11-11",
+        "2023-11-25"
+      ],
+      "expected": "Two points within ±14 days of analogue_date (2023-11-23): 2023-11-11 (54) at x=-12 and 2023-11-25 (102) at x=+2. OLS slope ≈ (102-54)/(2-(-12)) = 3.43/week; intercept at x=0 ≈ 54 + 3.43*12 ≈ 95. Prediction = 95 * (34/54) ≈ 60, distinct from the parent's A=102 base."
+    }
+  },
+  "direction_sha256": "030f9713a607ddbb6d6906630ac847e17fef59946208e99c541cfe4f4fd3cdb0",
+  "planning_parent_id": "n030",
+  "planning_sha256": "be516e210344bf04bb53d5adbfe7e446f41d1e6a09bb00d68d613afb6c755bd5"
+}

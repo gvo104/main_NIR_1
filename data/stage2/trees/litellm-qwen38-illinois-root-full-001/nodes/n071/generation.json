@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 79.3640077099999,
+  "input_tokens": 2915,
+  "output_tokens": 10082,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n071",
+  "data_overview_sha256": "1bebb05d4cbaa22080ec9ddb4f436858b86daa48af16229b004203906dea41f2",
+  "plan": "Long-gap calendar seasonal anchor for weekly Illinois influenza hospital admissions.\n\nMechanism:\n  - Read history.csv and task.json. Parse target_end_date.\n  - Sort history by date, deduplicate keeping last.\n  - Compute base forecast: seasonal HW when reindexed grid length >= 105, otherwise damped trend; fallback last value.\n  - Compute gap_days = (target_end_date - last_date).days.\n  - If gap_days >= 140 (long-gap branch):\n    - For offsets 364, 728, 1092 days, compute candidate = target_end_date - offset.\n    - In the dated history, find exact candidate date; if not found, find nearest date within 7 days (ties broken toward earlier date).\n    - Collect found admissions values.\n    - If at least one prior value exists, anchor = median(values); otherwise anchor = None.\n    - Compute adjustment: if last_date - 364 has a found prior in history (within 7 days), adj = 0.10 * (last_value - prior_last), clipped to [-0.25*anchor, 0.25*anchor] when anchor > 0; else adj = 0.\n    - If anchor is finite, forecast = anchor + adj; else forecast = base.\n    - If forecast is not finite, use base, then last value.\n  - If gap_days < 140: use base forecast.\n  - Clamp to finite nonnegative and write prediction.json.\n\nApplicability:\n  - For long-lag origins (gap >= 140 days, i.e., 20+ weeks), the 52-week flu cycle is more\n    informative than extrapolating a damped trend many weeks forward. Anchoring on the same\n    week in prior years should lower long-horizon MAE.\n  - For short-lag origins (gap < 140 days), the parent's HW/damped-trend approach is used.\n\nDeviation from planner:\n  - None. The implementation follows the planner's instructions directly.",
+  "prompt_sha256": "373b258f67f691a79d5fd58a025426a5ca1f522c6d2e8e5206358c3e4adfd52c",
+  "response_sha256": "ee3138bf9f9d08e719f4f96c926b5dfd3bfb87ade951b57c816c9c89db117ffb",
+  "code_sha256": "4c02beee099995d71eb86a6301836bc68d70922138aa88f3dd319c228643149b",
+  "direction": {
+    "direction_id": "n034-d001",
+    "hypothesis": "For origins where the latest released observation is more than 12 weeks before target_end_date, the seven long-lag origins at 161-203 days, the 52-week flu cycle is more informative than extrapolating a damped trend many weeks forward. Anchoring on the same week in prior years should lower long-horizon MAE.",
+    "implementation_instructions": "Read, sort, deduplicate, and reindex history as in the parent. Compute base as parent: seasonal HW when grid length >= 105, otherwise damped trend; fallback last value. Let gap_days = (target_end_date - last_date).days. If gap_days >= 140: for offsets 364, 728, and 1092 days, candidate = target_end_date - offset; in the dated history find exact candidate, else nearest date within 7 days, ties earlier; collect found admissions. Do not use unbounded ratio scaling. If at least one prior value exists, anchor = median(values); otherwise anchor = None. Compute adjustment only if anchor is finite: if last_date - 364 has a found prior, adj = 0.10 * (last_value - prior_last), clipped to [-0.25*anchor, 0.25*anchor] when anchor > 0, else adj = 0; otherwise adj = 0. If anchor is finite, forecast = anchor + adj; else forecast = base. If forecast is not finite, use base, then last value. Clamp to finite nonnegative and write prediction.json.",
+    "rationale": "The long_lag fixed input has last observation 2024-04-27=86, target 2024-11-16, and calendar prior 2023-11-18=72. The parent's n_obs<105 fallback uses a damped trend and discards this calendar prior; the parent result also repeats n007, so a distinct seasonal mechanism is needed.",
+    "title": "Long-gap calendar seasonal anchor",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2023-11-18",
+        "2023-04-29"
+      ],
+      "expected": "Because gap_days=203 triggers the long-gap branch, target 2024-11-16 maps to prior week 2023-11-18=72 and last 2024-04-27=86 maps to 2023-04-29=19; the code uses the seasonal anchor plus capped adjustment instead of the parent damped-trend fallback."
+    }
+  },
+  "direction_sha256": "3e188d4fa8f6fc88a63c4ce5bc19d8a3dfd3ed3c9d2464ffcdb629cf4fd819e4",
+  "planning_parent_id": "n034",
+  "planning_sha256": "635cb540d6e1815710774e1944061a4dfc24bbbdfce43650acf19017816d28ab"
+}

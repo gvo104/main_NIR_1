@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "debug",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 29.780921459998353,
+  "input_tokens": 3055,
+  "output_tokens": 4145,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n085",
+  "data_overview_sha256": "1bebb05d4cbaa22080ec9ddb4f436858b86daa48af16229b004203906dea41f2",
+  "plan": "Windowed annual analogue for long-lag, persistence for short-lag.\n\nMechanism:\n- Compute lag_days = (target_end_date - last_obs_date) in days using int64 nanoseconds.\n- If lag_days <= 30: use persistence (last observation value).\n- If lag_days > 30: use a windowed annual analogue:\n  (a) analogue_ns = target_ns - 365 days in nanoseconds.\n  (b) Find all observations within ±14 days of analogue_ns.\n  (c) If at least one observation exists in the window, prediction = mean of those values.\n  (d) If no observations in the window, fall back to the single nearest observation.\n  (e) If history is empty: prediction = 0.\n\nDeviations from parent: Replaced the broken df[\"date\"].dt.toordinal() call with\nnumpy datetime64[ns] int64 nanosecond arithmetic (df[\"date\"].values.astype(np.int64)),\nwhich is guaranteed to work across all pandas versions that support to_datetime.\nThe numeric output is identical to the parent's intended logic.",
+  "prompt_sha256": "efe49707a5499a90b3451e4fea0100a9eda5b880a33ca5b9fec8e92d26d79e46",
+  "response_sha256": "5d4ec6affd0a7ac64b2f8a0fd4d3d503f24d257725b0a8cb476ac11740d3571e",
+  "code_sha256": "6fcf7ad1de2e9f7c808c941b6ad2eb826037f4fdf5d9d49d515ce47f3993075e",
+  "direction": {
+    "direction_id": "n041-d001",
+    "hypothesis": "Converting the date column to numpy datetime64[ns] and extracting the underlying int64 nanosecond values avoids all pandas .dt accessor pitfalls. All window arithmetic (target_ord - 365, ±14-day window) is then done in integer nanosecond space. The forecast logic and output are identical to the parent's intent, but the date conversion is bulletproof across pandas versions.",
+    "implementation_instructions": "1. Load task.json; target_ns = pd.Timestamp(task['target_end_date']).value (int64 nanoseconds since epoch). 2. Load history.csv, parse dates, sort. 3. date_ns = df['date'].values.astype('int64') (nanoseconds since epoch). 4. If series empty, prediction=0. 5. lag_ns = target_ns - int(date_ns[-1]); lag_days = lag_ns // (86400 * 10**9). 6. If lag_days <= 30: prediction = float(series[-1]). 7. Else: ONE_YEAR_NS = 365 * 86400 * 10**9; analogue_ns = target_ns - ONE_YEAR_NS; WINDOW_NS = 14 * 86400 * 10**9; diff = np.abs(date_ns - analogue_ns); window_mask = diff <= WINDOW_NS; if window_mask.sum() >= 1: prediction = float(series[window_mask].mean()); else: prediction = float(series[np.argmin(diff)]). 8. Clamp nonnegative, finite. 9. Write prediction.json. Fallback: empty history gives 0; no-observations-in-window falls back to nearest single point. Deterministic, no randomness, well under 120s.",
+    "rationale": "The parent's stated motivation for using integer ordinals was to avoid TimedeltaIndex API risks. Using np.int64 nanoseconds achieves the same goal with a simpler conversion path (df['date'].values.astype('int64')) that is guaranteed to work on any pandas version that supports to_datetime.",
+    "title": "Fix ordinal via numpy datetime64 int64",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2023-11-18",
+        "2024-04-20"
+      ],
+      "expected": "lag_days = 203 > 30, so the long-lag branch fires. analogue = 2024-11-16 minus 365 days = 2023-11-17. Observation 2023-11-18 (value 72) is within the ±14-day window, so it is included in the mean. Prediction equals the mean of all history rows within ±14 days of 2023-11-17."
+    }
+  },
+  "direction_sha256": "882d1045f37827b965ec9a64163fe5382c0a1f1929c5828a1d9b472ad0d04412",
+  "planning_parent_id": "n041",
+  "planning_sha256": "58d7da197b35af167b92323fa5aff45652a077ab251cd5b3cd1cb9e38089d72a"
+}

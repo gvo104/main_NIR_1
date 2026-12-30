@@ -1,0 +1,109 @@
+{
+  "parent_id": "n037",
+  "context_sha256": "d0bc7cb653315d0ac480132aa48205f99093eaf5aeb989cdd5a7273d9af466e9",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n037-d000",
+      "hypothesis": "On 14-day origins, the median of the last up-to-four matched 52-week ratios estimates current-season intensity more stably than the parent's single latest ratio, reducing error from anomalous reporting weeks while preserving the parent's seasonal-scale mechanism when only one comparable pair exists.",
+      "implementation_instructions": "Read ./input/task.json and ./input/history.csv; parse dates, sort ascending, keep dates <= issue_date. If history is empty, write prediction 0 and stop. Let latest_date=max(date) and gap=(target_end_date-latest_date).days. Compute A at target_end_date-364 by exact match then nearest within 7 days; if none, A=mean of last min(4,len) admissions. If gap <=56, take the last up-to-4 rows. For each row r, find prior value at r.date-364 by exact match then within 7 days; keep pairs with prior value >0 and compute ratio=current/prior. If 3 or more ratios exist, ratio_est=median; if 2, mean; if 1, that ratio; if none, ratio_est=None. If gap >56, use the parent fallback: scan rows from latest to oldest and use the first positive prior ratio. If ratio_est is not None, prediction=ratio_est*A, else prediction=A. Ignore zero or missing prior denominators. Clamp nonfinite or negative prediction to 0. Write the JSON object with key prediction to ./working/prediction.json.",
+      "rationale": "Parent's 361.9 MAE supports the 52-week scale, but short_lag contains several recent current-season rows ending at 2024-11-09=182 with a published matched analogue 2023-11-11=427, while the parent scales target analogue 2023-11-25=534 using only the latest valid ratio.",
+      "title": "Short-gap median seasonal ratio",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09",
+          "2023-11-11",
+          "2023-11-25"
+        ],
+        "expected": "gap=14 days takes the short-gap branch; 2024-11-09/2023-11-11 is a valid positive ratio and 2023-11-25=534 is the seasonal anchor, so the method writes a finite nonnegative ratio-branch forecast."
+      }
+    },
+    {
+      "direction_id": "n037-d001",
+      "hypothesis": "When the latest released observation is far from target, an out-of-season spring ratio is a weak predictor of next winter; using only the 52-week seasonal anchor for gap >112 days leaves 14-day origins unchanged and should reduce long-lag MAE.",
+      "implementation_instructions": "Read ./input/task.json and ./input/history.csv; parse dates, sort ascending, keep dates <= issue_date. If history is empty, write prediction 0 and stop. Let latest_date=max(date) and gap=(target_end_date-latest_date).days. Compute A at target_end_date-364 by exact match then nearest within 7 days; if none, A=mean of last min(4,len) admissions. If gap >112, set prediction=A and do not compute a current-season ratio. If gap <=112, use the parent ratio rule: scan rows from latest to oldest, find the first row whose prior value at date-364 (exact or within 7 days) is positive, set ratio=current/prior, and prediction=ratio*A; if no valid ratio, prediction=A. Ignore zero or missing prior denominators. Clamp nonfinite or negative prediction to 0. Write the JSON object with key prediction to ./working/prediction.json.",
+      "rationale": "Parent's 361.9 MAE includes seven long-gap origins; long_lag has target_lag_days 203, latest row 2024-04-27=150, target anchor 2023-11-18=373, and the parent's first valid ratio would use the distant spring pair 2024-04-27/2023-04-29=150/110.",
+      "title": "Long-gap seasonal anchor guard",
+      "check": {
+        "case_id": "long_lag",
+        "observation_dates": [
+          "2023-11-18",
+          "2024-04-27",
+          "2023-04-29"
+        ],
+        "expected": "gap=203 days triggers the long-gap branch; forecast uses 2023-11-18=373 as the seasonal anchor and does not multiply by 2024-04-27/2023-04-29, so prediction is 373.0."
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "d0bc7cb653315d0ac480132aa48205f99093eaf5aeb989cdd5a7273d9af466e9",
+      "response_sha256": "611f201a3da72fe41509a7b709b52e8de028f0a65720aaed553ee3d1d0516f4a",
+      "result_sha256": "c9f1be584cace533a9b56404b1667c997ff10fb8a09b1f2d720f8e41a6f2bd3e"
+    },
+    {
+      "directory": "attempts/0002",
+      "role": "primary",
+      "trigger": "primary_retry",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "diagnostic": {
+        "reason": "response_format"
+      },
+      "prompt_sha256": "d0bc7cb653315d0ac480132aa48205f99093eaf5aeb989cdd5a7273d9af466e9",
+      "response_sha256": "ab95619faa1c612bf5886cae506679fb3446f4fbc929349f16d2ee89d959dc5b",
+      "result_sha256": "cc7a0c68878214b03242b0e333ea49ce2752f6850dd137feffcea57cb3c723d4"
+    },
+    {
+      "directory": "attempts/0003",
+      "role": "expert",
+      "trigger": "planning_failure",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 32768,
+        "temperature": 1.0,
+        "reasoning_effort": "xhigh",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "diagnostic": {
+        "reason": "response_format",
+        "message": "planner must return exactly 2 directions"
+      },
+      "prompt_sha256": "959314dcee72dac8067c30b63578664bc14f0f3e42bd01ca9390fd944636a2c5",
+      "response_sha256": "7a86ab906f5ef6871d7f6ee763ef1b257ead174e3dca887ff5f731b72751dadf",
+      "result_sha256": "3fbb6cfe5731ac5259a6b5424292a735341781dddd220949fe507f334f99e521"
+    }
+  ]
+}

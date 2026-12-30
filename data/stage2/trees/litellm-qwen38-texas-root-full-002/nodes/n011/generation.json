@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 15.652807755999675,
+  "input_tokens": 2448,
+  "output_tokens": 2047,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n011",
+  "data_overview_sha256": "082267ce0a8a986679bead2b5ef76ab3a74599730cb2528033a50b3f096478eb",
+  "plan": "Wider seasonal window with persistence fallback for long lag.\n\nMechanism:\n- If the target end date is within 28 days of the latest observation,\n  forecast the most recent observed admission value (persistence / last value).\n- If the gap exceeds 28 days:\n  1. Compute anchor = target_end_date - 365 days.\n  2. Find all rows in df whose date is within 14 days of anchor.\n  3. If at least one exists, select the one closest to anchor (tie-break: earlier date);\n     prediction = that row's admissions value.\n  4. Fallback: if no row is within 14 days of anchor, prediction = last_value (persistence).\n- Output is clipped to nonnegative.\n\nDeviation from parent:\n- Expanded the prior-year search window from 7 to 14 days to find valid seasonal\n  matches for long-lag origins where the exact prior-year week is missing from\n  the released history.\n- Replaced the median-of-last-12 fallback with persistence (last value) to avoid\n  using data from a different season (e.g., peak-season values of 200-300+ when\n  the target is in off-season with values near 0-50).",
+  "prompt_sha256": "f95112ff6891ce349acdccc07ccdc496e26a47915703b63d557cfdcc49c30774",
+  "response_sha256": "488f30b0eb33d027bbc94ed201d30919da51a5fd849d0a55ca7c8b4f2ca44eb4",
+  "code_sha256": "2a37a80125d2222d4eaf8ac89ea79f44e8de64de636cac635aacda3eefe656a7",
+  "direction": {
+    "direction_id": "n004-d001",
+    "hypothesis": "Expanding the prior-year search window from 7 to 14 days will find valid seasonal matches for long-lag origins where the exact prior-year week is missing from the released history, and replacing the median-of-last-12 fallback with persistence (last value) avoids using data from a different season. Expected to reduce MAE on the 7 long-lag origins by eliminating the biased median fallback.",
+    "implementation_instructions": "Read history.csv and task.json as before. Filter to date <= target_end_date. Compute target_lag_days = (target_end_date - last_date).days. If target_lag_days <= 28: prediction = last_value (persistence, unchanged from parent). If target_lag_days > 28: (1) Compute anchor = target_end_date - 365 days. (2) Find all rows in df whose date is within 14 days of anchor. (3) If at least one exists, select the one closest to anchor (tie-break: earlier date); prediction = that row's admissions value. (4) Fallback: if no row is within 14 days of anchor, prediction = last_value (persistence). Clip to nonnegative. No learned model; purely calendar-based.",
+    "rationale": "The parent's long-lag branch falls back to the median of the last 12 rows when no prior-year observation is within 7 days of target-365; these 12 rows can be from peak season (e.g., January-February values of 200-300+) while the target is in off-season (May-September, values near 0-50), producing a systematically high forecast.",
+    "title": "Wider seasonal window with persistence fallback for long lag",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2023-11-18"
+      ],
+      "expected": "Prior-year match found: anchor = 2023-11-16, observation 2023-11-18 is 2 days away (within 14-day window), forecast = 373"
+    }
+  },
+  "direction_sha256": "bfb9e2e5e2850237ac69f30788bfbcce087c81799c4cdbf176af8d6f73eea158",
+  "planning_parent_id": "n004",
+  "planning_sha256": "3c269008a7392c7de5c567a4475dced96563f11ce4b910bafc134b362526fe73"
+}

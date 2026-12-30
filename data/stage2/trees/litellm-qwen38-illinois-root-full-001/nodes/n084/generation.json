@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 19.944066651999492,
+  "input_tokens": 3030,
+  "output_tokens": 2657,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n084",
+  "data_overview_sha256": "1bebb05d4cbaa22080ec9ddb4f436858b86daa48af16229b004203906dea41f2",
+  "plan": "3-point short-lag linear momentum with seasonal fallback for weekly Illinois\ninfluenza hospital admissions.\n\nMechanism:\n  1. Compute gap_days = (target_end_date - d_last).days where d_last is the last\n     observation date in history (filtered to <= issue_date).\n  2. If 0 <= gap_days <= 28 (short-lag branch):\n     - Select the last up to 3 rows from history (minimum 2).\n     - Fit an OLS line y = a + b*x where x_i = (date_i - d_last).days / 7.\n     - Project to x_target = gap_days / 7.\n     - If prediction is nonfinite or negative, fall through to fallback.\n  3. Fallback / long-gap branch:\n     - Find the value at (target_end_date - 364 days) with 3-day tolerance.\n     - If found, use that value.\n     - Otherwise, use the last observed value, or 0 if no history.\n\nApplicability: Best when the last observation is within ~4 weeks of the target\n(short-lag origins), capturing early-season acceleration via a linear trend.\nUsing 3 points instead of 4 avoids introducing noise from an earlier phase of\nthe seasonal ramp that biases the slope estimate. The 3-point OLS slope depends\non only 2 independent differences, which is appropriate when the seasonal\ndynamics change rapidly over a few weeks.\n\nFor stale origins (long gaps), falls back to the prior-year same-week value\nas a stable seasonal anchor.\n\nDeviation from parent (n041): Reverts from 4-point to 3-point OLS in the\nshort-lag branch. The 4th point (3 weeks back) introduces noise from an earlier\nphase of the seasonal ramp, biasing the slope estimate. The 3-point version\n(n019) achieved MAE 266.55 vs 270.06 for the 4-point version.",
+  "prompt_sha256": "61b3e4d5fbde74073ab28cfa78131fe77a3aae092400ffe58ad47c49050a2da4",
+  "response_sha256": "76d3bcd147d52bf58df0bb2ccc9b0655bbd236abccd644b6c78f2ee68c7ec57c",
+  "code_sha256": "7b4c081af0846a6fd46edabd9f6e7437980353273c10d1e458ec094bbcc8e6b2",
+  "direction": {
+    "direction_id": "n041-d000",
+    "hypothesis": "The 4th point (3 weeks back) introduces noise from an earlier phase of the seasonal ramp, biasing the slope estimate. Reverting to 3 points should recover the lower MAE observed at n019 (266.55 vs 270.06).",
+    "implementation_instructions": "In the short-lag branch (0 <= gap_days <= 28), change df.tail(4) to df.tail(3). Keep all other logic identical: OLS fit on x = (date_i - d_last).days/7, project to x_target = gap_days/7, clamp to nonnegative, fall through to seasonal fallback if prediction is nonfinite or negative. The long-gap fallback (prior-year same-week value with 3-day tolerance, then last observation) remains unchanged. Fallback for fewer than 2 rows: use last observation directly.",
+    "rationale": "n019 (3-point OLS) achieved MAE 266.55 while n041 (4-point OLS) regressed to 270.06, a 3.5-point degradation attributable solely to the inclusion of the 4th observation in the fit.",
+    "title": "Revert to 3-point OLS short-lag momentum",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-02",
+        "2024-11-09"
+      ],
+      "expected": "OLS fit uses exactly 3 points (2024-10-26=12, 2024-11-02=27, 2024-11-09=34), yielding slope b=11 and intercept a=35.33; prediction at x_target=2 is approximately 57.3."
+    }
+  },
+  "direction_sha256": "42ab9348f5f333fc3d0add0aea0b927c69025ace672d743f7debe22cef7727c0",
+  "planning_parent_id": "n041",
+  "planning_sha256": "087fae57b55edd5286214932922d9c46e8a09d6d6d15edc5e446c32f2e1fd71a"
+}

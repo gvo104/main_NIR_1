@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 38.595396797999456,
+  "input_tokens": 2757,
+  "output_tokens": 5071,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n046",
+  "data_overview_sha256": "1bebb05d4cbaa22080ec9ddb4f436858b86daa48af16229b004203906dea41f2",
+  "plan": "Bounded seasonal-ratio persistence for short-lag forecasting of weekly Illinois\ninfluenza hospital admissions.\n\nMechanism:\n- Compute lag_days = (target_end_date - last_observed_date).days.\n- If lag_days <= 28 (short-lag branch):\n  - base = last observed admissions.\n  - Compute target_prior_anchor = target_end_date - 364 days and\n    base_prior_anchor = last_date - 364 days.\n  - For each anchor, find the closest historical observation within 14 days\n    (or within 21 days as fallback); on ties choose the earlier date.\n  - If target_prior or base_prior is unavailable, or base_prior <= 0:\n    fall back to persistence (or target_prior if base == 0 and target_prior > 0).\n  - Otherwise compute ratio = target_prior / base_prior.\n    If base == 0: forecast = target_prior if target_prior > 0 else 0.\n    If ratio <= 1.0: forecast = base (persistence).\n    If ratio > 1.0: forecast = base * min(ratio, 2.0).\n- If lag_days > 28 (long-lag branch): Use the annual analogue with fallback chain\n  (closest within ±7d, ±14d, prior-year same-month median, overall median).\n\nThis extends the parent's pure persistence in the short-lag branch with a\nseasonal velocity signal: when the prior-year season was rising between the\nbase_prior week and the target_prior week, scale persistence up (capped at 2x)\nto capture the expected rise. When the ratio is <= 1, persistence is preserved\nto maintain robustness in flat or falling weeks.",
+  "prompt_sha256": "2cb007d1d6998c80e9d578a7eef4adb83e15aca50b01db6b33e829e3e68f37c3",
+  "response_sha256": "84939d1298b8047c2a1ea5d693acf734bc2c820b83dbfa391e074330967de338",
+  "code_sha256": "b4e11dbde07e5e04c07969f8ef3571c7346036111e55824930038b0f5793818b",
+  "direction": {
+    "direction_id": "n022-d000",
+    "hypothesis": "For lag_days <=28, the last observation is two weeks before target. The prior-year change from the week 364 days before the last observation to the week 364 days before target is a lead-time matched seasonal velocity signal. Scaling persistence by that clipped ratio when it is above 1 should reduce underprediction in rising flu weeks, while keeping persistence when the ratio is <=1 preserves the parent's robustness in flat or falling weeks.",
+    "implementation_instructions": "Read ./input/task.json and ./input/history.csv; parse dates, sort ascending, and use only rows already in history. If history is empty or target_end_date is unavailable, write 0. Compute lag_days=(target_end_date-last_date).days. For lag_days<=28: base=last admissions. Set target_prior_anchor=target_end_date-364d and base_prior_anchor=last_date-364d. For each anchor choose the history date with minimum absolute difference within 14 days; if none, choose the overall nearest if within 21 days, otherwise None; on ties choose the earlier date. If target_prior is None or base_prior is None or base_prior<=0: if base==0 and target_prior is not None and target_prior>0, forecast=target_prior; otherwise forecast=base. Otherwise ratio=target_prior/base_prior. If base==0, forecast=target_prior if target_prior>0 else 0. If ratio<=1.0, forecast=base. If ratio>1.0, forecast=base*min(ratio,2.0). For lag_days>28 retain the parent annual-analogue branch unchanged. Replace non-finite values with 0, clamp to max(0, forecast), and write finite JSON.",
+    "rationale": "The fixed short_lag case has last observed 2024-11-09=34, while the 364-day target analogue 2023-11-25=102 and 364-day last-row analogue 2023-11-11=54 give a 2-week prior-year rise of about 1.89 that pure persistence discards.",
+    "title": "Bounded seasonal-ratio persistence for short lag",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2023-11-25",
+        "2023-11-11"
+      ],
+      "expected": "Short-lag branch; base 34, target_prior 102, base_prior 54, ratio 1.888 is >1 and <=2, so prediction=34*102/54, about 64.22."
+    }
+  },
+  "direction_sha256": "aed7eb70ecde1bf528e3f381f7ec36ee036b5fd173bca4c3198aba1a025fff32",
+  "planning_parent_id": "n022",
+  "planning_sha256": "eb20942e1163772af909c089da8e031574bda1fae24cc0bfa94082ac97ff95b8"
+}

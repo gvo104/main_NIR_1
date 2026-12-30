@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 11.576967542001512,
+  "input_tokens": 2787,
+  "output_tokens": 1542,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n066",
+  "data_overview_sha256": "082267ce0a8a986679bead2b5ef76ab3a74599730cb2528033a50b3f096478eb",
+  "plan": "Single-ratio seasonal forecast with most recent observation for weekly Texas influenza hospital admissions.\n\nMechanism:\n1. Compute d0 = target_end_date - 364 days (52-week analogue date).\n2. Find val_d0 = admissions at d0 (exact or nearest within 14 days).\n   Find val_d0_14 = admissions at d0 - 14 days (exact or nearest within 14 days).\n3. If both values are available and val_d0_14 > 0:\n   ratio = val_d0 / val_d0_14\n   prediction = most_recent_admissions * ratio\n4. Fallback if ratio unavailable:\n   - If val_d0 is not None: prediction = val_d0\n   - Otherwise: prediction = mean of last 3 observations\n5. Clamp to nonnegative finite.\n\nApplicability: Best when the most recent observation is highly informative (e.g., 14-day lag origins\nwhere the last observation is only 2 weeks before target). The 14-day offset for the ratio denominator\ncaptures the immediate pre-peak seasonal slope more accurately than the 28-day offset, recovering the\nimprovement seen in ancestor n006 (MAE 335.90) over the parent's 28-day offset (MAE 378.14).\n\nMaterial deviation: None. The implementation follows the planner instructions exactly, changing only\nthe offset from 28 days to 14 days for the ratio denominator.",
+  "prompt_sha256": "fc4c1aef9b5cfd0830c18345eeffe447b9e23bc129a3b4c4b3f9f886ffc81000",
+  "response_sha256": "843e4a0880ae3b5e38e44d82c03870e08d7a9bc040c9c58269c780410a653ab9",
+  "code_sha256": "956d69b7c9402b758c1d1b58655be89648c956a6b045359dba88345bd60eae23",
+  "direction": {
+    "direction_id": "n032-d000",
+    "hypothesis": "The 2-week offset (d0-14) captures the immediate pre-peak seasonal slope more accurately than the 4-week offset (d0-28). Ancestor n006 used 'the value 2 weeks before' and achieved MAE 335.90, while the parent's 28-day offset yields 378.14. Switching to 14 days should recover this ~42-point improvement.",
+    "implementation_instructions": "In find_value_at_date calls, change d0_28 = d0 - timedelta(days=28) to d0_14 = d0 - timedelta(days=14). Keep all other logic identical: find val_d0 and val_d0_14 with max_diff_days=14, compute ratio = val_d0/val_d0_14 if both exist and val_d0_14>0, prediction = most_recent * ratio. Fallback unchanged: if ratio unavailable use val_d0, else mean of last 3. Required inputs: history.csv, task.json. No new dependencies.",
+    "rationale": "n006 (MAE 335.90) describes its ratio as 'between the 52-week analogue and the value 2 weeks before it', which is d0-14. The parent n032 uses d0-28 (4 weeks). The short_lag fixed input confirms both dates exist: 2023-11-25 (534) and 2023-11-11 (427), giving ratio 1.2506.",
+    "title": "Use 14-day offset for ratio denominator",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2023-11-25",
+        "2023-11-11",
+        "2024-11-09"
+      ],
+      "expected": "val_d0=534 at 2023-11-25, val_d0_14=427 at 2023-11-11, ratio=534/427≈1.2506, most_recent=182, prediction≈227.6"
+    }
+  },
+  "direction_sha256": "d80f73077b19c168a17ba207054eb2a52a974b89efd36a580acb0cafb67a6230",
+  "planning_parent_id": "n032",
+  "planning_sha256": "d3a38c23b776b77b00b097c17474ae9bcc233568108890d9d5f452a0c1357e99"
+}

@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 12.326259921000002,
+  "input_tokens": 2818,
+  "output_tokens": 1616,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n054",
+  "data_overview_sha256": "082267ce0a8a986679bead2b5ef76ab3a74599730cb2528033a50b3f096478eb",
+  "plan": "Prior-year target value for long-lag forecasting of weekly Texas influenza hospital admissions.\n\nMechanism:\n- If the target end date is within 28 days of the latest observation (short lag):\n  1. Set prediction = last observed admissions value (persistence).\n  2. Clip to nonnegative.\n\n- If the gap exceeds 28 days (long lag):\n  1. Compute anchor = target_end_date - 365 days.\n  2. Find nearest row in history to anchor within 7 days (tie-break: earlier date).\n  3. If found: prediction = that row's admissions value (prior_year_target).\n  4. Fallback if not found: prediction = last observed value.\n  5. Clip to nonnegative.\n\nApplicability: The parent's long-lag branch used a multiplicative ratio\n(prior_year_target * last_obs / prior_year_same_period) which introduces noise\nwhen the denominator is small or the ratio is extreme. Using the prior-year\ntarget value directly preserves the seasonal shape assumption while eliminating\nthe noisy scaling factor. The parent's MAE was 548.70; the pure persistence\nbaseline is 514.29. The 34.4-point MAE increase across 35 origins implies\n~172 extra absolute error per long-lag origin from the ratio. This direction\nremoves the ratio and uses the prior-year target directly.\n\nDeviation from planner: None. The implementation follows the instructions exactly.",
+  "prompt_sha256": "2ef613302c40025c350e3c9b571f6062b3e87e8b5fe3c4210c2dc3b6484c4f1d",
+  "response_sha256": "67eb34349c567d1b43f32921adddc8db34786e188942a84c6111ca431debd811",
+  "code_sha256": "0d28cedb7942e446c48a87de0cc40afe87576b29acadd18a1c9920bbe5bab9ed",
+  "direction": {
+    "direction_id": "n026-d000",
+    "hypothesis": "The multiplicative ratio (last_obs / prior_year_same) introduces noise when the denominator is small or the ratio is extreme. Using the prior-year target value directly preserves the seasonal shape assumption while eliminating the noisy scaling factor. Expected effect: reduces MAE on the 7 long-lag origins where the ratio currently over- or under-scales relative to the true value.",
+    "implementation_instructions": "1. Read task.json to get target_end_date. Read history.csv and filter to date <= target_end_date.\n2. If target_lag_days <= 28 (short lag): prediction = last observed admissions value (unchanged from parent).\n3. If target_lag_days > 28 (long lag):\n   a. Compute anchor = target_end_date - 365 days.\n   b. Find nearest row in history to anchor within 7 days (tie-break: earlier date). Call this prior_year_target.\n   c. If prior_year_target is found: prediction = prior_year_target.\n   d. Fallback if not found: prediction = last observed value.\n4. Clip prediction to max(0, prediction).\n5. Write {\"prediction\": prediction} to ./working/prediction.json.\n\nRequired inputs: ./input/task.json (target_end_date), ./input/history.csv (date, admissions).\nFallback: if no row within 7 days of the prior-year anchor, use last observed value.",
+    "rationale": "The parent's long-lag branch (ratio scaling) causes MAE 548.7 vs. the pure persistence baseline's 514.3. The 34.4-point MAE increase across 35 origins implies ~172 extra absolute error per long-lag origin from the ratio. The prior-year target alone retains the seasonal signal without the unstable division.",
+    "title": "Prior-year target value for long-lag (no ratio)",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2024-04-20",
+        "2024-04-13"
+      ],
+      "expected": "Prediction equals 373 (prior-year target from 2023-11-18), not the ratio-scaled ~509 the parent would produce."
+    }
+  },
+  "direction_sha256": "f42089aaa72f63e919d7fcbd33cd8f39ff69df60ff3fdb358f93e65fb8f3babe",
+  "planning_parent_id": "n026",
+  "planning_sha256": "fac7c9cc3493b98d9928f1943521d7e00a4006c1769fb23681b929336409206f"
+}

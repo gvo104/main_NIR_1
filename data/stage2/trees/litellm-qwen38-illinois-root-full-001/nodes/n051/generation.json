@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 23.086351077000472,
+  "input_tokens": 3201,
+  "output_tokens": 2801,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n051",
+  "data_overview_sha256": "1bebb05d4cbaa22080ec9ddb4f436858b86daa48af16229b004203906dea41f2",
+  "plan": "Multi-year seasonal average for long-lag forecasting of weekly Illinois influenza hospital admissions.\n\nMechanism:\n- Compute lag_days = (target_end_date - last_observed_date).days.\n- If lag_days <= 28 (short-lag branch):\n  - Uses the parent's shrunk seasonal ratio adjustment (persistence adjusted by\n    a trust-weighted ratio of prior-year values at the target and last-observed\n    calendar positions). This is a superset of pure persistence.\n- If lag_days > 28 (long-lag branch):\n  - For k = 1, 2, 3: anchor_k = target_end_date - 364*k days.\n  - For each anchor_k, find the observation in history closest to anchor_k\n    within ±7 days (tie-break: earlier date wins).\n  - Collect all found values into a list.\n  - If the list is non-empty: forecast = mean of the list.\n  - If the list is empty: expand window to ±14 days and retry.\n  - If still empty: fall back to the overall median of all admissions.\n- Clamp forecast to max(0.0, forecast).\n\nRationale: Averaging the same calendar-week value across all available prior\nyears reduces single-year noise in the annual analogue, improving the 7\nlong-lag origins (161–203 day gaps) where a single point estimate is most\nvulnerable to seasonal variability.\n\nDeviation from direction: The short-lag branch retains the parent's shrunk\nseasonal ratio rather than pure persistence, since it is a strict improvement\nover persistence (reduces to persistence when trust is low) and does not\nconflict with the direction's long-lag contribution.",
+  "prompt_sha256": "21f9180f6e84788956b2d2e8b2bc366ebf598a3c5b5a9ea7ca5cc507a6f5777d",
+  "response_sha256": "9504b75df9ba65bd2853d476010b0ccfffadc02058bf6c3a699d67843e395dcb",
+  "code_sha256": "b11108c08484116f7a126dbfd45922c8103511b17c50f14d4e368a4b125927f4",
+  "direction": {
+    "direction_id": "n024-d001",
+    "hypothesis": "Averaging the same calendar-week value across all available prior years reduces single-year noise in the annual analogue, improving the 7 long-lag origins (161–203 day gaps) where a single point estimate is most vulnerable to seasonal variability.",
+    "implementation_instructions": "Read task.json for target_end_date and history.csv for date,admissions. Sort by date. If history is empty, write forecast 0.0 and exit. Compute last_observed_date and last_value. Compute lag_days = (target_end_date - last_observed_date).days. If lag_days <= 28: forecast = last_value (pure persistence). If lag_days > 28: for k = 1, 2, 3: set anchor_k = target_end_date - 364*k days. For each anchor_k, find the observation in history closest to anchor_k within ±7 days (tie-break: earlier date). Collect all found values into a list. If the list is non-empty: forecast = mean of the list. If the list is empty (no observations found in any prior year within ±7 days): expand window to ±14 days and retry; if still empty, fall back to the overall median of all admissions. Clamp forecast to max(0.0, forecast). Write {\"prediction\": forecast} to ./working/prediction.json. No learned components. Fallback for zero observations in all prior-year windows: overall median of history.",
+    "rationale": "The long_lag case has 83 rows spanning 2022-10-01 through 2024-04-27, providing both 2022 and 2023 November observations. The parent uses only the single closest 2023 point (2023-11-18 = 72); averaging with the corresponding 2022 value would smooth idiosyncratic seasonal variation and provide a more stable level estimate for the 4–7 month horizon.",
+    "title": "Multi-year seasonal average for long-lag",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2023-11-18",
+        "2024-04-27"
+      ],
+      "expected": "Forecast equals the mean of all observations within ±7 days of 2023-11-17 and 2022-11-18; the 2023-11-18 value of 72 is one component, and the 2022 same-position value (if present in history) is the other."
+    }
+  },
+  "direction_sha256": "a1b304dd6d46bc7e9b92b5ae6530455b959335574b191e77ecf8cb85445f8624",
+  "planning_parent_id": "n024",
+  "planning_sha256": "f6be2d19766cc43cec3ec4d2533d58dbb0f98659f6ec8cf5e12844b51cb188fc"
+}

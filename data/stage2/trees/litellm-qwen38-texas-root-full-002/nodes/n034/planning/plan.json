@@ -1,0 +1,61 @@
+{
+  "parent_id": "n034",
+  "context_sha256": "20d32ec4a1ec630070b6e05649e01099539111bee75f1ee30e5684b8fffd60fe",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n034-d000",
+      "hypothesis": "The 4-week equal-weight arithmetic mean dilutes the most informative recent ratio with older, less relevant ones. Using the geometric mean of only the last 2 valid ratios preserves the recency signal while adding minimal smoothing. Expected to recover MAE toward n016's 343 level since the most recent ratio dominates the forecast.",
+      "implementation_instructions": "In the short-lag branch (lag_days <= 28): (1) Compute prior_target_val = find_closest(df, target - 364d). (2) Iterate over the last min(2, n) rows. For each, compute prior_date = row_date - 364d, find prior_val via find_closest. If prior_val > 0, record ratio = row_val / prior_val. (3) If at least 1 valid ratio exists, compute geo_mean = exp(mean(log(ratios))). prediction = prior_target_val * geo_mean. (4) If prior_target_val is None, fall back to median of last min(12,n) observations. (5) If n == 0, prediction = 0. For long-lag, keep the parent's logic (prior-year target directly, fallback to median). All existing fallbacks for zero denominators and missing values are preserved.",
+      "rationale": "n016 (single-week ratio) achieved MAE 343.01 while n034 (4-week arithmetic mean) achieved 431.68, a regression of ~89 MAE. The 28 short-lag origins dominate the score, and the most recent ratio best captures the current season's relative intensity.",
+      "title": "Geometric mean of last 2 ratios",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09",
+          "2024-11-02",
+          "2023-11-25"
+        ],
+        "expected": "Two valid ratios computed from 2024-11-09 (182/427≈0.426) and 2024-11-02 (95/prior). Geometric mean ≈ 0.40-0.45. Prediction = 534 * geo_mean, expected in range [190, 280]."
+      }
+    },
+    {
+      "direction_id": "n034-d001",
+      "hypothesis": "A single week's prior-year value is noisy; using the median of all observations within ±14 days of (target - 364d) produces a more robust seasonal anchor. This is especially beneficial for long-lag origins where the prior-year value is the sole forecast signal, and for short-lag where it multiplies the ratio.",
+      "implementation_instructions": "Replace all uses of find_closest(df, target - 364d) with a window-median function: (1) Compute anchor_date = target - 364d. (2) Select all rows where |row_date - anchor_date| <= 14 days. (3) If at least 1 row exists, return the median of their admissions values. (4) If no rows in window, fall back to find_closest with max_days=28, then to median of last min(12,n) observations. Apply this to both short-lag (as prior_target_val) and long-lag (as the direct forecast). Keep the ratio computation (last 2 rows, geometric mean) from the parent's short-lag logic unchanged. Fallback: if n==0, prediction=0.",
+      "rationale": "The parent uses find_closest (single observation) for the prior-year target. For the long_lag case, target-364d = 2023-11-18 with value 373. Adjacent weeks (2023-11-11, 2023-11-25) are available in history. A 3-week median is more stable than a single week and reduces the variance of the anchor across the 35 origins.",
+      "title": "Window-median prior-year anchor",
+      "check": {
+        "case_id": "long_lag",
+        "observation_dates": [
+          "2024-04-27",
+          "2023-11-18"
+        ],
+        "expected": "target-364d = 2023-11-18. Window ±14d includes 2023-11-18 (373) and likely 2023-11-11, 2023-11-25. Median of window used as prediction. Expected prediction in range [300, 450], close to 373."
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "20d32ec4a1ec630070b6e05649e01099539111bee75f1ee30e5684b8fffd60fe",
+      "response_sha256": "f55bc5a7a9e01336e63a22f4d6f6a82f3a136568c6e3765a77b09d62bdf4d1dd",
+      "result_sha256": "61ae8040b8330f4ba35b5ddb5d10f7b204d20b84753b55e9a384d1339791bed4"
+    }
+  ]
+}

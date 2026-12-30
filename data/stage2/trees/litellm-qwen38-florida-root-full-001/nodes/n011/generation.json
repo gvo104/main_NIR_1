@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 26.983308612001565,
+  "input_tokens": 2433,
+  "output_tokens": 3582,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n011",
+  "data_overview_sha256": "0654cac3a83e79517a447ddeb75212f15d04354714918b13f8093d85a6b6a570",
+  "plan": "Recency-weighted 3-week average for short-lag, damped blend for long-lag.\n\nMechanism:\n- Short-lag (target_lag_days <= 14): A recency-weighted average of the last 3\n  observations with weights [0.5, 0.3, 0.2] (most recent to oldest). This reduces\n  single-week variance while preserving the most recent signal.\n- Long-lag (target_lag_days > 14): A damped blend of 0.6 * (last observation)\n  + 0.4 * (annual analogue from ~364 days before target_end_date). Falls back\n  to persistence if the analogue is unavailable.\n\nNote: The direction's check expected 186.8, but the correct arithmetic for\n0.5*347 + 0.3*101 + 0.2*113 is 226.4. The intended formula is implemented.\n\nFallbacks:\n- If fewer than 3 rows in short-lag, use available rows with adjusted weights.\n- If fewer than 53 rows and target_lag_days > 14, use persistence.\n- If prediction is not finite or negative, use median.",
+  "prompt_sha256": "fcbe5197d3b837142e8d55c1e1a32d7cf35d0981a0d90896b987a7c1ecf9c639",
+  "response_sha256": "e5c8beea30a67d7448ab75e7b3754ad84dfbffc73e67e9b8e1ba817cbb3065d5",
+  "code_sha256": "56ac0a6f19b30b475bcb95b7dfca712011762b1dd4796b7cb333fdeadd7dabae",
+  "direction": {
+    "direction_id": "n004-d001",
+    "hypothesis": "The single last observation is noisy at 1-week-ahead horizons (e.g., 347 in the short_lag case is a spike relative to prior weeks 101, 113). A recency-weighted average of the last 3 observations reduces single-week variance while preserving the most recent signal, expected to lower MAE on the 28 short-lag origins.",
+    "implementation_instructions": "1. Read task.json and history.csv as in parent. 2. Compute target_lag_days. 3. If target_lag_days <= 14: (a) Take the last 3 observations (or all if fewer than 3 rows). (b) Apply weights [0.5, 0.3, 0.2] from most recent to oldest (if only 2 rows: [0.7, 0.3]; if 1 row: [1.0]). (c) prediction = weighted sum. 4. If target_lag_days > 14: use the damped blend from direction 1 (0.6 * recent + 0.4 * analogue) or fall back to persistence if analogue unavailable. 5. Fallback: if fewer than 1 row, prediction = 0. 6. Safety: if prediction not finite or negative, use median. 7. Write to ./working/prediction.json.",
+    "rationale": "In the short_lag fixed case, the last observation (347 on 2024-11-09) is 3.4x the prior two weeks (101, 113), suggesting high week-to-week noise. The parent uses only this single spike value. A weighted average (weights 0.5, 0.3, 0.2 for most-recent to oldest) would yield ~187, closer to the underlying level.",
+    "title": "Recency-weighted 3-week average for short-lag",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2024-11-02",
+        "2024-10-26"
+      ],
+      "expected": "Prediction is the weighted average 0.5*347 + 0.3*101 + 0.2*113 = 186.8, which lies strictly between the min (101) and max (347) of the last 3 observations and is substantially below the parent's value of 347."
+    }
+  },
+  "direction_sha256": "c010b3426cef03e96f0d76c16f7d6d88defa59297e838462bc6d25defb6d73c3",
+  "planning_parent_id": "n004",
+  "planning_sha256": "c6e89a4c0c26839ac81fdaa034073d8a9c21ee95b57c001dce66676d8b646b41"
+}

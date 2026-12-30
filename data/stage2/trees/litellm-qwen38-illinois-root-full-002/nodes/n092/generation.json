@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 48.442904290001024,
+  "input_tokens": 3542,
+  "output_tokens": 6947,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n092",
+  "data_overview_sha256": "1bebb05d4cbaa22080ec9ddb4f436858b86daa48af16229b004203906dea41f2",
+  "plan": "Three-way blend with seasonal anchor for short-lag origins and raw seasonal\nanalogue for long-lag origins for weekly Illinois influenza hospital admissions.\n\nMechanism:\n  1. Load history.csv and task.json.\n  2. Compute gap_days = (target_end_date - last_obs_date).days.\n  3. If gap_days <= 21 (short-lag): compute three components:\n     (a) trend_pred = OLS one-step extrapolation from last min(4, n) observations, clipped to >= 0;\n     (b) persistence = last observed value;\n     (c) seasonal_naive = 52-week analogue with multiplicative ratio adjustment (recent_mean / base_mean, clipped [0.1, 10]).\n     prediction = 0.4 * trend_pred + 0.3 * persistence + 0.3 * seasonal_naive.\n  4. If gap_days > 21 (long-lag): compute two components:\n     (a) trend_pred = OLS one-step extrapolation from last min(4, n) observations, clipped to >= 0;\n     (b) seasonal_naive = raw 52-week analogue value (NO ratio adjustment).\n         The analogue is found at target_end_date - 364 days (or -365 if not within 14 days).\n         To reduce single-point noise, average with up to 1 nearest observation on each side within 7 days.\n         If no analogue within 14 days of target-364 or target-365, fall back to persistence.\n         If series has < 52 rows, use persistence directly.\n     prediction = 0.5 * trend_pred + 0.5 * seasonal_naive.\n  5. Fallbacks: if n < 2, trend_pred = persistence. If any component is non-finite, replace with persistence. Clip final to max(0, value).\n\nRationale:\n  The multiplicative ratio adjustment compares peak-season values (March-April, ~150-200) to\n  onset-season values (November, ~50-100), producing a ratio of ~2-3 that inflates the seasonal\n  analogue to an unrealistic level. For long-lag origins (gap > 21 days), the recent observations\n  are from peak season while the target is in onset season, so the ratio is severely misleading.\n  Using the raw analogue value avoids this distortion.\n\nDeviation from plan: None. The implementation follows the direction instructions exactly.",
+  "prompt_sha256": "476d321c34d205fe3c1a18821853109b5a2b406c51a49ada15e736bdcfc899a6",
+  "response_sha256": "6b25b83fc54e5ade2eb2461ddb571f573adc16e66cd7d65d09cd570a0e8981db",
+  "code_sha256": "2023cd4ed6e5d3006f954be9e2f68a0a32af1343afbe911bbcf26337c4534d0c",
+  "direction": {
+    "direction_id": "n045-d000",
+    "hypothesis": "The multiplicative ratio adjustment compares peak-season values (March-April, ~150-200) to onset-season values (November, ~50-100), producing a ratio of ~2-3 that inflates the seasonal analogue to an unrealistic level. Removing the ratio for long-lag origins (gap > 21 days) and using the raw 52-week analogue should reduce MAE on the 7 long-lag origins where this distortion is most severe.",
+    "implementation_instructions": "1. In compute_seasonal_naive, add a parameter or check for gap_days. 2. If gap_days > 21 (long-lag): skip the ratio adjustment entirely. Use the raw analogue value A (value at target_end_date - 364 days, or -365 if not found within 7 days). If no analogue found, fall back to persistence. 3. If gap_days <= 21 (short-lag): keep the existing ratio adjustment (recent_mean / base_mean, clipped [0.1, 10]) as before. 4. For long-lag, also consider averaging the analogue with the nearest 1-2 observations on either side (within 7 days) to reduce single-point noise. 5. Fallback: if no analogue within 14 days of target-364 or target-365, use persistence. If series has < 52 rows, use persistence directly.",
+    "rationale": "In the long_lag case, recent_mean = mean(182,186,122,86) = 144 while the base window around 2023-11-18 (onset) would be ~60-70, giving a ratio of ~2-2.5. The seasonal naive becomes 72*2.3 ≈ 165, which is far too high for early November. The raw analogue (72) is a much better estimate of the onset-level admissions.",
+    "title": "Remove ratio adjustment for long-lag seasonal naive",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2023-11-18",
+        "2023-04-29"
+      ],
+      "expected": "Seasonal naive component equals raw value at 2023-11-18 (72) without ratio multiplication; final prediction is in range [0, 100] since seasonal-dominant blend of trend (~54) and raw seasonal (72) for a 203-day gap"
+    }
+  },
+  "direction_sha256": "f9fb31e3d076ba8d9bd8014cf126c61405549037c02cd424e0d7a2a7b45eae19",
+  "planning_parent_id": "n045",
+  "planning_sha256": "d0636f10621605afe4bd8f44350cc6da25c058eac6f85293f350c669a43ccb6d"
+}

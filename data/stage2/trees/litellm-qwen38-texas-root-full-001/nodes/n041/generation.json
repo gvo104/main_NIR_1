@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 32.824422527000024,
+  "input_tokens": 3137,
+  "output_tokens": 4328,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n041",
+  "data_overview_sha256": "082267ce0a8a986679bead2b5ef76ab3a74599730cb2528033a50b3f096478eb",
+  "plan": "Multiplicative Seasonal Offset forecast for weekly Texas influenza hospital admissions.\n\nMechanism:\n  1. Read task.json to get target_end_date. Read history.csv, sort by date.\n  2. Compute target_last_year = target_end_date - 364 days (exactly 52 weeks, same day-of-week).\n     Find its admissions (exact match or closest within ±7 days). Call this seasonal_target.\n  3. Compute recent_last_year = last_observed_date - 364 days.\n     Find its admissions (exact match or closest within ±7 days). Call this seasonal_recent.\n  4. Compute target_lag_days = (target_end_date - last_observed_date).days.\n  5. If target_lag_days <= 42 AND seasonal_recent is not None AND seasonal_target is not None\n     AND seasonal_recent > 0:\n       forecast = last_observed_value * (seasonal_target / seasonal_recent)\n  6. Elif target_lag_days <= 42 AND seasonal_target is not None AND seasonal_recent is not None:\n       forecast = last_observed_value + (seasonal_target - seasonal_recent)  [additive fallback]\n  7. Elif seasonal_target is not None: forecast = seasonal_target (seasonal naive fallback).\n  8. Else: forecast = last_observed_value.\n  9. If history empty, forecast = 0.\n  10. Clamp to max(0, forecast), ensure finite.\n\nRationale:\n  The parent (additive seasonal offset, MAE 399.43) uses last_obs + (seasonal_target - seasonal_recent)\n  for short-lag origins. This direction replaces the additive offset with a multiplicative ratio\n  (last_obs * seasonal_target / seasonal_recent) when seasonal_recent > 0. During the growth phase\n  of influenza season (autumn), admissions follow approximately proportional week-over-week changes\n  rather than constant absolute changes. The multiplicative approach better captures exponential\n  growth dynamics when the base level is low and accelerating. The two mechanisms diverge most when\n  seasonal_recent is small relative to seasonal_target, which is typical in early autumn.\n\n  Fallback to additive is used when seasonal_recent == 0 (division by zero), preserving the\n  parent's behavior in that edge case.\n\nControl input trace:\n  target_end_date = 2024-11-23\n  last_observed_date = 2024-11-09\n  last_observed_value = 182\n  target_lag_days = (2024-11-23 - 2024-11-09).days = 14\n  target_last_year = 2024-11-23 - 364 days = 2023-11-25 → seasonal_target = 534\n  recent_last_year = 2024-11-09 - 364 days = 2023-11-11 → seasonal_recent = 427\n  Since 14 <= 42, seasonal_recent = 427 > 0, seasonal_target = 534:\n  forecast = 182 * (534 / 427) ≈ 227.6",
+  "prompt_sha256": "eb837c542b97b8861595d228518443372e204094c4772a72ed71fe9a8f84a6ab",
+  "response_sha256": "09edbe56c86a5ef8f86da86030fef453ba69c907f6e15dc099d7f9aaba873008",
+  "code_sha256": "a76f5c40ca3c9558dfcbe0bcf274a9b3237a571459009f21cd1e1d258e6d85b9",
+  "direction": {
+    "direction_id": "n019-d001",
+    "hypothesis": "For short-lag origins (14 days), influenza admissions during the growth phase follow approximately proportional (multiplicative) week-over-week changes rather than constant absolute changes. Using a ratio-based seasonal adjustment (last_obs * seasonal_target/seasonal_recent) instead of the parent's additive offset should better capture exponential growth dynamics in autumn.",
+    "implementation_instructions": "1. Read task.json for target_end_date; read history.csv, sort by date. 2. Compute target_last_year = target_end_date - 364 days. Find seasonal_target via exact or ±7-day match. 3. Compute recent_last_year = last_observed_date - 364 days. Find seasonal_recent via exact or ±7-day match. 4. Compute target_lag_days = (target_end_date - last_observed_date).days. 5. If target_lag_days <= 42 AND seasonal_recent is not None AND seasonal_target is not None AND seasonal_recent > 0: forecast = last_obs * (seasonal_target / seasonal_recent). 6. Elif target_lag_days <= 42 AND seasonal_target is not None AND seasonal_recent is not None: fall back to additive: forecast = last_obs + (seasonal_target - seasonal_recent). 7. Elif seasonal_target is not None: forecast = seasonal_target. 8. Else: forecast = last_obs. 9. If history empty, forecast = 0. 10. Clamp to max(0, forecast), ensure finite. Fallback: if seasonal_recent is 0 or None, use additive offset (parent's method) as fallback; if seasonal_target is None, use last_obs.",
+    "rationale": "In the short_lag case, the last 6 weeks show rapid growth (2, 79, 46, 63, 95, 182). The parent's additive offset gives 182 + (534-427) = 289, assuming the absolute weekly change of +107 from last year applies. A multiplicative approach gives 182 * (534/427) ≈ 228, which better reflects proportional growth when the base level is low and accelerating. The two mechanisms diverge most when seasonal_recent is small relative to seasonal_target, which is typical in early autumn.",
+    "title": "Multiplicative seasonal offset for short-lag",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2023-11-25",
+        "2023-11-11"
+      ],
+      "expected": "Forecast equals 182 * (534/427) ≈ 228, which is less than the parent's additive forecast of 289"
+    }
+  },
+  "direction_sha256": "2843b237b49379310f6279846be632190d617901b966b669910d0ffb703ec3ee",
+  "planning_parent_id": "n019",
+  "planning_sha256": "d12e8bdd7264adaab8bbe90a5dbfbc71873703df7411bfef6b432d07670ce83a"
+}

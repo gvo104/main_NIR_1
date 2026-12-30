@@ -1,0 +1,85 @@
+{
+  "parent_id": "n003",
+  "context_sha256": "01d65d00222960e457e38134ce9e83ce889841ac1117516b1247e795a081d71b",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n003-d000",
+      "hypothesis": "The 28 short-lag (14-day) origins dominate the MAE. For these, the last observation captures recent momentum better than a poorly-estimated 52-week seasonal curve (only 1.6–2.6 years of data). For the 7 long-lag origins (161–203 days), the annual analogue (closest observation to target−365d) is the most reliable signal since no model can extrapolate 23–29 weeks of flu dynamics. Routing by lag should beat both the persistence baseline (fixes long-lag) and the HW model (fixes short-lag).",
+      "implementation_instructions": "1. Load history.csv as a date-indexed float series. Load task.json for target_end_date. 2. Compute lag_days = (target_end_date − last_obs_date).days. 3. If lag_days ≤ 30: prediction = last observation value (persistence). 4. Else: compute analogue_target = target_end_date − 365 days; find the observation with date closest to analogue_target using the series index; prediction = that value. 5. Fallback: if the series is empty, prediction = 0. If the nearest-index lookup fails (empty index), prediction = 0. 6. Clip to max(0, prediction). Write to ./working/prediction.json.",
+      "rationale": "The persistence baseline (n000) achieves MAE 275.2 while the HW model achieves 450.6, indicating the HW seasonal component is net-negative. The short_lag case shows a strong recent uptrend (2→34 over 6 weeks) where persistence is natural; the long_lag case shows the last observation (86, 2024-04-27) is 203 days before target, making persistence useless there.",
+      "title": "Lag-aware routing: persistence for short-lag, annual analogue for long-lag",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09",
+          "2024-11-02",
+          "2024-10-26"
+        ],
+        "expected": "target_lag_days=14 ≤ 30, so the short-lag persistence branch is taken; prediction equals the last observation value 34 (from 2024-11-09)."
+      }
+    },
+    {
+      "direction_id": "n003-d001",
+      "hypothesis": "A direct year-over-year analogue (value at the same calendar position 52 weeks prior) scaled by the ratio of recent activity to last year's activity at that position captures both seasonal position and year-over-year intensity change. Unlike HW, it does not fit a smooth seasonal curve from <3 cycles; it uses the actual observed value at the matching date. For short-lag this anchors to last year's same-week value adjusted for momentum; for long-lag it provides a grounded estimate of next year's flu peak.",
+      "implementation_instructions": "1. Load history.csv as a date-indexed float series. Load task.json for target_end_date. 2. Compute analogue_date = target_end_date − 364 days (exactly 52 weeks). 3. Find the observation with date closest to analogue_date; call its value A. If no observation exists within ±7 days of analogue_date, fall back to the annual analogue (closest to target−365d). 4. Compute recent_mean = mean of the last 4 observations in the series. 5. Compute base_mean = mean of the 4 observations ending at (or closest to) the analogue date. If any of those 4 are missing, use the available ones; if fewer than 2 are available or base_mean is 0, set ratio = 1.0. 6. ratio = recent_mean / base_mean. prediction = A × ratio. 7. Fallback: if len(series) < 52, use the annual analogue (closest to target−365d) directly. If prediction is non-finite or negative, clip to 0. 8. Write to ./working/prediction.json.",
+      "rationale": "The HW model's 52-week seasonal component is estimated from only 1.6–2.6 full cycles, making it noisy and biased. The short_lag calendar_rows show 2023-11-25=102 and 2023-11-11=54, confirming a strong seasonal peak that a fitted curve would smooth incorrectly. A direct analogue preserves the actual seasonal shape.",
+      "title": "Seasonal naive with multiplicative level adjustment",
+      "check": {
+        "case_id": "long_lag",
+        "observation_dates": [
+          "2023-11-18",
+          "2024-04-27",
+          "2024-04-20"
+        ],
+        "expected": "52-week-prior date 2023-11-18 exists in history with value 72; the seasonal-naive branch is taken (83 rows ≥ 52, analogue found). Prediction = 72 × (mean of last 4 obs / mean of 4 obs ending at 2023-11-18), which is positive and finite."
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "01d65d00222960e457e38134ce9e83ce889841ac1117516b1247e795a081d71b",
+      "response_sha256": "cff8f2ea449386c4a1da672fa54dad34b64ac0dd42bf5b04e7238db65da02f38",
+      "result_sha256": "0f2df1e9491c76dfe4019896a63f875f5e97fdad9c5dfb05ea0bbe087eda8abd"
+    },
+    {
+      "directory": "attempts/0002",
+      "role": "primary",
+      "trigger": "primary_retry",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "diagnostic": {
+        "reason": "response_format"
+      },
+      "prompt_sha256": "01d65d00222960e457e38134ce9e83ce889841ac1117516b1247e795a081d71b",
+      "response_sha256": "a03fc307aa57b8cb705d9816898d135614f477882d18df02e5159f575f7d4219",
+      "result_sha256": "b5f2224b351608f67e8b197c72288cbcad434e7e750ed26676f89291a8eea410"
+    }
+  ]
+}

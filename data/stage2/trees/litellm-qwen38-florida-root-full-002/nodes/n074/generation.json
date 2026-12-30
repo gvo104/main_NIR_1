@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 26.888643457998114,
+  "input_tokens": 3088,
+  "output_tokens": 3555,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n074",
+  "data_overview_sha256": "0654cac3a83e79517a447ddeb75212f15d04354714918b13f8093d85a6b6a570",
+  "plan": "Additive seasonal adjustment for short-lag origins with damped prior-year anchor for long-lag.\n\nMechanism:\n- Compute lag_days = (target_end_date - last_observed_date).days\n- If lag_days > 28 (long-lag): find nearest history date to (target_end_date - 364 days);\n  if within 14 days, use 0.75*last_value + 0.25*anchor; else persistence.\n- If lag_days <= 28 (short-lag):\n  a) Find nearest history date to (last_observed_date - 364 days) -> prior_last_val\n  b) Find nearest history date to (target_end_date - 364 days) -> prior_target_val\n  c) If both within 14 days:\n     seasonal_forecast = last_value + (prior_target_val - prior_last_val)\n     prediction = 0.8 * last_value + 0.2 * seasonal_forecast\n  d) Fallback to persistence (last_value) if conditions not met.\n\nApplicability: During peak flu season, the year-over-year week-over-week change is\nbetter captured by an additive difference than a multiplicative ratio. When the\nprior-year target week is substantially higher than the prior-year same-week-as-last-obs,\nthe additive adjustment adds that absolute seasonal acceleration to the current level.\nThis produces a higher forecast that better reflects the steepening curve on upward\nseasonal trajectories.\n\nDeviation: Removed the prior_last_val > 0 guard from the parent since the additive\napproach does not divide by prior_last_val and is well-defined for any nonnegative value.",
+  "prompt_sha256": "4f373ce46aa802fc9d1adf47f6a6476c91c1e82cd9aba77fdb297f89d1ee78a4",
+  "response_sha256": "8d3ed068352d8a8149f0c746ec34e7e530c4144f7a7464a3d7d5c639153589cc",
+  "code_sha256": "2fd40fad412104a0e3f67c5ed79b564e79b4a922b19aa4998f9d46eaa335e317",
+  "direction": {
+    "direction_id": "n036-d000",
+    "hypothesis": "During peak flu season the year-over-year week-over-week change is better captured by an additive difference than a multiplicative ratio. When the prior-year target week is substantially higher than the prior-year same-week-as-last-obs, the additive adjustment adds that absolute seasonal acceleration to the current level, producing a higher forecast that better reflects the steepening curve. Expected to reduce MAE on the 28 short-lag origins where the series is in an upward seasonal trajectory.",
+    "implementation_instructions": "Read history.csv and task.json as in the parent. Compute lag_days. If lag_days <= 28 (short-lag): (a) find nearest history date to (last_date - 364d) -> prior_last_val; (b) find nearest history date to (target_end_date - 364d) -> prior_target_val. If both within 14 days: seasonal_forecast = last_value + (prior_target_val - prior_last_val). prediction = 0.8 * last_value + 0.2 * seasonal_forecast. If prior_target_val - prior_last_val is negative (prior year was declining), still apply the additive adjustment (it will reduce the forecast below persistence). Fallback: if either prior-year date is not within 14 days, use persistence (last_value). If lag_days > 28, keep the parent's long-lag logic unchanged (0.75*last + 0.25*anchor). Clip to nonnegative. Ensure finite output.",
+    "rationale": "In the short_lag case, the prior-year went from 462 (2023-11-11) to 701 (2023-11-25), an absolute increase of 239. The parent's multiplicative ratio (347/462=0.751) scales the target to 526, yielding a blended forecast of ~383. The additive approach gives 347+239=586, blended to ~395, which better reflects the absolute seasonal acceleration observed in the prior year's peak trajectory.",
+    "title": "Additive seasonal adjustment for short-lag",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2023-11-11",
+        "2023-11-25"
+      ],
+      "expected": "prediction = 0.8*347 + 0.2*(347 + (701-462)) = 0.8*347 + 0.2*586 = 394.8, which is greater than the parent's ~383 and greater than last_value 347"
+    }
+  },
+  "direction_sha256": "95abf6619316c10925b50b5173f7920e8e57513cd4e36aab947ea88b27ce2488",
+  "planning_parent_id": "n036",
+  "planning_sha256": "91ad62db124d02ffecc7a370a597a7bf072c576f344fc9e6aa5d362c966099b8"
+}

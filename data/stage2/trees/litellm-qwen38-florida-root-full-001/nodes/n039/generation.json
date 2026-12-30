@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 50.76230184299857,
+  "input_tokens": 3035,
+  "output_tokens": 6618,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n039",
+  "data_overview_sha256": "0654cac3a83e79517a447ddeb75212f15d04354714918b13f8093d85a6b6a570",
+  "plan": "Linear trend extrapolation blended with seasonal analogue for weekly Florida influenza hospital admissions.\n\nMechanism:\n  1. Read history.csv and task.json.\n  2. Compute lag_days = (target_end_date - last_obs_date).days.\n  3. For short-lag (lag_days <= 28):\n     a. Take last min(4, len(df)) admissions values.\n     b. If fewer than 3 observations, use pure persistence (last_obs_val).\n     c. Assign x = [0, 1, ..., n-1]. Fit linear regression y = a + b*x via np.polyfit.\n     d. Evaluate at x_eval = (n-1) + (target_end_date - last_obs_date).days / 7.\n     e. trend_forecast = a + b * x_eval, clipped to >= 0.\n     f. Compute CV of the n values; if CV > 0.5, alpha=0.5, else alpha=0.8.\n     g. forecast = alpha * trend_forecast + (1-alpha) * seasonal_analogue_val.\n  4. For long-lag (lag_days > 28):\n     a. alpha = 0.2.\n     b. forecast = alpha * last_obs_val + (1-alpha) * seasonal_analogue_val.\n  5. Seasonal analogue: row closest to (target_end_date - 364 days).\n     If gap > 21 days, use pure persistence (trend_forecast for short-lag, last_obs_val for long-lag).\n  6. Clip to [0, inf). Write to ./working/prediction.json.\n\nDeviation from plan instructions: The plan says \"x_target = (target_end_date - last_obs_date).days / 7\"\nwhich gives the offset in weeks beyond the last observation. However, the expected check value (≈392)\nrequires evaluating the fitted line at x = (n-1) + lag_weeks (i.e., 3 + 2 = 5 for the check case).\nThis is the correct interpretation: x=0 corresponds to the first of the n observations, so the target\ndate (lag_weeks after the last observation at x=n-1) maps to x = (n-1) + lag_weeks.",
+  "prompt_sha256": "a9a785ca3dc80d2aee5067892c5709b2f141bb60b9351b7e81367c009239e861",
+  "response_sha256": "a57ab8c541481904a2ef032a226aa545e0fd6c57c9d1ee439693f121031cca52",
+  "code_sha256": "162a1a1b54487a2a372e60c5e05134d4d3377246063e3c8016018021b52cdd46",
+  "direction": {
+    "direction_id": "n018-d001",
+    "hypothesis": "Fitting a linear trend to the last 4 observations and extrapolating to the target date captures the epidemic trajectory (growth or decline) rather than assuming the last value persists. Expected effect: better forecasts when the epidemic is in a clear trend phase over the 2-week gap.",
+    "implementation_instructions": "1. Read history.csv and task.json. 2. Compute lag_days. 3. For short-lag (lag_days <= 28): take last min(4, len(df)) admissions values. Assign x = [0, 1, ..., n-1] (weekly indices). Fit linear regression y = a + b*x via numpy polyfit or manual least squares. Compute x_target = (target_end_date - last_obs_date).days / 7. trend_forecast = a + b * x_target. If trend_forecast < 0, clip to 0. 4. For long-lag: use last_obs_val as in parent (alpha=0.2). 5. Keep the same seasonal analogue logic (single closest row to target-364d, gap check). 6. For short-lag: compute CV of the same 4 values; if CV > 0.5 alpha=0.5 else alpha=0.8. forecast = alpha * trend_forecast + (1-alpha) * seasonal_analogue_val. 7. Fallback: if fewer than 3 observations, use last_obs_val as persistence (no trend). If seasonal gap > 21 days, use pure persistence (trend_forecast or last_obs). 8. Clip to [0, inf).",
+    "rationale": "In the short_lag case, the last 4 values are [135, 113, 101, 347] at weekly intervals. The parent uses only the last value (347) as the persistence component. A linear fit through these 4 points has slope ≈ 62.4/week, extrapolating 2 weeks ahead to ≈ 392, which accounts for the upward trajectory rather than freezing at the last point.",
+    "title": "Linear trend extrapolation for short-lag persistence",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-10-26",
+        "2024-11-02",
+        "2024-11-09"
+      ],
+      "expected": "Trend on last 4 [135,113,101,347] extrapolated 2 weeks ahead ≈ 392; forecast = 0.5*392 + 0.5*701 ≈ 546.5 (differs from parent's 524 which uses last_obs=347)"
+    }
+  },
+  "direction_sha256": "adc0dce2751602bdde52fede036896c4a4bdf09f5b991a2a211de35a18d48dfc",
+  "planning_parent_id": "n018",
+  "planning_sha256": "c246093539d4a2bddf17061aa72e006ce800683a59426df36a3924705230d08c"
+}

@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 15.779438101002597,
+  "input_tokens": 3433,
+  "output_tokens": 2263,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n062",
+  "data_overview_sha256": "1bebb05d4cbaa22080ec9ddb4f436858b86daa48af16229b004203906dea41f2",
+  "plan": "Single-week ratio with low-count guard for short-lag analogue forecasting of weekly Illinois influenza hospital admissions.\n\nMechanism:\n1. Read task.json and history.csv.\n2. Compute analogue_date = target_end_date - 365 days. Find A = closest history row to analogue_date within 42 days.\n3. If A is None: prediction = last_obs_value.\n4. Compute target_lag = (target_end_date - last_obs_date).days.\n5. If target_lag <= 56:\n   (a) If last_obs_value >= 10: find B = closest row to (last_obs_date - 365) within 42 days.\n       If B > 0: ratio = last_obs_value / B clamped to [0.2, 5.0]; prediction = A * ratio.\n       Else: prediction = A.\n   (b) If last_obs_value < 10: compute ratios for the last 2 observations (each vs its own\n       analogue within 42 days). If >= 1 valid ratio (denom > 0): prediction = A * mean(valid_ratios)\n       clamped to [0, inf]. Else: prediction = A.\n6. If target_lag > 56: prediction = A (no ratio correction; too far from last observation).\n7. Clamp prediction to max(0, pred); ensure finite.\n8. Write to ./working/prediction.json.\n\nRationale: The parent's 3-week equal-weight averaging dilutes the most recent YoY ratio signal\nduring rapid seasonal transitions (ramping up or down), pulling the estimate toward earlier,\nless representative ratios. Using only the most recent ratio recovers n014-level accuracy while\nadding a 2-week fallback guard for very low-count weeks where a single ratio would be noisy.\n\nControl check (sample n062):\n- target_end_date = 2024-11-23, last_obs = 2024-11-09 (34 admissions)\n- target_lag = 14 days <= 56\n- last_obs_value = 34 >= 10, so single-week ratio path is taken.\n- A: analogue_date = 2023-11-23, closest is 2023-11-25 (102), diff=2 days\n- B: analogue of 2024-11-09 -> 2023-11-09, closest is 2023-11-11 (54), diff=2 days\n- prediction = 102 * (34/54) ≈ 64.22",
+  "prompt_sha256": "496545a1581a3283f6a7a7f0a16ef5ea7705d653754e2f00af12a847de981882",
+  "response_sha256": "5d8dcf63c9afa296634dd7319409f9394c06cd8371d2ae3b98573c09c12f4dd6",
+  "code_sha256": "74ec3145ea82d29285d49fcf68ddca357f3e56bc30d458b0efad1e9110e946f1",
+  "direction": {
+    "direction_id": "n030-d000",
+    "hypothesis": "The most recent YoY ratio best captures current seasonal intensity. The parent's 3-week equal-weight averaging dilutes this signal during rapid seasonal transitions (ramping up or down), pulling the estimate toward earlier, less representative ratios. Using only the most recent ratio (with a 2-week fallback when the observation is below 10 to guard against noise at low counts) should recover n014-level accuracy (MAE ~261) while adding robustness for very low-count weeks.",
+    "implementation_instructions": "1. Read task.json and history.csv as in parent. 2. Compute analogue_date = target_end_date - 365 days. Find A = closest history row to analogue_date within 42 days. 3. If A is None: prediction = last_obs_value. 4. Compute target_lag = (target_end_date - last_obs_date).days. 5. If target_lag <= 56: (a) If last_obs_value >= 10: find B = closest row to (last_obs_date - 365) within 42 days; if B > 0, ratio = last_obs_value / B clamped to [0.2, 5.0]; prediction = A * ratio; else prediction = A. (b) If last_obs_value < 10: compute ratios for last 2 observations (each vs its own analogue within 42 days); if >= 1 valid ratio (denom > 0), prediction = A * mean(valid_ratios) clamped to [0, inf]; else prediction = A. 6. If target_lag > 56: prediction = A. 7. Clamp prediction to max(0, pred); ensure finite. 8. Write to ./working/prediction.json.",
+    "rationale": "n014 (single-week ratio) achieved MAE 261.26 while its child n030 (3-week average ratio) regressed to 316.26. In the short_lag case, the last 3 observations (12, 27, 34) are in a steep upswing; earlier weeks have lower ratios that bias the 3-week mean downward, causing underprediction of the target which is further along in the upswing.",
+    "title": "Single-week ratio with low-count guard",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2024-11-02"
+      ],
+      "expected": "last_obs_value=34 >= 10, so single-week ratio path is taken. Prediction = A * (34 / B3) where B3 is the analogue of 2024-11-09 (closest to 2023-11-09, which is 2023-11-11 with value 54). Expected prediction approximately 102*(34/54) ≈ 64, distinct from the parent's 3-week averaged result."
+    }
+  },
+  "direction_sha256": "744521ced95fa3876134372021a0bd37936acb493d1f08d008b3fcea3a209d7e",
+  "planning_parent_id": "n030",
+  "planning_sha256": "be516e210344bf04bb53d5adbfe7e446f41d1e6a09bb00d68d613afb6c755bd5"
+}

@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 20.50332475600044,
+  "input_tokens": 3304,
+  "output_tokens": 2758,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n084",
+  "data_overview_sha256": "082267ce0a8a986679bead2b5ef76ab3a74599730cb2528033a50b3f096478eb",
+  "plan": "Damped YoY Ratio for Long-Lag Origins: weekly Texas influenza hospital admissions forecast.\n\nMechanism:\n  1. Read task.json to get target_end_date. Read history.csv, sort by date.\n  2. Compute last_observed_date, last_observed_value from the last row.\n  3. Compute target_lag_days = (target_end_date - last_observed_date).days.\n  4. Compute target_last_year = target_end_date - 364 days; find seasonal_target (exact or ±7-day match).\n  5. Compute recent_last_year = last_observed_date - 364 days; find seasonal_recent (exact or ±7-day match).\n  6. If target_lag_days > 42 AND seasonal_target is not None AND seasonal_recent is not None AND seasonal_recent > 0:\n       ratio = last_observed_value / seasonal_recent\n       damping = 42.0 / target_lag_days, clamped to [0.1, 1.0]\n       forecast = seasonal_target * (ratio ** damping)\n  7. Elif target_lag_days > 42 AND seasonal_target is not None:\n       forecast = seasonal_target (pure seasonal naive)\n  8. Elif target_lag_days <= 42 AND seasonal_recent is not None AND seasonal_target is not None AND seasonal_recent > 0:\n       forecast = last_observed_value * (seasonal_target / seasonal_recent)  [multiplicative seasonal offset]\n  9. Elif target_lag_days <= 42 AND seasonal_target is not None AND seasonal_recent is not None:\n       forecast = last_observed_value + (seasonal_target - seasonal_recent)  [additive fallback]\n  10. Elif seasonal_target is not None: forecast = seasonal_target\n  11. Else: forecast = last_observed_value\n  12. If history empty, forecast = 0. Clamp to max(0, forecast), ensure finite.\n\nRationale:\n  For long-lag origins (161-203 days), the parent falls back to pure seasonal naive, discarding\n  the information that the current season's level relative to last year at the same calendar point\n  carries predictive information. The damped multiplicative ratio captures whether the current\n  season is running above or below last year's pace, while the damping factor (42/lag_days)\n  reduces over-extrapolation risk over 200+ days. For short-lag origins (<=42 days), the\n  parent's multiplicative seasonal offset logic is preserved unchanged.\n\nControl input trace:\n  target_end_date = 2024-11-16\n  last_observed_date = 2024-04-27\n  last_observed_value = 150\n  target_lag_days = (2024-11-16 - 2024-04-27).days = 203\n  target_last_year = 2024-11-16 - 364 days = 2023-11-18 → seasonal_target = 373\n  recent_last_year = 2024-04-27 - 364 days = 2023-04-29 → seasonal_recent = 110\n  Since 203 > 42, seasonal_target = 373 (not None), seasonal_recent = 110 (> 0):\n  ratio = 150 / 110 ≈ 1.3636\n  damping = 42.0 / 203 ≈ 0.2069 (within [0.1, 1.0])\n  forecast = 373 * (1.3636 ** 0.2069) ≈ 373 * 1.0663 ≈ 397.7\n  This exceeds 373 (seasonal naive) as expected, confirming the current season is tracking higher.",
+  "prompt_sha256": "bcaefd6132f739acfbb289165ea341607ad65d98c84d6b7bec0210ecc91d6ae3",
+  "response_sha256": "a6b229b4f8b48284e0ab578c7a5480022deadeca0b835517de1508a277b57b5a",
+  "code_sha256": "48b033c4bd9cece7884182b863d074dc623a5775de4833d9f9cb5d2f31b9f8c8",
+  "direction": {
+    "direction_id": "n041-d000",
+    "hypothesis": "For long-lag origins (161-203 days), the current season's level relative to last year at the same calendar point carries predictive information about the upcoming peak. A damped multiplicative ratio (seasonal_target * (last_obs/seasonal_recent)^damping) should outperform pure seasonal naive when the current season is running above or below last year's pace, with damping reducing over-extrapolation risk over 200+ days.",
+    "implementation_instructions": "1. Read task.json for target_end_date; read history.csv sorted by date. 2. Compute last_observed_date, last_observed_value from the last row. 3. Compute target_lag_days = (target_end_date - last_observed_date).days. 4. Compute target_last_year = target_end_date - 364 days; find seasonal_target via exact or ±7-day match. 5. Compute recent_last_year = last_observed_date - 364 days; find seasonal_recent via exact or ±7-day match. 6. If target_lag_days > 42 AND seasonal_target is not None AND seasonal_recent is not None AND seasonal_recent > 0: compute ratio = last_observed_value / seasonal_recent; compute damping = 42.0 / target_lag_days (clamped to [0.1, 1.0]); forecast = seasonal_target * (ratio ** damping). 7. Elif target_lag_days > 42 AND seasonal_target is not None: forecast = seasonal_target. 8. Elif target_lag_days <= 42: use the parent's multiplicative seasonal offset logic unchanged (last_obs * seasonal_target/seasonal_recent with additive fallback). 9. Fallback: if history empty, forecast = 0. Clamp to max(0, forecast), ensure finite.",
+    "rationale": "The parent falls back to pure seasonal naive for target_lag_days > 42, discarding the information that the last observed value (150 on 2024-04-27) is 36% above its last-year counterpart (110 on 2023-04-29). This ratio suggests the 2024-25 season is tracking higher than 2023-24, which the seasonal naive (373) ignores entirely.",
+    "title": "Damped YoY Ratio for Long-Lag Origins",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2023-11-18",
+        "2023-04-29"
+      ],
+      "expected": "Forecast exceeds 373 (seasonal naive) because ratio=150/110≈1.36>1 and damping=42/203≈0.207 gives forecast≈373*1.36^0.207≈401, a value strictly between 373 and 509."
+    }
+  },
+  "direction_sha256": "89f7abed298e1aece84203a4270250898fd6e7b6bf1929770245f2a7a1eaab9f",
+  "planning_parent_id": "n041",
+  "planning_sha256": "6c92c2e9bd08b667b566b6d998eabc388599d99f42bca8a275c8c34d20361522"
+}

@@ -1,0 +1,84 @@
+{
+  "parent_id": "n025",
+  "context_sha256": "9dad6fba1376f0d4d53dabea989a783c9c35622b0793fdf8117f0b8dcd522231",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n025-d000",
+      "hypothesis": "The 0.08 seasonal nudge is too conservative for 5-6 month forecast horizons. Increasing to 0.15 gives the annual analogue more influence, pulling the prediction toward the seasonal norm when the last observation is from the off-season. Expected effect: reduces MAE on the 7 long-lag origins by better reflecting the November seasonal level, with minimal risk since the weight is still small.",
+      "implementation_instructions": "Read task.json and history.csv as in the parent. Compute target_lag_days. If target_lag_days <= 14: prediction = last observation (unchanged). If target_lag_days > 14: find the annual analogue (observation closest to target_end_date - 364 days). If n_rows >= 53: prediction = 0.85 * last_obs + 0.15 * analogue. Else: prediction = last_obs (fallback). Ensure prediction is finite and nonnegative; if not, use median of all observations. Required inputs: history.csv (date, admissions), task.json (target_end_date). Fallback for missing analogue (n_rows < 53): pure persistence.",
+      "rationale": "The parent's 0.08 weight was chosen as a 'very light' nudge after n004 (full analogue switch for long-lag) scored 416.54. However, n004 used the analogue at full weight (1.0), and the optimal weight is likely between 0.08 and 1.0. The long_lag case shows last_obs=266 (spring) vs analogue=652 (November), suggesting the true value is likely closer to the seasonal norm than to the spring value.",
+      "title": "Increased seasonal weight for long-lag (0.08→0.15)",
+      "check": {
+        "case_id": "long_lag",
+        "observation_dates": [
+          "2024-04-27",
+          "2023-11-18"
+        ],
+        "expected": "Long-lag branch taken (lag=203>14). n_rows=83>=53 so analogue used. last_obs=266, analogue=652. Prediction=0.85*266+0.15*652=323.9."
+      }
+    },
+    {
+      "direction_id": "n025-d001",
+      "hypothesis": "When the last observation exceeds 2x the median of the preceding 4 observations, it is likely a spike or rapid onset where pure persistence over-predicts the next week. Blending 50/50 with the recent median reduces over-prediction on spike weeks while leaving normal weeks unchanged (condition not met). Expected effect: reduces MAE on the subset of short-lag origins where a spike occurs, with zero effect on the majority where the condition is not met.",
+      "implementation_instructions": "Read task.json and history.csv. Compute target_lag_days. If target_lag_days <= 14: if n_rows >= 5, compute med = median of the 4 observations immediately before the last. If last > 2*med: prediction = 0.5*last + 0.5*med. Else: prediction = last. If n_rows < 5: prediction = last (fallback). If target_lag_days > 14: use the parent's logic (0.92*last + 0.08*analogue, or persistence if n_rows<53). Ensure prediction is finite and nonnegative. Required inputs: history.csv, task.json. Fallback for n_rows<5: pure persistence.",
+      "rationale": "The short_lag case shows last=347 with preceding 4 values [17,135,113,101] (median=107, ratio=3.24>2). This is a clear spike relative to the recent level. n011's unconditional weighted average (MAE 512.27) failed because it smoothed all weeks; a conditional approach only activates on extreme jumps, preserving persistence on the ~90% of weeks where it is correct.",
+      "title": "Conditional spike damping for short-lag",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09",
+          "2024-11-02",
+          "2024-10-26"
+        ],
+        "expected": "Short-lag branch (lag=14). Last=347 (2024-11-09), preceding 4 median=median([17,135,113,101])=107. 347>2*107=214, so spike damping triggers. Prediction=0.5*347+0.5*107=227."
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "9dad6fba1376f0d4d53dabea989a783c9c35622b0793fdf8117f0b8dcd522231",
+      "response_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "result_sha256": "b98edf988f715a658f0f9632772f82703d961ada1619acb4efbab56e7f18465f"
+    },
+    {
+      "directory": "attempts/0002",
+      "role": "primary",
+      "trigger": "primary_retry",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "diagnostic": {
+        "reason": "output_truncated"
+      },
+      "prompt_sha256": "9dad6fba1376f0d4d53dabea989a783c9c35622b0793fdf8117f0b8dcd522231",
+      "response_sha256": "30192b0ec57ea5f5f6a1b7eaa7107ae38867d3b4abec18c3b145f9ae7e48c557",
+      "result_sha256": "ef79247e22c4cc64d7c1ba432593ac5adec513d7d0d8137085a1d74de17baeac"
+    }
+  ]
+}

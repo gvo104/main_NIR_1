@@ -25,7 +25,14 @@ from .tree import (
 OUTPUT = ROOT / "artifacts/stage2/forecasts"
 EXECUTOR_IMAGE = "nir-stage0-executor:latest"
 PREDICTION_COLUMNS = ("baseline", "manual_ridge", "candidate")
-REGION_NAMES = {"US": "США", "06": "Калифорния", "36": "Нью-Йорк"}
+REGION_NAMES = {
+    "US": "США",
+    "06": "Калифорния",
+    "36": "Нью-Йорк",
+    "48": "Техас",
+    "12": "Флорида",
+    "17": "Иллинойс",
+}
 
 
 def _aligned_predictions(

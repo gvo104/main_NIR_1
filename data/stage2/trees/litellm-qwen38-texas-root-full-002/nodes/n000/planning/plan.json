@@ -1,0 +1,126 @@
+{
+  "parent_id": "n000",
+  "context_sha256": "50d1e58327dccf7c246f7984c9199cea3b13130ba2c7c0d51230b3c78defd9eb",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n000-d000",
+      "hypothesis": "When target_end is within 28 days of the latest observation, admissions are near the current local level; mean of last 3 weeks tracks recent surge or decline.",
+      "implementation_instructions": "Load history.csv, sort by date, use rows with date <= target_end_date. Let last_date be max date and target_lag_days=(target_end_date-last_date).days. If no rows, output 0. If target_lag_days<=28, output mean of last 3 admissions. If target_lag_days>28, fallback to nearest released value to target_end_date-365 within 7 days, tie by earlier date; if none, median of last 12 rows if available else median of all rows. Clip to 0.",
+      "rationale": "short_lag recent_rows show 2024-10-26=63, 2024-11-02=95, 2024-11-09=182, so recent level is the most current signal.",
+      "title": "Recent 3-week level (persistence)",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-10-26",
+          "2024-11-02",
+          "2024-11-09"
+        ],
+        "expected": "short_lag branch target_lag_days=14<=28; forecast=(63+95+182)/3=113.33. Output finite nonnegative 113.33, using no dates after 2024-11-09."
+      }
+    },
+    {
+      "direction_id": "n000-d001",
+      "hypothesis": "In short_lag, admissions may have momentum; a least-squares trend over the last 6 weeks extrapolated to target_end captures acceleration or decay.",
+      "implementation_instructions": "Load/sort rows <= target_end_date. If n<6 or target_lag_days>28, fallback: for short_lag use mean last 3; for long_lag use nearest target_end_date-365 within 7 days, else median last 12/all. For short_lag n>=6: take last 6 rows, t=0..5, fit y=a+bt by least squares. h=max(1, round((target_end_date-last_date).days/7)); forecast=a+b*(5+h). If nonfinite or <0, output max(0,a+b*5); clip to 0.",
+      "rationale": "short_lag recent_rows rise from 2024-10-05=2 to 2024-11-09=182, indicating a trend mechanism is active.",
+      "title": "Recent 6-week linear trend",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-10-05",
+          "2024-11-02",
+          "2024-11-09"
+        ],
+        "expected": "Fit last six short_lag values 2,79,46,63,95,182 at t=0..5: b=41.857, a=-43.476. target_lag_days=14, h=2, t=7; forecast=-43.476+41.857*7=249.52, nonnegative."
+      }
+    },
+    {
+      "direction_id": "n000-d002",
+      "hypothesis": "For long_lag, current data are far before target; the previous year's same calendar window predicts November, scaled by latest current level relative to previous year's corresponding spring level.",
+      "implementation_instructions": "Load/sort rows <= target_end_date. Let last_date be max date. Find target_anchor: nearest row to target_end_date-365 within 7 days; if none try -364/-366. Find recent_anchor: nearest row to last_date-365 within 7 days; if none try -364/-366. If both exist, forecast=target_anchor_value*(latest_admission/recent_anchor_value). If ratio nonfinite or outside [0.1,5], use target_anchor_value. If target_anchor missing, median rows within 28 days of target_end_date-365, else overall median. Clip to 0.",
+      "rationale": "long_lag latest 2024-04-27=150, with calendar_rows 2023-11-18=373 and 2023-04-29=110, giving a usable seasonal anchor and scale.",
+      "title": "Prior-year seasonal analogue with latest-level ratio",
+      "check": {
+        "case_id": "long_lag",
+        "observation_dates": [
+          "2024-04-27",
+          "2023-11-18",
+          "2023-04-29"
+        ],
+        "expected": "target_anchor 2023-11-18=373, recent_anchor 2023-04-29=110, latest 2024-04-27=150; forecast=373*(150/110)=508.64. Output finite nonnegative 508.64."
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "50d1e58327dccf7c246f7984c9199cea3b13130ba2c7c0d51230b3c78defd9eb",
+      "response_sha256": "0e7baee7fe8b43a06d476fc8bd9467287b145d888dfcf72f64cf5bb7788b24b0",
+      "result_sha256": "5c7830296ac7a5cacfbce5a58853738b642b7067d71c2565b0c2da066b876a85"
+    },
+    {
+      "directory": "attempts/0002",
+      "role": "primary",
+      "trigger": "primary_retry",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "diagnostic": {
+        "reason": "response_format"
+      },
+      "prompt_sha256": "50d1e58327dccf7c246f7984c9199cea3b13130ba2c7c0d51230b3c78defd9eb",
+      "response_sha256": "96ac4fc54e238ea3b80d78f351913d995da855e4872f4c771c0186aaf02b2723",
+      "result_sha256": "a0c9c57af8f874bc22e6bcb627ca5096d37eec7efe667deb3d431f02850d2e36"
+    },
+    {
+      "directory": "attempts/0003",
+      "role": "expert",
+      "trigger": "planning_failure",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 32768,
+        "temperature": 1.0,
+        "reasoning_effort": "xhigh",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "diagnostic": {
+        "reason": "response_format",
+        "message": "check requires one to three observation dates"
+      },
+      "prompt_sha256": "50ed1390058686b96dcd774683b8388bad21ca332226bcf1f68907b1395a7a8e",
+      "response_sha256": "8cd4c3d4c6cb3369ea3a7288b2288d60cf18bf216d0c42592cf10454c88f6432",
+      "result_sha256": "24277b980de4bfd756ae3901003fc4c0d85e95b917ff8f2996929699976c6049"
+    }
+  ],
+  "data_analysis": "Facts: both histories begin 2022-10, have winter peaks, low summer, weekly regularity. short_lag extends to 2024-11-09 and targets 2024-11-23 (14d), showing a late-2024 rise from 2 to 182. long_lag stops 2024-04-27 and targets 2024-11-16 (203d), so recent level is stale but prior-year Apr/Nov anchors exist. Hypotheses: short lag should exploit current level/trend; long lag should exploit seasonal recurrence scaled by spring level. Assumptions to test: calendar alignment to target_end, nearest prior-year date proxy, trend extrapolation stability, no regime break."
+}

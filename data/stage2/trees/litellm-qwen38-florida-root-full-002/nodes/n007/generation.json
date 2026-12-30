@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 22.489828226999634,
+  "input_tokens": 2180,
+  "output_tokens": 2839,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n007",
+  "data_overview_sha256": "0654cac3a83e79517a447ddeb75212f15d04354714918b13f8093d85a6b6a570",
+  "plan": "Lag-regime hybrid forecast for weekly Florida influenza hospital admissions.\n\nMechanism:\n- Compute lag_days = (target_end_date - last_observed_date).days\n- If lag_days <= 28: use persistence (last observed value)\n- If lag_days > 28: find the nearest history date to (target_end_date - 365 days);\n  if that date is within 28 days of the prior-year anchor, use its admissions;\n  otherwise fallback to last_value.\n\nApplicability: Preserves short-lag accuracy via persistence while reducing\nrepeated-stale-forecast error on long lags by anchoring to the prior-year\nseasonal value. The 28-day threshold separates the regime where the last\nobservation is still recent from the regime where it is months stale.\n\nDeviation: None from the selected direction.",
+  "prompt_sha256": "2dc1821acc7c4e3d8318d1be72e867037bd2214c30e8a72fcd07c0c0b0c7f5bc",
+  "response_sha256": "993c5e70699806734f6f378eaaa8c1c2b652e18e665e0cbd12913f83957f984b",
+  "code_sha256": "7411d8e31c0b6f5e9116c740803b08cf69ea54a297e7c9caeddf3f71ff0cabb5",
+  "direction": {
+    "direction_id": "n002-d001",
+    "hypothesis": "The 28 validation origins have a 14-day lag, supporting persistence from the last observation; the 7 origins with 161-203-day lag violate that assumption and cause repeated stale forecasts. Switching to a prior-year anchor only when the latest observation is more than 28 days before target should preserve short-lag accuracy while reducing repeated-prediction error on long lags.",
+    "implementation_instructions": "Use the same I/O and validation as the parent. Read history.csv and task.json, sort by date, and retain finite nonnegative admissions. If history is empty, write 0. Compute last_date and last_value from the most recent row. Compute lag_days = (target_end_date - last_date).days; if negative or missing, use last_value. If lag_days <= 28, prediction = last_value. If lag_days > 28, find the nearest history date to target_end_date - 365 days; if a row is found within 28 days, use its admissions, otherwise fallback to last_value. Clip to nonnegative, ensure finite, and write prediction.json. Deterministic O(n) implementation.",
+    "rationale": "The fixed long_lag case has target_lag_days 203 from 2024-04-27=266 to 2024-11-16, and its prior-year calendar row 2023-11-18=652 is available, so a lag-aware branch can replace the parent's repeated 266 forecast on such origins.",
+    "title": "Lag-regime hybrid: persistence short, seasonal long",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2023-11-18"
+      ],
+      "expected": "lag_days=203 triggers the seasonal branch; nearest prior-year date to 2024-11-16 is 2023-11-18 with 652, so the forecast equals 652 rather than the stale 266."
+    }
+  },
+  "direction_sha256": "60acb3b8ebae854710fdf7cdd58a757eb5a5b18518dfc73a1e2a068b62962583",
+  "planning_parent_id": "n002",
+  "planning_sha256": "c16520946fada684bce68f048c90f993135fba44d7faf36395d5b9eb7c1f4592"
+}

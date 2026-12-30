@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 51.426288244001626,
+  "input_tokens": 3453,
+  "output_tokens": 6819,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n037",
+  "data_overview_sha256": "1bebb05d4cbaa22080ec9ddb4f436858b86daa48af16229b004203906dea41f2",
+  "plan": "Peak-Ratio YoY Scaling for Seasonal Naive - weekly Illinois influenza hospital admissions.\n\nMechanism:\n  1. Read history.csv and task.json. Parse target_end_date. Sort, deduplicate.\n  2. Compute HW forecast exactly as in the parent:\n     - Resample to weekly Saturday frequency, fill gaps with linear interpolation + ffill.\n     - If >= 105 obs: ExponentialSmoothing(trend='add', seasonal='add', seasonal_periods=52).\n     - If < 105 obs: ExponentialSmoothing(trend='add', damped_trend=True) fallback.\n  3. For Seasonal Naive (SN) with peak-ratio scaling:\n     - ly_target = nearest Saturday in history to (target_end_date - 364d). If distance > 14d, sn = hw.\n     - Identify the most recent flu season (Oct-Apr window containing the last observation).\n     - peak_current = max(admissions in that window).\n     - Identify the prior Oct-Apr window in history.\n     - peak_prior = max(admissions in that window).\n     - If peak_prior > 0: scale = peak_current / peak_prior. Else scale = 1.0.\n     - sn_forecast = ly_target_value * scale, clamped to >= 0.\n  4. Fallback: if either Oct-Apr window has fewer than 4 observations, fall back to\n     parent's last_obs/ly_ref scale.\n  5. Blend: if lag_days <= 21: w_hw=0.8, w_sn=0.2; else w_hw=0.5, w_sn=0.5.\n  6. forecast = w_hw*hw + w_sn*sn, clamped to >= 0.\n  7. Write to ./working/prediction.json.\n\nApplicability:\n  - Short-lag origins (in-season, ~14 day lag): HW dominates (0.8 weight) since recent\n    in-season data is informative and the seasonal component provides correct level.\n  - Long-lag origins (23-29 week extrapolation): Equal blend (0.5/0.5) since the peak-ratio\n    SN is more robust than the parent's tail-to-tail ratio, and HW's seasonal extrapolation\n    is more reliable over long ranges than the parent's 0.3 weight assumed.\n\nDeviation from planner:\n  - None material. The implementation follows the planner's instructions exactly.\n  - The HW weight for long-lag origins is raised from 0.3 (parent) to 0.5 as specified.\n  - The scale uses seasonal peaks (max of Oct-Apr windows) rather than tail-to-tail\n    observations, which is more robust when last_obs sits at the seasonal tail.",
+  "prompt_sha256": "0282a8e67f13b1f3dac90da61116ea2e3857c7c3014075431faab33064779158",
+  "response_sha256": "08a3e6858188374c549f01943b534921d72ac4e1daa8845c947f980e73436ea1",
+  "code_sha256": "ae5f4fbb0c5caf5ea1bb97e41ed650c8a6eeea3f8998d4a14c780bb3f5725eca",
+  "direction": {
+    "direction_id": "n017-d001",
+    "hypothesis": "The parent's SN scale (last_obs/ly_ref) is unstable when both observations sit at the seasonal tail (low, noisy values). Using the ratio of seasonal peaks (max of most recent Oct-Apr vs max of prior Oct-Apr) gives a more robust YoY intensity estimate, improving the 7 long-lag origins where last_obs is at the season's end.",
+    "implementation_instructions": "1. Read history.csv and task.json. Parse target_end_date. Sort, deduplicate. 2. Compute HW forecast exactly as in the parent (additive seasonal if >=105 obs, damped trend fallback). 3. For SN: find ly_target = nearest Saturday in history to (target_end_date - 364d). If distance > 14d, sn = hw. 4. Identify the most recent complete flu season: the Oct-Apr window containing the last observation. peak_current = max(admissions in that window). Identify the prior Oct-Apr window in history. peak_prior = max(admissions in that window). 5. If peak_prior > 0: scale = peak_current / peak_prior. Else scale = 1.0. 6. sn_forecast = ly_target_value * scale, clamped to >= 0. 7. Blend: if lag_days <= 21: w_hw=0.8, w_sn=0.2; else w_hw=0.5, w_sn=0.5 (raise HW weight from 0.3 since its seasonal extrapolation is more reliable over long ranges than the parent assumed). 8. forecast = w_hw*hw + w_sn*sn, clamped to >= 0. 9. Write to ./working/prediction.json. Fallback: if either Oct-Apr window has fewer than 4 observations, fall back to parent's last_obs/ly_ref scale.",
+    "rationale": "In the long_lag case, last_obs=86 (2024-04-27, season tail) and ly_ref=19 (2023-04-29, prior season tail) yield scale=4.53, an extreme ratio driven by comparing two small noisy values at the same seasonal position rather than the true seasonal intensity difference.",
+    "title": "Peak-Ratio YoY Scaling for Seasonal Naive",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-03-23",
+        "2024-04-27"
+      ],
+      "expected": "The peak of the 2023-24 season (Oct 2023 - Apr 2024) is identified as >= 216 (visible at 2024-03-23). The resulting scale = peak_current/peak_prior should be substantially less than 4.53 (the parent's unstable tail-to-tail ratio), yielding a more moderate SN forecast."
+    }
+  },
+  "direction_sha256": "c8521c8a64321bc52bacbe7c2a8c4523cf64b8df672c56ed83296745b45ae099",
+  "planning_parent_id": "n017",
+  "planning_sha256": "9e799e0a30ad13b4fd88de7a45b138b6ae7d2469111a9909347ef3164dd5c95d"
+}

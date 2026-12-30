@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 29.015688447001594,
+  "input_tokens": 2663,
+  "output_tokens": 3850,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n011",
+  "data_overview_sha256": "1bebb05d4cbaa22080ec9ddb4f436858b86daa48af16229b004203906dea41f2",
+  "plan": "Multi-year seasonal average for long-lag origins in weekly Illinois influenza\nhospital admissions forecasting.\n\nMechanism:\n  - Compute target_lag_days = (target_end_date - last_observation_date).days.\n  - If target_lag_days <= 28: use persistence (last observed value).\n    Rationale: when the last observation is very recent, the current level\n    is a much better predictor than a year-ago value.\n  - If target_lag_days > 28: multi-year seasonal average.\n    For k in {1, 2, 3}: compute anchor = target_end_date - k*365 days.\n    Find all observations within ±14 days of each anchor and collect their\n    values. Prediction = mean of all collected values across all years.\n    This reduces variance compared to using a single year's observation\n    and smooths out year-specific anomalies.\n  - Fallback (no observations found within any ±14-day window): median of\n    observations in the same calendar month ±1.\n  - If history is empty: prediction = 0.\n\nApplicability:\n  - Short-lag origins (lag ≤ 28 days): persistence captures the current level.\n  - Long-lag origins (lag > 28 days): multi-year seasonal average leverages\n    annual periodicity with reduced variance from averaging across years.\n\nDeviation note:\n  - With weekly data and a ±14-day window, typically 3-4 observations per\n    year are captured. Averaging across all years and all qualifying\n    observations provides a robust local seasonal estimate.\n  - The 365-day offset may land 0-1 day off from the exact 52-week (364-day)\n    analogue, but the ±14-day search window absorbs this.",
+  "prompt_sha256": "44ee2848065ebf2ca01c83417844b34e539adfbddc648a85e1c2210106fa795e",
+  "response_sha256": "c3619114d7c328c9981a77fa96c383c04e329c1a4cc5f7e50df9ff6b8053df16",
+  "code_sha256": "5c42b9cce379ce2e703277b6a00a049b278a9524ea0deeeec3237b76fdb8cdd3",
+  "direction": {
+    "direction_id": "n004-d001",
+    "hypothesis": "For long-lag origins (161-203 days), the parent uses a single observation from one year prior. Averaging all available years' observations at the same calendar position (±14 days) reduces variance and smooths out year-specific anomalies, improving the 7 long-lag origins.",
+    "implementation_instructions": "Read history.csv and task.json. Compute target_lag_days. If target_lag_days <= 28: use parent's persistence (last value). If target_lag_days > 28: for k in 1,2,3: compute anchor = target_end_date - k*365 days; find all observations within ±14 days of anchor; collect their values. If at least one value found across all k, prediction = mean of all collected values. If no values found (history too short), fall back to median of observations in same calendar month ±1 (as parent). If history is empty, prediction = 0. Ensure finite and nonnegative. Write to ./working/prediction.json.",
+    "rationale": "In the long_lag fixed case, the history spans 2022-10-01 to 2024-04-27 (83 rows), covering two full November periods (Nov 2022 and Nov 2023). The parent uses only the 2023-11-18 value (72). Including the Nov 2022 observation provides a second data point, reducing the impact of any single-year anomaly.",
+    "title": "Multi-year seasonal average for long lag",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2023-11-18",
+        "2024-04-27"
+      ],
+      "expected": "Prediction is the mean of the Nov-2023 value (72) and the Nov-2022 value (both within ±14 days of their respective anchors), yielding a value different from the parent's single-point 72."
+    }
+  },
+  "direction_sha256": "66b99830638cbcb7c6f4b321688d9e841942088da2061a490c34c707dc8fd010",
+  "planning_parent_id": "n004",
+  "planning_sha256": "085f46dc9cd5cad89284b20584fa3622dc24fb84089ddec7a9cddc316005028a"
+}

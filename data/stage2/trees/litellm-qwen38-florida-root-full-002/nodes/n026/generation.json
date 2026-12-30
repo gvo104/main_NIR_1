@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 21.38234943899988,
+  "input_tokens": 3370,
+  "output_tokens": 2820,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n026",
+  "data_overview_sha256": "0654cac3a83e79517a447ddeb75212f15d04354714918b13f8093d85a6b6a570",
+  "plan": "Median YoY ratio scaling for weekly Florida influenza hospital admissions.\n\nMechanism:\n1. Compute lookup_date = target_end_date - 364 days (52 weeks, preserves Saturday).\n2. Find the annual analogue value A at lookup_date (exact match, then ±14-day nearest, then median fallback).\n3. For the last 3 observations (d1 most recent, d2, d3 oldest), compute each one's\n   last-year-equivalent date di_ly = di - 364 days.\n4. For each di_ly, find value Ei in history using ±14-day window.\n5. For each i where Ei is found and Ei > 0, compute ratio_i = vi / Ei.\n6. Seasonal-proximity guard: if d1_ly is >42 days from lookup_date, forecast = A.\n7. Otherwise:\n   - If >= 2 ratios available: scale = median(ratios)\n   - If 1 ratio: scale = that ratio\n   - If 0 ratios: forecast = A\n8. Clamp scale to [0.2, 5.0].\n9. forecast = max(0, A * scale).\n\nDeviation from parent: Replaces the recency-weighted mean (weights 0.5/0.3/0.2) with the\nmedian of available ratios. The median is more robust to a single extreme ratio caused by\nan anomalous recent observation, reducing MAE on origins where one of the last 3 observations\nis an outlier relative to its seasonal position.\n\nApplicability: Most beneficial when the most recent 1-2 observations spike or dip relative\nto their seasonal position, where the weighted mean would be pulled toward the outlier.",
+  "prompt_sha256": "7edde224e4c1bf70ee229b5382c7eac4dfff256cb5552c358848058c394614b1",
+  "response_sha256": "9ed7f408d077a492431b66831d3f62729f264cf49aa3c1db6b0c38be259f4dca",
+  "code_sha256": "8243d7a19d1c0cde75f8ca54f049fc5fc902611e0f1d1c22e70a6043f90cfc40",
+  "direction": {
+    "direction_id": "n012-d000",
+    "hypothesis": "Using the median of available YoY ratios instead of the recency-weighted mean reduces sensitivity to a single outlier ratio. When the most recent observation spikes or dips relative to its seasonal position, the weighted mean is pulled toward it, while the median remains stable. Expected to reduce MAE on origins where one of the last 3 observations is an anomaly.",
+    "implementation_instructions": "Read task.json and history.csv as in the parent. Compute lookup_date = target_end_date - 364 days. Find A at lookup_date (exact, then ±14-day nearest, then median fallback). Get last 3 observations; for each, compute its LY date (obs_date - 364) and find E in history (±14-day window). For each pair where E > 0, compute ratio = v/E. Apply seasonal-proximity guard: if d1_ly is >42 days from lookup_date, forecast = A. Otherwise, if ≥2 ratios available, scale = median(ratios); if 1 ratio, scale = that ratio; if 0, forecast = A. Clamp scale to [0.2, 5.0]. forecast = max(0, A * scale). Write to ./working/prediction.json.",
+    "rationale": "n012 (weighted mean of 3 ratios, MAE 431.66) underperformed n005 (single most-recent ratio, MAE 369.16), indicating that the additional ratios with a weighted mean introduce net noise. A median aggregator is more robust than a weighted mean to a single extreme ratio while still using multiple observations.",
+    "title": "Median YoY ratio scaling",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2024-11-02",
+        "2024-10-26"
+      ],
+      "expected": "Guard passes (d1_ly=2023-11-09, lookup=2023-11-25, distance=16 days < 42); forecast = 701 × median(available ratios) where ratio1 = 347/462 ≈ 0.751, clamped nonnegative"
+    }
+  },
+  "direction_sha256": "ed7ce6dfbcba633b52e72dce0b42e4436f5b746814a668375c3972af21d8479f",
+  "planning_parent_id": "n012",
+  "planning_sha256": "ac0a3b05561e2a07b0739ed82d5f335f9356c627db4f744bef5ffbe003930c3a"
+}

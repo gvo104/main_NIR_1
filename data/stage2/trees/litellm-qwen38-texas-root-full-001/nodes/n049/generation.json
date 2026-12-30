@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 34.36818961900099,
+  "input_tokens": 3281,
+  "output_tokens": 4351,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n049",
+  "data_overview_sha256": "082267ce0a8a986679bead2b5ef76ab3a74599730cb2528033a50b3f096478eb",
+  "plan": "Lag-adaptive blend: prior-year target level for long-lag origins.\n\nMechanism:\n1. Load task.json and history.csv.\n2. Find d0 (latest observation date) and v0 (its value).\n3. Compute lag_days = (target_end_date - d0).days.\n4. Compute multi-year seasonal ratios (year offsets 1 and 2):\n   - For each year_offset in [1, 2]:\n     - T_y = nearest row to (target_end_date - year_offset years)\n     - L_y = nearest row to (d0 - year_offset years)\n     - If both found and L_y > 0: r_y = T_y / L_y\n   - r_avg = mean of valid ratios, clipped to [0.25, 4]\n   - ratio_pred = max(0, v0 * r_avg)\n5. If lag_days <= 30: prediction = ratio_pred\n6. If lag_days > 30 and T_1 found: prediction = 0.5 * ratio_pred + 0.5 * T_1\n7. Fallback if T_1 missing but ratio available: prediction = ratio_pred\n8. Fallback if neither: prediction = max(0, v0)\n9. No history: prediction = 0\n10. Ensure finite nonnegative. Write to ./working/prediction.json.\n\nRationale: For long-lag origins (lag > 30 days), the ratio assumption is less\nreliable because seasonal dynamics change over 4-29 weeks. The prior-year\ntarget value (T_1) provides a more stable seasonal anchor. Blending T_1 with\nthe ratio-scaled value at 50/50 hedges between the two estimates, reducing\nsensitivity to either assumption being wrong. For short-lag origins, the\nmulti-year ratio approach is preserved as it works well.\n\nDeviation from direction: Uses multi-year ratio averaging (from parent) for\nthe ratio_pred component rather than strictly single-year ratio, as the\nparent's multi-year approach demonstrated better performance on short-lag\norigins and provides a more stable ratio estimate when both years are\navailable.",
+  "prompt_sha256": "9adc4c69fa430b8e8fd3f027f9a414ec50cdf90ac37d719ebb31b8d4f8a7b2a3",
+  "response_sha256": "4c35595d05b2cca13051c5968e9a7cd8ab56430127678da957de61fc0c3dbe21",
+  "code_sha256": "b83d9e4f50bc770e36e98d5a50768ef623cb8935211aaf12cfc09649b3b3abe5",
+  "direction": {
+    "direction_id": "n023-d001",
+    "hypothesis": "For long-lag origins (lag > 30 days), the ratio assumption (current/prior-year ratio at the base date equals the ratio at the target date) is unreliable because seasonal dynamics change over 4-29 weeks. The prior-year target value (T_1) is a more stable seasonal anchor. Blending T_1 with the ratio-scaled value at 50/50 for long-lag origins should reduce error on the 7 long-lag origins while preserving the ratio approach for the 28 short-lag origins where it works well.",
+    "implementation_instructions": "1. Load task.json and history.csv. 2. Find d0, v0 as in parent. 3. Compute lag_days = (target_end_date - d0).days. 4. Compute T_1 = nearest row to (target_end_date - 1 year), windows (7,14,21). 5. Compute L_1 = nearest row to (d0 - 1 year), windows (7,14,21). 6. If T_1 found and L_1 found and L_1 > 0: r = T_1/L_1, clip to [0.25,4]. ratio_pred = max(0, v0 * r). 7. If lag_days <= 30: prediction = ratio_pred. 8. If lag_days > 30 and T_1 found: prediction = 0.5 * ratio_pred + 0.5 * T_1. 9. Fallback if T_1 missing but ratio available: prediction = ratio_pred. 10. Fallback if neither: prediction = max(0, v0). 11. No history: prediction = 0. 12. Ensure finite nonnegative. Write to ./working/prediction.json.",
+    "rationale": "In the long_lag fixed input, v0=150 (2024-04-27, spring decline) and T_1=373 (2023-11-18, peak flu). The ratio approach gives 150*(373/110)≈509, assuming the current season is 1.36x last year at the base date and that ratio persists to November. The prior-year level 373 ignores the current season's strength. A 50/50 blend (~441) hedges between these two estimates, reducing sensitivity to either assumption being wrong.",
+    "title": "Lag-adaptive blend: prior-year target level for long-lag origins",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2023-11-18",
+        "2023-04-29"
+      ],
+      "expected": "d0=2024-04-27 (v0=150), T_1=373 at 2023-11-18, L_1=110 at 2023-04-29. lag=203>30. ratio_pred=150*(373/110)≈508.6. prediction=0.5*508.6+0.5*373≈440.8, between T_1 and ratio_pred."
+    }
+  },
+  "direction_sha256": "ddd5f9ee16286da0cee2de50bb5cbf26f2e334fedcd10a6fec0608f6845685fb",
+  "planning_parent_id": "n023",
+  "planning_sha256": "283e36b562e1a4e8e368e1e493818421981dccca528df88ad9dd32ff9e6d8314"
+}

@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 13.440976190999208,
+  "input_tokens": 3548,
+  "output_tokens": 1880,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n044",
+  "data_overview_sha256": "1bebb05d4cbaa22080ec9ddb4f436858b86daa48af16229b004203906dea41f2",
+  "plan": "Pure seasonal analogue for long-lag origins in weekly Illinois influenza\nhospital admissions forecasting.\n\nMechanism:\n  1. Load history.csv and task.json.\n  2. Compute gap_days = (target_end_date - last_obs_date).days.\n  3. If gap_days > 21 (long-lag branch):\n     - Compute analogue_date = target_end_date - 364 days.\n     - Find the closest observation to analogue_date in the series.\n     - If found within ±7 days, use that value directly as the prediction\n       (raw analogue, no ratio adjustment).\n     - If no observation within ±7 days, try target_end_date - 365 days.\n     - If still not found, fall back to persistence (last observed value).\n  4. If gap_days <= 21 (short-lag branch):\n     - Compute one-step linear trend extrapolation from last min(4, n) obs.\n     - Compute persistence (last observed value).\n     - prediction = 0.6 * trend_pred + 0.4 * persistence.\n  5. Fallbacks: empty series → 0. No analogue found → persistence.\n     Clip final prediction to max(0, value) and ensure finite.\n\nRationale:\n  For long-lag origins (gap > 21 days), the parent's 4-point trend\n  extrapolation from stale data (e.g., April peak decline) is unreliable,\n  and the multiplicative ratio (recent_mean/base_mean) is computed at\n  mismatched seasonal positions, inflating the forecast. Using the raw\n  52-week analogue value directly removes both sources of bias.\n\nControl check:\n  target_end_date = 2024-11-16, last_obs = 2024-04-27 (86).\n  gap_days = 203 > 21 → long-lag branch.\n  analogue_date = 2024-11-16 - 364 days = 2023-11-18.\n  Closest observation is 2023-11-18 with value 72.\n  Prediction = 72.",
+  "prompt_sha256": "125aca8db4885db409d1b92690e873a0019560486dea816ced3172f64691cd33",
+  "response_sha256": "327f9fafb6f3bbe3b24e65a577bb752708e8ff04b3285828f2d13b1f8a825039",
+  "code_sha256": "98e2b51da70c0e2e0d003b87a55373e937566558ebf6784405027e44c2ae1f56",
+  "direction": {
+    "direction_id": "n021-d000",
+    "hypothesis": "For gaps > 21 days, the 4-point trend extrapolation from stale data (e.g., April peak) is unreliable and the multiplicative ratio (recent_mean/base_mean) is computed at mismatched seasonal positions, inflating the forecast. Replacing the long-lag blend with the raw 52-week analogue value (no ratio) should reduce MAE on the 7 long-lag origins by removing two sources of bias.",
+    "implementation_instructions": "1. Load history.csv and task.json as before.\n2. Compute gap_days = (target_end_date - last_obs_date).days.\n3. If gap_days > 21: compute analogue_date = target_end_date - 364 days. Find the closest observation to analogue_date in the series. If found within ±7 days, use that value directly as the prediction (no ratio adjustment). If no observation within ±7 days, try target_end_date - 365 days. If still not found, fall back to persistence (last observed value).\n4. If gap_days <= 21: keep the existing short-lag logic (0.6*trend + 0.4*persistence) unchanged.\n5. Fallbacks: if series is empty, predict 0. If no analogue found at all, use persistence. Clip final prediction to max(0, value) and ensure finite.\n6. Required inputs: history.csv (date, admissions), task.json (target_end_date). No new dependencies needed.",
+    "rationale": "In the long_lag case, the last observation is 2024-04-27 (86, declining from peak ~216) and the 52-week analogue is 2023-11-18 (72). The parent's trend extrapolates the April decline forward (yielding ~45) and the ratio-adjusted seasonal naive inflates 72 to ~144 by comparing April peak mean to November baseline mean. The true value at 2024-11-16 is likely in the 30-60 range based on the ramp-up visible in the short_lag recent rows (27 on Nov 2, 34 on Nov 9), making the raw analogue of 72 far closer than the parent's ~94.",
+    "title": "Pure seasonal analogue for long-lag origins",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2023-11-18",
+        "2024-04-20"
+      ],
+      "expected": "gap_days = 203 > 21, so long-lag branch is taken. The 52-week analogue of 2024-11-16 is 2023-11-18 with value 72. The prediction should equal 72 (raw analogue, no ratio), not the parent's ~94.5 which blends a stale trend with an inflated ratio-adjusted value."
+    }
+  },
+  "direction_sha256": "7b28f5859c54de6d5648199840e1b32f043e879414a6282724f7acc90bea32d0",
+  "planning_parent_id": "n021",
+  "planning_sha256": "a40ae341dba654cf985aa8a70537011b898c57aa786930660a140a8a8515dbba"
+}

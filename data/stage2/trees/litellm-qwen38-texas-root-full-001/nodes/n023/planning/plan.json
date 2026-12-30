@@ -1,0 +1,62 @@
+{
+  "parent_id": "n023",
+  "context_sha256": "8cb8384995beacf2fe380672fff06ad71637300bd88ba3ab1ece129b5d055f74",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n023-d000",
+      "hypothesis": "The 2-year-prior ratio adds noise rather than signal. For origins where 2-year data is available, the 2-year ratio often differs substantially from the 1-year ratio (different seasonal patterns year-to-year), and averaging them pulls the estimate away from the better 1-year signal. Removing the 2-year offset should recover the n010-level performance (~359 MAE vs current 479.8).",
+      "implementation_instructions": "1. Load task.json and history.csv as in parent. 2. Find d0 (latest date <= issue_date) and v0. 3. Compute target_y = target_end_date - 1 year. Find T_1 = nearest row to target_y (windows 7,14,21 days). 4. Compute d0_y = d0 - 1 year. Find L_1 = nearest row to d0_y (same windows). 5. If both found and L_1 > 0: r = T_1/L_1, clip r to [0.25, 4.0], prediction = max(0, v0 * r). 6. Fallback if T_1 found but L_1 missing or zero: prediction = max(0, T_1). 7. Fallback if neither found: prediction = max(0, v0). 8. If no history: prediction = 0. 9. Ensure finite nonnegative output. Write to ./working/prediction.json.",
+      "rationale": "Ancestor n010 (single-year ratio) achieved MAE 359.05, but the parent n023 (multi-year averaging) regressed to 479.80. The 2-year offset requires data from d0-2yr, which is only available when d0 >= 2024-10-01 given history starts 2022-10-01. For origins where it is available, the 2-year ratio introduces a noisy estimate that degrades the average.",
+      "title": "Single-year seasonal ratio (remove 2-year averaging)",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09",
+          "2023-11-25",
+          "2023-11-11"
+        ],
+        "expected": "d0=2024-11-09 (v0=182), T_1=534 at 2023-11-25, L_1=427 at 2023-11-11. r=534/427≈1.251. prediction≈182*1.251≈227.6, finite and positive."
+      }
+    },
+    {
+      "direction_id": "n023-d001",
+      "hypothesis": "For long-lag origins (lag > 30 days), the ratio assumption (current/prior-year ratio at the base date equals the ratio at the target date) is unreliable because seasonal dynamics change over 4-29 weeks. The prior-year target value (T_1) is a more stable seasonal anchor. Blending T_1 with the ratio-scaled value at 50/50 for long-lag origins should reduce error on the 7 long-lag origins while preserving the ratio approach for the 28 short-lag origins where it works well.",
+      "implementation_instructions": "1. Load task.json and history.csv. 2. Find d0, v0 as in parent. 3. Compute lag_days = (target_end_date - d0).days. 4. Compute T_1 = nearest row to (target_end_date - 1 year), windows (7,14,21). 5. Compute L_1 = nearest row to (d0 - 1 year), windows (7,14,21). 6. If T_1 found and L_1 found and L_1 > 0: r = T_1/L_1, clip to [0.25,4]. ratio_pred = max(0, v0 * r). 7. If lag_days <= 30: prediction = ratio_pred. 8. If lag_days > 30 and T_1 found: prediction = 0.5 * ratio_pred + 0.5 * T_1. 9. Fallback if T_1 missing but ratio available: prediction = ratio_pred. 10. Fallback if neither: prediction = max(0, v0). 11. No history: prediction = 0. 12. Ensure finite nonnegative. Write to ./working/prediction.json.",
+      "rationale": "In the long_lag fixed input, v0=150 (2024-04-27, spring decline) and T_1=373 (2023-11-18, peak flu). The ratio approach gives 150*(373/110)≈509, assuming the current season is 1.36x last year at the base date and that ratio persists to November. The prior-year level 373 ignores the current season's strength. A 50/50 blend (~441) hedges between these two estimates, reducing sensitivity to either assumption being wrong.",
+      "title": "Lag-adaptive blend: prior-year target level for long-lag origins",
+      "check": {
+        "case_id": "long_lag",
+        "observation_dates": [
+          "2024-04-27",
+          "2023-11-18",
+          "2023-04-29"
+        ],
+        "expected": "d0=2024-04-27 (v0=150), T_1=373 at 2023-11-18, L_1=110 at 2023-04-29. lag=203>30. ratio_pred=150*(373/110)≈508.6. prediction=0.5*508.6+0.5*373≈440.8, between T_1 and ratio_pred."
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "8cb8384995beacf2fe380672fff06ad71637300bd88ba3ab1ece129b5d055f74",
+      "response_sha256": "bfb2db4544ae65a80e6debd1c432489e07ec4a50fe771b5c475884259b82e1a4",
+      "result_sha256": "8c042a0811a8a14084d6b0028879f0d117c9ed5ef15f8fd1a759267bafbf4b93"
+    }
+  ]
+}

@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 31.953063188999295,
+  "input_tokens": 3311,
+  "output_tokens": 4273,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n085",
+  "data_overview_sha256": "082267ce0a8a986679bead2b5ef76ab3a74599730cb2528033a50b3f096478eb",
+  "plan": "YoY Ratio Momentum Adjustment for Short-Lag Origins (direction n041-d001).\n\nMechanism:\n  1. Read task.json for target_end_date; read history.csv sorted by date.\n  2. Compute last_observed_date, last_observed_value; second_last_date, second_last_value.\n  3. Compute target_last_year = target_end_date - 364 days; find seasonal_target (±7-day match).\n  4. Compute recent_last_year = last_observed_date - 364 days; find seasonal_recent (±7-day match).\n  5. Compute prev_last_year = second_last_date - 364 days; find seasonal_prev (±7-day match).\n  6. If target_lag_days <= 42 AND seasonal_recent > 0 AND seasonal_prev > 0 AND seasonal_target is not None:\n       current_ratio = last_obs / seasonal_recent\n       prev_ratio = second_last_value / seasonal_prev\n       If prev_ratio > 0:\n           momentum = (current_ratio / prev_ratio) ** 0.5\n           forecast = seasonal_target * current_ratio * momentum\n       Else:\n           forecast = last_obs * (seasonal_target / seasonal_recent)  [parent behavior]\n  7. Elif target_lag_days <= 42 AND seasonal_recent > 0 AND seasonal_target is not None:\n       forecast = last_obs * (seasonal_target / seasonal_recent)  [parent behavior]\n  8. Elif seasonal_target is not None: forecast = seasonal_target.\n  9. Else: forecast = last_observed_value.\n  10. If history has fewer than 2 rows, use last_obs or 0. Clamp to max(0, forecast), ensure finite.\n\nRationale:\n  The parent uses a single-point ratio (last_obs/seasonal_recent) assuming the proportionality\n  constant is stable. During the influenza growth phase (autumn onset), the week-over-week\n  change in the year-over-year ratio indicates whether the current season is accelerating or\n  decelerating relative to last year. The square-root momentum factor dampens the adjustment\n  to avoid over-correction while still capturing the trend in the ratio.\n\nControl input trace:\n  target_end_date = 2024-11-23\n  last_observed_date = 2024-11-09, last_observed_value = 182\n  second_last_date = 2024-11-02, second_last_value = 95\n  target_last_year = 2023-11-25 → seasonal_target = 534\n  recent_last_year = 2023-11-11 → seasonal_recent = 427\n  prev_last_year = 2023-11-04 → seasonal_prev = (some value from history, season still building)\n  current_ratio = 182/427 ≈ 0.426\n  prev_ratio = 95/seasonal_prev (lower than current_ratio since season was still building)\n  momentum = (current_ratio / prev_ratio) ** 0.5 > 1\n  forecast = 534 * 0.426 * momentum > 227.6 (parent's value)",
+  "prompt_sha256": "119b58b621957192ba2ffa0877ac9ed558545c9772619e3206cadda8f1e937e9",
+  "response_sha256": "85b24e530d6b23774ab91e24903a6a58a40cba4a2ec00a8e634ae98d905d6cdf",
+  "code_sha256": "bb912684530f5af2bec01905ee64223db1633f7b9519e6a9654b3e3fc797c45c",
+  "direction": {
+    "direction_id": "n041-d001",
+    "hypothesis": "During the influenza growth phase, the week-over-week change in the year-over-year ratio (current season level / last year level at same point) indicates whether the current season is accelerating or decelerating relative to last year. Incorporating this momentum into the multiplicative seasonal forecast should improve accuracy when the ratio is trending, which is typical in autumn onset.",
+    "implementation_instructions": "1. Read task.json for target_end_date; read history.csv sorted by date. 2. Compute last_observed_date, last_observed_value; second_last_date, second_last_value. 3. Compute target_last_year = target_end_date - 364 days; find seasonal_target (±7-day match). 4. Compute recent_last_year = last_observed_date - 364 days; find seasonal_recent (±7-day match). 5. Compute prev_last_year = second_last_date - 364 days; find seasonal_prev (±7-day match). 6. If target_lag_days <= 42 AND seasonal_recent > 0 AND seasonal_prev > 0 AND seasonal_target is not None: current_ratio = last_obs / seasonal_recent; prev_ratio = second_last_value / seasonal_prev; if prev_ratio > 0: momentum = (current_ratio / prev_ratio) ** 0.5; forecast = seasonal_target * current_ratio * momentum; else: forecast = last_obs * (seasonal_target / seasonal_recent). 7. Elif target_lag_days <= 42 AND seasonal_recent > 0 AND seasonal_target is not None: forecast = last_obs * (seasonal_target / seasonal_recent) (parent behavior). 8. Elif seasonal_target is not None: forecast = seasonal_target. 9. Else: forecast = last_observed_value. 10. Fallback: if history has fewer than 2 rows, use last_obs or 0. Clamp to max(0, forecast), ensure finite.",
+    "rationale": "The parent uses a single-point ratio (last_obs/seasonal_recent) assuming the proportionality constant is stable. But the recent data (2, 79, 46, 63, 95, 182) shows the current season is rapidly pulling ahead of last year's pace (ratio went from near-zero to 0.426 in a few weeks), meaning the simple ratio underestimates the target when momentum is positive.",
+    "title": "YoY Ratio Momentum Adjustment for Short-Lag Origins",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2024-11-02",
+        "2023-11-11"
+      ],
+      "expected": "Since current_ratio=182/427≈0.426 and the previous week's ratio (95/seasonal_prev) is expected to be lower (season was still building), momentum>1, so the forecast exceeds the parent's 227.6. The branch taken is the momentum-adjusted formula with forecast = 534 * 0.426 * momentum where momentum>1."
+    }
+  },
+  "direction_sha256": "85d92349d448b94ecb70788f883f8395ff2fcfff45e826bb6b91b0333af2942c",
+  "planning_parent_id": "n041",
+  "planning_sha256": "6c92c2e9bd08b667b566b6d998eabc388599d99f42bca8a275c8c34d20361522"
+}

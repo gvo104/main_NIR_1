@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 25.555747159996827,
+  "input_tokens": 3642,
+  "output_tokens": 3473,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n033",
+  "data_overview_sha256": "1bebb05d4cbaa22080ec9ddb4f436858b86daa48af16229b004203906dea41f2",
+  "plan": "Geometric Trend for Rising Phase – Phase-Adaptive SWLY/Trend Blend.\n\nMechanism:\n  1. Compute swly_date = target_end_date - 364 days. Find the closest row within ±7 days.\n  2. Compute a trend forecast from the last min(6, n) observations:\n     a. Fit a linear OLS trend to get this_year_slope (b coefficient).\n     b. If this_year_slope > 2 (clearly rising) AND all recent values > 0:\n        - Use the last 3 observations for a geometric rate:\n          geo_rate = (y_last / y_first) ** (1 / 2)\n        - Cap geo_rate at 3.0.\n        - geo_forecast = y_last * geo_rate ** weeks_ahead\n        - Use geo_forecast as the trend component.\n     c. Otherwise (flat, declining, or zeros present):\n        - Use the linear trend forecast (a + b * (n_use - 1 + weeks_ahead)).\n  3. Phase-adaptive blending (for lag_days <= 60):\n     a. Find the closest neighbor within ±14 days of swly_date (excluding SWLY row).\n     b. Compute last_year_slope from the neighbor.\n     c. Determine weight:\n        - If |last_year_slope| < 3 or |this_year_slope| < 3: swly_weight = 0.5\n        - Else if same sign: swly_weight = 0.6\n        - Else: swly_weight = 0.4\n     d. forecast = swly_weight * swly_value + (1 - swly_weight) * trend_forecast\n  4. For long-lag origins (lag_days > 60): use SWLY only.\n  5. If no SWLY value: use trend_forecast alone.\n  6. Clamp to >= 0.\n\nRationale:\n  During the flu ramp-up phase, admissions grow approximately exponentially,\n  not linearly. A geometric extrapolation from the last 3 points better captures\n  the acceleration, reducing under-prediction on short-lag origins during the\n  rising phase. The geometric rate is capped at 3.0 to prevent explosion on\n  noisy data.\n\nDeviation from parent:\n  - Replaces the linear trend component with a geometric (exponential) trend\n    when the recent slope is clearly positive (> 2/week) and all recent values\n    are strictly positive. All other logic (SWLY anchoring, phase-adaptive\n    weights, long-lag behavior) is preserved from the parent.",
+  "prompt_sha256": "e428a37413310ea38394e68c019d4f3d6821af5a49ee55d317834be2e3e3b13d",
+  "response_sha256": "f702cd653b9fd79d2c7868ffc6e1ab537c4bd0cde65fc073cf1f9663bbf0e967",
+  "code_sha256": "db4c59b542a63e7c1af1d6691b8361af4f52b417a59c84fb80ca5d00f3d6607e",
+  "direction": {
+    "direction_id": "n015-d001",
+    "hypothesis": "Flu season ramp-up follows an approximately exponential trajectory, not a linear one. The parent's linear trend underestimates the acceleration during the rising phase. Replacing the linear extrapolation with a geometric (exponential) one when the recent trend is positive should reduce under-prediction error on short-lag origins during the ramp.",
+    "implementation_instructions": "1. Compute swly_value as in parent (closest row to target_end_date - 364 days within ±7).\n2. Take last min(6, n) observations. Fit linear trend to get this_year_slope (b coefficient).\n3. If this_year_slope > 2 (clearly rising) and all recent values > 0:\n   a. Use last 3 observations for geometric rate: geo_rate = (y_last / y_first)^(1/(n_recent-1)) where n_recent=3.\n   b. Cap geo_rate at 3.0 to prevent explosion.\n   c. weeks_ahead = (target_end_date - last_obs_date).days / 7.0\n   d. geo_forecast = y_last * geo_rate^weeks_ahead\n   e. Use geo_forecast as the trend component in the blend.\n4. Otherwise (flat or declining): use the parent's linear trend forecast.\n5. Apply the same phase-adaptive blending weights (0.4/0.5/0.6) as the parent.\n6. For long-lag (lag > 60): use swly_value only (as in parent).\n7. If swly_value is None: use the trend component alone.\n8. Clamp to >= 0. Required inputs: history.csv, task.json. Fallback: if any recent value is 0, fall back to linear trend.",
+    "rationale": "In the short_lag case, the last 3 values are 12, 27, 34 (strictly increasing). A linear fit gives slope ~11/week and a 2-week-ahead forecast of ~56. A geometric fit gives rate ~(34/12)^(1/2)≈1.68/week and a 2-week-ahead forecast of ~95. The geometric value is much closer to the SWLY anchor (102), suggesting the exponential shape is more appropriate for the ramp-up phase.",
+    "title": "Geometric Trend for Rising Phase",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2024-11-02",
+        "2024-10-26"
+      ],
+      "expected": "The last 3 values (12, 27, 34) are strictly positive and rising, so the geometric branch is taken. geo_rate = (34/12)^(1/2) ≈ 1.68, geo_forecast = 34 * 1.68^2 ≈ 95. With phase weight 0.6 (both rising): forecast = 0.6*102 + 0.4*95 ≈ 99, which is greater than the parent's ~80 and closer to the SWLY anchor."
+    }
+  },
+  "direction_sha256": "699c489ddca6cc034515be43ecd1bc324062fddd688e9af832d72c584de7beb3",
+  "planning_parent_id": "n015",
+  "planning_sha256": "3d95b6ecb7d7e6833f3707a3768bfa7d3e0987d9f47f5c57b0cf2233e840e9d5"
+}

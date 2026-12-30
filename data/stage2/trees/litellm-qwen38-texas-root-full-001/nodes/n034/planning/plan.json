@@ -1,0 +1,62 @@
+{
+  "parent_id": "n034",
+  "context_sha256": "c232a2548857993d51918323b74ccdcded65c417b4504d6b6ec49064a1eb91dd",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n034-d000",
+      "hypothesis": "The parent's execution error stems from using a filtered boolean Series (date_diff[mask] == min_diff) as an indexer on df, whose index no longer matches. Combining the tolerance mask and min-diff condition into a single aligned boolean mask before indexing df fixes the bug while preserving the intended seasonal-ratio method. Expected effect: all 35 origins produce valid predictions, recovering the parent's intended MAE near the n016 baseline (~470).",
+      "implementation_instructions": "1. Read ./input/task.json for target_end_date and issue_date. Read ./input/history.csv, parse dates, sort by date, filter to rows <= issue_date.\n2. Define find_nearest_value(df, target_date, tolerance_days=14): compute date_diff = (df['date'] - pd.Timestamp(target_date)).dt.days.abs(); build mask = date_diff <= tolerance_days; if not mask.any() return None; min_diff = date_diff[mask].min(); build final_mask = mask & (date_diff == min_diff); return float(df[final_mask].sort_values('date').iloc[0]['admissions']).\n3. In main: d0 = target_end_date - timedelta(days=364); b = find_nearest_value(df, d0, 14). d_last = df.iloc[-1]['date']; x_last = float(df.iloc[-1]['admissions']); d_a = d_last - timedelta(days=364); a = find_nearest_value(df, d_a, 14).\n4. If a is not None and a > 0 and b is not None: ratio = x_last/a; ratio = max(0.25, min(4.0, ratio)); prediction = max(0.0, b * ratio). Elif b is not None: prediction = b. Else: prediction = float(df['admissions'].tail(min(4, len(df))).mean()).\n5. Fallback if df empty: prediction = 0.0. Ensure finite and nonnegative. Write to ./working/prediction.json.",
+      "rationale": "The traceback shows pandas.errors.IndexingError at line 46: date_diff[mask] has a filtered index that cannot be used to index df directly. The parent n016 (same 52-week analogue logic without ratio scaling) achieved MAE 470.77, confirming the core method is sound; only the ratio-scaling extension introduced the bug.",
+      "title": "Fix find_nearest_value with aligned boolean mask",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2023-11-25",
+          "2023-11-11",
+          "2024-11-09"
+        ],
+        "expected": "b=534 (at 2023-11-25), a=427 (at 2023-11-11), x_last=182; ratio=182/427≈0.426; prediction≈227.6"
+      }
+    },
+    {
+      "direction_id": "n034-d001",
+      "hypothesis": "An alternative repair that avoids boolean indexing entirely: use numpy argmin on the absolute date-difference array to find the closest row positionally, then verify the distance is within tolerance. This is robust to any index misalignment and preserves the same seasonal-ratio interface. Expected effect: identical predictions to the aligned-mask fix, all 35 origins succeed.",
+      "implementation_instructions": "1. Read ./input/task.json and ./input/history.csv as in the parent.\n2. Define find_nearest_value(df, target_date, tolerance_days=14): convert df['date'] to a numpy array of Timestamps; compute diffs = np.abs((dates - np.datetime64(target_date)).astype('timedelta64[D]').astype(int)); idx = int(np.argmin(diffs)); if diffs[idx] > tolerance_days return None; return float(df.iloc[idx]['admissions']). Note: if multiple rows tie at min distance, argmin returns the first (earliest) which satisfies the tie-breaking rule.\n3. In main: same logic as parent — compute d0, b, d_a, a, ratio, prediction with the same bounds and fallbacks.\n4. Fallbacks: if a is None or a==0 and b is not None, prediction=b; if b is None, prediction=mean of last min(4,len(df)) observations; if df empty, prediction=0.0.\n5. Ensure finite nonnegative, write to ./working/prediction.json.",
+      "rationale": "The n034 parent failed on all 35 origins with the same IndexingError, indicating a systematic bug in the boolean-indexing pattern rather than a data-dependent issue. A positional approach eliminates this class of error. The n016 ancestor (MAE 470.77) demonstrates the 52-week analogue is the dominant signal; the ratio scaling should improve on that when current-season intensity differs from prior year.",
+      "title": "Fix find_nearest_value with positional argmin lookup",
+      "check": {
+        "case_id": "long_lag",
+        "observation_dates": [
+          "2023-11-18",
+          "2023-04-29",
+          "2024-04-27"
+        ],
+        "expected": "b=373 (at 2023-11-18), a=110 (at 2023-04-29), x_last=150; ratio=150/110≈1.364; prediction≈508.6"
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "c232a2548857993d51918323b74ccdcded65c417b4504d6b6ec49064a1eb91dd",
+      "response_sha256": "73c81609eef6b3dfc70ade036df925e6a14c19631026ffe956cdc78ccd4a160a",
+      "result_sha256": "6a3285bf50ba088e6f584deb158c54f4eb3bb549e796ea864a9f843a20b05cc9"
+    }
+  ]
+}

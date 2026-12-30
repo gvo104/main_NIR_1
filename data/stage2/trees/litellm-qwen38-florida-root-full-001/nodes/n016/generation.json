@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 34.96180381200065,
+  "input_tokens": 2769,
+  "output_tokens": 4450,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n016",
+  "data_overview_sha256": "0654cac3a83e79517a447ddeb75212f15d04354714918b13f8093d85a6b6a570",
+  "plan": "Holt-Winters additive seasonal exponential smoothing for weekly Florida\ninfluenza hospital admissions forecasting.\n\nMechanism:\n- If gap <= 60 days AND we have >= 104 observations (2 full seasonal cycles):\n  - Fit statsmodels ExponentialSmoothing with trend='add', seasonal='add',\n    seasonal_periods=52, initialization_method='estimated' on the admissions\n    series.\n  - Compute h = max(1, round(gap / 7)) as the number of weekly steps ahead.\n  - Call fitted.forecast(h) and take the last element (value at step h).\n- If gap > 60 days: use annual analogue logic (closest observation to\n  target_end_date - 364 days within 14 days; fallback to median).\n- Fallback: if HW fit raises an exception or produces non-finite values,\n  or if fewer than 104 rows, use the parent's seasonal ratio logic\n  (last_value * row_b / row_a where row_a is closest to last_date - 364\n  and row_b is closest to target_end_date - 364, both within 14 days).\n\nApplicability: The HW model captures level, trend, and 52-week seasonality\nsimultaneously using all available data, rather than scaling a single point\nby a single ratio. This should be more robust for short-horizon forecasts\nwhere the seasonal pattern is well-established across multiple cycles.\n\nNo material deviation from the planner direction. The only clarification is\nthat statsmodels forecast(h) returns an array of h values (steps 1..h), so\nwe take the last element to get the value at step h.",
+  "prompt_sha256": "92982b5946e49a1ee49d085d523d65e05f6eacc02232e4eb422dd7ac8a5460e6",
+  "response_sha256": "70b7b99a7f05208c8287501f7515133497be71671af7a1b8946553b6a0ad7116",
+  "code_sha256": "10f957bdf618be6089971e3974f71ccb52c76745d5d62673e7ad1d1a35b43b6c",
+  "direction": {
+    "direction_id": "n007-d000",
+    "hypothesis": "An explicit decomposition of level, trend, and 52-week seasonality from the full history provides a more robust short-horizon forecast than a single-year ratio. Expected to reduce MAE on the 28 short-lag origins by capturing the seasonal shape and recent level simultaneously, rather than scaling one point by one ratio.",
+    "implementation_instructions": "Steps: (1) Load history.csv and task.json as in parent. (2) Compute gap = (target_end_date - last_date).days. (3) If gap <= 60: compute h = round(gap / 7) (number of weekly steps to forecast). Fit statsmodels.tsa.holtwinters.ExponentialSmoothing with trend='add', seasonal='add', seasonal_periods=52, initialization_method='estimated' on the admissions series indexed by date. Call fit() then forecast(h). If h > 1, sum is not needed; forecast(h) returns the value at step h. (4) If gap > 60: use parent's annual analogue logic (find closest to target_end_date - 364 within 14 days; fallback to median). (5) Fallback: if HW fit raises an exception or produces non-finite values, fall back to parent's seasonal ratio logic (last_value * row_b/row_a). (6) Clamp to max(0, value). Write to ./working/prediction.json. Required inputs: history.csv, task.json. Fallback for missing prerequisites: if fewer than 2 full seasonal cycles (< 104 rows), skip HW and use parent's ratio logic directly.",
+    "rationale": "The parent scales the last value by a single-year ratio (701/462 in the short_lag case). With 111 rows spanning 2+ years, the seasonal pattern is estimable from multiple cycles, and a fitted model uses all that information rather than discarding it.",
+    "title": "Holt-Winters additive seasonal exponential smoothing",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2023-11-25",
+        "2023-11-11"
+      ],
+      "expected": "Forecast is finite, nonnegative, and greater than 347 (last observed value on 2024-11-09), reflecting the seasonal increase into late November as shown by 2023-11-25=701 vs 2023-11-11=462."
+    }
+  },
+  "direction_sha256": "061c2cfdeab3ade23721360f4b6aee0cd06ea2038e9fd1f8289b603fe0c7299c",
+  "planning_parent_id": "n007",
+  "planning_sha256": "ae22da6fbe9c7b23b61535ae078414b430e00b58983bd617a24fd821e606c422"
+}

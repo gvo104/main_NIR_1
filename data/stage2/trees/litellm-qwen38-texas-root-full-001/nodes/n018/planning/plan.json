@@ -1,0 +1,85 @@
+{
+  "parent_id": "n018",
+  "context_sha256": "09a5ac4e7e193051dc038bc8078cb8192825e37ec14c540938dd0e0e15489a66",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n018-d000",
+      "hypothesis": "When this year's flu level deviates from last year's, the absolute gap (last_obs - seasonal_recent) is more stable than the proportional ratio, especially when seasonal_recent is moderate. Replacing the multiplicative ratio with an additive offset reduces sensitivity to the ratio's instability and produces a forecast that is a convex blend between the current level and last year's target-week level. Expected effect: lower MAE on the 28 short-lag origins where the multiplicative ratio may over- or under-shoot due to ratio noise.",
+      "implementation_instructions": "1. Read task.json for target_end_date. Read history.csv, sort by date. 2. Compute target_lag_days = (target_end_date - last_observed_date).days. 3. Compute target_last_year = target_end_date - 364 days; find admissions near that date (±7 days) → seasonal_target. 4. Compute recent_last_year = last_observed_date - 364 days; find admissions near that date (±7 days) → seasonal_recent. 5. If target_lag_days <= 42 AND seasonal_target is not None AND seasonal_recent is not None AND seasonal_recent > 0: forecast = seasonal_target + (last_observed_value - seasonal_recent). 6. Else if seasonal_target is not None: forecast = seasonal_target. 7. Else: forecast = last_observed_value. 8. If history empty: forecast = 0. 9. Clamp to max(0, forecast), ensure finite. Fallback for zero denominators: the additive form has no division, so no zero-denominator issue; if seasonal_recent is None, fall to seasonal naive.",
+      "rationale": "In the short_lag case, last_observed=182 and seasonal_recent=427, so this year is at ~43% of last year's level at the observation point. The multiplicative forecast (227.6) scales last year's target (534) by 0.426. The additive forecast (534 + (182-427) = 289) instead assumes the absolute deficit of 245 persists. When the seasonal_recent is in the hundreds (not near zero), the additive form avoids amplifying a single week's noise through division and gives a more conservative forecast that sits between the pure multiplicative and pure seasonal-naive estimates.",
+      "title": "Additive Seasonal Adjustment for Short-Lag",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09",
+          "2023-11-25",
+          "2023-11-11"
+        ],
+        "expected": "Additive branch taken (target_lag=14≤42, seasonal_recent=427>0): forecast = 534 + (182 - 427) = 289"
+      }
+    },
+    {
+      "direction_id": "n018-d001",
+      "hypothesis": "For the 7 long-lag origins (161–203 days), the parent uses pure seasonal naive (last year's same-week value). Scaling that value by the ratio of the current season's peak to the previous season's peak captures the year-over-year intensity shift, reducing systematic bias when one season is markedly stronger or weaker than the other. Expected effect: lower MAE on long-lag origins where season intensity differs.",
+      "implementation_instructions": "1. Read task.json for target_end_date. Read history.csv, sort by date. 2. Compute target_lag_days = (target_end_date - last_observed_date).days. 3. Compute target_last_year = target_end_date - 364 days; find admissions near that date (±7 days) → seasonal_target. 4. If seasonal_target is None: forecast = last_observed_value (or 0 if empty). 5. If target_lag_days <= 42: use the parent's multiplicative ratio logic (last_obs * seasonal_target / seasonal_recent, fallback to seasonal_target). 6. If target_lag_days > 42 (long-lag branch): assign each row a flu_year = year if month>=10 else year-1. Identify the two most recent flu years present in the data (e.g., 2023 and 2022). Compute peak_current = max admissions in the most recent flu year; peak_prev = max admissions in the prior flu year. If peak_prev > 0: forecast = seasonal_target * (peak_current / peak_prev). Else: forecast = seasonal_target. 7. Clamp to max(0, forecast), ensure finite. Fallback: if either season's rows are missing (no rows in that flu year), fall back to seasonal_target. If peak_prev = 0, fall back to seasonal_target.",
+      "rationale": "The long_lag case has target_end_date=2024-11-16 and last observation 2024-04-27 (lag=203 days). The seasonal naive gives 373 (from 2023-11-18). But the 2023-24 season (Oct 2023–Apr 2024) may have peaked at a different level than the 2022-23 season (Oct 2022–Apr 2023). Both seasons are fully present in the 83-row history (2022-10-01 to 2024-04-27), so the peak ratio is computable at forecast time.",
+      "title": "Season Intensity Scaling for Long-Lag",
+      "check": {
+        "case_id": "long_lag",
+        "observation_dates": [
+          "2024-04-27",
+          "2023-11-18",
+          "2023-04-29"
+        ],
+        "expected": "Long-lag branch taken (target_lag=203>42); forecast = 373 * (peak_flu_year_2023 / peak_flu_year_2022) where peaks are max admissions among rows assigned to each flu year; result is positive and finite"
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "09a5ac4e7e193051dc038bc8078cb8192825e37ec14c540938dd0e0e15489a66",
+      "response_sha256": "0a3289899f4d76ce438752dff40bba3690bfa64d7e7acbbe6e1e4f219d2e8c1a",
+      "result_sha256": "fbd1e5f1b4762e445f229769cdc506d195024a173e9d55eb3edc6733b930929a"
+    },
+    {
+      "directory": "attempts/0002",
+      "role": "primary",
+      "trigger": "primary_retry",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "diagnostic": {
+        "reason": "response_format"
+      },
+      "prompt_sha256": "09a5ac4e7e193051dc038bc8078cb8192825e37ec14c540938dd0e0e15489a66",
+      "response_sha256": "9b1db0e7290ae211c5483dc8f0ed5e77aa557671e770c3c6726fb58d2fa07dca",
+      "result_sha256": "563a36854ca16a6cc37e5f73cb07fff2a9247dc8bd679879f5a586c83f1e96e3"
+    }
+  ]
+}

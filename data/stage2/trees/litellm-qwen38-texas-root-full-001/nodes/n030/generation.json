@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 29.852093551000507,
+  "input_tokens": 2959,
+  "output_tokens": 3735,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n030",
+  "data_overview_sha256": "082267ce0a8a986679bead2b5ef76ab3a74599730cb2528033a50b3f096478eb",
+  "plan": "Seasonal Ratio Scaling (no gate) for weekly Texas influenza hospital admissions.\n\nMechanism:\n1. Read task.json and history.csv.\n2. Compute d0 = target_end_date - 364 days (52-week analogue date)\n   and d1 = target_end_date - 378 days (53-week pre-analogue date).\n3. Find analogue = admissions value at d0 (±14 days tolerance) and\n   pre_analogue = admissions value at d1 (±14 days tolerance) from history.\n4. Get recent = last observation value.\n5. ALWAYS apply ratio scaling: prediction = recent * (analogue / pre_analogue).\n   This captures week-over-week seasonal momentum from the 52-week cycle\n   regardless of the absolute calendar distance between the last observation\n   and the target.\n6. Fallback if pre_analogue is missing or zero: use direct analogue if available,\n   else mean of last 3 observations.\n7. Clamp to nonnegative finite.\n\nApplicability: The 52-week ratio (analogue/pre_analogue) represents the expected\nseasonal change rate. Multiplying the recent observation by this ratio projects\nthe current level forward using last year's seasonal dynamics. This works\nuniformly whether the last observation is in the same season or a different\nseason as the target, because the ratio encodes the seasonal transition.\n\nMaterial deviation: None. Implementation follows the planner instructions exactly.\nThe only change from the parent is removal of the circular day-of-year distance\ngate that previously switched to the direct analogue for cross-season cases.",
+  "prompt_sha256": "2376746e04ef61ea9d62d4f5d1bc96f273312117bdb2147f9e781069f8cb6649",
+  "response_sha256": "d0b54545c0f0648918e95710d2898dcbe947080b1006cf083833e868af6ff883",
+  "code_sha256": "2351acdeafd65eb398ecc11f17ea400aca9de16a1fafe53682520cc1b5d58abf",
+  "direction": {
+    "direction_id": "n014-d000",
+    "hypothesis": "The 52-week ratio (analogue/pre_analogue) captures the expected week-over-week seasonal momentum regardless of the absolute calendar distance between the last observation and the target. The cross-season gate that switches to the direct analogue introduces a level bias: the direct analogue reflects last year's absolute value at the target, not the expected change from our current position. Removing the gate lets the ratio scaling apply uniformly, which empirically reduced MAE from 343.0 to 335.9 in the ancestor path.",
+    "implementation_instructions": "1. Read task.json and history.csv as in the parent. 2. Compute d0 = target_end_date - 364 days and d1 = target_end_date - 378 days. 3. Find analogue = value at d0 (±14 days) and pre_analogue = value at d1 (±14 days) from history. 4. Get recent = last observation value. 5. ALWAYS use ratio scaling: if pre_analogue is not None and pre_analogue > 0 and analogue is not None, then prediction = recent * (analogue / pre_analogue). 6. Fallback if pre_analogue is missing or zero: if analogue is not None, prediction = analogue; else prediction = mean of last 3 observations. 7. Clamp to nonnegative finite. No seasonal distance computation or branching is needed.",
+    "rationale": "n006 (Seasonal Ratio Scaling, no gate) achieved MAE 335.90 while n014 (Seasonal Proximity Gating, adds cross-season gate) achieved MAE 343.01. The 7-point regression over 35 origins is concentrated in the 7 long-lag origins where the gate activates, indicating the direct-analogue fallback is worse than the ratio product for those cases.",
+    "title": "Remove proximity gate (always ratio-scale)",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2024-04-20",
+        "2024-04-13"
+      ],
+      "expected": "Code takes the ratio-scaling branch (not the direct-analogue branch). Forecast = 150 * (373/427) ≈ 131, not 373."
+    }
+  },
+  "direction_sha256": "16ccad4f566641e881bc1ae2336dacbb71cfd2f2a8362ec8a089beabc7398a80",
+  "planning_parent_id": "n014",
+  "planning_sha256": "1d865523a103d1a1e80c18ae7c0750aa6677876fd8eabc68058d257c2be2df84"
+}

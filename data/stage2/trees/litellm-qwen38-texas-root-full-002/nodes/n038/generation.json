@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 30.768637767001564,
+  "input_tokens": 3341,
+  "output_tokens": 3965,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n038",
+  "data_overview_sha256": "082267ce0a8a986679bead2b5ef76ab3a74599730cb2528033a50b3f096478eb",
+  "plan": "Multiplicative seasonal analogue for weekly Texas influenza hospital admissions.\n\nMechanism:\n- Compute target_anchor: nearest observation to (target_end_date - 365 days) within 7-day tolerance,\n  trying offsets 365, 364, 366 in order.\n- Compute recent_anchor: nearest observation to (last_date - 365 days) within 7-day tolerance,\n  trying offsets 365, 364, 366 in order.\n- Multiplicative seasonal prediction: latest_admission * (target_anchor_value / recent_anchor_value).\n  This captures the prior-year week-over-week change as a multiplicative ratio, which better\n  reflects seasonal acceleration in flu upswings where the level changes proportionally\n  (e.g., a 25% jump last year should scale the current level by 25%, not add a fixed amount).\n- Fallbacks:\n  * If recent_anchor_value == 0 (division undefined): use target_anchor_value if > 0, else latest.\n  * If latest == 0 but both anchors valid with target > 0: use target_anchor_value.\n  * If only target_anchor exists: use target_anchor_value when latest == 0, else latest.\n  * If neither anchor exists: use latest if present, else median of all admissions.\n- Clip final prediction to 0.\n\nControl check trace:\n  target_end_date=2024-11-23, last_date=2024-11-09, latest=182, lag_days=14\n  target_anchor: 2024-11-23 - 365d = 2023-11-23 -> nearest is 2023-11-25 (534)\n  recent_anchor: 2024-11-09 - 365d = 2023-11-09 -> nearest is 2023-11-11 (427)\n  prediction = 182 * 534 / 427 = 97188 / 427 ≈ 227.61 (matches expected ~227.6)",
+  "prompt_sha256": "e81492d2e0a90bde8436f98f37f57eca825635c9ade684c6c2cf17c4520beea6",
+  "response_sha256": "bbf690521443136a536b899a0c840917fbe5ba0847bc843e76c66c81dc83eebd",
+  "code_sha256": "0cc3aac50cb14c415727034ec7cdcc1a9709505a633cd438263ce44ff95f2e7d",
+  "direction": {
+    "direction_id": "n018-d000",
+    "hypothesis": "A stable current-to-prior-year level ratio is more plausible than a constant weekly difference in flu upswings; multiplying the last observation by the prior-year target/recent week ratio should reduce MAE when both prior-year anchors exist and the current level is positive.",
+    "implementation_instructions": "Read ./input/task.json and ./input/history.csv. Parse dates, sort ascending, and keep only date <= issue_date. If empty, write 0. Let last_date and latest be the last row. Try offsets 365, 364, and 366 and find the nearest row within 7 days for target_end_date-offset (target_anchor) and last_date-offset (recent_anchor). If both anchors exist and recent_anchor_value > 0: if latest > 0 and target_anchor_value > 0, prediction = latest * target_anchor_value / recent_anchor_value; else if target_anchor_value > 0, prediction = target_anchor_value; else prediction = latest. Otherwise, if target_anchor exists with value > 0, use target_anchor_value when latest == 0, otherwise use latest; if that does not apply, use latest if present, otherwise median admissions. Clip to 0. Deterministic O(n), no future rows.",
+    "rationale": "Ancestor n003, a prior-year seasonal analogue scaled by the latest current level relative to the prior-year corresponding week, had MAE 360.65, while the additive parent has 490.25; the aggregate gap supports multiplicative seasonality over additive differencing.",
+    "title": "Multiplicative seasonal analogue",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2023-11-25",
+        "2023-11-11"
+      ],
+      "expected": "multiplicative branch active: prediction = 182*534/427 (about 227.6), finite nonnegative, using 2024-11-09=182, 2023-11-25=534, and 2023-11-11=427."
+    }
+  },
+  "direction_sha256": "97c453b68e8023eae5c1f6e8963ae17124754e892c4d1c5a2b435ac584c3a9c7",
+  "planning_parent_id": "n018",
+  "planning_sha256": "b6984e6b31e2cb1ea078f242c2475f2ddd554ed01d9d61de80464457f515b52a"
+}

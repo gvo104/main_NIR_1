@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 18.524171185999876,
+  "input_tokens": 3086,
+  "output_tokens": 2546,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n065",
+  "data_overview_sha256": "082267ce0a8a986679bead2b5ef76ab3a74599730cb2528033a50b3f096478eb",
+  "plan": "Long-lag direct analogue guard for weekly Texas influenza hospital admissions.\n\nMechanism:\n1. Read task.json and history.csv.\n2. Filter rows to date <= issue_date and sort.\n3. If empty, write 0.\n4. recent = last admission; last_obs_date = last date.\n5. lag_days = (target_end_date - last_obs_date).days.\n6. If lag_days <= 21 (parent ratio mechanism):\n   a. A = target_end_date - 364 days; analogue = value at A ±14.\n   b. aligned_ref = value at (last_obs_date - 364) ±14.\n   c. If analogue and aligned_ref > 0: prediction = recent * analogue / aligned_ref.\n   d. Else if pre_ref = value at (target_end_date - 378) ±14 and pre_ref > 0 and analogue exists:\n      prediction = recent * analogue / pre_ref.\n   e. Else if analogue exists: prediction = analogue.\n   f. Else: mean of last 3.\n7. If lag_days > 21 (long-lag guard):\n   a. A = target_end_date - 364 days; if analogue exists: prediction = analogue.\n   b. Else: mean of last 3.\n8. Clamp to finite nonnegative.\n\nRationale: When the last released observation is more than 21 days before\ntarget_end_date, the current observation is from a different seasonal phase,\nso the direct 52-week analogue should be used instead of multiplying it by\na long seasonal ratio. This reduces over-extrapolation on the 161-203 day\nvalidation origins while leaving the 14-day origins on the parent ratio.\n\nApplicability: The validation lag distribution has only 14-day and 161-203-day\norigins, so a 21-day calendar-lag guard cleanly separates them.\n\nControl trace (sample n065):\n  target_end_date = 2024-11-16, last_obs_date = 2024-04-27\n  lag_days = 203 > 21 → long-lag guard triggered\n  A = 2024-11-16 - 364 = 2023-11-18 → analogue = 373\n  prediction = 373 (not 150*373/110 = 508.64)\n\nMaterial deviation: None. Implementation follows the planner instructions exactly.",
+  "prompt_sha256": "b9d1c1524bb0ff716700eb1737f6135e44d767b343d2350aa160122c221d0ae2",
+  "response_sha256": "978c598b554a28836eba863c8f5ab5cfc802c1cd8644badae51b63a443fea5be",
+  "code_sha256": "b4f87bdfa0011dc3632ac79127dea250e461902efb00d1ac7c2d878f9825d77d",
+  "direction": {
+    "direction_id": "n031-d001",
+    "hypothesis": "When the last released observation is more than 21 days before target_end_date, the current observation is from a different seasonal phase, so the direct 52-week analogue should be used instead of multiplying it by a long seasonal ratio. This should reduce over-extrapolation on the 161-203 day validation origins while leaving the 14-day origins on the parent ratio.",
+    "implementation_instructions": "Read ./input/task.json and ./input/history.csv. Filter rows to date <= issue_date and sort. If empty, write 0. recent = last admission; last_obs_date = last date; lag_days = (target_end_date - last_obs_date).days. If lag_days <= 21, preserve the parent mechanism: A = target_end_date - 364 days; analogue = value at A ±14; aligned_ref = value at last_obs_date - 364 ±14; if analogue and aligned_ref > 0, prediction = recent*analogue/aligned_ref; else if pre_ref = value at target_end_date - 378 ±14 and pre_ref > 0 and analogue exists, use recent*analogue/pre_ref; else if analogue exists use analogue; else mean last 3. If lag_days > 21, use A = target_end_date - 364 days; if analogue exists prediction = analogue; else prediction = mean of last 3. Clamp to finite nonnegative. No future rows are used.",
+    "rationale": "The fixed long_lag case has target_lag_days=203, last observation 2024-04-27=150, 52-week analogue 2023-11-18=373, and aligned denominator 2023-04-29=110. The parent's ratio would output 508.64, but the same-target-season anchor is 373. The validation lag distribution has only 14-day and 161-203-day origins, so a 21-day calendar-lag guard cleanly separates them.",
+    "title": "Long-lag direct analogue guard",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2023-11-18",
+        "2023-04-29"
+      ],
+      "expected": "Lag 203 > 21 triggers direct analogue; prediction = 373 from 2023-11-18, not 150*373/110=508.64 using 2023-04-29."
+    }
+  },
+  "direction_sha256": "cd58433b25f5ee082fc1cafe86d8c91f108c26a37f3fdacd81758f4613958ce6",
+  "planning_parent_id": "n031",
+  "planning_sha256": "288996dba7fe146c16f31b2c59d8d6c77c37384f68329df21885c8cfb250b68a"
+}

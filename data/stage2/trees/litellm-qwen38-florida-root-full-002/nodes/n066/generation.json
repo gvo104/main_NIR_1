@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 19.838947570999153,
+  "input_tokens": 2913,
+  "output_tokens": 2670,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n066",
+  "data_overview_sha256": "0654cac3a83e79517a447ddeb75212f15d04354714918b13f8093d85a6b6a570",
+  "plan": "Lag-gated additive seasonal blend for weekly Florida influenza hospital admissions.\n\nMechanism:\n- Compute lag_days = (target_end_date - last_obs_date).days\n- If lag_days <= 28: prediction = last_value (pure persistence)\n- If lag_days > 28: prediction = 0.5 * last_value + 0.5 * v_prior_target\n  where v_prior_target is the admissions value at the history date closest to\n  (target_end_date - 365 days), ties broken by earlier date.\n\nRationale: For long-lag origins (lag > 28 days), the last observation is from a\ndifferent season than the target. A 50/50 additive blend of the last value and\nthe prior-year target-week value captures the seasonal shift without the extreme\namplification risk of a multiplicative ratio. For short-lag origins, pure\npersistence is optimal since the last observation is already close to the target.\n\nFallback: If the prior-year reference is not found in history, prediction = last_value.\n\nNo training, randomness, or network access required. Runtime is trivial.",
+  "prompt_sha256": "1228f042bef1cfac1090232502ada9a75a5dd1736349dcd950658eb6f852dc5a",
+  "response_sha256": "dc0885419f91b463401607665f79f4c3043710e3d93a3d5c2c5dd36e847d68ce",
+  "code_sha256": "6db9e76751fa7c502b630534080ca280764f6b844857456371fdfaac6c205fce",
+  "direction": {
+    "direction_id": "n032-d000",
+    "hypothesis": "For long-lag origins (lag>28d), a 50/50 additive blend of last_value and the prior-year target-week value captures the seasonal shift without the extreme amplification of a multiplicative ratio. For short-lag origins (lag<=28d), pure persistence is optimal. Expected to reduce MAE below 407.74 by improving the 7 long-lag origins without degrading the 28 short-lag origins.",
+    "implementation_instructions": "1. Read ./input/history.csv and ./input/task.json. Parse dates, coerce admissions to float, sort by date, drop non-finite rows. 2. If history is empty, write prediction=0. 3. Compute last_date and last_value from the final row. 4. Compute lag_days = (target_end_date - last_date).days. 5. If lag_days <= 28: prediction = last_value. 6. If lag_days > 28: compute candidate_date = target_end_date - 365 days. Find the history row with date closest to candidate_date (ties broken by earlier date). Let v_prior_target be its admissions value. If found and finite: prediction = 0.5 * last_value + 0.5 * v_prior_target. If not found: prediction = last_value (fallback). 7. Clip prediction to max(0, prediction). Ensure finite; if not, set to 0. 8. Write {\"prediction\": prediction} to ./working/prediction.json. No training, no randomness, runtime is trivial.",
+    "rationale": "The parent's capped multiplicative ratio achieves MAE 422.95, which is worse than the persistence baseline of 407.74. Since 28/35 origins have lag=14d (where the ratio is approximately 1, making the forecast equal to persistence), the net degradation must come from the 7 long-lag origins where the ratio over- or under-amplifies. An additive blend is bounded between its two components, eliminating the tail risk of extreme predictions.",
+    "title": "Lag-gated additive seasonal blend",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2023-11-18",
+        "2024-04-20"
+      ],
+      "expected": "Enters long-lag branch (lag=203>28). v_prior_target = 652 (from 2023-11-18, nearest to 2023-11-16). prediction = 0.5*266 + 0.5*652 = 459.0"
+    }
+  },
+  "direction_sha256": "237606d6431579d02dba3ca4145cdce216735f8b1952886ef200b587526c605c",
+  "planning_parent_id": "n032",
+  "planning_sha256": "88a9e23ce37786e50108b5b0cd9ebec72abe2b088ca6eff5c29628c0ff3c6b37"
+}

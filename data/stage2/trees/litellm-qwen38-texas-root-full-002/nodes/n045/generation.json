@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 21.474711873999695,
+  "input_tokens": 3009,
+  "output_tokens": 2847,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n045",
+  "data_overview_sha256": "082267ce0a8a986679bead2b5ef76ab3a74599730cb2528033a50b3f096478eb",
+  "plan": "Hybrid persistence + 52-week-aligned seasonal ratio for weekly Texas influenza\nhospital admissions forecasting.\n\nMechanism:\n- Compute gap_days = (target_end_date - last_date).days\n- If gap_days <= 30 (short-lag branch):\n  Use weighted persistence: 0.5*last + 0.3*second_last + 0.2*third_last\n  (adjusted for fewer available observations)\n- If gap_days > 30 (long-lag branch):\n  For both target_ref and recent_ref, try candidate offsets 364, 365, 366 days.\n  For each offset, find the nearest observation within 14 days.\n  Select the candidate with the smallest date distance; ties break to 364.\n  If no candidate within 14 days, expand to 28 days. If still none, use median.\n  ratio = latest_admission / recent_anchor, clipped [0.1, 5.0]\n  (if recent_anchor <= 0, ratio = 1.0)\n  prediction = max(0, target_anchor * ratio)\n\nRationale (direction n021-d001):\nSince all observation dates are Saturdays, a 364-day (52-week) offset preserves\nday-of-week alignment exactly. The parent used a single 365-day reference and\nlet nearest-week selection determine the seasonal phase, which could land on\nan adjacent week and introduce seasonal-phase noise. By trying 364/365/366 and\nselecting the closest match (preferring 364 on ties), we reduce this noise,\nespecially on the 7 long-lag origins where the seasonal ratio dominates.\n\nNo material deviations from the plan.",
+  "prompt_sha256": "f2fe1a53ae585768855a43a236fe14e16b336a7a32fc1c4c10482a4dffa97449",
+  "response_sha256": "7a2e4c02f1eb85e96a5b523cea988027de279ebedae005d109416c83c6abf66e",
+  "code_sha256": "2b8fda45071664ccd2fea16b0e2c5d226e3edd75d630f251710e4e8e102e6636",
+  "direction": {
+    "direction_id": "n021-d001",
+    "hypothesis": "For seasonal-ratio branches, a 365-day reference can land on a non-Saturday and let nearest-week selection choose an adjacent week. A 364-day 52-week offset preserves day-of-week and should reduce seasonal-phase noise, especially on the 7 long-lag origins.",
+    "implementation_instructions": "Modify the seasonal-ratio routine used by the long branch, and by any short seasonal branch if present, to prefer 52-week alignment. For target_ref and recent_ref, form candidate offsets 364, 365, and 366. For each offset, find the nearest row within 14 days; select the candidate with the smallest date distance, tie to 364. If no candidate within 14 days, repeat with 28 days; if still none, use overall median. Keep latest_admission as numerator, ratio clipped [0.1,5], ratio=1 when denominator<=0, prediction=max(0,anchor*ratio). Fallbacks: empty history ->0; one row ->that row; missing anchor ->overall median.",
+    "rationale": "Released history dates are Saturdays, and fixed long_lag shows 2024-11-16 is 364 days from 2023-11-18 (373) and 2024-04-27 is 364 days from 2023-04-29 (110). The parent uses 365-day references and lets nearest-week selection determine the seasonal phase.",
+    "title": "52-week anchor alignment",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2023-11-18",
+        "2023-04-29"
+      ],
+      "expected": "gap=203 triggers the long seasonal-ratio branch; 364-day offsets select 2023-11-18 (373) and 2023-04-29 (110), so prediction=max(0,373*clip(150/110,0.1,5)), finite nonnegative with positive denominator."
+    }
+  },
+  "direction_sha256": "0536ff9306e7b8370bcd59d5147ce0edefeb789a25ce404b2e996b108bb099be",
+  "planning_parent_id": "n021",
+  "planning_sha256": "17acf865968c5b82f8e412a0f69ea3dfb19ddb26872b9047a163ddfea90e85fe"
+}

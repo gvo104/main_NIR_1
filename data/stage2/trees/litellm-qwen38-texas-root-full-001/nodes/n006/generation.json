@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 27.952765301,
+  "input_tokens": 2611,
+  "output_tokens": 3667,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n006",
+  "data_overview_sha256": "082267ce0a8a986679bead2b5ef76ab3a74599730cb2528033a50b3f096478eb",
+  "plan": "Seasonal Ratio Scaling for weekly Texas influenza hospital admissions.\n\nMechanism: The primary signal combines annual seasonality with current-season intensity.\n1. Compute d0 = target_end_date - 364 days (52-week analogue date).\n2. Compute d1 = d0 - 14 days (one week before the analogue).\n3. Find the 'analogue' value at d0 (exact match or nearest within 14 days).\n4. Find the 'pre_analogue' value at d1 (exact match or nearest within 14 days).\n5. Let 'recent' = the admissions value of the last row in the filtered history.\n6. If pre_analogue > 0 and both are found: prediction = recent * (analogue / pre_analogue).\n   This scales the current observation by the seasonal slope from the previous year.\n7. Fallback (if pre_analogue is 0/missing or analogue is missing): use parent logic\n   (analogue if found, else closest within 14 days of d0, else mean of last 3, else 0).\n\nApplicability: Best when the current season is tracking at a different intensity than\nthe previous year. The ratio captures the expected seasonal progression (rising/falling)\nwhile anchoring to the current season's actual level.\n\nMaterial deviation: None. The implementation follows the planner instructions exactly.",
+  "prompt_sha256": "a1772768862692b86cce2ff2e140e6eb4bc3f0d53d542b887eab85412b46ad01",
+  "response_sha256": "f62b320b628cc15a0765bf76759413f1932afbbff8975a459136f2c6abf639bc",
+  "code_sha256": "9413a902c9b496be92ca217787d66434ee60e1d2cf1f88eff135aa761717cfe5",
+  "direction": {
+    "direction_id": "n002-d000",
+    "hypothesis": "The ratio between the 52-week analogue and the value 2 weeks before it captures the expected seasonal slope. Multiplying the most recent observation by this ratio yields a forecast that reflects both the current season's intensity and the anticipated seasonal progression. This should reduce MAE primarily on the 28 short-lag origins where a recent observation is available and the 52-week analogue's absolute level may not match the current season's scale.",
+    "implementation_instructions": "1. Read task.json for target_end_date; read history.csv and filter to dates <= issue_date.\n2. Compute d0 = target_end_date - 364 days. Find the history row at d0 (exact match or nearest within 14 days). Call its value 'analogue'.\n3. Compute d1 = d0 - 14 days (i.e., target_end_date - 378 days). Find the history row at d1 (exact match or nearest within 14 days). Call its value 'pre_analogue'.\n4. Let 'recent' = the admissions value of the last row in the filtered history.\n5. If pre_analogue > 0 and both analogue and pre_analogue are found: ratio = analogue / pre_analogue; prediction = recent * ratio.\n6. Fallback: if pre_analogue is 0 or missing, or if analogue is missing, fall back to the parent's logic (use analogue if found, else closest within 14 days of d0, else mean of last 3 observations, else 0).\n7. Clamp prediction to max(0, prediction). Write to ./working/prediction.json.",
+    "rationale": "In the short_lag case, the parent forecasts 534 (the 52-week analogue at 2023-11-25), but the most recent observation (2024-11-09) is only 182, suggesting the current season is tracking well below last year's level. The calendar rows show 2023-11-11 = 427, so the seasonal slope ratio is 534/427 ≈ 1.25. Applying this to the recent value gives 182 × 1.25 ≈ 228, which accounts for the current season being roughly 43% as intense as last year at the comparable point in the curve.",
+    "title": "Seasonal Ratio Scaling",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2023-11-25",
+        "2023-11-11"
+      ],
+      "expected": "forecast = 182 * (534 / 427) ≈ 227.6, using the last observation (182) scaled by the seasonal slope ratio derived from calendar rows (534 at 2023-11-25 divided by 427 at 2023-11-11)"
+    }
+  },
+  "direction_sha256": "b255c311158382257ca11214db579894fb093b204f6c3a9d5b2a5704f1142040",
+  "planning_parent_id": "n002",
+  "planning_sha256": "b5d551ccc4c38faa385b2a1b9af1816898b5680e09d9e547e40089fe2796e4e3"
+}

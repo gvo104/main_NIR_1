@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 17.632690803999594,
+  "input_tokens": 2446,
+  "output_tokens": 2359,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n008",
+  "data_overview_sha256": "0654cac3a83e79517a447ddeb75212f15d04354714918b13f8093d85a6b6a570",
+  "plan": "Lag-aware hybrid: persistence for short gap, seasonal for long gap.\n\nMechanism:\n- Compute gap = (target_end_date - last_observation_date).days\n- If gap <= 28: use the last observation's admissions value (persistence),\n  since the flu season is in a consistent phase and the most recent value\n  is the strongest predictor of the next week's admissions.\n- If gap > 28: the series is in a different seasonal phase, so a\n  same-period-last-year signal is needed. Find all history rows matching\n  (month == target_month) AND (week_of_month == target_wom) where\n  week_of_month = ceil(day_of_month / 7). Prediction = mean of matches.\n  If no matches, find the observation closest to (target_end_date - 364 days)\n  within ±14 days and use its value. If still no match, use overall mean.\n\nFallback: if history is empty, output 0.0.",
+  "prompt_sha256": "abcbcd2a1aadb61395b55f529f6cb536a3742eded45733b0fbebf8d1230c2b41",
+  "response_sha256": "5c0ab3e058791f9f7090b74088df19377a9f90b71f15d86409fe961a87869289",
+  "code_sha256": "23215b7b9d371e36ccf68cbbf0c28ce48715a7eb3b047b0afd85444deaba3936",
+  "direction": {
+    "direction_id": "n003-d000",
+    "hypothesis": "When the last observation is within 28 days of target_end_date, the most recent value is the strongest predictor of the next week's admissions (the flu season is in a consistent phase). When the gap exceeds 28 days, the series is in a different seasonal phase and a same-period-last-year signal is needed. Using the correct signal per regime should reduce MAE well below both the pure persistence baseline (407.74) and the parent's uniform seasonal approach (738.07).",
+    "implementation_instructions": "1. Read task.json to get target_end_date. Read history.csv. 2. Compute gap = (target_end_date - last_observation_date).days. 3. If gap <= 28: prediction = last observation's admissions value (persistence). 4. If gap > 28: compute target_month and target_wom (week_of_month = ceil(day/7)). Find all history rows matching (month == target_month) AND (wom == target_wom). If matches exist, prediction = mean of their admissions. If no matches, find the observation closest to (target_end_date - 364 days) within ±14 days and use its value. If still no match, use overall mean. 5. Clamp to nonnegative, ensure finite. Write to ./working/prediction.json. Fallback: if history is empty, output 0.0.",
+    "rationale": "The persistence baseline (n000) achieves MAE 407.74 while the parent's uniform seasonal climatology achieves 738.07. Since 28 of 35 origins have a 14-day gap, the parent's seasonal averaging is applied in situations where the last observation is only one week old and far more informative. The parent discards temporal proximity entirely.",
+    "title": "Lag-aware hybrid: persistence for short gap, seasonal for long gap",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2024-11-02",
+        "2024-10-26"
+      ],
+      "expected": "Gap is 14 days (<=28), so the program takes the persistence branch and outputs 347 (the admissions value on 2024-11-09, the last row)."
+    }
+  },
+  "direction_sha256": "d624c07fcae58b0c46edfa67f61233c6956b82885c2ab8a8628e0fde74fea14b",
+  "planning_parent_id": "n003",
+  "planning_sha256": "9faf9302e7bc5e605d640e31af587dfe9a6f7444586ee256dd6ee0272839001f"
+}

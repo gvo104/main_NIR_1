@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 14.226223975999972,
+  "input_tokens": 3051,
+  "output_tokens": 1953,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n078",
+  "data_overview_sha256": "082267ce0a8a986679bead2b5ef76ab3a74599730cb2528033a50b3f096478eb",
+  "plan": "Multiplicative seasonal analogue with capped ratio for weekly Texas influenza\nhospital admissions.\n\nMechanism:\n- Compute target_anchor: nearest observation to (target_end_date - 365 days) within 7-day tolerance,\n  trying offsets 365, 364, 366 in order.\n- Compute recent_anchor: nearest observation to (last_date - 365 days) within 7-day tolerance,\n  trying offsets 365, 364, 366 in order.\n- Compute ratio = target_anchor_value / recent_anchor_value.\n- Clip ratio to [1/3, 3.0] to prevent extreme over/under-predictions caused by\n  timing mismatches or anomalous reporting weeks (especially in long-lag origins\n  where spring-to-fall ratios can reach 3-10x).\n- Prediction = latest_admission * clipped_ratio.\n- Fallbacks:\n  * If recent_anchor_value == 0 (division undefined): use target_anchor_value if > 0, else latest.\n  * If latest == 0 but both anchors valid with target > 0: use target_anchor_value.\n  * If only target_anchor exists: use target_anchor_value when latest == 0, else latest.\n  * If neither anchor exists: use latest if present, else median of all admissions.\n- Clip final prediction to 0.\n\nControl check trace:\n  issue_date=2024-11-06, target_end_date=2024-11-16, last_date=2024-04-27, latest=150\n  target_anchor: 2024-11-16 - 365d = 2023-11-17 -> nearest is 2023-11-18 (373), 1 day away\n  recent_anchor: 2024-04-27 - 365d = 2023-04-27 -> nearest is 2023-04-29 (110), 2 days away\n  raw_ratio = 373/110 ≈ 3.391, clipped to 3.0\n  prediction = 150 * 3.0 = 450.0 (matches expected)",
+  "prompt_sha256": "ec83059afa5b80b7ff9aab5acc7598639ca85a8dfb3b669000f138750399fbe1",
+  "response_sha256": "064aa99310959e23124e15bb0d0482f48e50e391aac54433648c177109edf393",
+  "code_sha256": "70e744ef57f27d8c94b01958c05c06165fb438f873b1ced66952244654c81456",
+  "direction": {
+    "direction_id": "n038-d000",
+    "hypothesis": "When the prior-year ratio target_anchor/recent_anchor exceeds 3.0 or falls below 0.33, it likely reflects a timing mismatch or anomalous reporting week rather than a true multiplicative seasonal factor. Capping the ratio to [1/3, 3.0] prevents extreme over/under-predictions, particularly in the 7 long-lag origins where spring-to-fall ratios can reach 3-10x.",
+    "implementation_instructions": "Read task.json and history.csv as in the parent. Compute target_anchor and recent_anchor using the same find_anchor logic (nearest observation to base_date minus 365/364/366 days, within 7-day tolerance). Compute ratio = target_anchor_value / recent_anchor_value (with the same zero-division fallbacks as the parent). Before applying the ratio, clip it: ratio = max(1/3, min(3.0, ratio)). Then prediction = latest_admission * ratio. All other fallback branches (missing anchors, zero values) remain identical to the parent. Clip final prediction to 0. No new inputs required.",
+    "rationale": "In the long_lag fixed input, the ratio is 373/110 ≈ 3.39, scaling the base of 150 to 508.6. A cap at 3.0 limits the prediction to 450, reducing the maximum possible error if this year's November level is below the uncapped prediction. The 28 short-lag origins typically have ratios in the 0.5-2.0 range, so the cap rarely triggers there, preserving the parent's performance on the dominant cases.",
+    "title": "Cap extreme seasonal ratios",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2023-11-18",
+        "2023-04-29",
+        "2024-04-27"
+      ],
+      "expected": "ratio = 373/110 ≈ 3.391 exceeds the 3.0 cap, so capped ratio = 3.0; prediction = 150 × 3.0 = 450"
+    }
+  },
+  "direction_sha256": "504fed1bcfdccb5276658f15366086d4f68ef960b57c7f4b554969afa635b888",
+  "planning_parent_id": "n038",
+  "planning_sha256": "7105e2045b17f96a705eafcaadf305596b97703002dbc0d88189f80ef9041586"
+}

@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 23.057490920999953,
+  "input_tokens": 3125,
+  "output_tokens": 3080,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n032",
+  "data_overview_sha256": "082267ce0a8a986679bead2b5ef76ab3a74599730cb2528033a50b3f096478eb",
+  "plan": "Single-ratio seasonal forecast with most recent observation for weekly Texas influenza hospital admissions.\n\nMechanism:\n1. Compute d0 = target_end_date - 364 days (52-week analogue date).\n2. Find val_d0 = admissions at d0 (exact or nearest within 14 days).\n   Find val_d0_28 = admissions at d0 - 28 days (exact or nearest within 14 days).\n3. If both values are available and val_d0_28 > 0:\n   ratio = val_d0 / val_d0_28\n   prediction = most_recent_admissions * ratio\n4. Fallback if ratio unavailable:\n   - If val_d0 is not None: prediction = val_d0\n   - Otherwise: prediction = mean of last 3 observations\n5. Clamp to nonnegative finite.\n\nApplicability: Best when the most recent observation is highly informative (e.g., 14-day lag origins\nwhere the last observation is only 2 weeks before target). Using a single ratio at the 28-day\noffset preserves the high-signal recent value without diluting it through multi-point averaging\nor smoothing. The ancestor n006 achieved MAE 335.90 with this approach vs. the parent's 436.28.\n\nMaterial deviation: None. The implementation follows the planner instructions exactly.",
+  "prompt_sha256": "6d6c56661430a7fd708c7380512fcc8a61559e76eb9bd3fc9d61dc8e1b61b142",
+  "response_sha256": "145fa02587e85d213536006ec5df7260409764a704fd5250b0968d3d961dc639",
+  "code_sha256": "8cd63fb7df026c1d12d7343b6f1bb5a13a5d5e1a3447366dc997fe76dc9f0a79",
+  "direction": {
+    "direction_id": "n015-d000",
+    "hypothesis": "The parent's multi-point ratio averaging (k=1,3,5) and 4-observation smoothing dilute the strongest available signal. For the 28 origins with 14-day lag, the most recent observation is only 2 weeks before target and is highly informative. Reverting to a single ratio (value(d0)/value(d0-28)) multiplied by the single most recent observation should reduce MAE by preserving the high-signal recent value and avoiding noise from averaging ratios at different offsets.",
+    "implementation_instructions": "1. Read task.json and history.csv as in the parent. Filter rows to date <= issue_date.\n2. Compute d0 = target_end_date - 364 days.\n3. Find val_d0 = admissions at d0 (exact or nearest within 14 days). Find val_d0_28 = admissions at d0 - 28 days (exact or nearest within 14 days).\n4. If val_d0 is not None and val_d0_28 is not None and val_d0_28 > 0: ratio = val_d0 / val_d0_28; prediction = most_recent_admissions * ratio.\n5. Fallback if ratio unavailable: if val_d0 is not None, prediction = val_d0. Otherwise prediction = mean of last 3 observations.\n6. Clamp to nonnegative finite. Write to ./working/prediction.json.",
+    "rationale": "Ancestor n006 (single ratio, single recent observation) achieved MAE 335.90, substantially better than the parent n015's 436.28. The regression from 335.90 to 436.28 is direct evidence that multi-point averaging and smoothing introduced bias or variance that hurt overall performance.",
+    "title": "Single-ratio with most recent observation",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2023-11-25"
+      ],
+      "expected": "The single-ratio branch is taken: prediction = 182 * (534 / val_d0_28) where val_d0_28 is the admissions value nearest 2023-10-28 within 14 days. The result is a single finite nonnegative number, not a smoothed average of 4 observations."
+    }
+  },
+  "direction_sha256": "f9c7f6eb185d02396b67cdc66f7ef20c9f789fba99786fdd34da71c9b7773888",
+  "planning_parent_id": "n015",
+  "planning_sha256": "d6c19fce3fb725d0dc9b24fa6de07e3555ea0e255c00f1124d7282f8042795ed"
+}

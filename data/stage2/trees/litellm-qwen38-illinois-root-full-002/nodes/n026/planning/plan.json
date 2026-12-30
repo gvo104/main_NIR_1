@@ -1,0 +1,60 @@
+{
+  "parent_id": "n026",
+  "context_sha256": "a7645a3c1f3a68b194d4c3f3cd92897fbdda8f1e1f21514777e972d961af2246",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n026-d000",
+      "hypothesis": "The raw ratio (ly_target/ly_same) introduces variance that worsens MAE (n012 pure persistence scored 265.09 vs parent 283.61). Damping the ratio to 40% weight preserves seasonal directional signal while reducing noise, expected to recover most of the persistence advantage while retaining some ratio benefit during clear seasonal phases.",
+      "implementation_instructions": "Read task.json and history.csv as in parent. Compute target_lag_days = (target_end_date - last_obs_date).days. If target_lag_days <= 14 (short-lag): compute ly_same (obs closest to last_obs_date - 365d within ±10d) and ly_target (obs closest to target_end_date - 365d within ±10d). If both found, ly_same > 0, and n_rows >= 53: ratio = ly_target / ly_same; ratio = clip(ratio, 0.3, 3.0); prediction = 0.6 * last_obs + 0.4 * last_obs * ratio. Else fallback: prediction = last_obs. If target_lag_days > 14 (long-lag): use parent's seasonal analogue logic unchanged (find obs closest to target_end_date - 365d within ±14d, else mean of 3 nearest; if n_rows < 53 use month-median). Clip prediction to [0, inf]. Fallback to 0.0 if history empty.",
+      "rationale": "Ancestor n012 (last-observation persistence with seasonal fallback) achieved MAE 265.09, which is 18.5 points better than the parent n026 (283.61). The ratio method's projection of last_obs along last year's trajectory amplifies errors when the ratio is noisy or the seasonal shape differs year-over-year.",
+      "title": "Damped seasonal ratio blend",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2023-11-11",
+          "2023-11-25"
+        ],
+        "expected": "ratio = 102/54 ≈ 1.889 (within [0.3,3.0] cap), prediction = 0.6*34 + 0.4*(34*1.889) ≈ 46.0"
+      }
+    },
+    {
+      "direction_id": "n026-d001",
+      "hypothesis": "Recent observations during epidemic growth show a consistent linear trend (e.g., 2→34 over 5 weeks in short_lag). A 1-week OLS extrapolation directly captures current epidemic momentum without relying on last year's potentially different seasonal shape. Expected to outperform both flat persistence and the ratio method during sustained trend phases.",
+      "implementation_instructions": "Read task.json and history.csv as in parent. Compute target_lag_days = (target_end_date - last_obs_date).days. If target_lag_days <= 14 (short-lag): take last min(6, n_rows) observations. If n_rows >= 4: assign x = [0, 1, ..., k-1] where k is the number of points used; fit OLS y = a + b*x using numpy polyfit or manual least squares; extrapolate to x = k (one week after last observation); prediction = max(0, a + b*k). If n_rows < 4: prediction = last_obs. If target_lag_days > 14 (long-lag): use parent's seasonal analogue logic unchanged. Clip to [0, inf]. Fallback to 0.0 if history empty. Deterministic: use np.polyfit(degree=1) or equivalent closed-form.",
+      "rationale": "The short_lag recent rows show values 2, 1, 5, 12, 27, 34 over consecutive weeks — a clear accelerating upward trend. The ratio method projects along last year's shape which may not match the current epidemic's trajectory, while pure persistence ignores the trend entirely. A linear fit to the last 6 points captures the immediate momentum.",
+      "title": "Linear trend extrapolation for short-lag",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-02",
+          "2024-11-09"
+        ],
+        "expected": "OLS on last 6 points [2,1,5,12,27,34] gives slope=7.0, intercept=-4.0; prediction at x=6 is 38.0"
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "a7645a3c1f3a68b194d4c3f3cd92897fbdda8f1e1f21514777e972d961af2246",
+      "response_sha256": "f15e5d48a4b697c3be201fe7af19f5b5adef47aa20bec6e3f652cb6b76d56ad9",
+      "result_sha256": "1dbd596f18d75dc652533a17da9b00d83ba4c819af3e61943af6ee5f36de9eaf"
+    }
+  ]
+}

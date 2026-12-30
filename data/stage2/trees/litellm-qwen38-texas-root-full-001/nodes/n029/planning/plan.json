@@ -1,0 +1,84 @@
+{
+  "parent_id": "n029",
+  "context_sha256": "d498a47e50bf23079987f43b5d3da798dd9a7f89c15d1687841dcb4b234d06a7",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n029-d000",
+      "hypothesis": "Averaging the seasonal ratio over 3 consecutive weeks reduces the variance of the intensity estimate, lowering MAE during peak season when week-to-week noise is high relative to the underlying trend. Expected benefit: 5-15% MAE reduction on short-lag origins where individual weeks are noisy.",
+      "implementation_instructions": "For short-lag origins (last obs within 28 days of target_end_date): (1) Take the last 3 observations from history. (2) For each, compute ref_date = obs_date - 364 days and find the closest history row within 7 days. (3) If all 3 matches found and all matched admissions > 0: ratio = mean(3 obs values) / mean(3 matched last-year values). (4) Find same-week-last-year for target_end_date (within 7 days). (5) Forecast = max(0, ratio * target_ly_value). Fallback: if fewer than 3 matches found, use the available matches (minimum 1). If 0 matches or any denominator <= 0, fall back to last observation. For long-lag origins: unchanged from parent (same-week-last-year of target, fallback to last obs). Required inputs: history.csv, task.json. No external data needed.",
+      "rationale": "The short_lag recent rows show high week-to-week variability (63, 95, 182) in the last three weeks. The parent's single-observation ratio (182/427) is sensitive to one week's deviation from the seasonal norm, whereas a 3-week mean ratio would be more stable.",
+      "title": "Smoothed seasonal ratio (3-week mean)",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-10-26",
+          "2024-11-02",
+          "2024-11-09"
+        ],
+        "expected": "Uses 3-week mean ratio: forecast = mean(63,95,182)/mean(ly_1026, ly_1102, 427) * 534. This differs from parent's single-obs ratio (182/427*534≈228) because the numerator is the 3-week mean (113.3) rather than just 182."
+      }
+    },
+    {
+      "direction_id": "n029-d001",
+      "hypothesis": "Applying the seasonal ratio to long-lag origins captures interannual intensity differences that the parent's unadjusted same-week-last-year misses. When the current season is running above or below last year at the same calendar point, projecting that ratio forward to the target week reduces error. Expected benefit: meaningful improvement on the 7 long-lag origins (161-203 day gaps).",
+      "implementation_instructions": "For long-lag origins (last obs more than 28 days before target_end_date): (1) Compute ref_date = last_obs_date - 364 days. (2) Find the closest history row to ref_date within 7 days. (3) If found and its admissions > 0: ratio = last_obs_admissions / matched_ly_admissions. (4) Find same-week-last-year for target_end_date (within 7 days). (5) If found: forecast = max(0, ratio * target_ly_value). Fallback chain: if ref match not found or denominator <= 0, use same-week-last-year of target (parent's method). If that's also not found, use last observation. If history is empty, predict 0. For short-lag origins: unchanged from parent (seasonal ratio with single-obs). Required inputs: history.csv, task.json.",
+      "rationale": "The long_lag case shows the current season's late-April value (150 on 2024-04-27) is 36% higher than last year's same week (110 on 2023-04-29), yet the parent ignores this signal and forecasts 373 (last year's November value unadjusted). The interannual ratio 150/110≈1.36 suggests the current season may peak higher.",
+      "title": "Seasonal ratio extended to long-lag origins",
+      "check": {
+        "case_id": "long_lag",
+        "observation_dates": [
+          "2024-04-27",
+          "2023-04-29"
+        ],
+        "expected": "Computes ratio = 150/110 ≈ 1.364, then forecast = 1.364 * 373 ≈ 509. This is higher than the parent's unadjusted same-week-last-year forecast of 373, reflecting the current season running 36% above last year at the same calendar point."
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "d498a47e50bf23079987f43b5d3da798dd9a7f89c15d1687841dcb4b234d06a7",
+      "response_sha256": "e8c6b9ca641f1032f8fb24ebc80c50bd81327eb7bf31ced5942f09943d053fdd",
+      "result_sha256": "5405eb3586a727d15cf3efa0c551185ba73f70aefd10203f8a48a84501e89d69"
+    },
+    {
+      "directory": "attempts/0002",
+      "role": "primary",
+      "trigger": "primary_retry",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "diagnostic": {
+        "reason": "response_format"
+      },
+      "prompt_sha256": "d498a47e50bf23079987f43b5d3da798dd9a7f89c15d1687841dcb4b234d06a7",
+      "response_sha256": "1546c62029b44479247a1d4cdc350995933ee186999a04ee3b61374946123395",
+      "result_sha256": "a4335604e7a05f9841751b58acfb9e26cd83eba89af8e94c639d9e487b5fe476"
+    }
+  ]
+}

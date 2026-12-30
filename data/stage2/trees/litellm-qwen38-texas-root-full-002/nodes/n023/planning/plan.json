@@ -1,0 +1,109 @@
+{
+  "parent_id": "n023",
+  "context_sha256": "5df1c24838dd1a8d4df51aa59b643b6b184c5ea39aa6f3ed915fc4cfc09a024c",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n023-d000",
+      "hypothesis": "Extreme low current/prior-year ratios in the short-lag branch often come from a single noisy week or a late seasonal start; clipping the ratio to [0.5, 2.0] should reduce underforecasting when the current season is rising, while leaving moderate ratios unchanged.",
+      "implementation_instructions": "Patch only the short-lag branch (target_lag_days <= 28) of the parent program. Read ./input/task.json and ./input/history.csv; parse dates, sort by date, and keep rows with date <= min(issue_date, target_end_date) when issue_date is present. If no rows remain, write prediction 0. Keep the parent 7-day nearest-date lookup. For short-lag, compute py_last from last_date - 365 days and py_target from target_end_date - 365 days. If both exist and py_last > 0 and last_value > 0, compute ratio = last_value / py_last, clip ratio to [0.5, 2.0], and set prediction = py_target * ratio. If either prior-year value is missing, py_last == 0, or last_value == 0, fallback to prediction = last_value. Finally clip to nonnegative and write ./working/prediction.json as {\"prediction\": number}. Deterministic, standard I/O only.",
+      "rationale": "In the supplied short_lag case, last date 2024-11-09=182, prior-year last anchor 2023-11-11=427, and prior-year target 2023-11-25=534, so the unclipped ratio is 0.426 even though recent weeks rose from 2 to 182.",
+      "title": "Short-lag ratio clipping",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09",
+          "2023-11-11",
+          "2023-11-25"
+        ],
+        "expected": "short_lag enters the short-lag branch, ratio 182/427=0.426 is clipped to 0.5, so prediction is 534*0.5=267.0."
+      }
+    },
+    {
+      "direction_id": "n023-d001",
+      "hypothesis": "For very long lags, the last available observation may not be from the target season, so full current/prior-year ratio scaling can overstate the target; shrinking the long-lag ratio 50% toward 1 should reduce overforecasting on the 7 long-lag origins while preserving relative-season signal.",
+      "implementation_instructions": "Patch only the long-lag branch (target_lag_days > 28) of the parent program. Use the same deterministic input loading and 7-day nearest-date lookup. If no rows remain, write prediction 0. For long-lag, find py_target at target_end_date - 365 days and py_last at last_date - 365 days. If py_target is missing, fallback to the median of the last min(12, len(df)) admissions. If py_target exists but py_last is missing or py_last == 0, prediction = py_target. If py_target exists, py_last > 0, and last_value > 0, compute ratio = last_value / py_last, clip ratio to [0.5, 2.0], and set prediction = py_target * (1 + ratio) / 2. If last_value == 0, use prediction = py_target to avoid forcing a zero seasonal level. Clip to nonnegative and write ./working/prediction.json. Preserve the parent interface and intended scaled-prior-year method.",
+      "rationale": "The supplied long_lag case has last observation 2024-04-27=150, prior-year last anchor 2023-04-29=110, and prior-year target 2023-11-18=373; full parent scaling gives about 508.6, while ancestor n010's prior-year long-lag approach had lower aggregate MAE (339.18 vs 358.08).",
+      "title": "Long-lag ratio shrinkage",
+      "check": {
+        "case_id": "long_lag",
+        "observation_dates": [
+          "2024-04-27",
+          "2023-11-18",
+          "2023-04-29"
+        ],
+        "expected": "long_lag enters the long-lag branch, ratio 150/110=1.3636 is inside the clip band, and 50/50 shrinkage outputs 373*(1+150/110)/2, approx. 440.8."
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "5df1c24838dd1a8d4df51aa59b643b6b184c5ea39aa6f3ed915fc4cfc09a024c",
+      "response_sha256": "a62962ca1fac3152349e9a196aee071de97bddcbed48f224a53ee838dfc1d61e",
+      "result_sha256": "a01c0a94fefb275cef1787d79a7a8812f0c3bac7cc4fd2a04a314bcb5c38ce13"
+    },
+    {
+      "directory": "attempts/0002",
+      "role": "primary",
+      "trigger": "primary_retry",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "diagnostic": {
+        "reason": "response_format"
+      },
+      "prompt_sha256": "5df1c24838dd1a8d4df51aa59b643b6b184c5ea39aa6f3ed915fc4cfc09a024c",
+      "response_sha256": "418ef3cd81f0a504d77db311d4f00c534d8fb927a1a09eabcff17e212d6a0e10",
+      "result_sha256": "ee1e149adae676bbe5609636a96cc829ccdfb0a6576426403f05ecff737a1e78"
+    },
+    {
+      "directory": "attempts/0003",
+      "role": "expert",
+      "trigger": "planning_failure",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 32768,
+        "temperature": 1.0,
+        "reasoning_effort": "xhigh",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "diagnostic": {
+        "reason": "response_format",
+        "message": "planner must return a directions object"
+      },
+      "prompt_sha256": "4d9fbcb4eb4cfe034fef29d2801d9fe24bb8ff71fc12e6e245a20e74481fceb3",
+      "response_sha256": "847881a3496bf59adae87316108bfbb1553f6c8915b42584ad423830c68c69ad",
+      "result_sha256": "5640493d90d0e9615b9099143d67ab713abf260a3f9d5db01a9095fc31ca1726"
+    }
+  ]
+}

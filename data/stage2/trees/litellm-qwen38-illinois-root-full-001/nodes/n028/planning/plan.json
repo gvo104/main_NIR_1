@@ -1,0 +1,62 @@
+{
+  "parent_id": "n028",
+  "context_sha256": "3ab9e41b2640750c69abc504b009f905c7c8606f433aa1d556af84b054097648",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n028-d000",
+      "hypothesis": "The parent's equal-weight mean ratio is biased during rapid seasonal onset because early-season ratios (when both values are low and noisy) receive the same weight as recent ratios. Exponentially weighting ratios toward recent observations and blending 50/50 with the linear trend should reduce MAE by making the forecast more responsive to the current season's level while retaining the trend momentum the parent discards. Expected effect: lower MAE on the 28 short-lag origins, especially during onset/decline phases.",
+      "implementation_instructions": "1. Read task.json and history.csv as in parent. Compute lag_days = (target_end_date - last_obs_date).days. 2. If lag_days > 28: use parent's long-lag annual analogue logic unchanged (±7 day, ±14 day, same-month median, overall median). 3. If lag_days <= 28 and len(df) >= 2: (a) Compute up to n=min(6,len(df)) ratios as in parent: for each of the last n observations, find closest obs to (obs_date - 364d) within ±14d; if found and >0, record (recent_val/seasonal_val). (b) Apply exponential weights: w_i = 0.7^(n-1-i) where i=0 is oldest of the n. weighted_ratio = sum(w_i*r_i)/sum(w_i). (c) Compute linear trend: fit slope/intercept to last n observations (x=0..n-1, y=admissions). x_target = (target_end_date - first_window_date).days/7. trend = max(0, slope*x_target + intercept). (d) Find seasonal_at_target: closest obs to (target_end_date - 364d) within ±14d. (e) If len(pairs)>=2 and seasonal_at_target is not None: forecast = 0.5*trend + 0.5*max(0, weighted_ratio*seasonal_at_target). (f) Else: forecast = trend (if n>=2) or last observation (if n==1). 4. Clamp forecast to max(0.0, forecast). 5. Fallback: if df empty, forecast=0.0. Required inputs: history.csv, task.json. No external data needed.",
+      "rationale": "The short_lag case shows values 2,1,5,12,27,34 over 6 weeks (strong onset). The most recent ratio (34/54≈0.63) is more representative of the current season level than the mean of all 6 ratios. The parent discards the trend entirely, which n013 showed is valuable (MAE 226.25 vs parent's 434.48).",
+      "title": "Exponential-Weight Ratio + Trend Blend",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09",
+          "2024-11-02",
+          "2024-10-26"
+        ],
+        "expected": "Branch: seasonal_at_target=102 (2023-11-25 in calendar_rows), len(pairs)>=2. Exponential weight for 2024-11-09 pair (34/54≈0.63) is 1.0 vs 0.49 for 2024-10-26 pair. Trend slope is positive (values 2→34). Forecast = 0.5*trend + 0.5*weighted_ratio*102, which exceeds the parent's pure ratio*seasonal because the 0.5*trend term adds the positive trend component (≈22.5) that the parent discards."
+      }
+    },
+    {
+      "direction_id": "n028-d001",
+      "hypothesis": "Making the linear trend the primary forecast and using the seasonal ratio only as a bounded multiplicative correction (±20%) preserves the trend's ability to track rapid onset/decline while incorporating seasonal level information as a small adjustment. This differs from the parent (ratio-primary) by making trend dominant. Expected effect: the forecast tracks momentum during onset/decline and is only modestly adjusted by the seasonal ratio, reducing the underforecasting that occurs when the ratio is computed during a phase of rapid change.",
+      "implementation_instructions": "1. Read task.json and history.csv as in parent. Compute lag_days. 2. If lag_days > 28: use parent's long-lag annual analogue logic unchanged. 3. If lag_days <= 28 and len(df) >= 2: (a) Compute linear trend on last n=min(6,len(df)) observations: fit slope/intercept, x_target = (target_end_date - first_window_date).days/7, trend = slope*x_target + intercept. (b) Compute mean ratio as in parent (mean of up to n ratios where seasonal_val > 0). (c) If at least 2 valid pairs exist: correction = clip(mean_ratio - 1.0, -0.2, 0.2); forecast = max(0.0, trend * (1.0 + correction)). (d) If fewer than 2 valid pairs: forecast = max(0.0, trend). 4. If lag_days <= 28 and len(df) == 1: forecast = max(0.0, last_obs). 5. Clamp to max(0.0, forecast). 6. Fallback: if df empty, forecast=0.0. The correction is bounded to ±20% so the trend always dominates. Required inputs: history.csv, task.json.",
+      "rationale": "The parent's ratio-primary approach (MAE 434.48) underperforms n013's additive blend (MAE 226.25) because the ratio is noisy during onset and discards momentum. In the short_lag case, the most recent ratio (34/54≈0.63) suggests this year is at ~63% of last year's level, but the trend is strongly positive. A trend-primary approach with a bounded correction retains momentum while using the ratio to adjust for seasonal level differences.",
+      "title": "Trend-Primary with Bounded Ratio Correction",
+      "check": {
+        "case_id": "long_lag",
+        "observation_dates": [
+          "2024-04-27",
+          "2024-04-20",
+          "2024-04-13"
+        ],
+        "expected": "Branch: lag_days=203 > 28, so long-lag annual analogue is used. Anchor = 2023-11-18, found in calendar_rows with value 72. Forecast = 72. This verifies the long-lag path is preserved unchanged from the parent."
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "3ab9e41b2640750c69abc504b009f905c7c8606f433aa1d556af84b054097648",
+      "response_sha256": "424250e12b9a93fb13757b01f56deb02a9fa92698566c66ced91219b93af7df9",
+      "result_sha256": "1bfd3d807f0c807910aaa60fb3cf0517c3bb6aaee66bafbd1a3f42cbba077091"
+    }
+  ]
+}

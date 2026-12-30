@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 34.17299864900269,
+  "input_tokens": 3294,
+  "output_tokens": 4619,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n035",
+  "data_overview_sha256": "1bebb05d4cbaa22080ec9ddb4f436858b86daa48af16229b004203906dea41f2",
+  "plan": "Multi-Week YoY Ratio Seasonal Naive for weekly Illinois influenza hospital admissions.\n\nMechanism:\n  - Read history.csv and task.json. Parse target_end_date.\n  - Sort history by date, deduplicate.\n  - Compute target_last_year = target_end_date - 364 days.\n  - Find ly_target: the admissions value in history closest to target_last_year (within +/-7 days).\n  - For the last min(4, n_obs) observations in history, compute for each:\n    - ly_date = obs_date - 364 days\n    - Find closest history value within +/-7 days\n    - If found and > 0, compute ratio = obs_value / ly_value\n  - Compute scale = mean of all valid ratios. If no valid ratios, scale = 1.0.\n  - forecast = ly_target * scale.\n  - Clamp to max(0, forecast).\n  - Fallback: if ly_target is not found (no row within 7 days of target_last_year),\n    use Holt-Winters additive seasonal (period=52) if n_obs>=105, else damped trend.\n\nApplicability:\n  - Averaging the YoY ratio over multiple weeks reduces variance compared to the single-point\n    ratio used by the parent. This is particularly beneficial when the most recent week's\n    ratio is an outlier due to weekly noise or the tail of a seasonal decline.\n  - For long-lag origins, the multi-week ratio better represents the overall seasonal intensity\n    shift between years rather than just the instantaneous ratio at the tail.\n  - For short-lag origins, it smooths out weekly noise in the ratio.\n\nDeviation from planner:\n  - None material. The implementation follows the planner's instructions directly.",
+  "prompt_sha256": "59faf1b2717c1b586e8b978229482416c6610f3ed6be3821932dd794bc2565cc",
+  "response_sha256": "64417d8bfafea270211b7036dc42a53f0f21c73d18a1637fd09952179e34fc00",
+  "code_sha256": "cca1a5ea1a0268bba0efb48ec2b4576612c92ea0e9b86b99445c5df4cc97cf0d",
+  "direction": {
+    "direction_id": "n016-d001",
+    "hypothesis": "Averaging the year-over-year ratio over the last 3-4 available weeks (instead of a single point) reduces variance in the scale factor, producing a more stable forecast. For short-lag origins, this smooths out weekly noise in the ratio. For long-lag origins, it better represents the overall seasonal intensity shift between years. Expected modest improvement over the parent, particularly on origins where the single-week ratio is an outlier.",
+    "implementation_instructions": "1. Read ./input/history.csv and ./input/task.json. Parse target_end_date. 2. Sort history by date, deduplicate. 3. Compute target_last_year = target_end_date - 364 days. Find ly_target: the admissions value in history closest to target_last_year (within +/-7 days). If not found, fall back to Holt-Winters (same as parent). 4. For the last min(4, available) observations in history, compute for each: the corresponding last-year date (obs_date - 364 days), find the closest history value within +/-7 days. If found and > 0, compute ratio = obs_value / ly_value. 5. Compute scale = mean of all valid ratios. If no valid ratios, set scale = 1.0. 6. forecast = ly_target * scale. 7. Clamp to max(0, forecast). 8. Write to ./working/prediction.json. Fallback for missing ly_target: use Holt-Winters additive seasonal (period=52) if n_obs>=105, else damped trend.",
+    "rationale": "The parent uses only the last observation (86 on 2024-04-27) divided by last year's same-period value (19 on 2023-04-29) to get scale=4.53. A single week's ratio is noisy; the preceding weeks (186, 182, 122) likely have their own YoY ratios that, when averaged, give a more representative scale. The long_lag case shows the last 6 weeks declining from 216 to 86, so the single-point ratio at the tail may overstate the overall seasonal shift.",
+    "title": "Multi-Week YoY Ratio Seasonal Naive",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2024-04-20",
+        "2024-04-13"
+      ],
+      "expected": "Forecast > 72 (the value at 2023-11-18, last year's target date), because all recent YoY ratios are well above 1 (this year's flu season is far more intense than 2023 at the comparable April period: 86 vs 19, 122 vs ~15, 186 vs ~20)."
+    }
+  },
+  "direction_sha256": "9a768ef115657a52f43f44629897ff6673e9ac1ca61c273fe56eb005bf0758f6",
+  "planning_parent_id": "n016",
+  "planning_sha256": "f288fa5d1d4bffbb54625bd53bdec95d9f3e134ef28df190dccbed9b40128a48"
+}

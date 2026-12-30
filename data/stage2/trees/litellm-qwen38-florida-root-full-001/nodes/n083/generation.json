@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 62.212013477001165,
+  "input_tokens": 3737,
+  "output_tokens": 8719,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n083",
+  "data_overview_sha256": "0654cac3a83e79517a447ddeb75212f15d04354714918b13f8093d85a6b6a570",
+  "plan": "Intensity-ratio-scaled seasonal anchor for weekly Florida influenza hospital admissions.\n\nMechanism:\n  1. Read history.csv and task.json; sort by date; align to target_end_date.\n  2. Compute lag_days = (target_end_date - last_obs_date).days.\n  3. Find seasonal_anchor: row closest to (target_end_date - 364 days); gap <= 21 days, else None.\n  4. Compute intensity ratio:\n     a. current_mean = mean of last 4 admissions (or all if len < 4).\n     b. ly_mean = mean of all rows with |date - (target_end_date - 364 days)| <= 21 days.\n     c. If ly_mean > 0 and finite: ratio = current_mean / ly_mean, clipped to [0.3, 3.0].\n        adjusted_anchor = anchor * ratio.\n     d. Else: adjusted_anchor = anchor (fallback).\n  5. For lag_days <= 28:\n     a. n = min(6, len(df)); if n < 3, forecast = last_obs if no anchor\n        else 0.8*last_obs + 0.2*adjusted_anchor.\n     b. Fit OLS on last n; if slope > 0 and R2 >= 0.3:\n        h = lag_days/7.0; trend = intercept + slope*((n-1)+h);\n        forecast = 0.5*trend + 0.5*adjusted_anchor (or trend if no anchor).\n     c. Else fallback: 0.8*last_obs + 0.2*adjusted_anchor (or last_obs).\n  6. For lag_days > 28: forecast = 0.2*last_obs + 0.8*adjusted_anchor (or last_obs).\n  7. Clip to finite nonnegative; write prediction.json.\n  Fallback: if len(df)==0, forecast=0.0.\n\nDeviation from parent: The parent used a raw seasonal anchor blended with a damped trend.\nThis version scales the anchor by an intensity ratio (current 4-week mean / last year's\nsame-calendar 4-week mean), correcting for year-to-year intensity differences. This reduces\nover-prediction when the current season is weaker than last year's, which is common in\nshort-lag cases where recent admissions are far below last year's same calendar period.\nThe trend extrapolation is undamped (per the direction's instructions) rather than using\nthe parent's geometric damping, since the anchor scaling already addresses the main\nsource of bias.",
+  "prompt_sha256": "d5dc0706a84a4c41ae97ab380a0c9a3280dfbcba9afa8069ca32804b66c2ace4",
+  "response_sha256": "214271ee45bae0d4a6c770f12e1eb76a1390db37203240b18084886a59902ad6",
+  "code_sha256": "472986970e3712267493c411e0069958d58d93857f53f491e0c62b3b095598f7",
+  "direction": {
+    "direction_id": "n040-d001",
+    "hypothesis": "The raw seasonal anchor from last year may be misaligned in level if this year's season has different intensity. Scaling the anchor by the ratio of the current 4-week mean to last year's same-calendar 4-week mean corrects for year-to-year intensity differences, reducing over-prediction when this year is weaker (as in the short_lag case where recent mean≈92 vs last year's≈550).",
+    "implementation_instructions": "1. Read history.csv and task.json; sort by date; align to target_end_date. 2. Compute lag_days and find seasonal_anchor (row closest to target_end_date - 364 days; gap ≤ 21 days, else None). 3. Compute ratio: a. current_mean = mean of last 4 admissions (if len < 4, use all available). b. Find all rows with |date - (target_end_date - 364 days)| ≤ 21 days; compute ly_mean = their mean. c. If ly_mean > 0 and finite: ratio = current_mean / ly_mean, clipped to [0.3, 3.0]. adjusted_anchor = anchor * ratio. d. If ly_mean == 0, not finite, or no rows in window: adjusted_anchor = anchor (fallback). 4. For lag_days <= 28: a. n = min(6, len(df)); if n < 3, forecast = last_obs if adjusted_anchor is None else 0.8*last_obs + 0.2*adjusted_anchor. b. Fit OLS on last n; if slope > 0 and R2 >= 0.3: h = lag_days/7.0; trend = intercept + slope*((n-1)+h); forecast = 0.5*trend + 0.5*adjusted_anchor (or trend if no anchor). c. Else fallback: 0.8*last_obs + 0.2*adjusted_anchor (or last_obs). 5. For lag_days > 28: forecast = 0.2*last_obs + 0.8*adjusted_anchor (or last_obs). 6. Clip to finite nonnegative; write prediction.json. Fallback: if len(df)==0, forecast=0.0.",
+    "rationale": "In the short_lag case, recent admissions (53,17,135,113,101,347; 4-week mean≈92) are far below last year's same period (calendar rows show 462 and 701 around Nov 2023). The parent's 50/50 blend with the raw anchor (701) pulls the forecast up to ~524, likely over-predicting a much weaker season.",
+    "title": "Intensity-ratio-scaled seasonal anchor",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2024-10-26",
+        "2023-11-25"
+      ],
+      "expected": "Current 4-week mean ≈ 92 (from 17,135,113,101). Last year's same-period rows (around 2023-11-24) include 2023-11-25=701 and 2023-11-11=462; ly_mean > 400. Ratio ≈ 92/500 ≈ 0.18, clipped to 0.3. Adjusted anchor = 701*0.3 ≈ 210, well below raw 701. Forecast = 0.5*trend + 0.5*210 ≈ 278, substantially below parent's ~524."
+    }
+  },
+  "direction_sha256": "591b224b908d79cbeff255ff7c3f41669ea3c73b2275267b5d29f71912a3dfd9",
+  "planning_parent_id": "n040",
+  "planning_sha256": "cf446325b6c29bbf06aaee7d892d1c1c5e46095f0b0f5955d69faca2c8ab3ed9"
+}

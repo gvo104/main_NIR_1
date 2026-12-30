@@ -1,0 +1,62 @@
+{
+  "parent_id": "n039",
+  "context_sha256": "c03a612884bf5d9da8f3c33a53196b8e36a4ace55f4968156622f07c0673c4e8",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n039-d000",
+      "hypothesis": "Averaging the year-over-year intensity ratio over the last 3 weeks where both current and prior-year data are available reduces single-week noise in the ratio estimate, producing a more stable multiplicative seasonal adjustment. Expected benefit: lower MAE on the 28 short-lag origins by reducing variance from anomalous individual weeks, particularly in early-season weeks when absolute values are small and ratio noise is high.",
+      "implementation_instructions": "1. Read task.json for target_end_date; read history.csv, sort by date. 2. Compute target_lag_days = (target_end_date - last_observed_date).days. 3. Compute target_last_year = target_end_date - 364 days; find seasonal_target via ±7-day lookup. 4. If target_lag_days <= 42 (short-lag branch): for each of the last 3 rows in history, compute the prior-year date (row_date - 364 days) and look up admissions within ±7 days. Collect all valid (current, prior) pairs where prior > 0. Compute smoothed_ratio = mean(current_i / prior_i) over valid pairs. If at least 1 valid pair exists: prediction = seasonal_target * smoothed_ratio. If no valid pairs: fall back to parent logic (last_obs * seasonal_target / seasonal_recent, or seasonal_target if seasonal_recent is None or 0). 5. If target_lag_days > 42: use parent's long-lag logic unchanged (peak ratio scaling). 6. Clamp to max(0, prediction), ensure finite. Fallback: if fewer than 1 valid pair in the 3-week window, fall back to single-point ratio (parent behavior). If seasonal_target is None, fall back to last_observed_value.",
+      "rationale": "The parent uses a single-point ratio (last_obs / seasonal_recent) which is sensitive to one week's noise. In the short_lag case, recent values are 46, 63, 95, 182 — a rapidly changing series where a single week's deviation can significantly shift the ratio. Smoothing over 3 weeks where both years have data provides a more robust intensity estimate.",
+      "title": "Smoothed YoY Ratio for Short-Lag",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09",
+          "2024-11-02",
+          "2023-11-11"
+        ],
+        "expected": "Method finds at least 2 valid YoY ratio pairs in the 3-week smoothing window (2024-11-09 vs 2023-11-11=427 is one confirmed pair); smoothed ratio is positive and < 1.0 (current Nov 2024 values are well below Nov 2023); prediction is positive and finite."
+      }
+    },
+    {
+      "direction_id": "n039-d001",
+      "hypothesis": "Replacing the peak-to-peak ratio with a cumulative season-to-date ratio at the same calendar point provides a more robust intensity scaling for long-lag origins. The cumulative ratio uses all available weeks in the partial season rather than a single maximum, reducing sensitivity to one anomalous peak week. Expected benefit: lower MAE on the 7 long-lag origins by providing a more stable and information-rich intensity estimate.",
+      "implementation_instructions": "1. Read task.json for target_end_date; read history.csv, sort by date. 2. Compute target_lag_days = (target_end_date - last_observed_date).days. 3. Compute target_last_year = target_end_date - 364 days; find seasonal_target via ±7-day lookup. 4. If target_lag_days <= 42: use parent's short-lag logic unchanged (multiplicative ratio). 5. If target_lag_days > 42 (long-lag branch): assign flu_year to each row (year if month >= 10, else year-1). Identify the two most recent flu years. Determine the last calendar week present in the current (partial) flu year: last_week_of_current = last_observed_date. Find the corresponding date in the previous flu year: prev_same_point = last_week_of_current - 364 days. Compute cum_current = sum of admissions in current flu year where date <= last_week_of_current. Compute cum_prev = sum of admissions in previous flu year where date <= prev_same_point. If cum_prev > 0: prediction = seasonal_target * (cum_current / cum_prev). Else: prediction = seasonal_target. 6. If seasonal_target is None: fall back to last_observed_value. 7. Clamp to max(0, prediction), ensure finite. Fallback: if either cumulative sum is 0 or the previous flu year has no rows before prev_same_point, fall back to seasonal_target (pure seasonal naive).",
+      "rationale": "The parent's peak ratio (peak_current / peak_prev) depends entirely on the single maximum week in each season. A single outlier week can distort the ratio. In the long_lag case, the current season (flu year 2023, Oct 2023–Apr 2024) has 29 weeks of data, while the peak is just one of those weeks. Using cumulative sums up to the same calendar week (late April) leverages all 29 observations and is more representative of overall season intensity.",
+      "title": "Cumulative Season Progress Ratio for Long-Lag",
+      "check": {
+        "case_id": "long_lag",
+        "observation_dates": [
+          "2024-04-27",
+          "2024-03-30",
+          "2023-11-18"
+        ],
+        "expected": "Method identifies flu years 2022 and 2023; computes cum_current (sum of flu-year-2023 rows up to 2024-04-27) and cum_prev (sum of flu-year-2022 rows up to 2023-04-29); both sums are positive; prediction = 373 * (cum_current / cum_prev) is positive and finite."
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "c03a612884bf5d9da8f3c33a53196b8e36a4ace55f4968156622f07c0673c4e8",
+      "response_sha256": "3a56b25b6ade7cfe7e9bb5f601ee6a730e99b51d36e072d58283b229b81c0ecf",
+      "result_sha256": "cfe58c100afd4b255d8c5b809fa85fd4077fd022df71a6490a1318d7af696776"
+    }
+  ]
+}

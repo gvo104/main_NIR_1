@@ -1,0 +1,61 @@
+{
+  "parent_id": "n009",
+  "context_sha256": "cc5bc90cb2fbc3a219b1c5e3671f0b96aa80c9ce67ef8c3d03211d7f42b38569",
+  "protocol_sha256": "fd98c35c1723a325684ac5aedc06f90bdfc93e81285cfd97bc79468bba82b53f",
+  "status": "PASS",
+  "directions": [
+    {
+      "direction_id": "n009-d000",
+      "hypothesis": "The week-over-week seasonal progression from last year (ratio of last-year target-week to last-year same-position-as-last-obs) applied to the current last observation captures both the current year's magnitude and the expected seasonal acceleration. Expected to reduce MAE on the 28 short-gap origins by adapting to the current level rather than assuming zero change (persistence) or the same absolute level as last year (raw analogue).",
+      "implementation_instructions": "1. Read task.json for target_end_date; read history.csv. 2. Compute gap = (target_end_date - last_obs_date).days. 3. If gap <= 28 (short-gap branch): a) Compute target_analogue_date = target_end_date - 364 days. Find the history row closest to target_analogue_date within ±7 days; call its value A. b) Compute lastobs_analogue_date = last_obs_date - 364 days. Find the history row closest to lastobs_analogue_date within ±7 days; call its value B. c) If both A and B are found and B > 0: prediction = last_obs_value * (A / B). d) Fallback if B is not found or B == 0: use persistence (last_obs_value). e) Fallback if A is not found: use persistence. 4. If gap > 28 (long-gap branch): use the damped analogue from direction 2 (0.5 * analogue + 0.5 * last_obs). 5. Clamp to nonnegative, ensure finite. Write to ./working/prediction.json. Fallback for empty history: output 0.0.",
+      "rationale": "The parent uses pure persistence for short-gap origins, discarding the seasonal progression signal. The 364-day analogue for the target (2023-11-25, value 701) and for the last-obs position (2023-11-11, value 462) are both available in the short_lag calendar_rows, giving a ratio of ~1.52 that encodes the expected weekly increase during this phase of the flu season.",
+      "title": "Seasonal ratio for short-gap origins",
+      "check": {
+        "case_id": "short_lag",
+        "observation_dates": [
+          "2024-11-09",
+          "2023-11-11",
+          "2023-11-25"
+        ],
+        "expected": "Seasonal ratio branch taken: prediction = 347 * (701/462) ≈ 526.4, using last_obs=347 (2024-11-09), last-year-same-position=462 (2023-11-11), last-year-target=701 (2023-11-25)."
+      }
+    },
+    {
+      "direction_id": "n009-d001",
+      "hypothesis": "The raw 364-day analogue overestimates for the 2024 season (evidence: parent MAE 416.54 exceeds pure-persistence baseline MAE 407.74, with the entire difference attributable to the 7 long-gap origins). An equal-weight blend of the 364-day analogue and the last observation should be closer to the true value than either extreme, capturing some seasonal signal while remaining robust to year-to-year severity differences.",
+      "implementation_instructions": "1. Read task.json for target_end_date; read history.csv. 2. Compute gap = (target_end_date - last_obs_date).days. 3. If gap > 28 (long-gap branch): a) Compute analogue_date = target_end_date - 364 days. b) Find the history row closest to analogue_date within ±7 days; call its value A. c) If found: prediction = 0.5 * A + 0.5 * last_obs_value. d) Fallback if no row within ±7 days: use persistence (last_obs_value). 4. If gap <= 28 (short-gap branch): use the seasonal ratio from direction 1. 5. Clamp to nonnegative, ensure finite. Write to ./working/prediction.json. Fallback for empty history: output 0.0.",
+      "rationale": "The parent's 364-day analogue for long-gap origins produces MAE 416.54 vs. 407.74 for pure persistence, meaning the analogue is on average ~44 units worse per long-gap origin. The long_lag case shows last_obs=266 (spring) vs. analogue=652 (November 2023); the true November 2024 value is likely between these, making a 50/50 blend (459) a more robust estimate.",
+      "title": "Damped 364-day analogue for long-gap origins",
+      "check": {
+        "case_id": "long_lag",
+        "observation_dates": [
+          "2024-04-27",
+          "2023-11-18"
+        ],
+        "expected": "Damped analogue branch taken: prediction = 0.5*652 + 0.5*266 = 459.0, using last_obs=266 (2024-04-27) and 364-day analogue=652 (2023-11-18, which is target 2024-11-16 minus 364 days)."
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "directory": "attempts/0001",
+      "role": "primary",
+      "trigger": "initial",
+      "response_format": {
+        "type": "json_object"
+      },
+      "request": {
+        "model": "qwen3.8-27b",
+        "provider": "litellm",
+        "max_tokens": 16384,
+        "temperature": 0.7,
+        "reasoning_effort": "low",
+        "reasoning_api": "flat",
+        "request_timeout": 300
+      },
+      "prompt_sha256": "cc5bc90cb2fbc3a219b1c5e3671f0b96aa80c9ce67ef8c3d03211d7f42b38569",
+      "response_sha256": "d1817bb35cfd520edebe0f79b220f8bf490f2f782d9e2001585a630916071801",
+      "result_sha256": "2cd0ee39894bd95f33644c3ef159a13c3e8d82a5469093ae2bcf2b028d57a4d2"
+    }
+  ]
+}

@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 21.039064989003236,
+  "input_tokens": 2780,
+  "output_tokens": 2977,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n069",
+  "data_overview_sha256": "0654cac3a83e79517a447ddeb75212f15d04354714918b13f8093d85a6b6a570",
+  "plan": "Multi-week seasonal analogue with 50/50 blend for long-lag origins.\n\nMechanism:\n- Compute gap = (target_end_date - last_observation_date).days\n- If gap <= 60 (short lag): prediction = last_value (pure persistence)\n- If gap > 60 (long lag):\n  - Compute analogue_target = target_end_date - 364 days\n  - Select ALL rows where |date - analogue_target| <= 14 days\n  - If at least one row found: analogue_value = mean of their admissions\n  - If none found: analogue_value = median of all admissions (fallback)\n  - prediction = 0.5 * last_value + 0.5 * analogue_value\n- Clamp to >= 0.\n\nRationale: For long-lag origins, the last observation is from a different flu season\nwhile the target is in fall. The annual analogue (same week last year) is more relevant.\nUsing a ±14 day window around the analogue date captures 2-3 weeks of data, reducing\nvariance from single-week anomalies. The 50/50 weight (validated in n006 at 405.94 vs\nn033 at 410.15) better balances the irrelevant spring last-value with the fall seasonal\nsignal.\n\nDeviation from parent (n033): The parent used a single closest observation for the\nanalogue with a 30/70 blend. This direction uses a multi-week window (±14 days) for\nthe analogue with a 50/50 blend, based on evidence that averaging multiple weeks\nreduces variance and the 50/50 weight performed better in validation.",
+  "prompt_sha256": "0e55434de4c660436c52fbb823c5af8f07af1c727999c424492c7954af3fcabf",
+  "response_sha256": "0ea5c92615132f3a5970b431b03891a613704ee6439172196cc84a82e79c0d5c",
+  "code_sha256": "7af9755722a6b8f3651af1d3e37eb2adc8708a1e728533252b936fe2e2f0e4bf",
+  "direction": {
+    "direction_id": "n033-d001",
+    "hypothesis": "For the 7 long-lag origins (161-203 day gap), averaging the 2-3 observations within ±14 days of the annual analogue date reduces variance from single-week anomalies, and the 50/50 weight (validated in n006 at 405.94 vs n033 at 410.15) better balances the irrelevant spring last-value with the fall seasonal signal. Expected effect: 2-5 MAE point improvement on the 7 long-lag origins.",
+    "implementation_instructions": "Read task.json and history.csv. Compute gap = (target_end_date - last_date).days. If gap <= 60 (short-lag): prediction = last_value (unchanged from parent). If gap > 60 (long-lag): (1) Compute analogue_target = target_end_date - 364 days. (2) Select all rows in df where |date - analogue_target| <= 14 days. (3) If at least one row is found: analogue_value = mean of their admissions. If none found: analogue_value = median of all admissions in df (fallback). (4) prediction = 0.5 * last_value + 0.5 * analogue_value. (5) Clamp to >= 0. Write to ./working/prediction.json. Required inputs: history.csv, task.json. Fallback: if df is empty, output 0.0. If no rows within 14 days of analogue_target, use median of all admissions as analogue_value.",
+    "rationale": "n006 (50/50 blend) scored 405.94 while n033 (30/70 blend, the parent) scored 410.15, a 4.2 MAE difference attributable entirely to the long-lag weight change since both use pure persistence for short-lag. A single-point analogue is also noisy; the calendar_rows for long_lag show 2023-11-18=652, and adjacent weeks (2023-11-11, 2023-11-25) are within the 83-row history range (2022-10-01 to 2024-04-27), making multi-week averaging feasible.",
+    "title": "Multi-week seasonal analogue with 50/50 blend for long-lag",
+    "check": {
+      "case_id": "long_lag",
+      "observation_dates": [
+        "2024-04-27",
+        "2023-11-18"
+      ],
+      "expected": "Analogue target is 2023-11-18; calendar_rows confirms 2023-11-18=652 is in history. Branch: multi-week window finds at least this row (and likely 2023-11-11, 2023-11-25 within ±14 days). Prediction = 0.5*266 + 0.5*(mean of found values) ≈ 0.5*266 + 0.5*~650 ≈ 458"
+    }
+  },
+  "direction_sha256": "45fb4696bf98e4365db89310de36096c9f0aa8c26d606a97e96ea045d97774d7",
+  "planning_parent_id": "n033",
+  "planning_sha256": "a7696223068fc2d19b0203e75b04d070ee4ef72ab1a5a7e32324d468dc356276"
+}

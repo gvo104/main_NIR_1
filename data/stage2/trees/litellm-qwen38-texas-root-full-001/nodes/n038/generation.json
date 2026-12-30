@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "operator": "improve",
+  "provider": "litellm",
+  "reasoning_api": "flat",
+  "model": "qwen3.8-27b",
+  "response_model": "qwen3.8-27b",
+  "parameters": {
+    "max_tokens": 32768,
+    "temperature": 0.7,
+    "reasoning_effort": "low"
+  },
+  "request_seconds": 12.992047249999814,
+  "input_tokens": 3083,
+  "output_tokens": 1713,
+  "reasoning_tokens": null,
+  "finish_reason": "stop",
+  "cost_rub": null,
+  "cost_usd": null,
+  "prompt_profile": "era-v3-planned",
+  "sample_id": "n038",
+  "data_overview_sha256": "082267ce0a8a986679bead2b5ef76ab3a74599730cb2528033a50b3f096478eb",
+  "plan": "Additive Seasonal Adjustment for Short-Lag: weekly Texas influenza hospital admissions forecast.\n\nMechanism:\n  1. Read task.json to get target_end_date. Read history.csv, sort by date.\n  2. Compute target_lag_days = (target_end_date - last_observed_date).days.\n  3. Compute target_last_year = target_end_date - 364 days. Find admissions\n     near that date (±7 days) → seasonal_target.\n  4. Compute recent_last_year = last_observed_date - 364 days. Find admissions\n     near that date (±7 days) → seasonal_recent.\n  5. If target_lag_days <= 42 AND seasonal_target is not None AND\n     seasonal_recent is not None AND seasonal_recent > 0:\n       forecast = seasonal_target + (last_observed_value - seasonal_recent)\n  6. Else if seasonal_target is not None: forecast = seasonal_target.\n  7. Else: forecast = last_observed_value.\n  8. If history empty: forecast = 0.\n  9. Clamp to max(0, forecast), ensure finite.\n\nRationale (deviation from parent):\n  The parent uses a multiplicative ratio: last_obs * (seasonal_target / seasonal_recent).\n  This direction replaces it with an additive offset: seasonal_target + (last_obs - seasonal_recent).\n  The additive form assumes the absolute gap between this year and last year at the\n  observation point persists to the target week. When seasonal_recent is moderate\n  (in the hundreds), the multiplicative ratio can over- or under-shoot due to\n  a single week's noise being amplified through division. The additive form is\n  a convex blend between the current level and last year's target-week level,\n  reducing sensitivity to ratio instability on short-lag origins.\n\nControl input trace:\n  target_end_date = 2024-11-23\n  last_observed_date = 2024-11-09, last_observed_value = 182\n  target_lag_days = 14\n  target_last_year = 2023-11-25, seasonal_target = 534\n  recent_last_year = 2023-11-11, seasonal_recent = 427\n  Since 14 <= 42 and 427 > 0:\n    forecast = 534 + (182 - 427) = 289",
+  "prompt_sha256": "5a66ad8eb1f37ea5ae516ae5a4e078201e793a295abbeeae5ec0e0d95d504c5a",
+  "response_sha256": "bc6f3aa7ed609fa472f97dc99a61737bbffc9c0ae5eab4d8d3f9e4e9113350e7",
+  "code_sha256": "5dd4a8cef39b3d0041caac540f7b62d6b3f53841430cad9192d3cbb187f78a37",
+  "direction": {
+    "direction_id": "n018-d000",
+    "hypothesis": "When this year's flu level deviates from last year's, the absolute gap (last_obs - seasonal_recent) is more stable than the proportional ratio, especially when seasonal_recent is moderate. Replacing the multiplicative ratio with an additive offset reduces sensitivity to the ratio's instability and produces a forecast that is a convex blend between the current level and last year's target-week level. Expected effect: lower MAE on the 28 short-lag origins where the multiplicative ratio may over- or under-shoot due to ratio noise.",
+    "implementation_instructions": "1. Read task.json for target_end_date. Read history.csv, sort by date. 2. Compute target_lag_days = (target_end_date - last_observed_date).days. 3. Compute target_last_year = target_end_date - 364 days; find admissions near that date (±7 days) → seasonal_target. 4. Compute recent_last_year = last_observed_date - 364 days; find admissions near that date (±7 days) → seasonal_recent. 5. If target_lag_days <= 42 AND seasonal_target is not None AND seasonal_recent is not None AND seasonal_recent > 0: forecast = seasonal_target + (last_observed_value - seasonal_recent). 6. Else if seasonal_target is not None: forecast = seasonal_target. 7. Else: forecast = last_observed_value. 8. If history empty: forecast = 0. 9. Clamp to max(0, forecast), ensure finite. Fallback for zero denominators: the additive form has no division, so no zero-denominator issue; if seasonal_recent is None, fall to seasonal naive.",
+    "rationale": "In the short_lag case, last_observed=182 and seasonal_recent=427, so this year is at ~43% of last year's level at the observation point. The multiplicative forecast (227.6) scales last year's target (534) by 0.426. The additive forecast (534 + (182-427) = 289) instead assumes the absolute deficit of 245 persists. When the seasonal_recent is in the hundreds (not near zero), the additive form avoids amplifying a single week's noise through division and gives a more conservative forecast that sits between the pure multiplicative and pure seasonal-naive estimates.",
+    "title": "Additive Seasonal Adjustment for Short-Lag",
+    "check": {
+      "case_id": "short_lag",
+      "observation_dates": [
+        "2024-11-09",
+        "2023-11-25",
+        "2023-11-11"
+      ],
+      "expected": "Additive branch taken (target_lag=14≤42, seasonal_recent=427>0): forecast = 534 + (182 - 427) = 289"
+    }
+  },
+  "direction_sha256": "d57478ab9433250cd0544fe38b5d0a655ef203dcd14f974b9617cd1911a7a30b",
+  "planning_parent_id": "n018",
+  "planning_sha256": "2a00033dd91260cab84a0bf6cb7bdb4f0be2a7772bd467398fbca1fcbffb9872"
+}
