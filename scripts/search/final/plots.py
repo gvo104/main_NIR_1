@@ -141,11 +141,18 @@ def plot(folder, trees, changes, paired):
                     .groupby("budget")[["best_seen", "gain"]]
                     .mean()
                 )
-                ax.plot(data.best_seen, data.gain, marker="o", label=NAMES[i])
+                ax.plot(
+                    data.best_seen,
+                    data.gain,
+                    marker="o",
+                    markevery=[0, 1],
+                    label=NAMES[i],
+                )
                 ax.scatter(
                     data.best_seen.iloc[-1],
                     data.gain.iloc[-1],
                     marker=">",
+                    zorder=3,
                     color=ax.lines[-1].get_color(),
                 )
             ax.axhline(0, color="#909da5", lw=0.8)
@@ -181,6 +188,6 @@ def plot(folder, trees, changes, paired):
                     label=f"{budget} раскрытий",
                     color=[BLUE, TEAL, ORANGE][j],
                 )
-        axes[0].legend(fontsize=9)
+        axes[1].legend(fontsize=9, loc="upper right")
         save(fig, folder, "decision")
         pair_chart(folder, decisions[decisions.budget == 5], True)

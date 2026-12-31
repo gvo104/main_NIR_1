@@ -16,6 +16,7 @@ def test_regret_and_tied_oracle():
     result = decompose(gains, ["root", "a", "b"], "a", 15)
     assert (result["search"], result["selection"], result["total"]) == (11, 11, 22)
     assert result["missed_baseline"]
+    assert decompose(gains, list(gains), "b", 15)["selection_minus_search"] == 11
     late = decompose(gains, list(gains), "d", 15)
     assert late["found"] and late["chose"] and late["total"] == 0
     assert late["search"] < result["search"]
