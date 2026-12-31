@@ -1,6 +1,6 @@
 # Пилот Нью-Йорка через LiteLLM
 
-Пилот `litellm-qwen38-new-york-mini-002` завершён на validation со статусом `PASS`. Он хранится локально в `artifacts/stage2/runs/` и пока не заморожен. Регион FluSight — `36`, горизонт — одна неделя, оценка — MAE на 35 недельных прогнозах в Docker. Отложенный test не оценивался. [Региональные данные и provenance](../../data/stage1/36/provenance.json) · [Конфигурация пилота](../../config/stage2/prompt-root-analysis-new-york-litellm-pilot.toml)
+Пилот `litellm-qwen38-new-york-mini-002` завершён на validation со статусом `PASS`. Мини-пилот остался в локальном каталоге `artifacts/stage2/runs/`. В [основную серию](stage2_tree_series.md) вошли три отдельных полных дерева Нью-Йорка. Регион FluSight — `36`, горизонт — одна неделя, оценка — MAE на 35 недельных прогнозах в Docker. Для мини-пилота test не оценивался. [Региональные данные и provenance](../../data/stage1/36/provenance.json) · [Конфигурация пилота](../../config/stage2/prompt-root-analysis-new-york-litellm-pilot.toml)
 
 Три полных дерева Нью-Йорка заморожены. Их показатели приведены в [отчёте по основной серии](stage2_tree_series.md). Ниже описан отдельный мини-пилот.
 
